@@ -1,6 +1,10 @@
 # Botlya - Claude Instructions
 
-## Stack Tecnológico
+## Language
+
+- All generated code (variables, functions, classes, comments, commits, etc.) MUST be in English.
+
+## Tech Stack
 
 ### Backend
 - Django (API REST)
@@ -8,8 +12,8 @@
 - PostgreSQL
 
 ### General
-- Usar siempre pnpm como package manager (nunca npm ni yarn).
-- Usar Docker para el entorno de desarrollo.
+- Always use pnpm as the package manager (never npm or yarn).
+- Use Docker for the development environment.
 
 ### Frontend
 - React
@@ -25,7 +29,7 @@
 - Playwright
 
 ## Frontend
-- Cuando trabajes con archivos frontend (.ts, .tsx, .css, .js, .jsx), sigue las instrucciones de `/frontend-guide`.
+- When working with frontend files (.ts, .tsx, .css, .js, .jsx), follow the instructions from `/frontend-guide`.
 
-## Permisos
-- Cada vez que el usuario apruebe un permiso de herramienta, agregarlo automáticamente a `.claude/settings.local.json` en `permissions.allow` para no volver a pedirlo en futuras sesiones.
+## Permissions
+- Whenever the user approves a tool permission, automatically add it to `.claude/settings.local.json` under `permissions.allow` so it won't be requested again in future sessions.

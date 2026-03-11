@@ -63,36 +63,52 @@ Clients only build the frontend. You provide:
 
 ---
 
-## 2. Ideal Structure in Django
+## 2. Django Project Structure
 
 Stack: **Django + Django REST Framework + PostgreSQL**
 
-### Project Structure
-
 ```
-core/              → general configuration
-accounts/          → users, roles
-tenants/           → clients (companies)
-billing/           → subscriptions and plans
-catalog/           → products and categories
-blog/              → posts and news
-api/               → REST endpoints
+botlya/
+├── core/             # Global config, middleware, utils
+├── accounts/         # Users and roles
+├── tenants/          # Client / company info
+├── catalog/          # Products and categories
+├── blog/             # Posts, news
+├── api/              # REST endpoints
+├── billing/          # Plans, subscriptions, Stripe payments
+├── static/
+├── templates/
+└── manage.py
 ```
 
-### Multi-Tenant Model
+---
 
-**Tenant (Client)**
+## 3. Key Models
 
-- id
-- name
-- plan
-- created_at
-- active
+### Tenant (Client)
 
-**User**
+```python
+class Tenant(models.Model):
+    name = models.CharField(max_length=255)
+    plan = models.CharField(max_length=50)
+    created_at = models.DateTimeField(auto_now_add=True)
+    active = models.BooleanField(default=True)
+```
 
-- belongs to Tenant
-- role (admin, editor, viewer)
+### User
+
+```python
+from django.contrib.auth.models import AbstractUser
+
+class User(AbstractUser):
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE)
+    role = models.CharField(max_length=50, choices=[
+        ('superadmin', 'Super Admin'),
+        ('admin', 'Admin'),
+        ('editor', 'Editor'),
+        ('viewer', 'Viewer')
+    ])
+```
 
 All main models include:
 
@@ -102,9 +118,61 @@ tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE)
 
 Every request is automatically filtered by tenant.
 
+### Products / Categories
+
+```python
+class Category(models.Model):
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE)
+    name = models.CharField(max_length=255)
+
+class Product(models.Model):
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE)
+    category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True)
+    name = models.CharField(max_length=255)
+    price = models.DecimalField(max_digits=10, decimal_places=2)
+    stock = models.IntegerField()
+    description = models.TextField(blank=True)
+    active = models.BooleanField(default=True)
+```
+
+### Blog / News
+
+```python
+class Post(models.Model):
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE)
+    title = models.CharField(max_length=255)
+    content = models.TextField()
+    category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+```
+
+### APIKey (external access control)
+
+```python
+class APIKey(models.Model):
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE)
+    key = models.CharField(max_length=128, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    active = models.BooleanField(default=True)
+```
+
 ---
 
-## 3. Smart API by Content
+## 4. REST API (Django REST Framework)
+
+- `/api/products/` → Product listing and CRUD filtered by tenant
+- `/api/posts/` → Post listing and CRUD
+- `/api/news/latest/` → Latest news
+
+### Multi-tenant tips:
+
+- Automatically filter by `request.user.tenant`
+- Use role-based permissions (IsAdmin, IsEditor, etc.)
+- Limit requests per plan using middleware or DRF throttle
+
+---
+
+## 5. Smart API by Content
 
 Example — special endpoint:
 
@@ -123,26 +191,35 @@ Implementation: custom ViewSets in DRF + dynamic Serializers.
 
 ---
 
-## 4. Business Model
+## 6. Billing / Subscriptions
 
-### Plan Starter
+- Use Stripe: create plans, webhooks, and monthly billing
+- Limit number of products, posts, and requests per plan
+- Store active plan in `Tenant.plan`
+- Validate in middleware if limit is exceeded
+
+---
+
+## 7. Business Model
+
+### Starter Plan
 
 - 50 products
 - 1 admin user
 - Basic blog
 - 5,000 API requests
 
-### Plan Pro
+### Pro Plan
 
 - 500 products
 - 5 users
 - 50k API requests
 
-### Plan Business
+### Business Plan
 
 - Unlimited
 - Advanced API key
 - Webhooks
 - Custom domain
 
-> **Note:** Calendar module is NOT included initially.
+> **Note:** Calendar module is NOT included in this scope (see separate task).

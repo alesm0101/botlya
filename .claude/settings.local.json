@@ -12,7 +12,14 @@
       "mcp__clickup__get_task",
       "mcp__clickup__update_task_status",
       "Bash(git init:*)",
-      "Bash(git add:*)"
+      "Bash(git add:*)",
+      "Bash(git push:*)",
+      "Bash(ssh -T git@github.com 2>&1 || true)",
+      "Bash(ssh-keygen -t ed25519 -C \"alesm0101\" -f ~/.ssh/id_ed25519_alesm0101 -N \"\")",
+      "Bash(git remote:*)",
+      "Bash(git fetch:*)",
+      "Bash(git rebase:*)",
+      "Bash(git stash:*)"
     ]
   }
 }
