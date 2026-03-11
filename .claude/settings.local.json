@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Bash(tail:*)",
+      "Bash(head:*)",
+      "WebFetch(domain:github.com)",
+      "mcp__clickup__list_spaces",
+      "mcp__clickup__list_lists",
+      "mcp__clickup__list_folders",
+      "mcp__clickup__create_task",
+      "mcp__clickup__get_task",
+      "mcp__clickup__update_task_status",
+      "Bash(git init:*)",
+      "Bash(git add:*)"
+    ]
+  }
+}
