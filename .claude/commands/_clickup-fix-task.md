@@ -1,0 +1,118 @@
+---
+description: Implementa una tarea de ClickUp con workflow completo
+---
+
+# ClickUp Fix Task
+
+Workflow completo para implementar una tarea de ClickUp: analizar, planificar, aprobar e implementar.
+
+## Argumentos
+
+Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `https://app.clickup.com/t/86c8rp2kk`).
+
+## Workflow
+
+### Fase 1: Setup
+
+1. **Leer la tarea** usando `mcp__clickup__get_task` con el ID proporcionado.
+2. **Cambiar estado** a `IN DEVELOPMENT` usando `mcp__clickup__update_task_status`.
+3. **Crear branch** desde `main` actualizado:
+   ```
+   git checkout main && git pull origin main
+   git checkout -b <task_id>/<short-description>
+   ```
+   - El nombre de la branch debe comenzar con el task ID seguido de una descripción corta en kebab-case.
+   - Ejemplo: `86c8rp2kk/init-django-project`
+
+### Fase 2: Análisis y Plan
+
+4. **Analizar la tarea**: leer el codebase actual, entender el contexto, identificar archivos afectados y dependencias.
+5. **Crear plan de implementación** en un archivo markdown:
+   - Ruta: `docs/plans/<task_id>.md`
+   - Estructura del plan:
+     ```markdown
+     # Plan: [Task Title]
+
+     **Task ID:** [id]
+     **Branch:** [branch_name]
+     **Status:** PENDING APPROVAL
+
+     ## Summary
+     [Brief description of what will be implemented]
+
+     ## Steps
+     1. [Step 1 with details]
+     2. [Step 2 with details]
+     ...
+
+     ## Files to create/modify
+     - `path/to/file.py` — [what changes]
+     ...
+
+     ## Dependencies
+     - [New packages if any]
+
+     ## Risks / Considerations
+     - [Anything to watch out for]
+     ```
+
+6. **Mostrar el plan al usuario** y pedir aprobación explícita.
+
+### Fase 3: Aprobación
+
+7. **Si el usuario pide cambios**: actualizar el plan en el MD, mostrar los cambios y volver a pedir aprobación.
+8. **Si el usuario aprueba**: marcar el plan como `APPROVED` en el MD y continuar.
+
+### Fase 4: Actualizar ClickUp
+
+9. **Actualizar el ticket** en ClickUp usando `mcp__clickup__create_task_comment` con los detalles técnicos. NO sobrescribir la descripción existente. Usar un comentario con el formato:
+   ```
+   🤖 Technical Details (updated by AI)
+
+   Branch: <branch_name>
+   Plan: docs/plans/<task_id>.md
+
+   Steps:
+   1. [resumen de cada step del plan]
+   ```
+
+### Fase 5: Implementación
+
+10. **Implementar** siguiendo el plan aprobado paso a paso.
+    - Seguir las convenciones del proyecto (ver CLAUDE.md).
+    - Todo el código en inglés.
+    - No pedir aprobación para cada cambio individual, implementar todo el plan.
+
+### Fase 6: Validación, Commit y Push
+
+11. **Antes de commitear**, ejecutar validaciones:
+    - Correr los tests: `docker compose exec backend python manage.py test` (o el comando de test correspondiente).
+    - Correr el linter (si está configurado).
+    - Si los tests o el linter fallan, corregir los errores y volver a validar hasta que pasen.
+
+12. **Al pasar todas las validaciones**, sin pedir aprobación:
+    - Actualizar el status del plan en el MD a `IMPLEMENTED`.
+    - Stage all relevant files.
+    - Commit con formato semántico: `feat(<scope>): <description>` referenciando el task ID en el body.
+      ```
+      feat(tenants): add tenant model and base infrastructure
+
+      Implements ClickUp task 86c8rp2n9
+
+      Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>
+      ```
+    - Push la branch al remote.
+    - Mostrar al usuario un resumen final con:
+      - Branch name
+      - Commit hash
+      - Files changed
+      - Link al task de ClickUp
+
+13. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
+
+## Notas importantes
+
+- NUNCA sobrescribir la descripción del ticket en ClickUp, solo agregar comentarios.
+- NUNCA hacer merge a main, solo push de la branch.
+- Si algo falla durante la implementación, informar al usuario y no dejar el código en un estado roto.
+- El plan MD debe quedar commiteado junto con el código.
