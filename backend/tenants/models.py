@@ -1,7 +1,7 @@
 from django.db import models
 from django.utils.text import slugify
 
-from core.mixins import TimeStampedMixin
+from core.mixins import TenantMixin, TimeStampedMixin
 
 
 class Tenant(TimeStampedMixin):
@@ -20,3 +20,36 @@ class Tenant(TimeStampedMixin):
         if not self.slug:
             self.slug = slugify(self.name)
         super().save(*args, **kwargs)
+
+
+class TenantProfile(TimeStampedMixin):
+    tenant = models.OneToOneField(
+        Tenant, on_delete=models.CASCADE, related_name="profile"
+    )
+    tax_id = models.CharField(max_length=50, blank=True)
+    fiscal_address = models.TextField(blank=True)
+    logo = models.ImageField(upload_to="tenants/logos/", blank=True)
+
+    def __str__(self):
+        return f"Profile: {self.tenant.name}"
+
+
+class TenantBranch(TenantMixin, TimeStampedMixin):
+    BRANCH_TYPE_CHOICES = [
+        ("branch", "Branch"),
+        ("department", "Department"),
+    ]
+
+    name = models.CharField(max_length=255)
+    type = models.CharField(max_length=20, choices=BRANCH_TYPE_CHOICES, default="branch")
+    address = models.TextField(blank=True)
+    phone = models.CharField(max_length=20, blank=True)
+    email = models.EmailField(blank=True)
+    is_main = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name_plural = "tenant branches"
+        ordering = ["-is_main", "name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.get_type_display()})"

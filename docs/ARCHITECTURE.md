@@ -24,10 +24,10 @@ botlya/
 │   ├── core/             # Shared utilities
 │   │   ├── mixins.py     # TenantMixin, TimeStampedMixin
 │   │   └── apps.py
-│   ├── tenants/          # Tenant model and middleware
-│   │   ├── models.py     # Tenant (name, slug, plan, active)
+│   ├── tenants/          # Tenant model, profile, branches, middleware
+│   │   ├── models.py     # Tenant, TenantProfile, TenantBranch
 │   │   ├── middleware.py # TenantMiddleware (injects request.tenant)
-│   │   ├── admin.py
+│   │   ├── admin.py      # TenantProfile inline, TenantBranch admin
 │   │   └── tests/
 │   ├── manage.py
 │   └── requirements.txt
@@ -83,3 +83,6 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Django 6.0 | Latest stable version at project init |
 | Tenant.slug auto-generated | Slugify from name on save, allows custom override |
 | TenantMiddleware after Auth | Needs authenticated user to resolve tenant |
+| TenantProfile (OneToOne) | Unique business data (tax_id, fiscal_address, logo) separated from core Tenant model |
+| TenantBranch (FK) | Supports both physical branches and internal departments via `type` field |
+| User → TenantBranch (planned) | Optional FK to associate users with a branch/department (task 03) |
