@@ -26,8 +26,11 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 
 ### Fase 2: Análisis y Plan
 
-4. **Analizar la tarea**: leer el codebase actual, entender el contexto, identificar archivos afectados y dependencias.
-5. **Crear plan de implementación** en un archivo markdown:
+4. **Leer contexto previo**:
+   - Leer `docs/ARCHITECTURE.md` para entender la arquitectura actual.
+   - Leer los plans existentes en `docs/plans/` para entender decisiones previas y estado del proyecto.
+5. **Analizar la tarea**: leer el codebase actual, entender el contexto, identificar archivos afectados y dependencias.
+6. **Crear plan de implementación** en un archivo markdown:
    - Ruta: `docs/plans/<task_id>.md`
    - Estructura del plan:
      ```markdown
@@ -56,16 +59,16 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
      - [Anything to watch out for]
      ```
 
-6. **Mostrar el plan al usuario** y pedir aprobación explícita.
+7. **Mostrar el plan al usuario** y pedir aprobación explícita.
 
 ### Fase 3: Aprobación
 
-7. **Si el usuario pide cambios**: actualizar el plan en el MD, mostrar los cambios y volver a pedir aprobación.
-8. **Si el usuario aprueba**: marcar el plan como `APPROVED` en el MD y continuar.
+8. **Si el usuario pide cambios**: actualizar el plan en el MD, mostrar los cambios y volver a pedir aprobación.
+9. **Si el usuario aprueba**: marcar el plan como `APPROVED` en el MD y continuar.
 
 ### Fase 4: Actualizar ClickUp
 
-9. **Actualizar el ticket** en ClickUp usando `mcp__clickup__create_task_comment` con los detalles técnicos. NO sobrescribir la descripción existente. Usar un comentario con el formato:
+10. **Actualizar el ticket** en ClickUp usando `mcp__clickup__create_task_comment` con los detalles técnicos. NO sobrescribir la descripción existente. Usar un comentario con el formato:
    ```
    🤖 Technical Details (updated by AI)
 
@@ -78,19 +81,21 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 
 ### Fase 5: Implementación
 
-10. **Implementar** siguiendo el plan aprobado paso a paso.
+11. **Implementar** siguiendo el plan aprobado paso a paso.
     - Seguir las convenciones del proyecto (ver CLAUDE.md).
+    - Para archivos backend (.py), seguir las instrucciones de `/_backend-guide`.
+    - Para archivos frontend (.ts, .tsx, .css, .js, .jsx), seguir las instrucciones de `/_frontend-guide`.
     - Todo el código en inglés.
     - No pedir aprobación para cada cambio individual, implementar todo el plan.
 
 ### Fase 6: Validación, Commit y Push
 
-11. **Antes de commitear**, ejecutar validaciones:
+12. **Antes de commitear**, ejecutar validaciones:
     - Correr los tests: `docker compose exec backend python manage.py test` (o el comando de test correspondiente).
     - Correr el linter (si está configurado).
     - Si los tests o el linter fallan, corregir los errores y volver a validar hasta que pasen.
 
-12. **Al pasar todas las validaciones**, sin pedir aprobación:
+13. **Al pasar todas las validaciones**, sin pedir aprobación:
     - Actualizar el status del plan en el MD a `IMPLEMENTED`.
     - Stage all relevant files.
     - Commit con formato semántico: `feat(<scope>): <description>` referenciando el task ID en el body.
@@ -108,7 +113,26 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       - Files changed
       - Link al task de ClickUp
 
-13. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
+14. **Actualizar `docs/ARCHITECTURE.md`** si la tarea introdujo cambios arquitectónicos (nuevas apps, modelos, middleware, patrones, decisiones técnicas). Si no hubo cambios arquitectónicos, omitir este paso.
+
+15. **Crear Pull Request** usando `gh pr create`:
+    - Title: el commit message principal (sin el body)
+    - Body con formato:
+      ```
+      ## Summary
+      - [bullet points del plan]
+
+      ## ClickUp Task
+      [URL del task]
+
+      ## Test plan
+      - [ ] Tests pass
+      - [ ] Linter passes
+
+      🤖 Generated with [Claude Code](https://claude.com/claude-code)
+      ```
+
+16. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
 
 ## Notas importantes
 

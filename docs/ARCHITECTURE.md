@@ -1,0 +1,85 @@
+# Architecture
+
+## Overview
+
+Botlya is a multi-tenant SaaS — "Backend as a Service for websites." Each client (tenant) gets isolated data, users, permissions, and API access.
+
+## Tech Stack
+
+- **Backend:** Django 6.0, Django REST Framework, PostgreSQL 17
+- **Frontend:** React, TypeScript, Vite (not yet initialized)
+- **Infrastructure:** Docker Compose (db, backend, frontend services)
+- **Auth:** Django Allauth (installed, not yet configured)
+
+## Project Structure
+
+```
+botlya/
+├── backend/
+│   ├── config/           # Django project settings
+│   │   ├── settings.py   # Environment-based config (django-environ)
+│   │   ├── urls.py
+│   │   ├── wsgi.py
+│   │   └── asgi.py
+│   ├── core/             # Shared utilities
+│   │   ├── mixins.py     # TenantMixin, TimeStampedMixin
+│   │   └── apps.py
+│   ├── tenants/          # Tenant model and middleware
+│   │   ├── models.py     # Tenant (name, slug, plan, active)
+│   │   ├── middleware.py # TenantMiddleware (injects request.tenant)
+│   │   ├── admin.py
+│   │   └── tests/
+│   ├── manage.py
+│   └── requirements.txt
+├── frontend/
+│   └── Dockerfile
+├── docs/
+│   ├── ARCHITECTURE.md   # This file
+│   └── plans/            # Implementation plans per ClickUp task
+├── docker-compose.yml
+├── .env.example
+└── .env                  # Local only, not committed
+```
+
+## Key Patterns
+
+### Abstract Mixins (core/mixins.py)
+
+All tenant-scoped models inherit from `TenantMixin` which provides the `tenant` ForeignKey. `TimeStampedMixin` provides `created_at` and `updated_at`.
+
+```python
+class Product(TenantMixin, TimeStampedMixin):
+    name = models.CharField(max_length=255)
+    # tenant, created_at, updated_at are inherited
+```
+
+### Tenant Middleware
+
+`TenantMiddleware` runs after `AuthenticationMiddleware`. It injects `request.tenant` from the authenticated user's tenant FK. Returns `None` for anonymous users or users without a tenant.
+
+### Environment Configuration
+
+All sensitive and environment-specific values are read via `django-environ` from `.env`. See `.env.example` for available variables.
+
+## Apps
+
+| App | Status | Description |
+|-----|--------|-------------|
+| `core` | Implemented | Shared mixins and utilities |
+| `tenants` | Implemented | Tenant model, middleware, admin |
+| `accounts` | Pending | Custom User model with roles |
+| `catalog` | Pending | Products and categories |
+| `blog` | Pending | Posts and news |
+| `api` | Pending | REST endpoints |
+| `billing` | Pending | Plans, subscriptions, API keys |
+
+## Decisions
+
+| Decision | Rationale |
+|----------|-----------|
+| Shared DB, tenant FK | Simpler than schema-per-tenant; sufficient for initial scale |
+| `django-environ` | Clean env-based config, supports DATABASE_URL |
+| Lazy FK in TenantMixin (`"tenants.Tenant"`) | Avoids circular imports, works with Django's lazy loading |
+| Django 6.0 | Latest stable version at project init |
+| Tenant.slug auto-generated | Slugify from name on save, allows custom override |
+| TenantMiddleware after Auth | Needs authenticated user to resolve tenant |

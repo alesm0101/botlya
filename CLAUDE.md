@@ -28,13 +28,19 @@
 - React Testing Library
 - Playwright
 
-## Frontend
-- When working with frontend files (.ts, .tsx, .css, .js, .jsx), follow the instructions from `/frontend-guide`.
+## Development Guides
+- When working with backend files (.py), follow the instructions from `/_backend-guide`.
+- When working with frontend files (.ts, .tsx, .css, .js, .jsx), follow the instructions from `/_frontend-guide`.
 
 ## Git
 
 - All commits MUST follow the [Conventional Commits](https://www.conventionalcommits.org/) format: `type(scope): description` (e.g., `feat: add user model`, `fix(auth): resolve login redirect`, `docs: update README`).
 - Common types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `ci`, `build`, `perf`.
+
+## Documentation
+
+- **`docs/plans/`** — Implementation plans for each ClickUp task. These serve as LLM context for future sessions. Always read existing plans before starting a new task to understand prior decisions and project state.
+- **`docs/ARCHITECTURE.md`** — Living document with technical decisions, project structure, and patterns. Must be updated whenever a task introduces architectural changes (new apps, models, middleware, etc.).
 
 ## Permissions
 - Whenever the user approves a tool permission, automatically add it to `.claude/settings.local.json` under `permissions.allow` so it won't be requested again in future sessions.
