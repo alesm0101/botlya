@@ -29,6 +29,10 @@ botlya/
 │   │   ├── middleware.py # TenantMiddleware (injects request.tenant)
 │   │   ├── admin.py      # TenantProfile inline, TenantBranch admin
 │   │   └── tests/
+│   ├── accounts/         # Custom User model with roles
+│   │   ├── models.py     # User (AbstractUser + tenant, role, branch)
+│   │   ├── admin.py      # UserAdmin with tenant/role fields
+│   │   └── tests/
 │   ├── manage.py
 │   └── requirements.txt
 ├── frontend/
@@ -67,7 +71,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 |-----|--------|-------------|
 | `core` | Implemented | Shared mixins and utilities |
 | `tenants` | Implemented | Tenant model, middleware, admin |
-| `accounts` | Pending | Custom User model with roles |
+| `accounts` | Implemented | Custom User model with roles, tenant, branch |
 | `catalog` | Pending | Products and categories |
 | `blog` | Pending | Posts and news |
 | `api` | Pending | REST endpoints |
@@ -85,4 +89,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | TenantMiddleware after Auth | Needs authenticated user to resolve tenant |
 | TenantProfile (OneToOne) | Unique business data (tax_id, fiscal_address, logo) separated from core Tenant model |
 | TenantBranch (FK) | Supports both physical branches and internal departments via `type` field |
-| User → TenantBranch (planned) | Optional FK to associate users with a branch/department (task 03) |
+| User.tenant nullable | Platform superusers exist without a tenant |
+| User.branch optional (SET_NULL) | Users can be associated with a branch/department |
+| AUTH_USER_MODEL = accounts.User | Custom user from the start, avoids mid-project migration issues |
+| Django Allauth | Handles authentication, email verification, social auth |
