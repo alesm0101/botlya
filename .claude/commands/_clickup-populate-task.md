@@ -6,6 +6,10 @@ description: Crea o actualiza tareas en ClickUp
 
 Crea o actualiza una tarea en ClickUp basándose en el contexto del proyecto actual.
 
+## Idioma
+
+Todo el contenido creado o editado en ClickUp (títulos, descripciones, comentarios) DEBE estar en inglés, independientemente del idioma en que el usuario haga la petición.
+
 ## Instrucciones
 
 Cuando el usuario invoque este skill, sigue estos pasos:

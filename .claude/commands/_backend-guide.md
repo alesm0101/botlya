@@ -1,20 +1,20 @@
 ---
-description: Backend development guidelines for Django
+description: Guía de desarrollo backend para Django
 ---
 
 # Backend Guide
 
 ## Testing
 
-- Every new model, view, serializer, and middleware MUST have corresponding tests.
-- Use Django's `TestCase` for database-dependent tests and `SimpleTestCase` for unit tests.
-- Test files go in a `tests/` directory inside each app (e.g., `tenants/tests/test_models.py`).
-- Use factories or `setUp` methods to create test data — avoid fixtures.
-- Run tests with: `docker compose exec backend python manage.py test`
+- Todo nuevo modelo, vista, serializer y middleware DEBE tener tests correspondientes.
+- Usar `TestCase` de Django para tests que dependen de la base de datos y `SimpleTestCase` para tests unitarios.
+- Los archivos de tests van en un directorio `tests/` dentro de cada app (e.g., `tenants/tests/test_models.py`).
+- Usar factories o métodos `setUp` para crear datos de prueba — evitar fixtures.
+- Ejecutar tests con: `docker compose exec backend python manage.py test`
 
-## Code Conventions
+## Convenciones de código
 
-- Use Django's class-based views and DRF ViewSets.
-- All models that belong to a tenant MUST inherit from `TenantMixin` (from `core.mixins`).
-- All models SHOULD inherit from `TimeStampedMixin` unless there's a specific reason not to.
-- Register all models in `admin.py`.
+- Usar vistas basadas en clases de Django y ViewSets de DRF.
+- Todos los modelos que pertenezcan a un tenant DEBEN heredar de `TenantMixin` (de `core.mixins`).
+- Todos los modelos DEBERÍAN heredar de `TimeStampedMixin` salvo que haya una razón específica para no hacerlo.
+- Registrar todos los modelos en `admin.py`.
