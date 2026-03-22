@@ -35,7 +35,7 @@ Los estados válidos del workflow son:
 - `READY FOR QA`
 
 **Cerrada:**
-- `COMPLETE`
+- `COMPLETED`
 
 ### 3. Crear o Actualizar
 
