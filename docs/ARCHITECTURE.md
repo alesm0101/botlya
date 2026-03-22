@@ -39,6 +39,10 @@ botlya/
 │   │   ├── models.py     # Category, Product, ProductImage
 │   │   ├── admin.py      # ProductImage inline in ProductAdmin
 │   │   └── tests/
+│   ├── pages/            # Hierarchical static pages with blocks
+│   │   ├── models.py     # Page, PageBlock
+│   │   ├── admin.py      # Page admin with PageBlock inline
+│   │   └── tests/
 │   ├── blog/             # Blog posts and categories
 │   │   ├── models.py     # PostCategory, Post
 │   │   ├── admin.py      # Post admin with filters
@@ -91,7 +95,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | `tenants` | Implemented | Tenant model, middleware, admin |
 | `accounts` | Implemented | Custom User model with roles, tenant, branch |
 | `products` | Implemented | Products, categories, and product images |
-| `pages` | Pending | Hierarchical static pages (self-referential parent-child tree) |
+| `pages` | Implemented | Hierarchical static pages with block-based content (Page + PageBlock) |
 | `blog` | Implemented | Blog posts with categories, featured flag, and scheduled publishing |
 | `api` | Pending | REST endpoints |
 | `billing` | Pending | Plans, subscriptions, API keys |
@@ -116,7 +120,8 @@ All sensitive and environment-specific values are read via `django-environ` from
 | ProductImage as separate model | Supports multiple images per product with ordering and cover flag |
 | Slug unique per tenant (Category, Product) | Same slug allowed across different tenants |
 | Pages separate from Blog | Pages are hierarchical/static (navigation), Blog is chronological (feed) — different query patterns and admin UX |
-| Page.parent self-referential FK | Enables unlimited nesting depth for page trees per tenant |
+| Page.parent self-referential FK (SET_NULL) | Enables unlimited nesting depth; children become root pages if parent is deleted |
+| PageBlock with JSONField + ImageField | Block-based content system — flexible JSON per block type, Django-managed image uploads |
 | Blog PostCategory separate from Product Category | Different domains (tech/news vs electronics/clothing), keeps apps independent |
 | Post.status choices (draft/published/scheduled) | More flexible than boolean is_published, supports scheduled publishing |
 | Post.author optional (SET_NULL) | Posts survive user deletion |

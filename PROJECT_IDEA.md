@@ -25,6 +25,14 @@ Each client gets:
 - Stock
 - Status (active/inactive)
 
+### Pages (block-based static content)
+
+- Hierarchical page tree (unlimited nesting)
+- Block-based content (text, image, hero, gallery, etc.)
+- Each block has a type, JSON content, and optional image
+- SEO metadata (meta_title, meta_description)
+- Per-tenant page trees
+
 ### Blog / News
 
 - Categories
@@ -73,6 +81,7 @@ botlya/
 ├── accounts/         # Users and roles
 ├── tenants/          # Client / company info
 ├── products/         # Products and categories
+├── pages/            # Hierarchical static pages with blocks
 ├── blog/             # Posts, news
 ├── api/              # REST endpoints
 ├── billing/          # Plans, subscriptions, Stripe payments
@@ -161,6 +170,7 @@ class APIKey(models.Model):
 ## 4. REST API (Django REST Framework)
 
 - `/api/products/` → Product listing and CRUD filtered by tenant
+- `/api/pages/` → Page tree and blocks
 - `/api/posts/` → Post listing and CRUD
 - `/api/news/latest/` → Latest news
 
