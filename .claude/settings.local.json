@@ -28,7 +28,9 @@
       "Bash(gh auth:*)",
       "Bash(sudo pmset:*)",
       "mcp__clickup__update_task",
-      "Bash(gh pr:*)"
+      "Bash(gh pr:*)",
+      "mcp__clickup__get_subtasks",
+      "mcp__clickup__search_tasks"
     ]
   }
 }
