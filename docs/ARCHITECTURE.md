@@ -37,6 +37,10 @@ botlya/
 │   │   ├── models.py     # Category, Product, ProductImage
 │   │   ├── admin.py      # ProductImage inline in ProductAdmin
 │   │   └── tests/
+│   ├── blog/             # Blog posts and categories
+│   │   ├── models.py     # PostCategory, Post
+│   │   ├── admin.py      # Post admin with filters
+│   │   └── tests/
 │   ├── manage.py
 │   └── requirements.txt
 ├── frontend/
@@ -78,7 +82,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | `accounts` | Implemented | Custom User model with roles, tenant, branch |
 | `products` | Implemented | Products, categories, and product images |
 | `pages` | Pending | Hierarchical static pages (self-referential parent-child tree) |
-| `blog` | Pending | Posts and news |
+| `blog` | Implemented | Blog posts with categories, featured flag, and scheduled publishing |
 | `api` | Pending | REST endpoints |
 | `billing` | Pending | Plans, subscriptions, API keys |
 
@@ -103,3 +107,6 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Slug unique per tenant (Category, Product) | Same slug allowed across different tenants |
 | Pages separate from Blog | Pages are hierarchical/static (navigation), Blog is chronological (feed) — different query patterns and admin UX |
 | Page.parent self-referential FK | Enables unlimited nesting depth for page trees per tenant |
+| Blog PostCategory separate from Product Category | Different domains (tech/news vs electronics/clothing), keeps apps independent |
+| Post.status choices (draft/published/scheduled) | More flexible than boolean is_published, supports scheduled publishing |
+| Post.author optional (SET_NULL) | Posts survive user deletion |
