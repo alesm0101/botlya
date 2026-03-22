@@ -33,6 +33,10 @@ botlya/
 │   │   ├── models.py     # User (AbstractUser + tenant, role, branch)
 │   │   ├── admin.py      # UserAdmin with tenant/role fields
 │   │   └── tests/
+│   ├── products/         # Products, categories, images
+│   │   ├── models.py     # Category, Product, ProductImage
+│   │   ├── admin.py      # ProductImage inline in ProductAdmin
+│   │   └── tests/
 │   ├── manage.py
 │   └── requirements.txt
 ├── frontend/
@@ -72,7 +76,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | `core` | Implemented | Shared mixins and utilities |
 | `tenants` | Implemented | Tenant model, middleware, admin |
 | `accounts` | Implemented | Custom User model with roles, tenant, branch |
-| `catalog` | Pending | Products and categories |
+| `products` | Implemented | Products, categories, and product images |
 | `blog` | Pending | Posts and news |
 | `api` | Pending | REST endpoints |
 | `billing` | Pending | Plans, subscriptions, API keys |
@@ -93,3 +97,6 @@ All sensitive and environment-specific values are read via `django-environ` from
 | User.branch optional (SET_NULL) | Users can be associated with a branch/department |
 | AUTH_USER_MODEL = accounts.User | Custom user from the start, avoids mid-project migration issues |
 | Django Allauth | Handles authentication, email verification, social auth |
+| App renamed: catalog → products | More generic, covers products and menu items |
+| ProductImage as separate model | Supports multiple images per product with ordering and cover flag |
+| Slug unique per tenant (Category, Product) | Same slug allowed across different tenants |

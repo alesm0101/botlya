@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "core",
     "tenants",
     "accounts",
+    "products",
 ]
 
 SITE_ID = 1
