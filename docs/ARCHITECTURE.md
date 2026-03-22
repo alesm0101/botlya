@@ -77,6 +77,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | `tenants` | Implemented | Tenant model, middleware, admin |
 | `accounts` | Implemented | Custom User model with roles, tenant, branch |
 | `products` | Implemented | Products, categories, and product images |
+| `pages` | Pending | Hierarchical static pages (self-referential parent-child tree) |
 | `blog` | Pending | Posts and news |
 | `api` | Pending | REST endpoints |
 | `billing` | Pending | Plans, subscriptions, API keys |
@@ -100,3 +101,5 @@ All sensitive and environment-specific values are read via `django-environ` from
 | App renamed: catalog → products | More generic, covers products and menu items |
 | ProductImage as separate model | Supports multiple images per product with ordering and cover flag |
 | Slug unique per tenant (Category, Product) | Same slug allowed across different tenants |
+| Pages separate from Blog | Pages are hierarchical/static (navigation), Blog is chronological (feed) — different query patterns and admin UX |
+| Page.parent self-referential FK | Enables unlimited nesting depth for page trees per tenant |
