@@ -30,7 +30,12 @@
       "mcp__clickup__update_task",
       "Bash(gh pr:*)",
       "mcp__clickup__get_subtasks",
-      "mcp__clickup__search_tasks"
+      "mcp__clickup__search_tasks",
+      "Bash(grep -r \"español\\\\|castellano\\\\|error\\\\|advertencia\\\\|éxito\\\\|fallido\" /Users/alex/dev-projects/botlya --include=\"*.py\" --include=\"*.md\" --include=\"*.json\" --include=\"*.yml\" 2>/dev/null | grep -v \".git\" | grep -v \"node_modules\" | head -20)",
+      "Bash(find /Users/alex/dev-projects/botlya -type f \\\\\\( -name \"*.md\" -o -name \"*.py\" -o -name \"*.yml\" -o -name \"*.yaml\" -o -name \"*.json\" -o -name \"*.txt\" \\\\\\) 2>/dev/null | grep -v -E \"\\\\.git|node_modules|__pycache__|\\\\.pyc\" | wc -l)",
+      "Bash(find /Users/alex/dev-projects/botlya -name \"*.md\" -type f 2>/dev/null | grep -v \".git\")",
+      "Bash(grep -r \"Métod\\\\|metodolog\\\\|Depend\\\\|Nec\\\\|Aut\\\\|Estr\\\\|Segun\\\\|siguiente\\\\|además\\\\|incluye\\\\|importante\\\\|siempre\\\\|nunca\" /Users/alex/dev-projects/botlya --include=\"*.md\" --include=\"*.py\" 2>/dev/null | grep -v \".git\" | head -30)",
+      "Bash(grep -n \"Metodología\\\\|Dependencias\\\\|Pregunta al usuario\\\\|Estructura del plan\\\\|Notas importantes\\\\|Recibe como argumento\\\\|siguiente\\\\|Si los tests\\\\|fallan\\\\|corregir\" /Users/alex/dev-projects/botlya/.claude/commands/*.md)"
     ]
   }
 }
