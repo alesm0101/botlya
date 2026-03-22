@@ -22,8 +22,8 @@ Recibe como argumento uno de los siguientes formatos:
 1. **Leer el PR** usando `gh pr view <pr>` para obtener título, body y branch.
 2. **Extraer el ClickUp task ID** del body del PR (buscar en la sección "ClickUp Task" la URL con el ID).
 3. **Mergear el PR** con squash: `gh pr merge <pr> --squash --delete-branch`.
-4. **Actualizar main local**: `git checkout main && git pull origin main`.
-5. **Cambiar estado del ticket** en ClickUp a `completed` usando `mcp__clickup__update_task_status`.
+4. **Cambiar estado del ticket** en ClickUp a `completed` usando `mcp__clickup__update_task_status`.
+5. **Actualizar main local**: `git checkout main && git pull origin main`.
 6. **Mostrar resumen**.
 
 ### Si el argumento es una URL o ID de ClickUp:
@@ -37,6 +37,7 @@ Recibe como argumento uno de los siguientes formatos:
 ## Resumen final
 
 Mostrar:
+
 - PR mergeado (número y título)
 - Branch eliminada
 - ClickUp task ID y nuevo estado (completed)
