@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "accounts",
     "products",
     "blog",
+    "pages",
 ]
 
 SITE_ID = 1

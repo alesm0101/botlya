@@ -1,0 +1,240 @@
+from django.test import TestCase
+
+from pages.models import Page, PageBlock
+from tenants.models import Tenant
+
+
+class PageModelTest(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Acme Corp")
+
+    def test_create_page(self):
+        page = Page.objects.create(tenant=self.tenant, title="About Us")
+        self.assertEqual(page.title, "About Us")
+        self.assertEqual(page.slug, "about-us")
+        self.assertTrue(page.active)
+        self.assertIsNone(page.parent)
+
+    def test_slug_auto_generated(self):
+        page = Page.objects.create(tenant=self.tenant, title="Our Team & Values")
+        self.assertEqual(page.slug, "our-team-values")
+
+    def test_slug_not_overwritten(self):
+        page = Page.objects.create(
+            tenant=self.tenant, title="About", slug="custom-slug"
+        )
+        self.assertEqual(page.slug, "custom-slug")
+
+    def test_str_representation(self):
+        page = Page.objects.create(tenant=self.tenant, title="Contact")
+        self.assertEqual(str(page), "Contact")
+
+    def test_subtitle_optional(self):
+        page = Page.objects.create(tenant=self.tenant, title="Home")
+        self.assertEqual(page.subtitle, "")
+
+    def test_subtitle_set(self):
+        page = Page.objects.create(
+            tenant=self.tenant, title="Home", subtitle="Welcome to our site"
+        )
+        self.assertEqual(page.subtitle, "Welcome to our site")
+
+    def test_parent_child_hierarchy(self):
+        parent = Page.objects.create(tenant=self.tenant, title="About Us")
+        child = Page.objects.create(
+            tenant=self.tenant, title="Team", parent=parent
+        )
+        self.assertEqual(child.parent, parent)
+        self.assertEqual(parent.children.count(), 1)
+        self.assertEqual(parent.children.first(), child)
+
+    def test_multilevel_hierarchy(self):
+        root = Page.objects.create(tenant=self.tenant, title="About")
+        level1 = Page.objects.create(
+            tenant=self.tenant, title="Team", parent=root
+        )
+        level2 = Page.objects.create(
+            tenant=self.tenant, title="Engineering", parent=level1
+        )
+        level3 = Page.objects.create(
+            tenant=self.tenant, title="Backend", parent=level2
+        )
+        self.assertEqual(level3.parent, level2)
+        self.assertEqual(level2.parent, level1)
+        self.assertEqual(level1.parent, root)
+        self.assertIsNone(root.parent)
+
+    def test_parent_deletion_sets_null(self):
+        parent = Page.objects.create(tenant=self.tenant, title="About")
+        child = Page.objects.create(
+            tenant=self.tenant, title="Team", parent=parent
+        )
+        parent.delete()
+        child.refresh_from_db()
+        self.assertIsNone(child.parent)
+
+    def test_same_slug_different_parents(self):
+        about = Page.objects.create(
+            tenant=self.tenant, title="About", slug="about"
+        )
+        services = Page.objects.create(
+            tenant=self.tenant, title="Services", slug="services"
+        )
+        Page.objects.create(
+            tenant=self.tenant, title="Team", slug="team", parent=about
+        )
+        team2 = Page.objects.create(
+            tenant=self.tenant, title="Team", slug="team", parent=services
+        )
+        self.assertEqual(team2.slug, "team")
+
+    def test_same_slug_different_tenants(self):
+        tenant2 = Tenant.objects.create(name="Other Corp")
+        Page.objects.create(tenant=self.tenant, title="About", slug="about")
+        page2 = Page.objects.create(tenant=tenant2, title="About", slug="about")
+        self.assertEqual(page2.slug, "about")
+
+    def test_ordering_by_order_then_title(self):
+        Page.objects.create(tenant=self.tenant, title="Zebra", order=1)
+        Page.objects.create(tenant=self.tenant, title="Alpha", order=0)
+        Page.objects.create(tenant=self.tenant, title="Beta", order=0)
+        pages = list(
+            Page.objects.filter(tenant=self.tenant).values_list("title", flat=True)
+        )
+        self.assertEqual(pages, ["Alpha", "Beta", "Zebra"])
+
+    def test_meta_fields_optional(self):
+        page = Page.objects.create(tenant=self.tenant, title="Home")
+        self.assertEqual(page.meta_title, "")
+        self.assertEqual(page.meta_description, "")
+
+    def test_meta_fields_set(self):
+        page = Page.objects.create(
+            tenant=self.tenant,
+            title="Home",
+            meta_title="Home | Acme Corp",
+            meta_description="Welcome to Acme Corp website.",
+        )
+        self.assertEqual(page.meta_title, "Home | Acme Corp")
+        self.assertEqual(page.meta_description, "Welcome to Acme Corp website.")
+
+    def test_default_active_is_true(self):
+        page = Page.objects.create(tenant=self.tenant, title="Draft Page")
+        self.assertTrue(page.active)
+
+    def test_inactive_page(self):
+        page = Page.objects.create(
+            tenant=self.tenant, title="Hidden Page", active=False
+        )
+        self.assertFalse(page.active)
+
+
+class PageBlockModelTest(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.page = Page.objects.create(tenant=self.tenant, title="About Us")
+
+    def test_create_text_block(self):
+        block = PageBlock.objects.create(
+            page=self.page,
+            block_type="text",
+            content={"body": "<p>About us content</p>"},
+            order=0,
+        )
+        self.assertEqual(block.block_type, "text")
+        self.assertEqual(block.content["body"], "<p>About us content</p>")
+
+    def test_create_image_block(self):
+        block = PageBlock.objects.create(
+            page=self.page,
+            block_type="image",
+            content={"alt": "Team photo", "caption": "Our team"},
+            image="pages/blocks/team.jpg",
+            order=1,
+        )
+        self.assertEqual(block.block_type, "image")
+        self.assertEqual(block.content["alt"], "Team photo")
+        self.assertTrue(block.image)
+
+    def test_create_hero_block(self):
+        block = PageBlock.objects.create(
+            page=self.page,
+            block_type="hero",
+            content={"title": "Welcome", "body": "Short intro"},
+            image="pages/blocks/hero.jpg",
+            order=0,
+        )
+        self.assertEqual(block.block_type, "hero")
+        self.assertEqual(block.content["title"], "Welcome")
+
+    def test_image_optional(self):
+        block = PageBlock.objects.create(
+            page=self.page,
+            block_type="text",
+            content={"body": "No image needed"},
+        )
+        self.assertFalse(block.image)
+
+    def test_content_default_empty_dict(self):
+        block = PageBlock.objects.create(
+            page=self.page,
+            block_type="text",
+        )
+        self.assertEqual(block.content, {})
+
+    def test_str_representation(self):
+        block = PageBlock.objects.create(
+            page=self.page,
+            block_type="text",
+            content={"body": "Content"},
+            order=0,
+        )
+        self.assertEqual(str(block), "About Us - Text (0)")
+
+    def test_ordering_by_order(self):
+        PageBlock.objects.create(
+            page=self.page, block_type="text", content={"body": "Second"}, order=2
+        )
+        PageBlock.objects.create(
+            page=self.page, block_type="hero", content={"title": "First"}, order=1
+        )
+        blocks = list(self.page.blocks.values_list("order", flat=True))
+        self.assertEqual(blocks, [1, 2])
+
+    def test_page_deletion_cascades_blocks(self):
+        PageBlock.objects.create(
+            page=self.page, block_type="text", content={"body": "Content"}
+        )
+        PageBlock.objects.create(
+            page=self.page, block_type="image", image="pages/blocks/img.jpg"
+        )
+        self.page.delete()
+        self.assertEqual(PageBlock.objects.count(), 0)
+
+    def test_multiple_blocks_per_page(self):
+        PageBlock.objects.create(
+            page=self.page, block_type="hero", content={"title": "Welcome"}, order=0
+        )
+        PageBlock.objects.create(
+            page=self.page, block_type="text", content={"body": "Intro"}, order=1
+        )
+        PageBlock.objects.create(
+            page=self.page, block_type="image", image="pages/blocks/img.jpg", order=2
+        )
+        self.assertEqual(self.page.blocks.count(), 3)
+
+    def test_blocks_related_name(self):
+        PageBlock.objects.create(
+            page=self.page, block_type="text", content={"body": "Test"}, order=0
+        )
+        self.assertEqual(self.page.blocks.count(), 1)
+
+    def test_gallery_block_type(self):
+        block = PageBlock.objects.create(
+            page=self.page,
+            block_type="gallery",
+            content={"images": ["/media/1.jpg", "/media/2.jpg"]},
+            order=0,
+        )
+        self.assertEqual(block.block_type, "gallery")
+        self.assertEqual(len(block.content["images"]), 2)
