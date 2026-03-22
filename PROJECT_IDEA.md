@@ -72,7 +72,7 @@ botlya/
 ├── core/             # Global config, middleware, utils
 ├── accounts/         # Users and roles
 ├── tenants/          # Client / company info
-├── catalog/          # Products and categories
+├── products/         # Products and categories
 ├── blog/             # Posts, news
 ├── api/              # REST endpoints
 ├── billing/          # Plans, subscriptions, Stripe payments
