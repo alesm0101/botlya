@@ -23,6 +23,8 @@ botlya/
 │   │   └── asgi.py
 │   ├── core/             # Shared utilities
 │   │   ├── mixins.py     # TenantMixin, TimeStampedMixin
+│   │   ├── permissions.py # DRF role-based permissions
+│   │   ├── viewsets.py   # TenantViewSetMixin
 │   │   └── apps.py
 │   ├── tenants/          # Tenant model, profile, branches, middleware
 │   │   ├── models.py     # Tenant, TenantProfile, TenantBranch
@@ -69,6 +71,14 @@ class Product(TenantMixin, TimeStampedMixin):
 
 `TenantMiddleware` runs after `AuthenticationMiddleware`. It injects `request.tenant` from the authenticated user's tenant FK. Returns `None` for anonymous users or users without a tenant.
 
+### Role-Based Permissions (core/permissions.py)
+
+DRF permission classes based on user roles. Hierarchy: `IsSuperAdmin` (platform-level, no tenant) > `IsTenantAdmin` (superadmin/admin) > `IsTenantEditor` (+editor) > `IsTenantViewer` (all roles) > `IsTenantMember` (any authenticated user with a tenant).
+
+### TenantViewSetMixin (core/viewsets.py)
+
+Mixin for DRF ViewSets that enforces tenant isolation. `get_queryset()` auto-filters by `request.tenant`, `perform_create()` auto-sets the tenant. Returns 403 if user has no tenant.
+
 ### Environment Configuration
 
 All sensitive and environment-specific values are read via `django-environ` from `.env`. See `.env.example` for available variables.
@@ -77,7 +87,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 
 | App | Status | Description |
 |-----|--------|-------------|
-| `core` | Implemented | Shared mixins and utilities |
+| `core` | Implemented | Shared mixins, permissions, and viewset utilities |
 | `tenants` | Implemented | Tenant model, middleware, admin |
 | `accounts` | Implemented | Custom User model with roles, tenant, branch |
 | `products` | Implemented | Products, categories, and product images |
@@ -110,3 +120,5 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Blog PostCategory separate from Product Category | Different domains (tech/news vs electronics/clothing), keeps apps independent |
 | Post.status choices (draft/published/scheduled) | More flexible than boolean is_published, supports scheduled publishing |
 | Post.author optional (SET_NULL) | Posts survive user deletion |
+| IsSuperAdmin = platform staff without tenant | Distinct from tenant's "superadmin" role — platform vs tenant scope |
+| TenantViewSetMixin for all tenant-scoped ViewSets | Centralizes tenant filtering and auto-assignment, prevents data leaks |
