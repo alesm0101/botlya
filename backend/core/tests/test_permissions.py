@@ -74,6 +74,13 @@ class IsTenantMemberTest(PermissionTestBase):
         request = self._make_request(user)
         self.assertFalse(self.permission.has_permission(request, None))
 
+    def test_staff_without_tenant_bypasses(self):
+        user = User.objects.create_user(
+            username="staff", password="test", is_staff=True
+        )
+        request = self._make_request(user)
+        self.assertTrue(self.permission.has_permission(request, None))
+
 
 class IsTenantAdminTest(PermissionTestBase):
     def setUp(self):
@@ -107,6 +114,13 @@ class IsTenantAdminTest(PermissionTestBase):
         )
         request = self._make_request(user)
         self.assertFalse(self.permission.has_permission(request, None))
+
+    def test_staff_without_tenant_bypasses(self):
+        user = User.objects.create_user(
+            username="staff", password="test", is_staff=True
+        )
+        request = self._make_request(user)
+        self.assertTrue(self.permission.has_permission(request, None))
 
 
 class IsTenantEditorTest(PermissionTestBase):
@@ -142,6 +156,13 @@ class IsTenantEditorTest(PermissionTestBase):
         request = self._make_request(user)
         self.assertFalse(self.permission.has_permission(request, None))
 
+    def test_staff_without_tenant_bypasses(self):
+        user = User.objects.create_user(
+            username="staff", password="test", is_staff=True
+        )
+        request = self._make_request(user)
+        self.assertTrue(self.permission.has_permission(request, None))
+
 
 class IsTenantViewerTest(PermissionTestBase):
     def setUp(self):
@@ -163,3 +184,10 @@ class IsTenantViewerTest(PermissionTestBase):
         user = User.objects.create_user(username="no_tenant", password="test")
         request = self._make_request(user)
         self.assertFalse(self.permission.has_permission(request, None))
+
+    def test_staff_without_tenant_bypasses(self):
+        user = User.objects.create_user(
+            username="staff", password="test", is_staff=True
+        )
+        request = self._make_request(user)
+        self.assertTrue(self.permission.has_permission(request, None))

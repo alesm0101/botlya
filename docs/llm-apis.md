@@ -13,6 +13,14 @@
 - [Pages API](../backend/pages/llm-api.md) — Pages (hierarchical), Page Blocks
 - [Blog API](../backend/blog/llm-api.md) — Post Categories, Posts, Featured, Latest
 
+## Staff Bypass
+
+Django staff users (`is_staff=True`) without a tenant can access all API endpoints:
+- **GET**: returns data from ALL tenants (no filter), or filter by `?tenant=<id>`
+- **POST/PUT/PATCH**: requires `?tenant=<id>` query param (400 if missing)
+- **DELETE**: requires `?tenant=<id>` query param
+- Non-staff users without a tenant still get 403
+
 ## Permission Levels
 
 | Permission | Roles allowed | Used for |
