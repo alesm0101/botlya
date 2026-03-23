@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "blog",
     "pages",
     "api",
+    "billing",
 ]
 
 SITE_ID = 1
@@ -133,6 +134,10 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 20,
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",
+        "billing.authentication.APIKeyAuthentication",
+    ],
+    "DEFAULT_THROTTLE_CLASSES": [
+        "billing.throttling.PlanRateThrottle",
     ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }

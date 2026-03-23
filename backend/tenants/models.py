@@ -7,7 +7,6 @@ from core.mixins import TenantMixin, TimeStampedMixin
 class Tenant(TimeStampedMixin):
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True, blank=True)
-    plan = models.CharField(max_length=50, default="starter")
     active = models.BooleanField(default=True)
 
     class Meta:

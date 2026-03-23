@@ -10,8 +10,8 @@ class TenantProfileInline(admin.StackedInline):
 
 @admin.register(Tenant)
 class TenantAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug", "plan", "active", "created_at")
-    list_filter = ("active", "plan")
+    list_display = ("name", "slug", "active", "created_at")
+    list_filter = ("active",)
     search_fields = ("name", "slug")
     prepopulated_fields = {"slug": ("name",)}
     inlines = [TenantProfileInline]

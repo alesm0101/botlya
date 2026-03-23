@@ -43,6 +43,13 @@ botlya/
 │   │   ├── models.py     # Page, PageBlock
 │   │   ├── admin.py      # Page admin with PageBlock inline
 │   │   └── tests/
+│   ├── billing/          # Plans, subscriptions, API keys
+│   │   ├── models.py     # Plan, Subscription, APIKey
+│   │   ├── authentication.py # APIKeyAuthentication
+│   │   ├── throttling.py # PlanRateThrottle
+│   │   ├── limits.py     # Plan limit validation
+│   │   ├── admin.py
+│   │   └── tests/
 │   ├── api/              # REST API endpoints
 │   │   ├── serializers.py # All DRF serializers
 │   │   ├── viewsets.py   # All viewsets with tenant isolation
@@ -103,7 +110,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | `pages` | Implemented | Hierarchical static pages with block-based content (Page + PageBlock) |
 | `blog` | Implemented | Blog posts with categories, featured flag, and scheduled publishing |
 | `api` | Implemented | REST endpoints with DRF, drf-spectacular docs, nested routers |
-| `billing` | Pending | Plans, subscriptions, API keys |
+| `billing` | Implemented | Plans, subscriptions, API keys, rate limiting, plan limits |
 
 ## Decisions
 
@@ -133,6 +140,10 @@ All sensitive and environment-specific values are read via `django-environ` from
 | IsSuperAdmin = platform staff without tenant | Distinct from tenant's "superadmin" role — platform vs tenant scope |
 | TenantViewSetMixin for all tenant-scoped ViewSets | Centralizes tenant filtering and auto-assignment, prevents data leaks |
 | Staff bypass on permissions and viewsets | `is_staff` users bypass tenant checks; see all data or filter by `?tenant=<id>` |
+| Tenant.plan moved to Subscription model | Plan is now a FK via Subscription (OneToOne to Tenant), not a CharField on Tenant |
+| APIKeyAuthentication (Bearer token) | API keys authenticate requests and set request.tenant from the key's tenant |
+| PlanRateThrottle | Throttles API requests per month based on tenant's subscription plan limits |
+| Plan limits via check_plan_limit() | Utility function to validate resource counts against plan limits before create |
 | Centralized API app | All serializers, viewsets, and URLs in one app for cohesion |
 | TenantPermissionMixin (action-based) | Read=IsTenantViewer, Create/Update=IsTenantEditor, Delete=IsTenantAdmin |
 | drf-nested-routers for child resources | ProductImages and PageBlocks are nested under their parent |

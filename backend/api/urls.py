@@ -4,13 +4,16 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_nested.routers import NestedDefaultRouter
 
 from .viewsets import (
+    APIKeyViewSet,
     CategoryViewSet,
     PageBlockViewSet,
     PageViewSet,
+    PlanViewSet,
     PostCategoryViewSet,
     PostViewSet,
     ProductImageViewSet,
     ProductViewSet,
+    SubscriptionViewSet,
 )
 
 # Products
@@ -33,6 +36,12 @@ blog_router = DefaultRouter()
 blog_router.register("categories", PostCategoryViewSet, basename="post-category")
 blog_router.register("posts", PostViewSet, basename="post")
 
+# Billing
+billing_router = DefaultRouter()
+billing_router.register("plans", PlanViewSet, basename="plan")
+billing_router.register("subscription", SubscriptionViewSet, basename="subscription")
+billing_router.register("api-keys", APIKeyViewSet, basename="api-key")
+
 urlpatterns = [
     # Products
     path("products/", include(products_router.urls)),
@@ -42,6 +51,8 @@ urlpatterns = [
     path("pages/", include(pages_nested_router.urls)),
     # Blog
     path("blog/", include(blog_router.urls)),
+    # Billing
+    path("billing/", include(billing_router.urls)),
     # Schema & Docs
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
