@@ -1,10 +1,12 @@
 from django.contrib import admin
 
+from core.admin import TenantAdminMixin
+
 from .models import Category, Product, ProductImage
 
 
 @admin.register(Category)
-class CategoryAdmin(admin.ModelAdmin):
+class CategoryAdmin(TenantAdminMixin, admin.ModelAdmin):
     list_display = ("name", "slug", "tenant", "created_at")
     list_filter = ("tenant",)
     search_fields = ("name", "slug")
@@ -17,7 +19,7 @@ class ProductImageInline(admin.TabularInline):
 
 
 @admin.register(Product)
-class ProductAdmin(admin.ModelAdmin):
+class ProductAdmin(TenantAdminMixin, admin.ModelAdmin):
     list_display = ("name", "slug", "category", "price", "stock", "active", "tenant")
     list_filter = ("active", "tenant", "category")
     search_fields = ("name", "slug", "description")

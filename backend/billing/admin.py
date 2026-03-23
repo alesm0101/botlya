@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from core.admin import TenantAdminMixin
+
 from .models import APIKey, Plan, Subscription
 
 
@@ -21,7 +23,7 @@ class SubscriptionAdmin(admin.ModelAdmin):
 
 
 @admin.register(APIKey)
-class APIKeyAdmin(admin.ModelAdmin):
+class APIKeyAdmin(TenantAdminMixin, admin.ModelAdmin):
     list_display = ("name", "key", "tenant", "active", "last_used_at", "created_at")
     list_filter = ("active", "tenant")
     search_fields = ("name", "key")
