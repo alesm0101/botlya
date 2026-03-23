@@ -12,6 +12,7 @@
 - [Products API](../backend/products/llm-api.md) — Categories, Products, Product Images
 - [Pages API](../backend/pages/llm-api.md) — Pages (hierarchical), Page Blocks
 - [Blog API](../backend/blog/llm-api.md) — Post Categories, Posts, Featured, Latest
+- [Billing API](../backend/billing/llm-api.md) — Plans, Subscription, API Keys, Rate Limiting
 
 ## Staff Bypass
 

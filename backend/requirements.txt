@@ -6,3 +6,4 @@ django-allauth>=65.0,<66
 Pillow>=11.0,<12
 drf-nested-routers>=0.94,<1
 drf-spectacular>=0.28,<1
+stripe>=14,<15

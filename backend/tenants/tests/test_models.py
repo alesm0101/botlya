@@ -8,7 +8,6 @@ class TenantModelTest(TestCase):
         tenant = Tenant.objects.create(name="Acme Corp")
         self.assertEqual(tenant.name, "Acme Corp")
         self.assertEqual(tenant.slug, "acme-corp")
-        self.assertEqual(tenant.plan, "starter")
         self.assertTrue(tenant.active)
 
     def test_slug_auto_generated(self):

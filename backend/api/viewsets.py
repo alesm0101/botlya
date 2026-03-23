@@ -2,8 +2,10 @@ from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
+from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory
 from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
 from core.viewsets import TenantViewSetMixin
@@ -11,13 +13,16 @@ from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
 
 from .serializers import (
+    APIKeySerializer,
     CategorySerializer,
     PageBlockSerializer,
     PageSerializer,
+    PlanSerializer,
     PostCategorySerializer,
     PostSerializer,
     ProductImageSerializer,
     ProductSerializer,
+    SubscriptionSerializer,
 )
 
 
@@ -153,3 +158,32 @@ class PostViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
         posts = self.get_queryset().filter(status="published").order_by("-published_at")[:10]
         serializer = self.get_serializer(posts, many=True)
         return Response(serializer.data)
+
+
+# Billing
+
+class PlanViewSet(ReadOnlyModelViewSet):
+    queryset = Plan.objects.filter(active=True)
+    serializer_class = PlanSerializer
+    permission_classes = [AllowAny]
+    pagination_class = None
+
+
+class SubscriptionViewSet(TenantViewSetMixin, ReadOnlyModelViewSet):
+    queryset = Subscription.objects.all()
+    serializer_class = SubscriptionSerializer
+    permission_classes = [IsTenantViewer]
+
+    def get_queryset(self):
+        tenant = getattr(self.request, "tenant", None)
+        if tenant is None:
+            if self.request.user and self.request.user.is_staff:
+                return Subscription.objects.all()
+            return Subscription.objects.none()
+        return Subscription.objects.filter(tenant=tenant)
+
+
+class APIKeyViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
+    queryset = APIKey.objects.all()
+    serializer_class = APIKeySerializer
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]

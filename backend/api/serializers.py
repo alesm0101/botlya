@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory
 from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
@@ -75,3 +76,36 @@ class PostSerializer(serializers.ModelSerializer):
             "created_at", "updated_at",
         ]
         read_only_fields = ["slug", "author", "created_at", "updated_at"]
+
+
+# Billing
+
+class PlanSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Plan
+        fields = [
+            "id", "name", "price_monthly", "max_products", "max_posts",
+            "max_pages", "max_users", "max_api_requests_per_month", "active",
+        ]
+
+
+class SubscriptionSerializer(serializers.ModelSerializer):
+    plan_name = serializers.CharField(source="plan.name", read_only=True)
+
+    class Meta:
+        model = Subscription
+        fields = [
+            "id", "plan", "plan_name", "status", "stripe_customer_id",
+            "stripe_subscription_id", "current_period_end", "created_at", "updated_at",
+        ]
+        read_only_fields = [
+            "stripe_customer_id", "stripe_subscription_id",
+            "current_period_end", "created_at", "updated_at",
+        ]
+
+
+class APIKeySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = APIKey
+        fields = ["id", "name", "key", "active", "last_used_at", "created_at", "updated_at"]
+        read_only_fields = ["key", "last_used_at", "created_at", "updated_at"]
