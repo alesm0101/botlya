@@ -132,6 +132,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Post.author optional (SET_NULL) | Posts survive user deletion |
 | IsSuperAdmin = platform staff without tenant | Distinct from tenant's "superadmin" role — platform vs tenant scope |
 | TenantViewSetMixin for all tenant-scoped ViewSets | Centralizes tenant filtering and auto-assignment, prevents data leaks |
+| Staff bypass on permissions and viewsets | `is_staff` users bypass tenant checks; see all data or filter by `?tenant=<id>` |
 | Centralized API app | All serializers, viewsets, and URLs in one app for cohesion |
 | TenantPermissionMixin (action-based) | Read=IsTenantViewer, Create/Update=IsTenantEditor, Delete=IsTenantAdmin |
 | drf-nested-routers for child resources | ProductImages and PageBlocks are nested under their parent |

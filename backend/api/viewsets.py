@@ -1,5 +1,6 @@
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
@@ -55,16 +56,27 @@ class ProductImageViewSet(TenantPermissionMixin, ModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
-        return ProductImage.objects.filter(
-            product_id=self.kwargs["product_pk"],
-            product__tenant=getattr(self.request, "tenant", None),
-        )
+        qs = ProductImage.objects.filter(product_id=self.kwargs["product_pk"])
+        tenant = getattr(self.request, "tenant", None)
+        if tenant is not None:
+            return qs.filter(product__tenant=tenant)
+        if self.request.user and self.request.user.is_staff:
+            tenant_id = self.request.query_params.get("tenant")
+            if tenant_id:
+                return qs.filter(product__tenant_id=tenant_id)
+            return qs
+        return qs.none()
 
     def perform_create(self, serializer):
-        product = Product.objects.get(
-            pk=self.kwargs["product_pk"],
-            tenant=getattr(self.request, "tenant", None),
-        )
+        tenant = getattr(self.request, "tenant", None)
+        filters = {"pk": self.kwargs["product_pk"]}
+        if tenant is not None:
+            filters["tenant"] = tenant
+        elif self.request.user and self.request.user.is_staff:
+            tenant_id = self.request.query_params.get("tenant")
+            if tenant_id:
+                filters["tenant_id"] = tenant_id
+        product = Product.objects.get(**filters)
         serializer.save(product=product)
 
 
@@ -80,16 +92,27 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
-        return PageBlock.objects.filter(
-            page_id=self.kwargs["page_pk"],
-            page__tenant=getattr(self.request, "tenant", None),
-        )
+        qs = PageBlock.objects.filter(page_id=self.kwargs["page_pk"])
+        tenant = getattr(self.request, "tenant", None)
+        if tenant is not None:
+            return qs.filter(page__tenant=tenant)
+        if self.request.user and self.request.user.is_staff:
+            tenant_id = self.request.query_params.get("tenant")
+            if tenant_id:
+                return qs.filter(page__tenant_id=tenant_id)
+            return qs
+        return qs.none()
 
     def perform_create(self, serializer):
-        page = Page.objects.get(
-            pk=self.kwargs["page_pk"],
-            tenant=getattr(self.request, "tenant", None),
-        )
+        tenant = getattr(self.request, "tenant", None)
+        filters = {"pk": self.kwargs["page_pk"]}
+        if tenant is not None:
+            filters["tenant"] = tenant
+        elif self.request.user and self.request.user.is_staff:
+            tenant_id = self.request.query_params.get("tenant")
+            if tenant_id:
+                filters["tenant_id"] = tenant_id
+        page = Page.objects.get(**filters)
         serializer.save(page=page)
 
 
@@ -105,10 +128,15 @@ class PostViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
     serializer_class = PostSerializer
 
     def perform_create(self, serializer):
-        serializer.save(
-            tenant=self.request.tenant,
-            author=self.request.user,
-        )
+        from core.viewsets import _resolve_tenant
+        from rest_framework.exceptions import ValidationError
+
+        tenant, is_staff = _resolve_tenant(self.request)
+        if tenant is None and is_staff:
+            raise ValidationError({"tenant": "Staff users must provide ?tenant=<id> to create posts."})
+        if tenant is None:
+            raise PermissionDenied("You must belong to a tenant to create resources.")
+        serializer.save(tenant=tenant, author=self.request.user)
 
     @action(detail=False, methods=["get"])
     def featured(self, request):
