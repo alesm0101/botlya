@@ -115,7 +115,9 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 
 14. **Actualizar `docs/ARCHITECTURE.md`** si la tarea introdujo cambios arquitectónicos (nuevas apps, modelos, middleware, patrones, decisiones técnicas). Si no hubo cambios arquitectónicos, omitir este paso.
 
-15. **Crear Pull Request** usando `gh pr create`:
+15. **Actualizar API docs para LLM** si la tarea creó o modificó endpoints de la API. Solo actualizar los archivos `llm-api.md` de las apps afectadas (e.g., si solo cambió blog, solo regenerar `backend/blog/llm-api.md`). Si se agregó una nueva app con endpoints, crear su `llm-api.md` y agregarla al índice `docs/llm-apis.md`. Seguir el formato de `/_apis-for-llm`. Si no hubo cambios en endpoints, omitir este paso.
+
+16. **Crear Pull Request** usando `gh pr create`:
     - Title: el commit message principal (sin el body)
     - Body con formato:
       ```
@@ -132,7 +134,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       🤖 Generated with [Claude Code](https://claude.com/claude-code)
       ```
 
-16. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
+17. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
 
 ## Notas importantes
 

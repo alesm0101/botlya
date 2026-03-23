@@ -43,6 +43,11 @@ botlya/
 │   │   ├── models.py     # Page, PageBlock
 │   │   ├── admin.py      # Page admin with PageBlock inline
 │   │   └── tests/
+│   ├── api/              # REST API endpoints
+│   │   ├── serializers.py # All DRF serializers
+│   │   ├── viewsets.py   # All viewsets with tenant isolation
+│   │   ├── urls.py       # Router config + Swagger/ReDoc
+│   │   └── tests/
 │   ├── blog/             # Blog posts and categories
 │   │   ├── models.py     # PostCategory, Post
 │   │   ├── admin.py      # Post admin with filters
@@ -97,7 +102,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | `products` | Implemented | Products, categories, and product images |
 | `pages` | Implemented | Hierarchical static pages with block-based content (Page + PageBlock) |
 | `blog` | Implemented | Blog posts with categories, featured flag, and scheduled publishing |
-| `api` | Pending | REST endpoints |
+| `api` | Implemented | REST endpoints with DRF, drf-spectacular docs, nested routers |
 | `billing` | Pending | Plans, subscriptions, API keys |
 
 ## Decisions
@@ -127,3 +132,8 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Post.author optional (SET_NULL) | Posts survive user deletion |
 | IsSuperAdmin = platform staff without tenant | Distinct from tenant's "superadmin" role — platform vs tenant scope |
 | TenantViewSetMixin for all tenant-scoped ViewSets | Centralizes tenant filtering and auto-assignment, prevents data leaks |
+| Centralized API app | All serializers, viewsets, and URLs in one app for cohesion |
+| TenantPermissionMixin (action-based) | Read=IsTenantViewer, Create/Update=IsTenantEditor, Delete=IsTenantAdmin |
+| drf-nested-routers for child resources | ProductImages and PageBlocks are nested under their parent |
+| drf-spectacular for API docs | Auto-generated OpenAPI 3.0, Swagger UI at /api/docs/, ReDoc at /api/redoc/ |
+| Nested viewsets without pagination | Child resources (images, blocks) return all items, not paginated |
