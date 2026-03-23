@@ -30,6 +30,8 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Third party
     "rest_framework",
+    "drf_spectacular",
+    "rest_framework_nested",
     "allauth",
     "allauth.account",
     # Local
@@ -39,6 +41,7 @@ INSTALLED_APPS = [
     "products",
     "blog",
     "pages",
+    "api",
 ]
 
 SITE_ID = 1
@@ -122,3 +125,23 @@ MEDIA_ROOT = BASE_DIR / "media"
 # Default primary key field type
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Django REST Framework
+
+REST_FRAMEWORK = {
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+# drf-spectacular
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Botlya API",
+    "DESCRIPTION": "Multi-tenant Backend as a Service API",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+}
