@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory
+from bookings.models import Appointment, Availability, AvailabilityOverride, Service
 from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
 
@@ -109,3 +110,57 @@ class APIKeySerializer(serializers.ModelSerializer):
         model = APIKey
         fields = ["id", "name", "key", "active", "last_used_at", "created_at", "updated_at"]
         read_only_fields = ["key", "last_used_at", "created_at", "updated_at"]
+
+
+# Bookings
+
+class AvailabilitySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Availability
+        fields = ["id", "day_of_week", "start_time", "end_time", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class AvailabilityOverrideSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AvailabilityOverride
+        fields = ["id", "date", "is_closed", "start_time", "end_time", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class ServiceSerializer(serializers.ModelSerializer):
+    availabilities = AvailabilitySerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Service
+        fields = [
+            "id", "name", "slug", "description", "duration_minutes",
+            "buffer_minutes", "capacity", "is_active", "auto_confirm",
+            "availabilities", "created_at", "updated_at",
+        ]
+        read_only_fields = ["slug", "created_at", "updated_at"]
+
+
+class AppointmentSerializer(serializers.ModelSerializer):
+    service_name = serializers.CharField(source="service.name", read_only=True)
+
+    class Meta:
+        model = Appointment
+        fields = [
+            "id", "service", "service_name", "customer_name", "customer_email",
+            "customer_phone", "starts_at", "ends_at", "status", "notes",
+            "created_at", "updated_at",
+        ]
+        read_only_fields = ["ends_at", "created_at", "updated_at"]
+
+
+class PublicBookingSerializer(serializers.ModelSerializer):
+    """Serializer for public booking endpoint — no tenant field exposed."""
+
+    class Meta:
+        model = Appointment
+        fields = [
+            "id", "service", "customer_name", "customer_email",
+            "customer_phone", "starts_at", "ends_at", "status", "notes",
+        ]
+        read_only_fields = ["ends_at", "status"]

@@ -1,100 +1,53 @@
 # Plan: Implement Calendar and Bookings module
 
-**ClickUp Task:** [86c8rhvbr](https://app.clickup.com/t/86c8rhvbr)
-**Status:** To Do
-**Depends on:** 86c8rfcrv (base structure)
+**Task ID:** 86c8rhvbr
+**Branch:** 86c8rhvbr/bookings-app
+**Status:** IMPLEMENTED
 
----
+## Summary
 
-## Overview
+Create the `bookings` app with Service, Availability, AvailabilityOverride, and Appointment models. Services define bookable resources with capacity and buffer time. Availability sets weekly schedules. Overrides handle holidays/closures. Appointments are bookings with conflict validation. Includes admin CRUD endpoints and public slots/booking endpoints.
 
-New `bookings` Django app that allows each tenant to offer configurable reservation/appointment services to their end users. Supports 1:1 appointments (calls, consultations) and group bookings (tables, classes).
+## Steps
 
----
+1. **Create `bookings` app** — models, admin, apps.py, tests
+2. **Implement Service model** — TenantMixin + TimeStampedMixin: name, slug, description, duration_minutes, buffer_minutes, capacity, is_active, auto_confirm. unique_together: tenant+slug
+3. **Implement Availability model** — TimeStampedMixin: service FK, day_of_week (0-6), start_time, end_time
+4. **Implement AvailabilityOverride model** — TimeStampedMixin: service FK, date, is_closed, start_time, end_time (optional custom hours)
+5. **Implement Appointment model** — TenantMixin + TimeStampedMixin: service FK, customer_name, customer_email, customer_phone, starts_at, ends_at, status (pending/confirmed/cancelled), notes
+6. **Implement slot calculation logic** — given a service + date, compute available time slots considering availability, overrides, existing appointments, capacity, and buffer
+7. **Add admin** — Service with Availability and Override inlines, Appointment admin with filters
+8. **Add serializers** — Service, Availability, AvailabilityOverride, Appointment, slot response
+9. **Add viewsets** — CRUD for services/availability/overrides/appointments (tenant-scoped), public slots + booking
+10. **Add URL routing** — nested routes under /api/bookings/
+11. **Add `bookings` to INSTALLED_APPS**
+12. **Create and run migrations**
+13. **Add tests** — models, slot calculation, booking conflicts, capacity, buffer, overrides
 
-## Models
+## Files to create/modify
 
-### Service
-- `tenant` (FK via TenantMixin), `name`, `slug` (unique per tenant)
-- `description` (text, blank), `duration_minutes`, `buffer_minutes` (default 0)
-- `capacity` (default 1 — 1 for calls, N for tables/group)
-- `is_active` (default True), `auto_confirm` (default True)
-- Inherits `TimeStampedMixin`
+- `backend/bookings/__init__.py` (new)
+- `backend/bookings/apps.py` (new)
+- `backend/bookings/models.py` — Service, Availability, AvailabilityOverride, Appointment (new)
+- `backend/bookings/slots.py` — Slot calculation logic (new)
+- `backend/bookings/admin.py` (new)
+- `backend/bookings/tests/__init__.py` (new)
+- `backend/bookings/tests/test_models.py` (new)
+- `backend/bookings/tests/test_slots.py` (new)
+- `backend/api/serializers.py` — Add booking serializers
+- `backend/api/viewsets.py` — Add booking viewsets
+- `backend/api/urls.py` — Add booking routes
+- `backend/config/settings.py` — Add bookings to INSTALLED_APPS
 
-### Availability
-- `service` (FK), `day_of_week` (0=Mon..6=Sun)
-- `start_time`, `end_time`
-- Weekly recurring schedule
+## Dependencies
 
-### AvailabilityOverride
-- `service` (FK), `date`
-- `is_closed` (default True)
-- Optional `start_time`/`end_time` for custom hours on that date
-- Takes precedence over weekly Availability
+- None
 
-### Appointment
-- `tenant` (FK via TenantMixin), `service` (FK)
-- `customer_name`, `customer_email` (blank), `customer_phone` (blank)
-- `starts_at` (UTC), `ends_at` (UTC, computed from duration)
-- `status`: pending | confirmed | cancelled
-- `notes` (text, blank)
-- Inherits `TimeStampedMixin`
+## Risks / Considerations
 
----
-
-## API Endpoints
-
-### Tenant Admin (authenticated, tenant-scoped)
-| Method | Endpoint | Permission |
-|--------|----------|------------|
-| CRUD | `/api/bookings/services/` | Editor+ |
-| CRUD | `/api/bookings/services/{id}/availabilities/` | Editor+ (nested) |
-| CRUD | `/api/bookings/services/{id}/overrides/` | Editor+ (nested) |
-| GET | `/api/bookings/appointments/` | Viewer+ |
-| PATCH | `/api/bookings/appointments/{id}/` | Editor+ (status only) |
-
-### Public (API key auth, no user auth)
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/bookings/services/{id}/slots/?date=YYYY-MM-DD` | Available slots for a date |
-| POST | `/api/bookings/book/` | Create appointment |
-
----
-
-## Business Logic
-
-1. **Slot generation**: For a given date + service, generate slots from Availability (or Override if exists). Each slot = start_time, spaced by `duration_minutes + buffer_minutes`.
-2. **Conflict validation**: Count active (non-cancelled) appointments overlapping the requested slot. Reject if count >= `service.capacity`.
-3. **Auto-confirm**: If `service.auto_confirm=True`, appointment is created as "confirmed"; otherwise "pending".
-4. **Timezone**: All DateTimes stored in UTC. Use tenant's timezone (TenantProfile) for slot calculation and display.
-5. **Override precedence**: If an `AvailabilityOverride` exists for the date, use it instead of weekly `Availability`. If `is_closed=True`, return no slots.
-6. **Plan limits**: Enforce via `check_plan_limit()` on service count and appointment count per tenant.
-
----
-
-## Implementation Steps
-
-1. Create `bookings` app (`startapp`)
-2. Define models (Service, Availability, AvailabilityOverride, Appointment)
-3. Add admin configuration
-4. Add serializers in `api/serializers.py`
-5. Add viewsets in `api/viewsets.py` (tenant-scoped + public slot/book endpoints)
-6. Register routes in `api/urls.py`
-7. Add slot generation utility (`bookings/slots.py`)
-8. Add conflict validation on booking
-9. Write tests
-10. Update ARCHITECTURE.md
-
----
-
-## Decisions
-
-| Decision | Rationale |
-|----------|-----------|
-| `capacity` field on Service | Supports both 1:1 (calls) and N:1 (tables) without separate models |
-| `buffer_minutes` on Service | Allows prep/cleanup time between bookings |
-| `AvailabilityOverride` model | Handles holidays/exceptions without complicating weekly availability |
-| `auto_confirm` per service | Some services need manual review, others don't |
-| `ends_at` stored (not computed) | Simplifies overlap queries |
-| Public endpoints via API key | End users (customers of tenants) don't have accounts |
-| Slug unique per tenant | Clean URLs for public booking pages |
+- Slot calculation must account for capacity (multiple concurrent bookings allowed)
+- Buffer time between appointments reduces available slots
+- Override takes precedence over weekly availability for that date
+- All times stored in UTC
+- Public booking endpoint uses APIKeyAuthentication to resolve tenant
+- auto_confirm determines initial appointment status
