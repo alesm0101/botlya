@@ -7,6 +7,8 @@ from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory
+from bookings.models import Appointment, Availability, AvailabilityOverride, Service
+from bookings.slots import get_available_slots
 from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
 from core.viewsets import TenantViewSetMixin
 from pages.models import Page, PageBlock
@@ -14,12 +16,17 @@ from products.models import Category, Product, ProductImage
 
 from .serializers import (
     APIKeySerializer,
+    AppointmentSerializer,
+    AvailabilityOverrideSerializer,
+    AvailabilitySerializer,
     CategorySerializer,
     PageBlockSerializer,
     PageSerializer,
     PlanSerializer,
     PostCategorySerializer,
     PostSerializer,
+    PublicBookingSerializer,
+    ServiceSerializer,
     ProductImageSerializer,
     ProductSerializer,
     SubscriptionSerializer,
@@ -187,3 +194,117 @@ class APIKeyViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
     queryset = APIKey.objects.all()
     serializer_class = APIKeySerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+
+# Bookings
+
+class ServiceViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
+    queryset = Service.objects.all()
+    serializer_class = ServiceSerializer
+
+    @action(detail=True, methods=["get"], permission_classes=[AllowAny])
+    def slots(self, request, pk=None):
+        service = self.get_object()
+        date_str = request.query_params.get("date")
+        if not date_str:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"date": "This query parameter is required (YYYY-MM-DD)."})
+        from datetime import date as date_type
+        try:
+            date = date_type.fromisoformat(date_str)
+        except ValueError:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"date": "Invalid date format. Use YYYY-MM-DD."})
+        slots = get_available_slots(service, date)
+        return Response(slots)
+
+
+class AvailabilityViewSet(TenantPermissionMixin, ModelViewSet):
+    serializer_class = AvailabilitySerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = Availability.objects.filter(service_id=self.kwargs["service_pk"])
+        tenant = getattr(self.request, "tenant", None)
+        if tenant is not None:
+            return qs.filter(service__tenant=tenant)
+        if self.request.user and self.request.user.is_staff:
+            return qs
+        return qs.none()
+
+    def perform_create(self, serializer):
+        tenant = getattr(self.request, "tenant", None)
+        filters = {"pk": self.kwargs["service_pk"]}
+        if tenant is not None:
+            filters["tenant"] = tenant
+        service = Service.objects.get(**filters)
+        serializer.save(service=service)
+
+
+class AvailabilityOverrideViewSet(TenantPermissionMixin, ModelViewSet):
+    serializer_class = AvailabilityOverrideSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = AvailabilityOverride.objects.filter(service_id=self.kwargs["service_pk"])
+        tenant = getattr(self.request, "tenant", None)
+        if tenant is not None:
+            return qs.filter(service__tenant=tenant)
+        if self.request.user and self.request.user.is_staff:
+            return qs
+        return qs.none()
+
+    def perform_create(self, serializer):
+        tenant = getattr(self.request, "tenant", None)
+        filters = {"pk": self.kwargs["service_pk"]}
+        if tenant is not None:
+            filters["tenant"] = tenant
+        service = Service.objects.get(**filters)
+        serializer.save(service=service)
+
+
+class AppointmentViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
+    queryset = Appointment.objects.all()
+    serializer_class = AppointmentSerializer
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+
+class PublicBookingViewSet(ModelViewSet):
+    """Public endpoint for creating bookings via API key."""
+    serializer_class = PublicBookingSerializer
+    permission_classes = [AllowAny]
+    http_method_names = ["post"]
+
+    def create(self, request, *args, **kwargs):
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            raise PermissionDenied("API key authentication required for public booking.")
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        service = serializer.validated_data["service"]
+        if service.tenant != tenant:
+            raise PermissionDenied("Service does not belong to this tenant.")
+
+        from datetime import timedelta
+        starts_at = serializer.validated_data["starts_at"]
+        ends_at = starts_at + timedelta(minutes=service.duration_minutes)
+
+        # Check capacity
+        overlapping = Appointment.objects.filter(
+            service=service,
+            starts_at__lt=ends_at,
+            ends_at__gt=starts_at,
+            status__in=("pending", "confirmed"),
+        ).count()
+        if overlapping >= service.capacity:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"starts_at": "This time slot is no longer available."})
+
+        initial_status = "confirmed" if service.auto_confirm else "pending"
+        serializer.save(
+            tenant=tenant,
+            ends_at=ends_at,
+            status=initial_status,
+        )
+        return Response(serializer.data, status=status.HTTP_201_CREATED)

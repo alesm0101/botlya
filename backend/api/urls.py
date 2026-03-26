@@ -5,6 +5,9 @@ from rest_framework_nested.routers import NestedDefaultRouter
 
 from .viewsets import (
     APIKeyViewSet,
+    AppointmentViewSet,
+    AvailabilityOverrideViewSet,
+    AvailabilityViewSet,
     CategoryViewSet,
     PageBlockViewSet,
     PageViewSet,
@@ -13,6 +16,8 @@ from .viewsets import (
     PostViewSet,
     ProductImageViewSet,
     ProductViewSet,
+    PublicBookingViewSet,
+    ServiceViewSet,
     SubscriptionViewSet,
 )
 
@@ -42,6 +47,16 @@ billing_router.register("plans", PlanViewSet, basename="plan")
 billing_router.register("subscription", SubscriptionViewSet, basename="subscription")
 billing_router.register("api-keys", APIKeyViewSet, basename="api-key")
 
+# Bookings
+bookings_router = DefaultRouter()
+bookings_router.register("services", ServiceViewSet, basename="service")
+bookings_router.register("appointments", AppointmentViewSet, basename="appointment")
+bookings_router.register("book", PublicBookingViewSet, basename="public-booking")
+
+bookings_nested_router = NestedDefaultRouter(bookings_router, "services", lookup="service")
+bookings_nested_router.register("availabilities", AvailabilityViewSet, basename="service-availability")
+bookings_nested_router.register("overrides", AvailabilityOverrideViewSet, basename="service-override")
+
 urlpatterns = [
     # Products
     path("products/", include(products_router.urls)),
@@ -53,6 +68,9 @@ urlpatterns = [
     path("blog/", include(blog_router.urls)),
     # Billing
     path("billing/", include(billing_router.urls)),
+    # Bookings
+    path("bookings/", include(bookings_router.urls)),
+    path("bookings/", include(bookings_nested_router.urls)),
     # Schema & Docs
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),

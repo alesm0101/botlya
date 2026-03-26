@@ -43,6 +43,11 @@ botlya/
 │   │   ├── models.py     # Page, PageBlock
 │   │   ├── admin.py      # Page admin with PageBlock inline
 │   │   └── tests/
+│   ├── bookings/         # Calendar and reservations
+│   │   ├── models.py     # Service, Availability, AvailabilityOverride, Appointment
+│   │   ├── slots.py      # Slot calculation logic
+│   │   ├── admin.py
+│   │   └── tests/
 │   ├── billing/          # Plans, subscriptions, API keys
 │   │   ├── models.py     # Plan, Subscription, APIKey
 │   │   ├── authentication.py # APIKeyAuthentication
@@ -111,6 +116,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | `blog` | Implemented | Blog posts with categories, featured flag, and scheduled publishing |
 | `api` | Implemented | REST endpoints with DRF, drf-spectacular docs, nested routers |
 | `billing` | Implemented | Plans, subscriptions, API keys, rate limiting, plan limits |
+| `bookings` | Implemented | Calendar/reservations: services, availability, overrides, appointments, slot calculation |
 
 ## Decisions
 
@@ -144,6 +150,9 @@ All sensitive and environment-specific values are read via `django-environ` from
 | APIKeyAuthentication (Bearer token) | API keys authenticate requests and set request.tenant from the key's tenant |
 | PlanRateThrottle | Throttles API requests per month based on tenant's subscription plan limits |
 | Plan limits via check_plan_limit() | Utility function to validate resource counts against plan limits before create |
+| Service.capacity for concurrent bookings | capacity=1 for 1:1 appointments, capacity=N for group/table bookings |
+| Slot calculation considers overrides > weekly availability | AvailabilityOverride for a date takes precedence over Availability |
+| Public booking via APIKey auth | /api/bookings/book/ uses Bearer token to resolve tenant, no session needed |
 | Centralized API app | All serializers, viewsets, and URLs in one app for cohesion |
 | TenantPermissionMixin (action-based) | Read=IsTenantViewer, Create/Update=IsTenantEditor, Delete=IsTenantAdmin |
 | drf-nested-routers for child resources | ProductImages and PageBlocks are nested under their parent |

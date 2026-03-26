@@ -13,6 +13,7 @@
 - [Pages API](../backend/pages/llm-api.md) — Pages (hierarchical), Page Blocks
 - [Blog API](../backend/blog/llm-api.md) — Post Categories, Posts, Featured, Latest
 - [Billing API](../backend/billing/llm-api.md) — Plans, Subscription, API Keys, Rate Limiting
+- [Bookings API](../backend/bookings/llm-api.md) — Services, Availability, Overrides, Appointments, Slots, Public Booking
 
 ## Staff Bypass
 
