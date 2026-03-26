@@ -15,6 +15,13 @@ Recibe como argumento uno de los siguientes formatos:
 - **URL de ticket de ClickUp**: `https://app.clickup.com/t/86c8rp2rf`
 - **ID de ticket de ClickUp**: `86c8rp2rf`
 
+## Sin argumento
+
+Si no se proporciona argumento:
+1. Listar los PRs abiertos usando `gh pr list`.
+2. Mostrar la lista al usuario con número, título y branch.
+3. Preguntar al usuario cuál quiere mergear. **NUNCA asumir cuál mergear**.
+
 ## Workflow
 
 ### Si el argumento es un número de PR o URL de GitHub:
