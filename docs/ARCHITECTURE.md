@@ -22,13 +22,14 @@ botlya/
 │   │   ├── wsgi.py
 │   │   └── asgi.py
 │   ├── core/             # Shared utilities
-│   │   ├── mixins.py     # TenantMixin, TimeStampedMixin
+│   │   ├── mixins.py     # TenantMixin, WorkspaceMixin, TimeStampedMixin
 │   │   ├── permissions.py # DRF role-based permissions
-│   │   ├── viewsets.py   # TenantViewSetMixin
+│   │   ├── viewsets.py   # TenantViewSetMixin, WorkspaceViewSetMixin
 │   │   └── apps.py
-│   ├── tenants/          # Tenant model, profile, branches, middleware
-│   │   ├── models.py     # Tenant, TenantProfile, TenantBranch
-│   │   ├── middleware.py # TenantMiddleware (injects request.tenant)
+│   ├── tenants/          # Tenant model, workspaces, branches, middleware
+│   │   ├── models.py     # Tenant, TenantProfile, Workspace, TenantBranch
+│   │   ├── signals.py    # Auto-create default workspace on Tenant creation
+│   │   ├── middleware.py # TenantMiddleware (injects request.tenant, request.workspace)
 │   │   ├── admin.py      # TenantProfile inline, TenantBranch admin
 │   │   └── tests/
 │   ├── accounts/         # Custom User model with roles
@@ -80,25 +81,48 @@ botlya/
 
 ### Abstract Mixins (core/mixins.py)
 
-All tenant-scoped models inherit from `TenantMixin` which provides the `tenant` ForeignKey. `TimeStampedMixin` provides `created_at` and `updated_at`.
+Three abstract mixins:
+- **`TimeStampedMixin`** — provides `created_at` and `updated_at`
+- **`TenantMixin`** — provides `tenant` FK to Tenant. Used by models scoped to the tenant level (Workspace, TenantBranch).
+- **`WorkspaceMixin`** — provides `workspace` FK to Workspace. Used by all content models (Product, Page, Post, Service, etc.).
 
 ```python
-class Product(TenantMixin, TimeStampedMixin):
+# Tenant-level model
+class Workspace(TenantMixin, TimeStampedMixin):
     name = models.CharField(max_length=255)
-    # tenant, created_at, updated_at are inherited
+
+# Workspace-level content model
+class Product(WorkspaceMixin, TimeStampedMixin):
+    name = models.CharField(max_length=255)
+    # workspace, created_at, updated_at are inherited
+```
+
+### Workspace Model (tenants/models.py)
+
+A Workspace is an isolated content scope within a Tenant. One tenant can have multiple workspaces (e.g., two websites). All content models belong to a workspace, not directly to a tenant. A default workspace named "Default" is auto-created via `post_save` signal when a Tenant is created.
+
+```
+Tenant (client/org)
+├── Workspace A ("Website 1")  ← products, pages, blog, bookings, API keys
+├── Workspace B ("Website 2")  ← products, pages, blog, bookings, API keys
+├── Subscription               ← tenant-scoped (billing)
+└── TenantBranch               ← tenant-scoped
 ```
 
 ### Tenant Middleware
 
-`TenantMiddleware` runs after `AuthenticationMiddleware`. It injects `request.tenant` from the authenticated user's tenant FK. Returns `None` for anonymous users or users without a tenant.
+`TenantMiddleware` runs after `AuthenticationMiddleware`. It injects `request.tenant` and `request.workspace` from the authenticated user. Returns `None` for anonymous users or users without a tenant/workspace.
 
 ### Role-Based Permissions (core/permissions.py)
 
 DRF permission classes based on user roles. Hierarchy: `IsSuperAdmin` (platform-level, no tenant) > `IsTenantAdmin` (superadmin/admin) > `IsTenantEditor` (+editor) > `IsTenantViewer` (all roles) > `IsTenantMember` (any authenticated user with a tenant).
 
-### TenantViewSetMixin (core/viewsets.py)
+### ViewSet Mixins (core/viewsets.py)
 
-Mixin for DRF ViewSets that enforces tenant isolation. `get_queryset()` auto-filters by `request.tenant`, `perform_create()` auto-sets the tenant. Returns 403 if user has no tenant.
+- **`TenantViewSetMixin`** — enforces tenant isolation. Filters by `request.tenant`, auto-sets tenant on create. Used for tenant-scoped models (TenantBranch, Subscription).
+- **`WorkspaceViewSetMixin`** — enforces workspace isolation. Filters by `request.workspace`, auto-sets workspace on create. Used for all content models.
+
+Staff users can bypass both mixins and optionally filter via `?tenant=<id>` or `?workspace=<id>` query params.
 
 ### Environment Configuration
 
@@ -109,7 +133,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | App | Status | Description |
 |-----|--------|-------------|
 | `core` | Implemented | Shared mixins, permissions, and viewset utilities |
-| `tenants` | Implemented | Tenant model, middleware, admin |
+| `tenants` | Implemented | Tenant, Workspace model, middleware, admin |
 | `accounts` | Implemented | Custom User model with roles, tenant, branch |
 | `products` | Implemented | Products, categories, and product images |
 | `pages` | Implemented | Hierarchical static pages with block-based content (Page + PageBlock) |
@@ -122,6 +146,13 @@ All sensitive and environment-specific values are read via `django-environ` from
 
 | Decision | Rationale |
 |----------|-----------|
+| Workspace model (Tenant → Workspace 1:N) | Allows one client to have multiple isolated content scopes (e.g., two websites) under a single billing tenant |
+| Content models use WorkspaceMixin | All content (products, pages, posts, services, etc.) is scoped to workspace, not directly to tenant |
+| Default workspace via post_save signal | Every new tenant automatically gets a "Default" workspace |
+| User has both tenant + workspace FKs | Tenant for identity/billing, workspace for active content scope |
+| WorkspaceViewSetMixin for content APIs | Mirrors TenantViewSetMixin but filters/assigns by workspace |
+| WorkspaceAdminMixin for content admin | Mirrors TenantAdminMixin but filters/assigns by workspace |
+| Plan limits count across all workspaces | Billing is per-tenant, resource counts aggregate across workspaces |
 | Shared DB, tenant FK | Simpler than schema-per-tenant; sufficient for initial scale |
 | `django-environ` | Clean env-based config, supports DATABASE_URL |
 | Lazy FK in TenantMixin (`"tenants.Tenant"`) | Avoids circular imports, works with Django's lazy loading |

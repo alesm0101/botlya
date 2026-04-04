@@ -25,7 +25,7 @@ def check_plan_limit(tenant, resource_model, limit_field):
     if limit == 0:
         return
 
-    current_count = resource_model.objects.filter(tenant=tenant).count()
+    current_count = resource_model.objects.filter(workspace__tenant=tenant).count()
     if current_count >= limit:
         raise PermissionDenied(
             f"Plan limit reached: your '{subscription.plan.name}' plan allows "

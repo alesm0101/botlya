@@ -12,8 +12,9 @@ from tenants.models import Tenant
 class SlotCalculationTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
         self.service = Service.objects.create(
-            tenant=self.tenant, name="Haircut",
+            workspace=self.workspace, name="Haircut",
             duration_minutes=30, buffer_minutes=0, capacity=1,
         )
         # Monday 09:00-12:00
@@ -67,7 +68,7 @@ class SlotCalculationTest(TestCase):
         from datetime import datetime
         starts = tz.make_aware(datetime.combine(monday, datetime.strptime("09:00", "%H:%M").time()))
         Appointment.objects.create(
-            tenant=self.tenant, service=self.service,
+            workspace=self.workspace, service=self.service,
             customer_name="John", starts_at=starts,
             ends_at=starts + timedelta(minutes=30),
             status="confirmed",
@@ -82,7 +83,7 @@ class SlotCalculationTest(TestCase):
         from datetime import datetime
         starts = tz.make_aware(datetime.combine(monday, datetime.strptime("09:00", "%H:%M").time()))
         Appointment.objects.create(
-            tenant=self.tenant, service=self.service,
+            workspace=self.workspace, service=self.service,
             customer_name="John", starts_at=starts,
             ends_at=starts + timedelta(minutes=30),
             status="cancelled",
@@ -97,7 +98,7 @@ class SlotCalculationTest(TestCase):
         from datetime import datetime
         starts = tz.make_aware(datetime.combine(monday, datetime.strptime("09:00", "%H:%M").time()))
         Appointment.objects.create(
-            tenant=self.tenant, service=self.service,
+            workspace=self.workspace, service=self.service,
             customer_name="John", starts_at=starts,
             ends_at=starts + timedelta(minutes=30),
             status="confirmed",
@@ -115,7 +116,7 @@ class SlotCalculationTest(TestCase):
         starts = tz.make_aware(datetime.combine(monday, datetime.strptime("09:00", "%H:%M").time()))
         for name in ("John", "Jane"):
             Appointment.objects.create(
-                tenant=self.tenant, service=self.service,
+                workspace=self.workspace, service=self.service,
                 customer_name=name, starts_at=starts,
                 ends_at=starts + timedelta(minutes=30),
                 status="confirmed",
@@ -130,9 +131,7 @@ class SlotCalculationTest(TestCase):
         monday = self._next_monday()
         slots = get_available_slots(self.service, monday)
         # 09:00-12:00 with 30min+10min buffer = 40min step
-        # 09:00, 09:40, 10:20, 11:00, 11:40 = 5 slots (11:40+30=12:10 > 12:00? no, 11:40+30=12:10 > 12:00)
-        # Actually: 09:00, 09:40, 10:20, 11:00, 11:40 -> 11:40+30=12:10 > 12:00, so only 4
-        # Wait: 11:00+30=11:30 <= 12:00 OK, 11:40+30=12:10 > 12:00 SKIP
+        # 09:00, 09:40, 10:20, 11:00, 11:40 -> 11:40+30=12:10 > 12:00, so only 4
         # So: 09:00, 09:40, 10:20, 11:00 = 4 slots
         self.assertEqual(len(slots), 4)
         self.assertEqual(slots[0]["start"], "09:00")

@@ -1,10 +1,10 @@
 from django.db import models
 from django.utils.text import slugify
 
-from core.mixins import TenantMixin, TimeStampedMixin
+from core.mixins import TimeStampedMixin, WorkspaceMixin
 
 
-class Page(TenantMixin, TimeStampedMixin):
+class Page(WorkspaceMixin, TimeStampedMixin):
     title = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
     subtitle = models.CharField(max_length=255, blank=True)
@@ -18,7 +18,7 @@ class Page(TenantMixin, TimeStampedMixin):
 
     class Meta:
         ordering = ["order", "title"]
-        unique_together = ["tenant", "parent", "slug"]
+        unique_together = ["workspace", "parent", "slug"]
 
     def __str__(self):
         return self.title

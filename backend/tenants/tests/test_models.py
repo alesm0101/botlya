@@ -1,6 +1,6 @@
 from django.test import TestCase
 
-from tenants.models import Tenant, TenantBranch, TenantProfile
+from tenants.models import Tenant, TenantBranch, TenantProfile, Workspace
 
 
 class TenantModelTest(TestCase):
@@ -27,6 +27,31 @@ class TenantModelTest(TestCase):
         Tenant.objects.create(name="Alpha LLC")
         tenants = list(Tenant.objects.values_list("name", flat=True))
         self.assertEqual(tenants, ["Alpha LLC", "Zebra Inc"])
+
+
+class WorkspaceModelTest(TestCase):
+    def test_default_workspace_created_on_tenant_creation(self):
+        tenant = Tenant.objects.create(name="Acme Corp")
+        workspaces = Workspace.objects.filter(tenant=tenant)
+        self.assertEqual(workspaces.count(), 1)
+        ws = workspaces.first()
+        self.assertEqual(ws.name, "Default")
+        self.assertTrue(ws.active)
+
+    def test_workspace_belongs_to_tenant(self):
+        tenant = Tenant.objects.create(name="Acme Corp")
+        workspace = tenant.tenants_workspace_set.first()
+        self.assertEqual(workspace.tenant, tenant)
+
+    def test_str_representation(self):
+        tenant = Tenant.objects.create(name="Acme Corp")
+        workspace = tenant.tenants_workspace_set.first()
+        self.assertIn("Default", str(workspace))
+
+    def test_multiple_workspaces_per_tenant(self):
+        tenant = Tenant.objects.create(name="Acme Corp")
+        Workspace.objects.create(tenant=tenant, name="Second Workspace")
+        self.assertEqual(tenant.tenants_workspace_set.count(), 2)
 
 
 class TenantProfileModelTest(TestCase):

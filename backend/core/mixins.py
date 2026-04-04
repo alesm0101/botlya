@@ -18,3 +18,14 @@ class TenantMixin(models.Model):
 
     class Meta:
         abstract = True
+
+
+class WorkspaceMixin(models.Model):
+    workspace = models.ForeignKey(
+        "tenants.Workspace",
+        on_delete=models.CASCADE,
+        related_name="%(app_label)s_%(class)s_set",
+    )
+
+    class Meta:
+        abstract = True

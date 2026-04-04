@@ -18,6 +18,13 @@ class User(AbstractUser):
         related_name="users",
     )
     role = models.CharField(max_length=50, choices=ROLE_CHOICES, default="viewer")
+    workspace = models.ForeignKey(
+        "tenants.Workspace",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="users",
+    )
     branch = models.ForeignKey(
         "tenants.TenantBranch",
         on_delete=models.SET_NULL,

@@ -1,6 +1,6 @@
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from tenants.models import Tenant
+from tenants.models import Tenant, Workspace
 
 
 def _resolve_tenant(request):
@@ -20,6 +20,28 @@ def _resolve_tenant(request):
                 return Tenant.objects.get(pk=tenant_id), True
             except Tenant.DoesNotExist:
                 raise ValidationError({"tenant": f"Tenant with id '{tenant_id}' not found."})
+        return None, True
+
+    return None, False
+
+
+def _resolve_workspace(request):
+    """
+    Resolve workspace from request. For staff users without a workspace,
+    optionally filter by ?workspace=<id> query param.
+    Returns (workspace, is_staff_bypass) tuple.
+    """
+    workspace = getattr(request, "workspace", None)
+    if workspace is not None:
+        return workspace, False
+
+    if request.user and request.user.is_staff:
+        workspace_id = request.query_params.get("workspace")
+        if workspace_id:
+            try:
+                return Workspace.objects.get(pk=workspace_id), True
+            except Workspace.DoesNotExist:
+                raise ValidationError({"workspace": f"Workspace with id '{workspace_id}' not found."})
         return None, True
 
     return None, False
@@ -51,3 +73,31 @@ class TenantViewSetMixin:
         if tenant is None:
             raise PermissionDenied("You must belong to a tenant to create resources.")
         serializer.save(tenant=tenant)
+
+
+class WorkspaceViewSetMixin:
+    """
+    Mixin for DRF ViewSets that enforces workspace isolation.
+
+    - get_queryset() filters by request.workspace
+    - perform_create() auto-sets workspace on new objects
+    - Raises 403 if the user has no workspace
+    - Staff users without workspace: see all data or filter by ?workspace=<id>
+    """
+
+    def get_queryset(self):
+        workspace, is_staff = _resolve_workspace(self.request)
+        if workspace is None and not is_staff:
+            raise PermissionDenied("You must belong to a workspace to access this resource.")
+        qs = super().get_queryset()
+        if workspace is not None:
+            return qs.filter(workspace=workspace)
+        return qs
+
+    def perform_create(self, serializer):
+        workspace, is_staff = _resolve_workspace(self.request)
+        if workspace is None and is_staff:
+            raise ValidationError({"workspace": "Staff users must provide ?workspace=<id> to create resources."})
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace to create resources.")
+        serializer.save(workspace=workspace)

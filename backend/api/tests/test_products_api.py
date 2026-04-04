@@ -13,18 +13,24 @@ class ProductsAPITestBase(TestCase):
     def setUp(self):
         self.client = APIClient()
         self.tenant_a = Tenant.objects.create(name="Tenant A")
+        self.workspace_a = self.tenant_a.tenants_workspace_set.first()
         self.tenant_b = Tenant.objects.create(name="Tenant B")
+        self.workspace_b = self.tenant_b.tenants_workspace_set.first()
         self.admin = User.objects.create_user(
-            username="admin", password="test", tenant=self.tenant_a, role="admin"
+            username="admin", password="test",
+            tenant=self.tenant_a, workspace=self.workspace_a, role="admin",
         )
         self.editor = User.objects.create_user(
-            username="editor", password="test", tenant=self.tenant_a, role="editor"
+            username="editor", password="test",
+            tenant=self.tenant_a, workspace=self.workspace_a, role="editor",
         )
         self.viewer = User.objects.create_user(
-            username="viewer", password="test", tenant=self.tenant_a, role="viewer"
+            username="viewer", password="test",
+            tenant=self.tenant_a, workspace=self.workspace_a, role="viewer",
         )
         self.user_b = User.objects.create_user(
-            username="user_b", password="test", tenant=self.tenant_b, role="admin"
+            username="user_b", password="test",
+            tenant=self.tenant_b, workspace=self.workspace_b, role="admin",
         )
 
     def login(self, user):
@@ -35,8 +41,8 @@ class ProductsAPITestBase(TestCase):
 class CategoryAPITest(ProductsAPITestBase):
     def setUp(self):
         super().setUp()
-        self.category = Category.objects.create(tenant=self.tenant_a, name="Electronics")
-        Category.objects.create(tenant=self.tenant_b, name="Books")
+        self.category = Category.objects.create(workspace=self.workspace_a, name="Electronics")
+        Category.objects.create(workspace=self.workspace_b, name="Books")
 
     def test_list_categories_filtered_by_tenant(self):
         self.login(self.admin)
@@ -49,7 +55,7 @@ class CategoryAPITest(ProductsAPITestBase):
         self.login(self.editor)
         response = self.client.post("/api/products/categories/", {"name": "Clothing"})
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(Category.objects.filter(tenant=self.tenant_a).count(), 2)
+        self.assertEqual(Category.objects.filter(workspace=self.workspace_a).count(), 2)
 
     def test_viewer_cannot_create(self):
         self.login(self.viewer)
@@ -85,13 +91,13 @@ class CategoryAPITest(ProductsAPITestBase):
 class ProductAPITest(ProductsAPITestBase):
     def setUp(self):
         super().setUp()
-        self.category = Category.objects.create(tenant=self.tenant_a, name="Electronics")
+        self.category = Category.objects.create(workspace=self.workspace_a, name="Electronics")
         self.product = Product.objects.create(
-            tenant=self.tenant_a, category=self.category,
+            workspace=self.workspace_a, category=self.category,
             name="Laptop", price=Decimal("999.99"), stock=10,
         )
         Product.objects.create(
-            tenant=self.tenant_b, name="Other Product", price=Decimal("50.00"),
+            workspace=self.workspace_b, name="Other Product", price=Decimal("50.00"),
         )
 
     def test_list_products_filtered_by_tenant(self):
@@ -107,7 +113,7 @@ class ProductAPITest(ProductsAPITestBase):
         })
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         product = Product.objects.get(name="Phone")
-        self.assertEqual(product.tenant, self.tenant_a)
+        self.assertEqual(product.workspace, self.workspace_a)
 
     def test_product_includes_nested_images(self):
         ProductImage.objects.create(
@@ -131,7 +137,7 @@ class ProductImageAPITest(ProductsAPITestBase):
     def setUp(self):
         super().setUp()
         self.product = Product.objects.create(
-            tenant=self.tenant_a, name="Laptop", price=Decimal("999.99"),
+            workspace=self.workspace_a, name="Laptop", price=Decimal("999.99"),
         )
         self.image = ProductImage.objects.create(
             product=self.product, image="products/images/test.jpg", order=0,
@@ -145,7 +151,7 @@ class ProductImageAPITest(ProductsAPITestBase):
 
     def test_tenant_isolation_on_nested(self):
         product_b = Product.objects.create(
-            tenant=self.tenant_b, name="Other", price=Decimal("10.00"),
+            workspace=self.workspace_b, name="Other", price=Decimal("10.00"),
         )
         ProductImage.objects.create(
             product=product_b, image="products/images/other.jpg",

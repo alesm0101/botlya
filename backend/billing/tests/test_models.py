@@ -69,30 +69,31 @@ class SubscriptionModelTest(TestCase):
 class APIKeyModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
 
     def test_create_api_key(self):
-        key = APIKey.objects.create(tenant=self.tenant, name="My App")
+        key = APIKey.objects.create(workspace=self.workspace, name="My App")
         self.assertEqual(key.name, "My App")
         self.assertTrue(key.active)
         self.assertTrue(len(key.key) > 20)
 
     def test_key_auto_generated(self):
-        key = APIKey.objects.create(tenant=self.tenant, name="Test")
+        key = APIKey.objects.create(workspace=self.workspace, name="Test")
         self.assertIsNotNone(key.key)
         self.assertTrue(len(key.key) > 0)
 
     def test_key_unique(self):
-        key1 = APIKey.objects.create(tenant=self.tenant, name="Key 1")
-        key2 = APIKey.objects.create(tenant=self.tenant, name="Key 2")
+        key1 = APIKey.objects.create(workspace=self.workspace, name="Key 1")
+        key2 = APIKey.objects.create(workspace=self.workspace, name="Key 2")
         self.assertNotEqual(key1.key, key2.key)
 
     def test_str_representation(self):
-        key = APIKey.objects.create(tenant=self.tenant, name="My App")
+        key = APIKey.objects.create(workspace=self.workspace, name="My App")
         self.assertIn("My App", str(key))
         self.assertIn("...", str(key))
 
     def test_mark_used(self):
-        key = APIKey.objects.create(tenant=self.tenant, name="Test")
+        key = APIKey.objects.create(workspace=self.workspace, name="Test")
         self.assertIsNone(key.last_used_at)
         key.mark_used()
         key.refresh_from_db()
