@@ -17,6 +17,7 @@ class PermissionTestBase(TestCase):
         self.factory = RequestFactory()
         self.middleware = TenantMiddleware(lambda request: request)
         self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
 
     def _make_request(self, user):
         request = self.factory.get("/")
@@ -39,7 +40,7 @@ class IsSuperAdminTest(PermissionTestBase):
 
     def test_staff_with_tenant_denied(self):
         user = User.objects.create_user(
-            username="tenant_staff", password="test", is_staff=True, tenant=self.tenant
+            username="tenant_staff", password="test", is_staff=True, tenant=self.tenant, workspace=self.workspace
         )
         request = self._make_request(user)
         self.assertFalse(self.permission.has_permission(request, None))
@@ -51,7 +52,7 @@ class IsSuperAdminTest(PermissionTestBase):
 
     def test_tenant_superadmin_role_denied(self):
         user = User.objects.create_user(
-            username="tenant_sa", password="test", tenant=self.tenant, role="superadmin"
+            username="tenant_sa", password="test", tenant=self.tenant, workspace=self.workspace, role="superadmin"
         )
         request = self._make_request(user)
         self.assertFalse(self.permission.has_permission(request, None))
@@ -64,7 +65,7 @@ class IsTenantMemberTest(PermissionTestBase):
 
     def test_user_with_tenant(self):
         user = User.objects.create_user(
-            username="member", password="test", tenant=self.tenant
+            username="member", password="test", tenant=self.tenant, workspace=self.workspace
         )
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
@@ -89,28 +90,28 @@ class IsTenantAdminTest(PermissionTestBase):
 
     def test_superadmin_role_allowed(self):
         user = User.objects.create_user(
-            username="sa", password="test", tenant=self.tenant, role="superadmin"
+            username="sa", password="test", tenant=self.tenant, workspace=self.workspace, role="superadmin"
         )
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
 
     def test_admin_role_allowed(self):
         user = User.objects.create_user(
-            username="admin", password="test", tenant=self.tenant, role="admin"
+            username="admin", password="test", tenant=self.tenant, workspace=self.workspace, role="admin"
         )
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
 
     def test_editor_role_denied(self):
         user = User.objects.create_user(
-            username="editor", password="test", tenant=self.tenant, role="editor"
+            username="editor", password="test", tenant=self.tenant, workspace=self.workspace, role="editor"
         )
         request = self._make_request(user)
         self.assertFalse(self.permission.has_permission(request, None))
 
     def test_viewer_role_denied(self):
         user = User.objects.create_user(
-            username="viewer", password="test", tenant=self.tenant, role="viewer"
+            username="viewer", password="test", tenant=self.tenant, workspace=self.workspace, role="viewer"
         )
         request = self._make_request(user)
         self.assertFalse(self.permission.has_permission(request, None))
@@ -130,28 +131,28 @@ class IsTenantEditorTest(PermissionTestBase):
 
     def test_superadmin_role_allowed(self):
         user = User.objects.create_user(
-            username="sa", password="test", tenant=self.tenant, role="superadmin"
+            username="sa", password="test", tenant=self.tenant, workspace=self.workspace, role="superadmin"
         )
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
 
     def test_admin_role_allowed(self):
         user = User.objects.create_user(
-            username="admin", password="test", tenant=self.tenant, role="admin"
+            username="admin", password="test", tenant=self.tenant, workspace=self.workspace, role="admin"
         )
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
 
     def test_editor_role_allowed(self):
         user = User.objects.create_user(
-            username="editor", password="test", tenant=self.tenant, role="editor"
+            username="editor", password="test", tenant=self.tenant, workspace=self.workspace, role="editor"
         )
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
 
     def test_viewer_role_denied(self):
         user = User.objects.create_user(
-            username="viewer", password="test", tenant=self.tenant, role="viewer"
+            username="viewer", password="test", tenant=self.tenant, workspace=self.workspace, role="viewer"
         )
         request = self._make_request(user)
         self.assertFalse(self.permission.has_permission(request, None))
@@ -172,7 +173,7 @@ class IsTenantViewerTest(PermissionTestBase):
     def test_all_roles_allowed(self):
         for role in ("superadmin", "admin", "editor", "viewer"):
             user = User.objects.create_user(
-                username=f"user_{role}", password="test", tenant=self.tenant, role=role
+                username=f"user_{role}", password="test", tenant=self.tenant, workspace=self.workspace, role=role
             )
             request = self._make_request(user)
             self.assertTrue(

@@ -9,50 +9,53 @@ from tenants.models import Tenant
 class CategoryModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
 
     def test_create_category(self):
-        category = Category.objects.create(tenant=self.tenant, name="Electronics")
+        category = Category.objects.create(workspace=self.workspace, name="Electronics")
         self.assertEqual(category.name, "Electronics")
         self.assertEqual(category.slug, "electronics")
-        self.assertEqual(category.tenant, self.tenant)
+        self.assertEqual(category.workspace, self.workspace)
 
     def test_slug_auto_generated(self):
-        category = Category.objects.create(tenant=self.tenant, name="Home & Garden")
+        category = Category.objects.create(workspace=self.workspace, name="Home & Garden")
         self.assertEqual(category.slug, "home-garden")
 
     def test_slug_not_overwritten(self):
         category = Category.objects.create(
-            tenant=self.tenant, name="Electronics", slug="custom-slug"
+            workspace=self.workspace, name="Electronics", slug="custom-slug"
         )
         self.assertEqual(category.slug, "custom-slug")
 
     def test_str_representation(self):
-        category = Category.objects.create(tenant=self.tenant, name="Electronics")
+        category = Category.objects.create(workspace=self.workspace, name="Electronics")
         self.assertEqual(str(category), "Electronics")
 
     def test_ordering(self):
-        Category.objects.create(tenant=self.tenant, name="Zebra")
-        Category.objects.create(tenant=self.tenant, name="Alpha")
+        Category.objects.create(workspace=self.workspace, name="Zebra")
+        Category.objects.create(workspace=self.workspace, name="Alpha")
         categories = list(
-            Category.objects.filter(tenant=self.tenant).values_list("name", flat=True)
+            Category.objects.filter(workspace=self.workspace).values_list("name", flat=True)
         )
         self.assertEqual(categories, ["Alpha", "Zebra"])
 
-    def test_unique_slug_per_tenant(self):
-        Category.objects.create(tenant=self.tenant, name="Food", slug="food")
+    def test_unique_slug_per_workspace(self):
+        Category.objects.create(workspace=self.workspace, name="Food", slug="food")
         tenant2 = Tenant.objects.create(name="Other Corp")
-        category2 = Category.objects.create(tenant=tenant2, name="Food", slug="food")
+        workspace2 = tenant2.tenants_workspace_set.first()
+        category2 = Category.objects.create(workspace=workspace2, name="Food", slug="food")
         self.assertEqual(category2.slug, "food")
 
 
 class ProductModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
-        self.category = Category.objects.create(tenant=self.tenant, name="Electronics")
+        self.workspace = self.tenant.tenants_workspace_set.first()
+        self.category = Category.objects.create(workspace=self.workspace, name="Electronics")
 
     def test_create_product(self):
         product = Product.objects.create(
-            tenant=self.tenant,
+            workspace=self.workspace,
             category=self.category,
             name="Laptop",
             price=Decimal("999.99"),
@@ -66,7 +69,7 @@ class ProductModelTest(TestCase):
 
     def test_product_without_category(self):
         product = Product.objects.create(
-            tenant=self.tenant,
+            workspace=self.workspace,
             name="Misc Item",
             price=Decimal("5.00"),
         )
@@ -74,7 +77,7 @@ class ProductModelTest(TestCase):
 
     def test_category_deletion_sets_null(self):
         product = Product.objects.create(
-            tenant=self.tenant,
+            workspace=self.workspace,
             category=self.category,
             name="Phone",
             price=Decimal("599.99"),
@@ -85,28 +88,28 @@ class ProductModelTest(TestCase):
 
     def test_str_representation(self):
         product = Product.objects.create(
-            tenant=self.tenant, name="Keyboard", price=Decimal("49.99")
+            workspace=self.workspace, name="Keyboard", price=Decimal("49.99")
         )
         self.assertEqual(str(product), "Keyboard")
 
     def test_default_stock_is_zero(self):
         product = Product.objects.create(
-            tenant=self.tenant, name="New Item", price=Decimal("10.00")
+            workspace=self.workspace, name="New Item", price=Decimal("10.00")
         )
         self.assertEqual(product.stock, 0)
 
     def test_default_active_is_true(self):
         product = Product.objects.create(
-            tenant=self.tenant, name="Active Item", price=Decimal("10.00")
+            workspace=self.workspace, name="Active Item", price=Decimal("10.00")
         )
         self.assertTrue(product.active)
 
     def test_category_products_related_name(self):
         Product.objects.create(
-            tenant=self.tenant, category=self.category, name="P1", price=Decimal("10.00")
+            workspace=self.workspace, category=self.category, name="P1", price=Decimal("10.00")
         )
         Product.objects.create(
-            tenant=self.tenant, category=self.category, name="P2", price=Decimal("20.00")
+            workspace=self.workspace, category=self.category, name="P2", price=Decimal("20.00")
         )
         self.assertEqual(self.category.products.count(), 2)
 
@@ -114,8 +117,9 @@ class ProductModelTest(TestCase):
 class ProductImageModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
         self.product = Product.objects.create(
-            tenant=self.tenant, name="Laptop", price=Decimal("999.99")
+            workspace=self.workspace, name="Laptop", price=Decimal("999.99")
         )
 
     def test_str_representation(self):

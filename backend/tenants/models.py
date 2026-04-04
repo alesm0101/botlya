@@ -33,6 +33,24 @@ class TenantProfile(TimeStampedMixin):
         return f"Profile: {self.tenant.name}"
 
 
+class Workspace(TenantMixin, TimeStampedMixin):
+    name = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        unique_together = ["tenant", "slug"]
+
+    def __str__(self):
+        return f"{self.tenant.name} / {self.name}"
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name)
+        super().save(*args, **kwargs)
+
+
 class TenantBranch(TenantMixin, TimeStampedMixin):
     BRANCH_TYPE_CHOICES = [
         ("branch", "Branch"),

@@ -3,7 +3,7 @@ import secrets
 from django.db import models
 from django.utils import timezone
 
-from core.mixins import TenantMixin, TimeStampedMixin
+from core.mixins import TimeStampedMixin, WorkspaceMixin
 
 
 class Plan(TimeStampedMixin):
@@ -51,7 +51,7 @@ class Subscription(TimeStampedMixin):
         return self.status in ("active", "trialing")
 
 
-class APIKey(TenantMixin, TimeStampedMixin):
+class APIKey(WorkspaceMixin, TimeStampedMixin):
     name = models.CharField(max_length=255)
     key = models.CharField(max_length=64, unique=True, editable=False)
     active = models.BooleanField(default=True)

@@ -15,16 +15,19 @@ class TenantAdminMixinTest(TestCase):
         self.factory = RequestFactory()
         self.site = AdminSite()
         self.tenant_a = Tenant.objects.create(name="Tenant A")
+        self.workspace_a = self.tenant_a.tenants_workspace_set.first()
         self.tenant_b = Tenant.objects.create(name="Tenant B")
+        self.workspace_b = self.tenant_b.tenants_workspace_set.first()
         self.staff_user = User.objects.create_user(
             username="staff", password="test", is_staff=True
         )
         self.tenant_admin = User.objects.create_user(
             username="tenant_admin", password="test",
-            tenant=self.tenant_a, role="admin", is_staff=True,
+            tenant=self.tenant_a, workspace=self.workspace_a,
+            role="admin", is_staff=True,
         )
-        Category.objects.create(tenant=self.tenant_a, name="Cat A")
-        Category.objects.create(tenant=self.tenant_b, name="Cat B")
+        Category.objects.create(workspace=self.workspace_a, name="Cat A")
+        Category.objects.create(workspace=self.workspace_b, name="Cat B")
 
     def _make_request(self, user):
         request = self.factory.get("/admin/")
@@ -50,27 +53,27 @@ class TenantAdminMixinTest(TestCase):
         obj = Category(name="New Cat")
         ma.save_model(request, obj, form=None, change=False)
         obj.refresh_from_db()
-        self.assertEqual(obj.tenant, self.tenant_a)
+        self.assertEqual(obj.workspace, self.workspace_a)
 
     def test_save_model_does_not_override_existing_tenant(self):
         ma = CategoryAdmin(Category, self.site)
         request = self._make_request(self.tenant_admin)
-        obj = Category(name="Existing Cat", tenant=self.tenant_b)
+        obj = Category(name="Existing Cat", workspace=self.workspace_b)
         ma.save_model(request, obj, form=None, change=False)
         obj.refresh_from_db()
-        self.assertEqual(obj.tenant, self.tenant_b)
+        self.assertEqual(obj.workspace, self.workspace_b)
 
     def test_staff_save_model_without_tenant_does_not_set(self):
         ma = CategoryAdmin(Category, self.site)
         request = self._make_request(self.staff_user)
-        obj = Category(name="Staff Cat", tenant=self.tenant_a)
+        obj = Category(name="Staff Cat", workspace=self.workspace_a)
         ma.save_model(request, obj, form=None, change=False)
         obj.refresh_from_db()
-        self.assertEqual(obj.tenant, self.tenant_a)
+        self.assertEqual(obj.workspace, self.workspace_a)
 
     def test_formfield_for_foreignkey_filters_by_tenant(self):
         Product.objects.create(
-            tenant=self.tenant_a, name="P1", price=Decimal("10.00")
+            workspace=self.workspace_a, name="P1", price=Decimal("10.00")
         )
         ma = ProductAdmin(Product, self.site)
         request = self._make_request(self.tenant_admin)

@@ -11,18 +11,24 @@ class PagesAPITestBase(TestCase):
     def setUp(self):
         self.client = APIClient()
         self.tenant_a = Tenant.objects.create(name="Tenant A")
+        self.workspace_a = self.tenant_a.tenants_workspace_set.first()
         self.tenant_b = Tenant.objects.create(name="Tenant B")
+        self.workspace_b = self.tenant_b.tenants_workspace_set.first()
         self.admin = User.objects.create_user(
-            username="admin", password="test", tenant=self.tenant_a, role="admin"
+            username="admin", password="test",
+            tenant=self.tenant_a, workspace=self.workspace_a, role="admin",
         )
         self.editor = User.objects.create_user(
-            username="editor", password="test", tenant=self.tenant_a, role="editor"
+            username="editor", password="test",
+            tenant=self.tenant_a, workspace=self.workspace_a, role="editor",
         )
         self.viewer = User.objects.create_user(
-            username="viewer", password="test", tenant=self.tenant_a, role="viewer"
+            username="viewer", password="test",
+            tenant=self.tenant_a, workspace=self.workspace_a, role="viewer",
         )
         self.user_b = User.objects.create_user(
-            username="user_b", password="test", tenant=self.tenant_b, role="admin"
+            username="user_b", password="test",
+            tenant=self.tenant_b, workspace=self.workspace_b, role="admin",
         )
 
     def login(self, user):
@@ -33,8 +39,8 @@ class PagesAPITestBase(TestCase):
 class PageAPITest(PagesAPITestBase):
     def setUp(self):
         super().setUp()
-        self.page = Page.objects.create(tenant=self.tenant_a, title="About Us")
-        Page.objects.create(tenant=self.tenant_b, title="Other Page")
+        self.page = Page.objects.create(workspace=self.workspace_a, title="About Us")
+        Page.objects.create(workspace=self.workspace_b, title="Other Page")
 
     def test_list_pages_filtered_by_tenant(self):
         self.login(self.admin)
@@ -48,7 +54,7 @@ class PageAPITest(PagesAPITestBase):
         response = self.client.post("/api/pages/", {"title": "Contact"})
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         page = Page.objects.get(title="Contact")
-        self.assertEqual(page.tenant, self.tenant_a)
+        self.assertEqual(page.workspace, self.workspace_a)
         self.assertEqual(page.slug, "contact")
 
     def test_create_child_page(self):
@@ -89,7 +95,7 @@ class PageAPITest(PagesAPITestBase):
 class PageBlockAPITest(PagesAPITestBase):
     def setUp(self):
         super().setUp()
-        self.page = Page.objects.create(tenant=self.tenant_a, title="About Us")
+        self.page = Page.objects.create(workspace=self.workspace_a, title="About Us")
         self.block = PageBlock.objects.create(
             page=self.page, block_type="text",
             content={"body": "Content"}, order=0,
@@ -112,7 +118,7 @@ class PageBlockAPITest(PagesAPITestBase):
         self.assertEqual(self.page.blocks.count(), 2)
 
     def test_tenant_isolation_on_nested(self):
-        page_b = Page.objects.create(tenant=self.tenant_b, title="Other")
+        page_b = Page.objects.create(workspace=self.workspace_b, title="Other")
         PageBlock.objects.create(
             page=page_b, block_type="text", content={"body": "Other"},
         )

@@ -2,17 +2,17 @@ from django.conf import settings
 from django.db import models
 from django.utils.text import slugify
 
-from core.mixins import TenantMixin, TimeStampedMixin
+from core.mixins import TimeStampedMixin, WorkspaceMixin
 
 
-class PostCategory(TenantMixin, TimeStampedMixin):
+class PostCategory(WorkspaceMixin, TimeStampedMixin):
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
 
     class Meta:
         verbose_name_plural = "post categories"
         ordering = ["name"]
-        unique_together = ["tenant", "slug"]
+        unique_together = ["workspace", "slug"]
 
     def __str__(self):
         return self.name
@@ -23,7 +23,7 @@ class PostCategory(TenantMixin, TimeStampedMixin):
         super().save(*args, **kwargs)
 
 
-class Post(TenantMixin, TimeStampedMixin):
+class Post(WorkspaceMixin, TimeStampedMixin):
     STATUS_CHOICES = [
         ("draft", "Draft"),
         ("published", "Published"),
@@ -46,7 +46,7 @@ class Post(TenantMixin, TimeStampedMixin):
 
     class Meta:
         ordering = ["-published_at"]
-        unique_together = ["tenant", "slug"]
+        unique_together = ["workspace", "slug"]
 
     def __str__(self):
         return self.title

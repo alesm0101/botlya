@@ -7,57 +7,58 @@ from tenants.models import Tenant
 class PageModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
 
     def test_create_page(self):
-        page = Page.objects.create(tenant=self.tenant, title="About Us")
+        page = Page.objects.create(workspace=self.workspace, title="About Us")
         self.assertEqual(page.title, "About Us")
         self.assertEqual(page.slug, "about-us")
         self.assertTrue(page.active)
         self.assertIsNone(page.parent)
 
     def test_slug_auto_generated(self):
-        page = Page.objects.create(tenant=self.tenant, title="Our Team & Values")
+        page = Page.objects.create(workspace=self.workspace, title="Our Team & Values")
         self.assertEqual(page.slug, "our-team-values")
 
     def test_slug_not_overwritten(self):
         page = Page.objects.create(
-            tenant=self.tenant, title="About", slug="custom-slug"
+            workspace=self.workspace, title="About", slug="custom-slug"
         )
         self.assertEqual(page.slug, "custom-slug")
 
     def test_str_representation(self):
-        page = Page.objects.create(tenant=self.tenant, title="Contact")
+        page = Page.objects.create(workspace=self.workspace, title="Contact")
         self.assertEqual(str(page), "Contact")
 
     def test_subtitle_optional(self):
-        page = Page.objects.create(tenant=self.tenant, title="Home")
+        page = Page.objects.create(workspace=self.workspace, title="Home")
         self.assertEqual(page.subtitle, "")
 
     def test_subtitle_set(self):
         page = Page.objects.create(
-            tenant=self.tenant, title="Home", subtitle="Welcome to our site"
+            workspace=self.workspace, title="Home", subtitle="Welcome to our site"
         )
         self.assertEqual(page.subtitle, "Welcome to our site")
 
     def test_parent_child_hierarchy(self):
-        parent = Page.objects.create(tenant=self.tenant, title="About Us")
+        parent = Page.objects.create(workspace=self.workspace, title="About Us")
         child = Page.objects.create(
-            tenant=self.tenant, title="Team", parent=parent
+            workspace=self.workspace, title="Team", parent=parent
         )
         self.assertEqual(child.parent, parent)
         self.assertEqual(parent.children.count(), 1)
         self.assertEqual(parent.children.first(), child)
 
     def test_multilevel_hierarchy(self):
-        root = Page.objects.create(tenant=self.tenant, title="About")
+        root = Page.objects.create(workspace=self.workspace, title="About")
         level1 = Page.objects.create(
-            tenant=self.tenant, title="Team", parent=root
+            workspace=self.workspace, title="Team", parent=root
         )
         level2 = Page.objects.create(
-            tenant=self.tenant, title="Engineering", parent=level1
+            workspace=self.workspace, title="Engineering", parent=level1
         )
         level3 = Page.objects.create(
-            tenant=self.tenant, title="Backend", parent=level2
+            workspace=self.workspace, title="Backend", parent=level2
         )
         self.assertEqual(level3.parent, level2)
         self.assertEqual(level2.parent, level1)
@@ -65,9 +66,9 @@ class PageModelTest(TestCase):
         self.assertIsNone(root.parent)
 
     def test_parent_deletion_sets_null(self):
-        parent = Page.objects.create(tenant=self.tenant, title="About")
+        parent = Page.objects.create(workspace=self.workspace, title="About")
         child = Page.objects.create(
-            tenant=self.tenant, title="Team", parent=parent
+            workspace=self.workspace, title="Team", parent=parent
         )
         parent.delete()
         child.refresh_from_db()
@@ -75,42 +76,43 @@ class PageModelTest(TestCase):
 
     def test_same_slug_different_parents(self):
         about = Page.objects.create(
-            tenant=self.tenant, title="About", slug="about"
+            workspace=self.workspace, title="About", slug="about"
         )
         services = Page.objects.create(
-            tenant=self.tenant, title="Services", slug="services"
+            workspace=self.workspace, title="Services", slug="services"
         )
         Page.objects.create(
-            tenant=self.tenant, title="Team", slug="team", parent=about
+            workspace=self.workspace, title="Team", slug="team", parent=about
         )
         team2 = Page.objects.create(
-            tenant=self.tenant, title="Team", slug="team", parent=services
+            workspace=self.workspace, title="Team", slug="team", parent=services
         )
         self.assertEqual(team2.slug, "team")
 
-    def test_same_slug_different_tenants(self):
+    def test_same_slug_different_workspaces(self):
         tenant2 = Tenant.objects.create(name="Other Corp")
-        Page.objects.create(tenant=self.tenant, title="About", slug="about")
-        page2 = Page.objects.create(tenant=tenant2, title="About", slug="about")
+        workspace2 = tenant2.tenants_workspace_set.first()
+        Page.objects.create(workspace=self.workspace, title="About", slug="about")
+        page2 = Page.objects.create(workspace=workspace2, title="About", slug="about")
         self.assertEqual(page2.slug, "about")
 
     def test_ordering_by_order_then_title(self):
-        Page.objects.create(tenant=self.tenant, title="Zebra", order=1)
-        Page.objects.create(tenant=self.tenant, title="Alpha", order=0)
-        Page.objects.create(tenant=self.tenant, title="Beta", order=0)
+        Page.objects.create(workspace=self.workspace, title="Zebra", order=1)
+        Page.objects.create(workspace=self.workspace, title="Alpha", order=0)
+        Page.objects.create(workspace=self.workspace, title="Beta", order=0)
         pages = list(
-            Page.objects.filter(tenant=self.tenant).values_list("title", flat=True)
+            Page.objects.filter(workspace=self.workspace).values_list("title", flat=True)
         )
         self.assertEqual(pages, ["Alpha", "Beta", "Zebra"])
 
     def test_meta_fields_optional(self):
-        page = Page.objects.create(tenant=self.tenant, title="Home")
+        page = Page.objects.create(workspace=self.workspace, title="Home")
         self.assertEqual(page.meta_title, "")
         self.assertEqual(page.meta_description, "")
 
     def test_meta_fields_set(self):
         page = Page.objects.create(
-            tenant=self.tenant,
+            workspace=self.workspace,
             title="Home",
             meta_title="Home | Acme Corp",
             meta_description="Welcome to Acme Corp website.",
@@ -119,12 +121,12 @@ class PageModelTest(TestCase):
         self.assertEqual(page.meta_description, "Welcome to Acme Corp website.")
 
     def test_default_active_is_true(self):
-        page = Page.objects.create(tenant=self.tenant, title="Draft Page")
+        page = Page.objects.create(workspace=self.workspace, title="Draft Page")
         self.assertTrue(page.active)
 
     def test_inactive_page(self):
         page = Page.objects.create(
-            tenant=self.tenant, title="Hidden Page", active=False
+            workspace=self.workspace, title="Hidden Page", active=False
         )
         self.assertFalse(page.active)
 
@@ -132,7 +134,8 @@ class PageModelTest(TestCase):
 class PageBlockModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
-        self.page = Page.objects.create(tenant=self.tenant, title="About Us")
+        self.workspace = self.tenant.tenants_workspace_set.first()
+        self.page = Page.objects.create(workspace=self.workspace, title="About Us")
 
     def test_create_text_block(self):
         block = PageBlock.objects.create(

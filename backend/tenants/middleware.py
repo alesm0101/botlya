@@ -9,6 +9,8 @@ class TenantMiddleware:
 
     def __call__(self, request):
         request.tenant = None
+        request.workspace = None
         if hasattr(request, "user") and request.user.is_authenticated:
             request.tenant = getattr(request.user, "tenant", None)
+            request.workspace = getattr(request.user, "workspace", None)
         return self.get_response(request)

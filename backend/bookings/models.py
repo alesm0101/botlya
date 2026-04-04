@@ -1,7 +1,7 @@
 from django.db import models
 from django.utils.text import slugify
 
-from core.mixins import TenantMixin, TimeStampedMixin
+from core.mixins import TimeStampedMixin, WorkspaceMixin
 
 
 DAY_CHOICES = [
@@ -15,7 +15,7 @@ DAY_CHOICES = [
 ]
 
 
-class Service(TenantMixin, TimeStampedMixin):
+class Service(WorkspaceMixin, TimeStampedMixin):
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
     description = models.TextField(blank=True)
@@ -27,7 +27,7 @@ class Service(TenantMixin, TimeStampedMixin):
 
     class Meta:
         ordering = ["name"]
-        unique_together = ["tenant", "slug"]
+        unique_together = ["workspace", "slug"]
 
     def __str__(self):
         return self.name
@@ -73,7 +73,7 @@ class AvailabilityOverride(TimeStampedMixin):
         return f"{self.service.name} - {self.date} {self.start_time}-{self.end_time}"
 
 
-class Appointment(TenantMixin, TimeStampedMixin):
+class Appointment(WorkspaceMixin, TimeStampedMixin):
     STATUS_CHOICES = [
         ("pending", "Pending"),
         ("confirmed", "Confirmed"),

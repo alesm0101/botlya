@@ -10,7 +10,8 @@ class APIKeyAuthenticationTest(TestCase):
         self.factory = RequestFactory()
         self.auth = APIKeyAuthentication()
         self.tenant = Tenant.objects.create(name="Acme Corp")
-        self.api_key = APIKey.objects.create(tenant=self.tenant, name="Test Key")
+        self.workspace = self.tenant.tenants_workspace_set.first()
+        self.api_key = APIKey.objects.create(workspace=self.workspace, name="Test Key")
 
     def test_valid_api_key(self):
         request = self.factory.get("/", HTTP_AUTHORIZATION=f"Bearer {self.api_key.key}")

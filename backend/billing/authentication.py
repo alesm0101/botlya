@@ -19,10 +19,11 @@ class APIKeyAuthentication(BaseAuthentication):
 
         key = auth_header[len(self.keyword) + 1:]
         try:
-            api_key = APIKey.objects.select_related("tenant").get(key=key, active=True)
+            api_key = APIKey.objects.select_related("workspace__tenant").get(key=key, active=True)
         except APIKey.DoesNotExist:
             raise AuthenticationFailed("Invalid or inactive API key.")
 
         api_key.mark_used()
-        request.tenant = api_key.tenant
+        request.workspace = api_key.workspace
+        request.tenant = api_key.workspace.tenant
         return (None, api_key)

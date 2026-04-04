@@ -10,7 +10,7 @@ from blog.models import Post, PostCategory
 from bookings.models import Appointment, Availability, AvailabilityOverride, Service
 from bookings.slots import get_available_slots
 from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
-from core.viewsets import TenantViewSetMixin
+from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
 
@@ -53,12 +53,12 @@ class TenantPermissionMixin:
 
 # Products
 
-class CategoryViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
+class CategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
 
 
-class ProductViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
+class ProductViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
 
@@ -69,32 +69,32 @@ class ProductImageViewSet(TenantPermissionMixin, ModelViewSet):
 
     def get_queryset(self):
         qs = ProductImage.objects.filter(product_id=self.kwargs["product_pk"])
-        tenant = getattr(self.request, "tenant", None)
-        if tenant is not None:
-            return qs.filter(product__tenant=tenant)
+        workspace = getattr(self.request, "workspace", None)
+        if workspace is not None:
+            return qs.filter(product__workspace=workspace)
         if self.request.user and self.request.user.is_staff:
-            tenant_id = self.request.query_params.get("tenant")
-            if tenant_id:
-                return qs.filter(product__tenant_id=tenant_id)
+            workspace_id = self.request.query_params.get("workspace")
+            if workspace_id:
+                return qs.filter(product__workspace_id=workspace_id)
             return qs
         return qs.none()
 
     def perform_create(self, serializer):
-        tenant = getattr(self.request, "tenant", None)
+        workspace = getattr(self.request, "workspace", None)
         filters = {"pk": self.kwargs["product_pk"]}
-        if tenant is not None:
-            filters["tenant"] = tenant
+        if workspace is not None:
+            filters["workspace"] = workspace
         elif self.request.user and self.request.user.is_staff:
-            tenant_id = self.request.query_params.get("tenant")
-            if tenant_id:
-                filters["tenant_id"] = tenant_id
+            workspace_id = self.request.query_params.get("workspace")
+            if workspace_id:
+                filters["workspace_id"] = workspace_id
         product = Product.objects.get(**filters)
         serializer.save(product=product)
 
 
 # Pages
 
-class PageViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
+class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Page.objects.all()
     serializer_class = PageSerializer
 
@@ -105,50 +105,49 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
 
     def get_queryset(self):
         qs = PageBlock.objects.filter(page_id=self.kwargs["page_pk"])
-        tenant = getattr(self.request, "tenant", None)
-        if tenant is not None:
-            return qs.filter(page__tenant=tenant)
+        workspace = getattr(self.request, "workspace", None)
+        if workspace is not None:
+            return qs.filter(page__workspace=workspace)
         if self.request.user and self.request.user.is_staff:
-            tenant_id = self.request.query_params.get("tenant")
-            if tenant_id:
-                return qs.filter(page__tenant_id=tenant_id)
+            workspace_id = self.request.query_params.get("workspace")
+            if workspace_id:
+                return qs.filter(page__workspace_id=workspace_id)
             return qs
         return qs.none()
 
     def perform_create(self, serializer):
-        tenant = getattr(self.request, "tenant", None)
+        workspace = getattr(self.request, "workspace", None)
         filters = {"pk": self.kwargs["page_pk"]}
-        if tenant is not None:
-            filters["tenant"] = tenant
+        if workspace is not None:
+            filters["workspace"] = workspace
         elif self.request.user and self.request.user.is_staff:
-            tenant_id = self.request.query_params.get("tenant")
-            if tenant_id:
-                filters["tenant_id"] = tenant_id
+            workspace_id = self.request.query_params.get("workspace")
+            if workspace_id:
+                filters["workspace_id"] = workspace_id
         page = Page.objects.get(**filters)
         serializer.save(page=page)
 
 
 # Blog
 
-class PostCategoryViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
+class PostCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = PostCategory.objects.all()
     serializer_class = PostCategorySerializer
 
 
-class PostViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
+class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Post.objects.all()
     serializer_class = PostSerializer
 
     def perform_create(self, serializer):
-        from core.viewsets import _resolve_tenant
-        from rest_framework.exceptions import ValidationError
+        from core.viewsets import _resolve_workspace
 
-        tenant, is_staff = _resolve_tenant(self.request)
-        if tenant is None and is_staff:
-            raise ValidationError({"tenant": "Staff users must provide ?tenant=<id> to create posts."})
-        if tenant is None:
-            raise PermissionDenied("You must belong to a tenant to create resources.")
-        serializer.save(tenant=tenant, author=self.request.user)
+        workspace, is_staff = _resolve_workspace(self.request)
+        if workspace is None and is_staff:
+            raise ValidationError({"workspace": "Staff users must provide ?workspace=<id> to create posts."})
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace to create resources.")
+        serializer.save(workspace=workspace, author=self.request.user)
 
     @action(detail=False, methods=["get"])
     def featured(self, request):
@@ -190,7 +189,7 @@ class SubscriptionViewSet(TenantViewSetMixin, ReadOnlyModelViewSet):
         return Subscription.objects.filter(tenant=tenant)
 
 
-class APIKeyViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
+class APIKeyViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = APIKey.objects.all()
     serializer_class = APIKeySerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
@@ -198,7 +197,7 @@ class APIKeyViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
 
 # Bookings
 
-class ServiceViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
+class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Service.objects.all()
     serializer_class = ServiceSerializer
 
@@ -225,18 +224,18 @@ class AvailabilityViewSet(TenantPermissionMixin, ModelViewSet):
 
     def get_queryset(self):
         qs = Availability.objects.filter(service_id=self.kwargs["service_pk"])
-        tenant = getattr(self.request, "tenant", None)
-        if tenant is not None:
-            return qs.filter(service__tenant=tenant)
+        workspace = getattr(self.request, "workspace", None)
+        if workspace is not None:
+            return qs.filter(service__workspace=workspace)
         if self.request.user and self.request.user.is_staff:
             return qs
         return qs.none()
 
     def perform_create(self, serializer):
-        tenant = getattr(self.request, "tenant", None)
+        workspace = getattr(self.request, "workspace", None)
         filters = {"pk": self.kwargs["service_pk"]}
-        if tenant is not None:
-            filters["tenant"] = tenant
+        if workspace is not None:
+            filters["workspace"] = workspace
         service = Service.objects.get(**filters)
         serializer.save(service=service)
 
@@ -247,23 +246,23 @@ class AvailabilityOverrideViewSet(TenantPermissionMixin, ModelViewSet):
 
     def get_queryset(self):
         qs = AvailabilityOverride.objects.filter(service_id=self.kwargs["service_pk"])
-        tenant = getattr(self.request, "tenant", None)
-        if tenant is not None:
-            return qs.filter(service__tenant=tenant)
+        workspace = getattr(self.request, "workspace", None)
+        if workspace is not None:
+            return qs.filter(service__workspace=workspace)
         if self.request.user and self.request.user.is_staff:
             return qs
         return qs.none()
 
     def perform_create(self, serializer):
-        tenant = getattr(self.request, "tenant", None)
+        workspace = getattr(self.request, "workspace", None)
         filters = {"pk": self.kwargs["service_pk"]}
-        if tenant is not None:
-            filters["tenant"] = tenant
+        if workspace is not None:
+            filters["workspace"] = workspace
         service = Service.objects.get(**filters)
         serializer.save(service=service)
 
 
-class AppointmentViewSet(TenantPermissionMixin, TenantViewSetMixin, ModelViewSet):
+class AppointmentViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Appointment.objects.all()
     serializer_class = AppointmentSerializer
     http_method_names = ["get", "patch", "delete", "head", "options"]
@@ -276,15 +275,15 @@ class PublicBookingViewSet(ModelViewSet):
     http_method_names = ["post"]
 
     def create(self, request, *args, **kwargs):
-        tenant = getattr(request, "tenant", None)
-        if tenant is None:
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
             raise PermissionDenied("API key authentication required for public booking.")
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         service = serializer.validated_data["service"]
-        if service.tenant != tenant:
-            raise PermissionDenied("Service does not belong to this tenant.")
+        if service.workspace != workspace:
+            raise PermissionDenied("Service does not belong to this workspace.")
 
         from datetime import timedelta
         starts_at = serializer.validated_data["starts_at"]
@@ -303,7 +302,7 @@ class PublicBookingViewSet(ModelViewSet):
 
         initial_status = "confirmed" if service.auto_confirm else "pending"
         serializer.save(
-            tenant=tenant,
+            workspace=workspace,
             ends_at=ends_at,
             status=initial_status,
         )

@@ -1,17 +1,17 @@
 from django.db import models
 from django.utils.text import slugify
 
-from core.mixins import TenantMixin, TimeStampedMixin
+from core.mixins import TimeStampedMixin, WorkspaceMixin
 
 
-class Category(TenantMixin, TimeStampedMixin):
+class Category(WorkspaceMixin, TimeStampedMixin):
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
 
     class Meta:
         verbose_name_plural = "categories"
         ordering = ["name"]
-        unique_together = ["tenant", "slug"]
+        unique_together = ["workspace", "slug"]
 
     def __str__(self):
         return self.name
@@ -22,7 +22,7 @@ class Category(TenantMixin, TimeStampedMixin):
         super().save(*args, **kwargs)
 
 
-class Product(TenantMixin, TimeStampedMixin):
+class Product(WorkspaceMixin, TimeStampedMixin):
     category = models.ForeignKey(
         Category, on_delete=models.SET_NULL, null=True, blank=True, related_name="products"
     )
@@ -35,7 +35,7 @@ class Product(TenantMixin, TimeStampedMixin):
 
     class Meta:
         ordering = ["name"]
-        unique_together = ["tenant", "slug"]
+        unique_together = ["workspace", "slug"]
 
     def __str__(self):
         return self.name

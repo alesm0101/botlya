@@ -3,12 +3,18 @@ from django.contrib import admin
 from billing.models import Subscription
 from core.admin import TenantAdminMixin
 
-from .models import Tenant, TenantBranch, TenantProfile
+from .models import Tenant, TenantBranch, TenantProfile, Workspace
 
 
 class TenantProfileInline(admin.StackedInline):
     model = TenantProfile
     can_delete = False
+
+
+class WorkspaceInline(admin.TabularInline):
+    model = Workspace
+    extra = 0
+    prepopulated_fields = {"slug": ("name",)}
 
 
 class SubscriptionInline(admin.StackedInline):
@@ -23,7 +29,7 @@ class TenantAdmin(admin.ModelAdmin):
     list_filter = ("active",)
     search_fields = ("name", "slug")
     prepopulated_fields = {"slug": ("name",)}
-    inlines = [TenantProfileInline, SubscriptionInline]
+    inlines = [TenantProfileInline, WorkspaceInline, SubscriptionInline]
 
 
 @admin.register(TenantBranch)

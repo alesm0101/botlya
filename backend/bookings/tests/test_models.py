@@ -10,10 +10,11 @@ from tenants.models import Tenant
 class ServiceModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
 
     def test_create_service(self):
         service = Service.objects.create(
-            tenant=self.tenant, name="Haircut", duration_minutes=30
+            workspace=self.workspace, name="Haircut", duration_minutes=30
         )
         self.assertEqual(service.name, "Haircut")
         self.assertEqual(service.slug, "haircut")
@@ -25,23 +26,24 @@ class ServiceModelTest(TestCase):
 
     def test_slug_auto_generated(self):
         service = Service.objects.create(
-            tenant=self.tenant, name="Deep Tissue Massage", duration_minutes=60
+            workspace=self.workspace, name="Deep Tissue Massage", duration_minutes=60
         )
         self.assertEqual(service.slug, "deep-tissue-massage")
 
     def test_str_representation(self):
         service = Service.objects.create(
-            tenant=self.tenant, name="Consultation", duration_minutes=45
+            workspace=self.workspace, name="Consultation", duration_minutes=45
         )
         self.assertEqual(str(service), "Consultation")
 
-    def test_unique_slug_per_tenant(self):
+    def test_unique_slug_per_workspace(self):
         Service.objects.create(
-            tenant=self.tenant, name="Haircut", duration_minutes=30
+            workspace=self.workspace, name="Haircut", duration_minutes=30
         )
         tenant2 = Tenant.objects.create(name="Other Corp")
+        workspace2 = tenant2.tenants_workspace_set.first()
         service2 = Service.objects.create(
-            tenant=tenant2, name="Haircut", duration_minutes=30
+            workspace=workspace2, name="Haircut", duration_minutes=30
         )
         self.assertEqual(service2.slug, "haircut")
 
@@ -49,8 +51,9 @@ class ServiceModelTest(TestCase):
 class AvailabilityModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
         self.service = Service.objects.create(
-            tenant=self.tenant, name="Haircut", duration_minutes=30
+            workspace=self.workspace, name="Haircut", duration_minutes=30
         )
 
     def test_create_availability(self):
@@ -74,8 +77,9 @@ class AvailabilityModelTest(TestCase):
 class AvailabilityOverrideModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
         self.service = Service.objects.create(
-            tenant=self.tenant, name="Haircut", duration_minutes=30
+            workspace=self.workspace, name="Haircut", duration_minutes=30
         )
 
     def test_create_closed_override(self):
@@ -108,14 +112,15 @@ class AvailabilityOverrideModelTest(TestCase):
 class AppointmentModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
         self.service = Service.objects.create(
-            tenant=self.tenant, name="Haircut", duration_minutes=30
+            workspace=self.workspace, name="Haircut", duration_minutes=30
         )
 
     def test_create_appointment(self):
         now = timezone.now()
         appt = Appointment.objects.create(
-            tenant=self.tenant, service=self.service,
+            workspace=self.workspace, service=self.service,
             customer_name="John Doe", starts_at=now,
             ends_at=now + timedelta(minutes=30),
         )
@@ -125,7 +130,7 @@ class AppointmentModelTest(TestCase):
     def test_str_representation(self):
         now = timezone.now()
         appt = Appointment.objects.create(
-            tenant=self.tenant, service=self.service,
+            workspace=self.workspace, service=self.service,
             customer_name="Jane", starts_at=now,
             ends_at=now + timedelta(minutes=30),
         )
@@ -135,7 +140,7 @@ class AppointmentModelTest(TestCase):
     def test_auto_calculate_ends_at(self):
         now = timezone.now()
         appt = Appointment(
-            tenant=self.tenant, service=self.service,
+            workspace=self.workspace, service=self.service,
             customer_name="Bob", starts_at=now,
         )
         appt.save()

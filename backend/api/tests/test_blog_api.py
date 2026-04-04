@@ -12,18 +12,24 @@ class BlogAPITestBase(TestCase):
     def setUp(self):
         self.client = APIClient()
         self.tenant_a = Tenant.objects.create(name="Tenant A")
+        self.workspace_a = self.tenant_a.tenants_workspace_set.first()
         self.tenant_b = Tenant.objects.create(name="Tenant B")
+        self.workspace_b = self.tenant_b.tenants_workspace_set.first()
         self.admin = User.objects.create_user(
-            username="admin", password="test", tenant=self.tenant_a, role="admin"
+            username="admin", password="test",
+            tenant=self.tenant_a, workspace=self.workspace_a, role="admin",
         )
         self.editor = User.objects.create_user(
-            username="editor", password="test", tenant=self.tenant_a, role="editor"
+            username="editor", password="test",
+            tenant=self.tenant_a, workspace=self.workspace_a, role="editor",
         )
         self.viewer = User.objects.create_user(
-            username="viewer", password="test", tenant=self.tenant_a, role="viewer"
+            username="viewer", password="test",
+            tenant=self.tenant_a, workspace=self.workspace_a, role="viewer",
         )
         self.user_b = User.objects.create_user(
-            username="user_b", password="test", tenant=self.tenant_b, role="admin"
+            username="user_b", password="test",
+            tenant=self.tenant_b, workspace=self.workspace_b, role="admin",
         )
 
     def login(self, user):
@@ -34,8 +40,8 @@ class BlogAPITestBase(TestCase):
 class PostCategoryAPITest(BlogAPITestBase):
     def setUp(self):
         super().setUp()
-        self.category = PostCategory.objects.create(tenant=self.tenant_a, name="Technology")
-        PostCategory.objects.create(tenant=self.tenant_b, name="Sports")
+        self.category = PostCategory.objects.create(workspace=self.workspace_a, name="Technology")
+        PostCategory.objects.create(workspace=self.workspace_b, name="Sports")
 
     def test_list_categories_filtered_by_tenant(self):
         self.login(self.admin)
@@ -58,15 +64,15 @@ class PostCategoryAPITest(BlogAPITestBase):
 class PostAPITest(BlogAPITestBase):
     def setUp(self):
         super().setUp()
-        self.category = PostCategory.objects.create(tenant=self.tenant_a, name="Tech")
+        self.category = PostCategory.objects.create(workspace=self.workspace_a, name="Tech")
         now = timezone.now()
         self.post = Post.objects.create(
-            tenant=self.tenant_a, category=self.category, author=self.editor,
+            workspace=self.workspace_a, category=self.category, author=self.editor,
             title="Hello World", content="First post.", status="published",
             published_at=now,
         )
         Post.objects.create(
-            tenant=self.tenant_b, title="Other Post", content="Other.",
+            workspace=self.workspace_b, title="Other Post", content="Other.",
         )
 
     def test_list_posts_filtered_by_tenant(self):
@@ -83,7 +89,7 @@ class PostAPITest(BlogAPITestBase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         post = Post.objects.get(title="New Post")
         self.assertEqual(post.author, self.editor)
-        self.assertEqual(post.tenant, self.tenant_a)
+        self.assertEqual(post.workspace, self.workspace_a)
 
     def test_post_includes_author_username(self):
         self.login(self.viewer)
@@ -101,7 +107,7 @@ class PostAPITest(BlogAPITestBase):
         self.post.featured = True
         self.post.save()
         Post.objects.create(
-            tenant=self.tenant_a, title="Not Featured", content="C.",
+            workspace=self.workspace_a, title="Not Featured", content="C.",
             status="published", published_at=timezone.now(),
         )
         self.login(self.viewer)
@@ -114,11 +120,11 @@ class PostAPITest(BlogAPITestBase):
     def test_latest_action(self):
         now = timezone.now()
         Post.objects.create(
-            tenant=self.tenant_a, title="Newer Post", content="C.",
+            workspace=self.workspace_a, title="Newer Post", content="C.",
             status="published", published_at=now + timezone.timedelta(hours=1),
         )
         Post.objects.create(
-            tenant=self.tenant_a, title="Draft Post", content="C.", status="draft",
+            workspace=self.workspace_a, title="Draft Post", content="C.", status="draft",
         )
         self.login(self.viewer)
         response = self.client.get("/api/blog/posts/latest/")
