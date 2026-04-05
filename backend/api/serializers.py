@@ -12,8 +12,8 @@ from products.models import Category, Product, ProductImage
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = ["id", "name", "slug", "created_at", "updated_at"]
-        read_only_fields = ["slug", "created_at", "updated_at"]
+        fields = ["id", "workspace", "name", "slug", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
@@ -29,10 +29,10 @@ class ProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
         fields = [
-            "id", "category", "name", "slug", "price", "stock",
+            "id", "workspace", "category", "name", "slug", "price", "stock",
             "description", "active", "images", "created_at", "updated_at",
         ]
-        read_only_fields = ["slug", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
 
 
 # Pages
@@ -50,11 +50,11 @@ class PageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Page
         fields = [
-            "id", "title", "slug", "subtitle", "parent", "order",
+            "id", "workspace", "title", "slug", "subtitle", "parent", "order",
             "active", "meta_title", "meta_description", "blocks",
             "created_at", "updated_at",
         ]
-        read_only_fields = ["slug", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
 
 
 # Blog
@@ -62,8 +62,8 @@ class PageSerializer(serializers.ModelSerializer):
 class PostCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = PostCategory
-        fields = ["id", "name", "slug", "created_at", "updated_at"]
-        read_only_fields = ["slug", "created_at", "updated_at"]
+        fields = ["id", "workspace", "name", "slug", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
 
 
 class PostSerializer(serializers.ModelSerializer):
@@ -72,11 +72,11 @@ class PostSerializer(serializers.ModelSerializer):
     class Meta:
         model = Post
         fields = [
-            "id", "category", "author", "author_username", "title", "slug",
+            "id", "workspace", "category", "author", "author_username", "title", "slug",
             "content", "excerpt", "featured", "status", "published_at",
             "created_at", "updated_at",
         ]
-        read_only_fields = ["slug", "author", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "slug", "author", "created_at", "updated_at"]
 
 
 # Billing
@@ -108,8 +108,8 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 class APIKeySerializer(serializers.ModelSerializer):
     class Meta:
         model = APIKey
-        fields = ["id", "name", "key", "active", "last_used_at", "created_at", "updated_at"]
-        read_only_fields = ["key", "last_used_at", "created_at", "updated_at"]
+        fields = ["id", "workspace", "name", "key", "active", "last_used_at", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "key", "last_used_at", "created_at", "updated_at"]
 
 
 # Bookings
@@ -134,11 +134,11 @@ class ServiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Service
         fields = [
-            "id", "name", "slug", "description", "duration_minutes",
+            "id", "workspace", "name", "slug", "description", "duration_minutes",
             "buffer_minutes", "capacity", "is_active", "auto_confirm",
             "availabilities", "created_at", "updated_at",
         ]
-        read_only_fields = ["slug", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
@@ -147,11 +147,11 @@ class AppointmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Appointment
         fields = [
-            "id", "service", "service_name", "customer_name", "customer_email",
+            "id", "workspace", "service", "service_name", "customer_name", "customer_email",
             "customer_phone", "starts_at", "ends_at", "status", "notes",
             "created_at", "updated_at",
         ]
-        read_only_fields = ["ends_at", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "ends_at", "created_at", "updated_at"]
 
 
 class PublicBookingSerializer(serializers.ModelSerializer):
