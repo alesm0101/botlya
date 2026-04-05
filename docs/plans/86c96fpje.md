@@ -1,60 +1,45 @@
-# 03 — Adapt Django Admin, billing, and add tests for Workspace feature
+# Plan: Add Plan.max_workspaces limit and enforce on workspace creation
 
-**ClickUp:** https://app.clickup.com/t/86c96fpje
-**Status:** TO DO
-**Depends on:** 01 (86c96fph3), 02 (86c96fpj0)
+**Task ID:** 86c96fpje
+**Branch:** 86c96fpje/plan-max-workspaces
+**Status:** IMPLEMENTED
 
-## Context
+## Summary
 
-After tickets 01 and 02, the Workspace model exists and API uses workspace scoping. This ticket completes the feature with admin, billing limits, and tests.
+Most of ticket 03's scope (admin updates, tests, ARCHITECTURE.md) was implemented in ticket 01. The remaining work is to add `max_workspaces` field to the Plan model and enforce the limit when creating workspaces.
 
-## Implementation
+## Steps
 
-### 1. Admin
+1. **Add `max_workspaces` field** to `Plan` model in `backend/billing/models.py`
+   - `max_workspaces = models.IntegerField(default=0, help_text="0 = unlimited")`
 
-#### Workspace admin (`backend/tenants/admin.py`)
-- Register Workspace with list_display: name, tenant, slug, active, created_at
-- Add WorkspaceInline to TenantAdmin
+2. **Add workspace limit check** to `billing/limits.py`
+   - New function `check_workspace_limit(tenant)` that counts workspaces and checks against plan limit
 
-#### WorkspaceAdminMixin (`backend/core/admin.py`)
-Replace TenantAdminMixin logic for content admins:
-- Filter queryset by `request.user.workspace`
-- Auto-set workspace on save
-- Limit FK dropdowns to user's workspace
+3. **Enforce limit in Workspace creation** — add check in:
+   - `tenants/signals.py` — skip limit check for default workspace (created=True on Tenant)
+   - API layer: if there's a workspace creation endpoint in the future, it should call the check
+   - For now, the admin `save_model` is the main creation path besides the signal
 
-Apply to: products, pages, blog, bookings, billing (APIKey) admin classes.
+4. **Update Plan admin** to show `max_workspaces` in list_display
 
-#### User admin
-- Add `workspace` to fieldsets
-- Filter workspace dropdown by user's tenant
+5. **Generate migration** for the new field
 
-### 2. Billing
+6. **Add tests** for workspace limit enforcement
 
-#### Plan.max_workspaces
-```python
-max_workspaces = models.IntegerField(default=0, help_text="0 = unlimited")
-```
+## Files to create/modify
 
-Enforce limit on workspace creation.
+- `backend/billing/models.py` — add max_workspaces to Plan
+- `backend/billing/limits.py` — add check_workspace_limit function
+- `backend/billing/admin.py` — add max_workspaces to PlanAdmin list_display
+- `backend/billing/tests/test_limits.py` — add workspace limit tests
+- `backend/billing/migrations/` — new migration
 
-#### Subscription stays tenant-scoped
-No changes needed.
+## Dependencies
 
-### 3. Tests
+- None
 
-#### Model tests
-- Workspace CRUD, auto-slug, unique_together
-- Default workspace signal
-- Content model workspace isolation
+## Risks / Considerations
 
-#### API tests
-- WorkspaceViewSetMixin filtering
-- Staff bypass with ?workspace=<id>
-- Cross-workspace isolation
-- APIKey workspace resolution
-
-#### Admin tests
-- WorkspaceAdminMixin filtering and auto-set
-
-### 4. Documentation
-- Update ARCHITECTURE.md with Workspace model, patterns, decisions
+- Default workspace signal should NOT enforce limits (every tenant must get at least one workspace)
+- Limit check only applies when creating additional workspaces beyond the default

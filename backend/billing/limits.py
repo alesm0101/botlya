@@ -1,5 +1,37 @@
 from rest_framework.exceptions import PermissionDenied
 
+from tenants.models import Workspace
+
+
+def check_workspace_limit(tenant):
+    """
+    Check if the tenant has reached the plan limit for workspaces.
+
+    Args:
+        tenant: Tenant instance
+
+    Raises:
+        PermissionDenied if limit is reached.
+    """
+    try:
+        subscription = tenant.subscription
+    except Exception:
+        return
+
+    if not subscription.is_active:
+        return
+
+    limit = subscription.plan.max_workspaces
+    if limit == 0:
+        return
+
+    current_count = Workspace.objects.filter(tenant=tenant).count()
+    if current_count >= limit:
+        raise PermissionDenied(
+            f"Plan limit reached: your '{subscription.plan.name}' plan allows "
+            f"a maximum of {limit} workspaces."
+        )
+
 
 def check_plan_limit(tenant, resource_model, limit_field):
     """
