@@ -15,6 +15,7 @@ class Plan(TimeStampedMixin):
     max_pages = models.IntegerField(default=0, help_text="0 = unlimited")
     max_users = models.IntegerField(default=0, help_text="0 = unlimited")
     max_api_requests_per_month = models.IntegerField(default=0, help_text="0 = unlimited")
+    max_workspaces = models.IntegerField(default=0, help_text="0 = unlimited")
     active = models.BooleanField(default=True)
 
     class Meta:

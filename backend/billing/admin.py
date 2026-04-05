@@ -9,7 +9,8 @@ from .models import APIKey, Plan, Subscription
 class PlanAdmin(admin.ModelAdmin):
     list_display = (
         "name", "price_monthly", "max_products", "max_posts",
-        "max_pages", "max_users", "max_api_requests_per_month", "active",
+        "max_pages", "max_users", "max_api_requests_per_month",
+        "max_workspaces", "active",
     )
     list_filter = ("active",)
     search_fields = ("name",)
