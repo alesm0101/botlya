@@ -1,0 +1,33 @@
+{
+  "common": {
+    "appName": "Botlya",
+    "loading": "Loading...",
+    "or": "Or"
+  },
+  "auth": {
+    "login": {
+      "title": "Login",
+      "subtitle": "Sign in to your account to continue",
+      "email": "Email",
+      "emailPlaceholder": "you@example.com",
+      "password": "Password",
+      "passwordPlaceholder": "••••••••",
+      "keepLoggedIn": "Keep me logged in",
+      "forgotPassword": "Forgot password?",
+      "submit": "Login",
+      "submitting": "Signing in...",
+      "googleSignIn": "Sign in with Google",
+      "orEmail": "Or sign in with email",
+      "noAccount": "Don't have an account?",
+      "signUp": "Sign up",
+      "error": "Invalid email or password. Please try again."
+    },
+    "tagline": "Manage your business, all in one place",
+    "taglineSubtitle": "Products, pages, blog, bookings — everything your website needs"
+  },
+  "dashboard": {
+    "welcome": "Welcome",
+    "emptyMessage": "Your dashboard is ready. Content will be added in upcoming updates.",
+    "navPlaceholder": "Navigation items coming soon"
+  }
+}

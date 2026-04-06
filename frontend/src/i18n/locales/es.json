@@ -1,0 +1,33 @@
+{
+  "common": {
+    "appName": "Botlya",
+    "loading": "Cargando...",
+    "or": "O"
+  },
+  "auth": {
+    "login": {
+      "title": "Iniciar sesión",
+      "subtitle": "Inicia sesión en tu cuenta para continuar",
+      "email": "Correo electrónico",
+      "emailPlaceholder": "tu@ejemplo.com",
+      "password": "Contraseña",
+      "passwordPlaceholder": "••••••••",
+      "keepLoggedIn": "Mantener sesión iniciada",
+      "forgotPassword": "¿Olvidaste tu contraseña?",
+      "submit": "Iniciar sesión",
+      "submitting": "Iniciando sesión...",
+      "googleSignIn": "Iniciar sesión con Google",
+      "orEmail": "O inicia sesión con email",
+      "noAccount": "¿No tienes una cuenta?",
+      "signUp": "Regístrate",
+      "error": "Email o contraseña inválidos. Por favor intenta de nuevo."
+    },
+    "tagline": "Gestiona tu negocio, todo en un solo lugar",
+    "taglineSubtitle": "Productos, páginas, blog, reservas — todo lo que tu web necesita"
+  },
+  "dashboard": {
+    "welcome": "Bienvenido",
+    "emptyMessage": "Tu panel está listo. El contenido se añadirá en próximas actualizaciones.",
+    "navPlaceholder": "Elementos de navegación próximamente"
+  }
+}

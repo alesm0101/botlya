@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
+import { useTranslation } from 'react-i18next'
 import { AlertCircle, Globe } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,6 +10,7 @@ import { AuthLayout } from '@/components/auth/AuthLayout'
 import { useAuthStore } from '@/stores/auth'
 
 export function LoginPage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { user, login, error, loading, clearError, fetchUser, initializing } = useAuthStore()
   const [email, setEmail] = useState('')
@@ -31,17 +33,17 @@ export function LoginPage() {
 
   return (
     <AuthLayout
-      tagline="Manage your business, all in one place"
-      subtitle="Products, pages, blog, bookings — everything your website needs"
+      tagline={t('auth.tagline')}
+      subtitle={t('auth.taglineSubtitle')}
     >
-      <h1 className="text-[28px] font-bold text-foreground">Login</h1>
+      <h1 className="text-[28px] font-bold text-foreground">{t('auth.login.title')}</h1>
       <p className="mb-6 text-sm text-muted-foreground">
-        Sign in to your account to continue
+        {t('auth.login.subtitle')}
       </p>
 
       <Button variant="outline" className="mb-4 w-full gap-2" disabled>
         <Globe className="h-4 w-4" />
-        Sign in with Google
+        {t('auth.login.googleSignIn')}
       </Button>
 
       <div className="relative mb-4">
@@ -50,7 +52,7 @@ export function LoginPage() {
         </div>
         <div className="relative flex justify-center text-xs uppercase">
           <span className="bg-background px-2 text-muted-foreground">
-            Or sign in with email
+            {t('auth.login.orEmail')}
           </span>
         </div>
       </div>
@@ -64,11 +66,11 @@ export function LoginPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">{t('auth.login.email')}</Label>
           <Input
             id="email"
             type="email"
-            placeholder="you@example.com"
+            placeholder={t('auth.login.emailPlaceholder')}
             value={email}
             onChange={(e) => { setEmail(e.target.value); clearError() }}
             className={error ? 'border-destructive' : ''}
@@ -77,11 +79,11 @@ export function LoginPage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
+          <Label htmlFor="password">{t('auth.login.password')}</Label>
           <Input
             id="password"
             type="password"
-            placeholder="••••••••"
+            placeholder={t('auth.login.passwordPlaceholder')}
             value={password}
             onChange={(e) => { setPassword(e.target.value); clearError() }}
             className={error ? 'border-destructive' : ''}
@@ -93,23 +95,23 @@ export function LoginPage() {
           <div className="flex items-center gap-2">
             <Checkbox id="remember" />
             <Label htmlFor="remember" className="text-sm font-normal">
-              Keep me logged in
+              {t('auth.login.keepLoggedIn')}
             </Label>
           </div>
           <span className="text-sm text-primary cursor-pointer">
-            Forgot password?
+            {t('auth.login.forgotPassword')}
           </span>
         </div>
 
         <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? 'Signing in...' : 'Login'}
+          {loading ? t('auth.login.submitting') : t('auth.login.submit')}
         </Button>
       </form>
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
-        Don&apos;t have an account?{' '}
+        {t('auth.login.noAccount')}{' '}
         <a href="#" className="text-primary hover:underline">
-          Sign up
+          {t('auth.login.signUp')}
         </a>
       </p>
     </AuthLayout>

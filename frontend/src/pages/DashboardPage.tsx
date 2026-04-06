@@ -1,9 +1,11 @@
 import { useNavigate } from 'react-router'
+import { useTranslation } from 'react-i18next'
 import { Bot, LogOut, Menu } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth'
 
 export function DashboardPage() {
+  const { t } = useTranslation()
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
 
@@ -18,11 +20,11 @@ export function DashboardPage() {
       <aside className="hidden w-64 flex-col border-r bg-sidebar text-sidebar-foreground lg:flex">
         <div className="flex h-14 items-center gap-2 border-b border-sidebar-border px-4">
           <Bot className="h-6 w-6" />
-          <span className="text-lg font-bold">Botlya</span>
+          <span className="text-lg font-bold">{t('common.appName')}</span>
         </div>
         <nav className="flex-1 p-4">
           <p className="text-sm text-sidebar-foreground/60">
-            Navigation items coming soon
+            {t('dashboard.navPlaceholder')}
           </p>
         </nav>
       </aside>
@@ -48,10 +50,10 @@ export function DashboardPage() {
         {/* Content */}
         <main className="flex-1 p-6">
           <h1 className="text-2xl font-bold">
-            Welcome{user?.first_name ? `, ${user.first_name}` : ''}
+            {t('dashboard.welcome')}{user?.first_name ? `, ${user.first_name}` : ''}
           </h1>
           <p className="mt-2 text-muted-foreground">
-            Your dashboard is ready. Content will be added in upcoming updates.
+            {t('dashboard.emptyMessage')}
           </p>
         </main>
       </div>
