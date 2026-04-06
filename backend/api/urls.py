@@ -1,4 +1,6 @@
 from django.urls import include, path
+
+from . import views_auth as auth_views
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 from rest_framework_nested.routers import NestedDefaultRouter
@@ -71,6 +73,12 @@ urlpatterns = [
     # Bookings
     path("bookings/", include(bookings_router.urls)),
     path("bookings/", include(bookings_nested_router.urls)),
+    # Auth
+    path("auth/login/", auth_views.login_view, name="auth-login"),
+    path("auth/register/", auth_views.register_view, name="auth-register"),
+    path("auth/logout/", auth_views.logout_view, name="auth-logout"),
+    path("auth/me/", auth_views.me_view, name="auth-me"),
+    path("auth/csrf/", auth_views.csrf_view, name="auth-csrf"),
     # Schema & Docs
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
