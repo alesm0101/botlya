@@ -7,9 +7,9 @@ Botlya is a multi-tenant SaaS — "Backend as a Service for websites." Each clie
 ## Tech Stack
 
 - **Backend:** Django 6.0, Django REST Framework, PostgreSQL 17
-- **Frontend:** React, TypeScript, Vite (not yet initialized)
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS 4, shadcn/ui, Zustand, React Router 7
 - **Infrastructure:** Docker Compose (db, backend, frontend services)
-- **Auth:** Django Allauth (installed, not yet configured)
+- **Auth:** Django Allauth + django-axes (brute force protection: 5 attempts/30 min per user+IP)
 
 ## Project Structure
 

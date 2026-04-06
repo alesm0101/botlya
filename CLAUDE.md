@@ -9,6 +9,7 @@
 ### Backend
 - Django (API REST)
 - Django Allauth
+- django-axes (brute force protection: 5 attempts per 30 min per user+IP)
 - PostgreSQL
 
 ### General
@@ -27,6 +28,8 @@
 - Vitest
 - React Testing Library
 - Playwright
+- Lucide React (only icon library — never use other icon packages)
+- react-i18next + i18next (all user-facing text MUST use translation keys, never hardcode strings)
 
 ## Development Guides
 - When working with backend files (.py), follow the instructions from `/_backend-guide`.

@@ -26,3 +26,10 @@ Thumbs.db
 
 # Docker
 postgres_data/
+
+# Design files
+*.pen
+/IMG_*
+/Craftly-*
+/login-page-*
+/reference-*
