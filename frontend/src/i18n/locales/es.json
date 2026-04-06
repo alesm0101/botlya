@@ -2,7 +2,10 @@
   "common": {
     "appName": "Botlya",
     "loading": "Cargando...",
-    "or": "O"
+    "or": "O",
+    "themeToggle": "Cambiar tema",
+    "lightMode": "Cambiar a modo claro",
+    "darkMode": "Cambiar a modo oscuro"
   },
   "auth": {
     "login": {
