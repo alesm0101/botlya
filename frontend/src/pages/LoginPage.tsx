@@ -110,7 +110,11 @@ export function LoginPage() {
         <span className="flex-1 border-t" />
       </div>
 
-      <Button variant="default" className="w-full gap-2 bg-black text-white hover:bg-black/90">
+      <Button
+        variant="default"
+        className="w-full gap-2 bg-black text-white hover:bg-black/90"
+        onClick={() => { window.location.href = '/api/auth/google/' }}
+      >
         <GoogleIcon className="h-5 w-5" />
         {t('auth.login.googleSignIn')}
       </Button>

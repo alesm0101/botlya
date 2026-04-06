@@ -2,6 +2,7 @@ from axes.handlers.proxy import AxesProxyHandler
 from django.contrib.auth import authenticate, login, logout
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
+from django.shortcuts import redirect
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -86,3 +87,10 @@ def me_view(request):
 @permission_classes([AllowAny])
 def csrf_view(request):
     return Response({"csrfToken": get_token(request)})
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def google_login_view(request):
+    """Redirects to Google OAuth flow via allauth."""
+    return redirect("/accounts/google/login/")
