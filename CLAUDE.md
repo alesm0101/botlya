@@ -9,6 +9,7 @@
 ### Backend
 - Django (API REST)
 - Django Allauth
+- django-axes (brute force protection: 5 attempts per 30 min per user+IP)
 - PostgreSQL
 
 ### General

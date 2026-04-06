@@ -33,6 +33,14 @@ export function AuthLayout({ children, tagline, subtitle }: AuthLayoutProps) {
           className="absolute bottom-1/3 right-1/4 w-40 h-20 bg-violet-400/30"
           style={{ borderBottomLeftRadius: '50% 100%', borderBottomRightRadius: '50% 100%' }}
         />
+        {/* Triangle 1 */}
+        <div
+          className="absolute top-2/3 left-1/4 w-0 h-0 border-l-[40px] border-l-transparent border-r-[40px] border-r-transparent border-b-[70px] border-b-teal-400/25"
+        />
+        {/* Triangle 2 */}
+        <div
+          className="absolute top-1/3 right-12 w-0 h-0 border-l-[30px] border-l-transparent border-r-[30px] border-r-transparent border-t-[52px] border-t-rose-400/20"
+        />
 
         <div className="relative z-10 flex flex-col items-center gap-4 px-12 text-center">
           <h2 className="text-2xl font-semibold text-foreground">

@@ -1,11 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Globe } from 'lucide-react'
+import { AlertCircle, Eye, EyeOff, Globe } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Switch } from '@/components/ui/switch'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { useAuthStore } from '@/stores/auth'
 
@@ -15,6 +15,8 @@ export function LoginPage() {
   const { user, login, error, loading, clearError, fetchUser, initializing } = useAuthStore()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [remember, setRemember] = useState(false)
 
   useEffect(() => { fetchUser() }, [fetchUser])
 
@@ -24,7 +26,7 @@ export function LoginPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     try {
-      await login(email, password)
+      await login(email, password, remember)
       navigate('/', { replace: true })
     } catch {
       // error is set in the store
@@ -40,22 +42,6 @@ export function LoginPage() {
       <p className="mb-6 text-sm text-muted-foreground">
         {t('auth.login.subtitle')}
       </p>
-
-      <Button variant="outline" className="mb-4 w-full gap-2" disabled>
-        <Globe className="h-4 w-4" />
-        {t('auth.login.googleSignIn')}
-      </Button>
-
-      <div className="relative mb-4">
-        <div className="absolute inset-0 flex items-center">
-          <span className="w-full border-t" />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-background px-2 text-muted-foreground">
-            {t('auth.login.orEmail')}
-          </span>
-        </div>
-      </div>
 
       {error && (
         <div className="mb-4 flex items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
@@ -80,20 +66,29 @@ export function LoginPage() {
 
         <div className="space-y-2">
           <Label htmlFor="password">{t('auth.login.password')}</Label>
-          <Input
-            id="password"
-            type="password"
-            placeholder={t('auth.login.passwordPlaceholder')}
-            value={password}
-            onChange={(e) => { setPassword(e.target.value); clearError() }}
-            className={error ? 'border-destructive' : ''}
-            required
-          />
+          <div className="relative">
+            <Input
+              id="password"
+              type={showPassword ? 'text' : 'password'}
+              placeholder={t('auth.login.passwordPlaceholder')}
+              value={password}
+              onChange={(e) => { setPassword(e.target.value); clearError() }}
+              className={`pr-10 ${error ? 'border-destructive' : ''}`}
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Checkbox id="remember" />
+            <Switch id="remember" checked={remember} onCheckedChange={setRemember} />
             <Label htmlFor="remember" className="text-sm font-normal">
               {t('auth.login.keepLoggedIn')}
             </Label>
@@ -107,6 +102,22 @@ export function LoginPage() {
           {loading ? t('auth.login.submitting') : t('auth.login.submit')}
         </Button>
       </form>
+
+      <div className="relative my-8">
+        <div className="absolute inset-0 flex items-center">
+          <span className="w-full border-t" />
+        </div>
+        <div className="relative flex justify-center text-xs">
+          <span className="bg-background px-2 text-muted-foreground">
+            {t('auth.login.orEmail')}
+          </span>
+        </div>
+      </div>
+
+      <Button variant="default" className="w-full gap-2 bg-black text-white hover:bg-black/90">
+        <Globe className="h-4 w-4" />
+        {t('auth.login.googleSignIn')}
+      </Button>
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         {t('auth.login.noAccount')}{' '}

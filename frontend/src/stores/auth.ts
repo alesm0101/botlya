@@ -16,8 +16,7 @@ interface AuthState {
   loading: boolean
   initializing: boolean
   error: string | null
-  login: (email: string, password: string) => Promise<void>
-  register: (data: { email: string; password: string; first_name: string; last_name: string }) => Promise<void>
+  login: (email: string, password: string, remember?: boolean) => Promise<void>
   logout: () => Promise<void>
   fetchUser: () => Promise<void>
   clearError: () => void
@@ -29,32 +28,17 @@ export const useAuthStore = create<AuthState>((set) => ({
   initializing: true,
   error: null,
 
-  login: async (email, password) => {
+  login: async (email, password, remember = false) => {
     set({ error: null, loading: true })
     try {
       const user = await apiFetch<User>('/auth/login/', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, remember }),
       })
       set({ user, loading: false })
     } catch (err: unknown) {
       const error = err as { detail?: string }
       set({ error: error.detail || 'Login failed', loading: false })
-      throw err
-    }
-  },
-
-  register: async (data) => {
-    set({ error: null, loading: true })
-    try {
-      const user = await apiFetch<User>('/auth/register/', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      })
-      set({ user, loading: false })
-    } catch (err: unknown) {
-      const error = err as { detail?: string }
-      set({ error: error.detail || 'Registration failed', loading: false })
       throw err
     }
   },
