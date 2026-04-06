@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Eye, EyeOff, Globe } from 'lucide-react'
+import { AlertCircle, Eye, EyeOff } from 'lucide-react'
+import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -115,7 +116,7 @@ export function LoginPage() {
       </div>
 
       <Button variant="default" className="w-full gap-2 bg-black text-white hover:bg-black/90">
-        <Globe className="h-4 w-4" />
+        <GoogleIcon className="h-5 w-5" />
         {t('auth.login.googleSignIn')}
       </Button>
 

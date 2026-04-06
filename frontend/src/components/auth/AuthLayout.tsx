@@ -9,16 +9,7 @@ interface AuthLayoutProps {
 export function AuthLayout({ children, tagline, subtitle }: AuthLayoutProps) {
   return (
     <div className="flex min-h-screen">
-      {/* Left panel - Form */}
-      <div className="flex w-full max-w-[640px] flex-col justify-center px-8 py-8 lg:px-12">
-        <div className="mb-8 flex items-center gap-2">
-          <Bot className="h-8 w-8 text-primary" />
-          <span className="text-xl font-bold text-primary">Botlya</span>
-        </div>
-        {children}
-      </div>
-
-      {/* Right panel - Decorative */}
+      {/* Left panel - Decorative */}
       <div className="hidden flex-1 items-center justify-center bg-muted lg:flex relative overflow-hidden">
         <div className="absolute -left-16 -top-16 h-32 w-32 rounded-full bg-primary/10" />
         <div className="absolute -right-8 bottom-0 h-24 w-24 rounded-full bg-primary/5" />
@@ -50,6 +41,15 @@ export function AuthLayout({ children, tagline, subtitle }: AuthLayoutProps) {
             {subtitle}
           </p>
         </div>
+      </div>
+
+      {/* Right panel - Form */}
+      <div className="flex w-full max-w-[640px] flex-col justify-center px-8 py-8 lg:px-12">
+        <div className="mb-8 flex items-center gap-2">
+          <Bot className="h-8 w-8 text-primary" />
+          <span className="text-xl font-bold text-primary">Botlya</span>
+        </div>
+        {children}
       </div>
     </div>
   )
