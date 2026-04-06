@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Navigate, useNavigate } from 'react-router'
 import { AlertCircle, Globe } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,9 +10,14 @@ import { useAuthStore } from '@/stores/auth'
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const { login, error, loading, clearError } = useAuthStore()
+  const { user, login, error, loading, clearError, fetchUser, initializing } = useAuthStore()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+
+  useEffect(() => { fetchUser() }, [fetchUser])
+
+  if (initializing) return null
+  if (user) return <Navigate to="/" replace />
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -103,9 +108,9 @@ export function LoginPage() {
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         Don&apos;t have an account?{' '}
-        <Link to="/register" className="text-primary hover:underline">
+        <a href="#" className="text-primary hover:underline">
           Sign up
-        </Link>
+        </a>
       </p>
     </AuthLayout>
   )

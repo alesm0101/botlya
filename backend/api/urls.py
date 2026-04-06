@@ -75,8 +75,7 @@ urlpatterns = [
     path("bookings/", include(bookings_nested_router.urls)),
     # Auth
     path("auth/login/", auth_views.login_view, name="auth-login"),
-    path("auth/register/", auth_views.register_view, name="auth-register"),
-    path("auth/logout/", auth_views.logout_view, name="auth-logout"),
+path("auth/logout/", auth_views.logout_view, name="auth-logout"),
     path("auth/me/", auth_views.me_view, name="auth-me"),
     path("auth/csrf/", auth_views.csrf_view, name="auth-csrf"),
     # Schema & Docs

@@ -48,45 +48,6 @@ def login_view(request):
 
 
 @api_view(["POST"])
-@permission_classes([AllowAny])
-def register_view(request):
-    email = request.data.get("email", "").strip()
-    password = request.data.get("password", "")
-    first_name = request.data.get("first_name", "").strip()
-    last_name = request.data.get("last_name", "").strip()
-
-    if not email or not password:
-        return Response(
-            {"detail": "Email and password are required."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    if User.objects.filter(email=email).exists():
-        return Response(
-            {"detail": "A user with this email already exists."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    user = User.objects.create_user(
-        username=email,
-        email=email,
-        password=password,
-        first_name=first_name,
-        last_name=last_name,
-    )
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    return Response({
-        "id": user.id,
-        "username": user.username,
-        "email": user.email,
-        "first_name": user.first_name,
-        "last_name": user.last_name,
-        "role": user.role,
-        "tenant_id": user.tenant_id,
-    }, status=status.HTTP_201_CREATED)
-
-
-@api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def logout_view(request):
     logout(request)

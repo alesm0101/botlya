@@ -48,25 +48,6 @@ class AuthAPITest(TestCase):
         response = self.client.post("/api/auth/login/", {})
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_register_success(self):
-        response = self.client.post("/api/auth/register/", {
-            "email": "new@example.com",
-            "password": "newpass123",
-            "first_name": "Jane",
-            "last_name": "Smith",
-        })
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data["email"], "new@example.com")
-        self.assertTrue(User.objects.filter(email="new@example.com").exists())
-
-    def test_register_duplicate_email(self):
-        response = self.client.post("/api/auth/register/", {
-            "email": "test@example.com",
-            "password": "newpass123",
-        })
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("already exists", response.data["detail"])
-
     def test_me_authenticated(self):
         self.client.login(username="test@example.com", password="testpass123")
         response = self.client.get("/api/auth/me/")

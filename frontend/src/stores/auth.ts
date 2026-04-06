@@ -14,6 +14,7 @@ interface User {
 interface AuthState {
   user: User | null
   loading: boolean
+  initializing: boolean
   error: string | null
   login: (email: string, password: string) => Promise<void>
   register: (data: { email: string; password: string; first_name: string; last_name: string }) => Promise<void>
@@ -24,7 +25,8 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
-  loading: true,
+  loading: false,
+  initializing: true,
   error: null,
 
   login: async (email, password) => {
@@ -63,12 +65,12 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   fetchUser: async () => {
-    set({ loading: true })
+    set({ initializing: true })
     try {
       const user = await apiFetch<User>('/auth/me/')
-      set({ user, loading: false })
+      set({ user, initializing: false })
     } catch {
-      set({ user: null, loading: false })
+      set({ user: null, initializing: false })
     }
   },
 
