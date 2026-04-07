@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { AuthLayout } from '@/components/auth/AuthLayout'
 import { useAuthStore } from '@/stores/auth'
 
 export function LoginPage() {
@@ -35,10 +34,7 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout
-      tagline={t('auth.tagline')}
-      subtitle={t('auth.taglineSubtitle')}
-    >
+    <>
       <h1 className="text-[28px] font-bold text-foreground">{t('auth.login.title')}</h1>
       <p className="mb-6 text-sm text-muted-foreground">
         {t('auth.login.subtitle')}
@@ -125,6 +121,6 @@ export function LoginPage() {
           {t('auth.login.signUp')}
         </a>
       </p>
-    </AuthLayout>
+    </>
   )
 }

@@ -18,3 +18,9 @@ description: Guía de desarrollo backend para Django
 - Todos los modelos que pertenezcan a un tenant DEBEN heredar de `TenantMixin` (de `core.mixins`).
 - Todos los modelos DEBERÍAN heredar de `TimeStampedMixin` salvo que haya una razón específica para no hacerlo.
 - Registrar todos los modelos en `admin.py`.
+
+## API / Swagger
+
+- Los endpoints con `@api_view` (function-based views) NO aparecen automáticamente en Swagger.
+- DEBEN tener `@extend_schema` de `drf_spectacular` para documentar request, responses y tags.
+- Los ViewSets aparecen automáticamente en Swagger, no necesitan `@extend_schema` salvo para personalizar.

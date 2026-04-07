@@ -30,12 +30,13 @@
     "forgotPassword": {
       "title": "Restablecer contraseña",
       "subtitle": "Ingresa tu email para recibir un enlace de restablecimiento.",
-      "email": "Tu email",
       "submit": "Enviar enlace",
       "sending": "Enviando...",
       "success": "Si existe una cuenta con ese email, se ha enviado un enlace de restablecimiento. Revisa tu bandeja de entrada.",
       "error": "Algo salió mal. Por favor intenta de nuevo.",
+      "tooManyAttempts": "Demasiados intentos. Intenta de nuevo en unos minutos.",
       "back": "Volver",
+      "rememberPassword": "¿Recordaste tu contraseña?",
       "backToLogin": "Volver al inicio de sesión"
     },
     "resetPassword": {
@@ -48,7 +49,8 @@
       "success": "Tu contraseña ha sido restablecida exitosamente.",
       "error": "Algo salió mal. Por favor intenta de nuevo.",
       "mismatch": "Las contraseñas no coinciden.",
-      "invalidLink": "Este enlace de restablecimiento es inválido o ha expirado."
+      "invalidLink": "Este enlace de restablecimiento es inválido o ha expirado.",
+      "requirements": "Mínimo 8 caracteres. No puede ser demasiado común ni totalmente numérica."
     },
     "tagline": "Gestiona tu presencia online, todo en un solo lugar",
     "taglineSubtitle": "Productos, páginas, blog, reservas — todo lo que tu web necesita"

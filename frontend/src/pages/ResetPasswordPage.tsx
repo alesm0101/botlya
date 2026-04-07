@@ -5,7 +5,6 @@ import { AlertCircle, CheckCircle, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { AuthLayout } from '@/components/auth/AuthLayout'
 import { useAuthStore } from '@/stores/auth'
 import { apiFetch } from '@/lib/api'
 
@@ -24,6 +23,11 @@ export function ResetPasswordPage() {
   const uid = searchParams.get('uid') || ''
   const token = searchParams.get('token') || ''
 
+  const isNumericOnly = /^\d+$/.test(password)
+  const isPasswordValid = password.length >= 8 && !isNumericOnly
+  const doPasswordsMatch = password === confirmPassword
+  const canSubmit = isPasswordValid && doPasswordsMatch && confirmPassword.length > 0
+
   useEffect(() => { fetchUser() }, [fetchUser])
 
   if (initializing) return null
@@ -31,20 +35,17 @@ export function ResetPasswordPage() {
 
   if (!uid || !token) {
     return (
-      <AuthLayout
-        tagline={t('auth.tagline')}
-        subtitle={t('auth.taglineSubtitle')}
-      >
-        <div className="flex flex-col items-center gap-4 py-8 text-center">
-          <AlertCircle className="h-12 w-12 text-destructive" />
-          <p className="text-sm text-muted-foreground">
-            {t('auth.resetPassword.invalidLink')}
-          </p>
+      <>
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          {t('auth.resetPassword.invalidLink')}
+        </div>
+        <div className="mt-4 text-center">
           <Link to="/login" className="text-sm text-primary hover:underline">
             {t('auth.forgotPassword.backToLogin')}
           </Link>
         </div>
-      </AuthLayout>
+      </>
     )
   }
 
@@ -65,34 +66,32 @@ export function ResetPasswordPage() {
       })
       setSuccess(true)
     } catch (err: unknown) {
-      const apiError = err as { detail?: string }
-      setError(apiError.detail || t('auth.resetPassword.error'))
+      const apiError = err as { detail?: string | string[] }
+      if (Array.isArray(apiError.detail)) {
+        setError(apiError.detail.join(' '))
+      } else {
+        setError(apiError.detail || t('auth.resetPassword.error'))
+      }
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <AuthLayout
-      tagline={t('auth.tagline')}
-      subtitle={t('auth.taglineSubtitle')}
-    >
+    <>
       <h1 className="text-[28px] font-bold text-foreground">{t('auth.resetPassword.title')}</h1>
       <p className="mb-6 text-sm text-muted-foreground">
         {t('auth.resetPassword.subtitle')}
       </p>
 
-      {success ? (
-        <div className="flex flex-col items-center gap-4 py-8 text-center">
-          <CheckCircle className="h-12 w-12 text-green-500" />
-          <p className="text-sm text-muted-foreground">
-            {t('auth.resetPassword.success')}
-          </p>
-          <Link to="/login" className="text-sm text-primary hover:underline">
-            {t('auth.forgotPassword.backToLogin')}
-          </Link>
+      {success && (
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-green-500/50 bg-green-500/10 p-3 text-sm text-green-700 dark:text-green-400">
+          <CheckCircle className="h-4 w-4 shrink-0" />
+          {t('auth.resetPassword.success')}
         </div>
-      ) : (
+      )}
+
+      {!success && (
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
             <div className="flex items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
@@ -124,6 +123,10 @@ export function ResetPasswordPage() {
             </div>
           </div>
 
+          <p className="text-xs text-muted-foreground">
+            {t('auth.resetPassword.requirements')}
+          </p>
+
           <div className="space-y-2">
             <Label htmlFor="confirmPassword">{t('auth.resetPassword.confirmPassword')}</Label>
             <div className="relative">
@@ -147,11 +150,18 @@ export function ResetPasswordPage() {
             </div>
           </div>
 
-          <Button type="submit" className="w-full" disabled={loading}>
+          <Button type="submit" className="w-full" disabled={loading || !canSubmit}>
             {loading ? t('auth.resetPassword.submitting') : t('auth.resetPassword.submit')}
           </Button>
         </form>
       )}
-    </AuthLayout>
+
+      <p className="mt-6 text-center text-sm text-muted-foreground">
+        <Link to="/login" className="text-primary hover:underline">
+          {t('auth.forgotPassword.backToLogin')}
+        </Link>
+      </p>
+
+    </>
   )
 }
