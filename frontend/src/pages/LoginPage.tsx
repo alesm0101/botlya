@@ -113,7 +113,7 @@ export function LoginPage() {
       <Button
         variant="default"
         className="w-full gap-2 bg-black text-white hover:bg-black/90"
-        onClick={() => { window.location.href = '/api/auth/google/' }}
+        onClick={() => { window.location.href = `${import.meta.env.VITE_BACKEND_URL || ''}/accounts/google/login/` }}
       >
         <GoogleIcon className="h-5 w-5" />
         {t('auth.login.googleSignIn')}
