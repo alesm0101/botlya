@@ -86,3 +86,5 @@ def me_view(request):
 @permission_classes([AllowAny])
 def csrf_view(request):
     return Response({"csrfToken": get_token(request)})
+
+
