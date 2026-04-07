@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, Eye, EyeOff } from 'lucide-react'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
@@ -94,9 +94,9 @@ export function LoginPage() {
               {t('auth.login.keepLoggedIn')}
             </Label>
           </div>
-          <span className="text-sm text-primary cursor-pointer">
+          <Link to="/forgot-password" className="text-sm text-primary hover:underline">
             {t('auth.login.forgotPassword')}
-          </span>
+          </Link>
         </div>
 
         <Button type="submit" className="w-full" disabled={loading}>

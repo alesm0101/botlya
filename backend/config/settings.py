@@ -189,6 +189,10 @@ SOCIALACCOUNT_PROVIDERS = {
 LOGIN_REDIRECT_URL = "http://localhost:5173/"
 ACCOUNT_LOGOUT_REDIRECT_URL = "http://localhost:5173/login"
 
+# Email (console backend for dev — emails print to Django logs)
+
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
 # CSRF
 
 CSRF_TRUSTED_ORIGINS = ["http://localhost:5173"]

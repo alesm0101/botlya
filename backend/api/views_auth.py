@@ -1,11 +1,18 @@
 from axes.handlers.proxy import AxesProxyHandler
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.tokens import default_token_generator
+from django.core.mail import send_mail
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
+
+from accounts.models import User
 
 
 def axes_lockout_response(request, credentials, *args, **kwargs):
@@ -86,5 +93,79 @@ def me_view(request):
 @permission_classes([AllowAny])
 def csrf_view(request):
     return Response({"csrfToken": get_token(request)})
+
+
+class ForgotPasswordThrottle(AnonRateThrottle):
+    """Limits forgot-password requests to 3 per 5 minutes per IP."""
+    rate = "3/min"
+
+    def parse_rate(self, rate):
+        num_requests, _ = super().parse_rate(rate)
+        return (num_requests, 300)  # 5 minutes
+
+    def get_cache_key(self, request, view):
+        return f"forgot_password_{self.get_ident(request)}"
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([ForgotPasswordThrottle])
+def forgot_password_view(request):
+    email = request.data.get("email", "").strip()
+    if not email:
+        return Response(
+            {"detail": "Email is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # Always return success to prevent email enumeration
+    try:
+        user = User.objects.get(email=email)
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        reset_url = f"http://localhost:5173/reset-password?uid={uid}&token={token}"
+        send_mail(
+            subject="Reset your Botlya password",
+            message=f"Click the link to reset your password: {reset_url}",
+            from_email=None,
+            recipient_list=[email],
+        )
+    except User.DoesNotExist:
+        pass
+
+    return Response({"detail": "If an account with that email exists, a reset link has been sent."})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def reset_password_view(request):
+    uid = request.data.get("uid", "")
+    token = request.data.get("token", "")
+    new_password = request.data.get("new_password", "")
+
+    if not uid or not token or not new_password:
+        return Response(
+            {"detail": "uid, token, and new_password are required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        user_id = force_str(urlsafe_base64_decode(uid))
+        user = User.objects.get(pk=user_id)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        return Response(
+            {"detail": "Invalid or expired reset link."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not default_token_generator.check_token(user, token):
+        return Response(
+            {"detail": "Invalid or expired reset link."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user.set_password(new_password)
+    user.save()
+    return Response({"detail": "Password has been reset successfully."})
 
 

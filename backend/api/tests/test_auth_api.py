@@ -1,6 +1,10 @@
 from axes.utils import reset as axes_reset
 
+from django.contrib.auth.tokens import default_token_generator
+from django.core import mail
 from django.test import TestCase
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -137,3 +141,87 @@ class AuthAPITest(TestCase):
                 "password": "wrongpass",
             })
             self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class ForgotPasswordAPITest(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="test@example.com",
+            email="test@example.com",
+            password="testpass123",
+        )
+
+    def test_forgot_password_sends_email(self):
+        response = self.client.post("/api/auth/forgot-password/", {
+            "email": "test@example.com",
+        })
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("reset", mail.outbox[0].subject.lower())
+
+    def test_forgot_password_nonexistent_email_still_200(self):
+        response = self.client.post("/api/auth/forgot-password/", {
+            "email": "nobody@example.com",
+        })
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_forgot_password_missing_email(self):
+        response = self.client.post("/api/auth/forgot-password/", {})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class ResetPasswordAPITest(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="test@example.com",
+            email="test@example.com",
+            password="oldpass123",
+        )
+        self.uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+        self.token = default_token_generator.make_token(self.user)
+
+    def test_reset_password_success(self):
+        response = self.client.post("/api/auth/reset-password/", {
+            "uid": self.uid,
+            "token": self.token,
+            "new_password": "newpass456",
+        })
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("newpass456"))
+
+    def test_reset_password_invalid_token(self):
+        response = self.client.post("/api/auth/reset-password/", {
+            "uid": self.uid,
+            "token": "invalid-token",
+            "new_password": "newpass456",
+        })
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_reset_password_invalid_uid(self):
+        response = self.client.post("/api/auth/reset-password/", {
+            "uid": "invalid",
+            "token": self.token,
+            "new_password": "newpass456",
+        })
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_reset_password_missing_fields(self):
+        response = self.client.post("/api/auth/reset-password/", {})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_token_invalid_after_use(self):
+        self.client.post("/api/auth/reset-password/", {
+            "uid": self.uid,
+            "token": self.token,
+            "new_password": "newpass456",
+        })
+        response = self.client.post("/api/auth/reset-password/", {
+            "uid": self.uid,
+            "token": self.token,
+            "new_password": "anotherpass789",
+        })
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)

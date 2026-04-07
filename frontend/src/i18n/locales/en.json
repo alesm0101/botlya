@@ -5,7 +5,9 @@
     "or": "Or",
     "themeToggle": "Theme toggle",
     "lightMode": "Switch to light mode",
-    "darkMode": "Switch to dark mode"
+    "darkMode": "Switch to dark mode",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "auth": {
     "login": {
@@ -24,6 +26,29 @@
       "noAccount": "Don't have an account?",
       "signUp": "Sign up",
       "error": "Invalid email or password. Please try again."
+    },
+    "forgotPassword": {
+      "title": "Reset password",
+      "subtitle": "Enter your email to receive a reset link.",
+      "email": "Your email",
+      "submit": "Send reset link",
+      "sending": "Sending...",
+      "success": "If an account with that email exists, a reset link has been sent. Check your inbox.",
+      "error": "Something went wrong. Please try again.",
+      "back": "Back",
+      "backToLogin": "Back to login"
+    },
+    "resetPassword": {
+      "title": "Set new password",
+      "subtitle": "Enter your new password below.",
+      "newPassword": "New password",
+      "confirmPassword": "Confirm password",
+      "submit": "Reset password",
+      "submitting": "Resetting...",
+      "success": "Your password has been reset successfully.",
+      "error": "Something went wrong. Please try again.",
+      "mismatch": "Passwords do not match.",
+      "invalidLink": "This reset link is invalid or has expired."
     },
     "tagline": "Manage your online presence, all in one place",
     "taglineSubtitle": "Products, pages, blog, bookings — everything your website needs"
