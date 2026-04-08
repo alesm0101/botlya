@@ -78,7 +78,9 @@ urlpatterns = [
 path("auth/logout/", auth_views.logout_view, name="auth-logout"),
     path("auth/me/", auth_views.me_view, name="auth-me"),
     path("auth/csrf/", auth_views.csrf_view, name="auth-csrf"),
-# Schema & Docs
+    path("auth/forgot-password/", auth_views.forgot_password_view, name="auth-forgot-password"),
+    path("auth/reset-password/", auth_views.reset_password_view, name="auth-reset-password"),
+    # Schema & Docs
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),

@@ -86,6 +86,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
     - Para archivos backend (.py), seguir las instrucciones de `/_backend-guide`.
     - Para archivos frontend (.ts, .tsx, .css, .js, .jsx), seguir las instrucciones de `/_frontend-guide`.
     - Todo el código en inglés.
+    - Si se crean endpoints con `@api_view` (function-based views), agregar `@extend_schema` de drf-spectacular para que aparezcan en Swagger (`/api/docs/`). Los ViewSets aparecen automáticamente.
     - No pedir aprobación para cada cambio individual, implementar todo el plan.
 
 ### Fase 6: Validación, Commit y Push

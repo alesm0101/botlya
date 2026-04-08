@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, Eye, EyeOff } from 'lucide-react'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { AuthLayout } from '@/components/auth/AuthLayout'
 import { useAuthStore } from '@/stores/auth'
 
 export function LoginPage() {
@@ -35,10 +34,7 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout
-      tagline={t('auth.tagline')}
-      subtitle={t('auth.taglineSubtitle')}
-    >
+    <>
       <h1 className="text-[28px] font-bold text-foreground">{t('auth.login.title')}</h1>
       <p className="mb-6 text-sm text-muted-foreground">
         {t('auth.login.subtitle')}
@@ -94,9 +90,9 @@ export function LoginPage() {
               {t('auth.login.keepLoggedIn')}
             </Label>
           </div>
-          <span className="text-sm text-primary cursor-pointer">
+          <Link to="/forgot-password" className="text-sm text-primary hover:underline">
             {t('auth.login.forgotPassword')}
-          </span>
+          </Link>
         </div>
 
         <Button type="submit" className="w-full" disabled={loading}>
@@ -125,6 +121,6 @@ export function LoginPage() {
           {t('auth.login.signUp')}
         </a>
       </p>
-    </AuthLayout>
+    </>
   )
 }

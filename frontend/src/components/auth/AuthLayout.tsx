@@ -1,13 +1,11 @@
+import { useTranslation } from 'react-i18next'
+import { Outlet } from 'react-router'
 import { Bot } from 'lucide-react'
 import { ThemeToggle } from '@/components/ThemeToggle'
 
-interface AuthLayoutProps {
-  children: React.ReactNode
-  tagline: string
-  subtitle: string
-}
+export function AuthLayout() {
+  const { t } = useTranslation()
 
-export function AuthLayout({ children, tagline, subtitle }: AuthLayoutProps) {
   return (
     <div className="flex min-h-screen">
       {/* Left panel - Decorative */}
@@ -37,14 +35,13 @@ export function AuthLayout({ children, tagline, subtitle }: AuthLayoutProps) {
 
           <div className="relative z-10 flex flex-col items-center gap-4 px-12 text-center">
             <h2 className="text-2xl font-semibold text-foreground">
-              {tagline}
+              {t('auth.tagline')}
             </h2>
             <p className="text-sm text-muted-foreground">
-              {subtitle}
+              {t('auth.taglineSubtitle')}
             </p>
           </div>
         </div>
-
       </div>
 
       {/* Right panel - Form */}
@@ -54,7 +51,7 @@ export function AuthLayout({ children, tagline, subtitle }: AuthLayoutProps) {
             <Bot className="h-8 w-8 text-primary" />
             <span className="text-xl font-bold text-primary">Botlya</span>
           </div>
-          {children}
+          <Outlet />
         </div>
 
         {/* Theme toggle */}
