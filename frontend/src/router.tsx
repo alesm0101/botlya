@@ -6,6 +6,7 @@ import { LoginPage } from '@/pages/LoginPage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { DashboardPage } from '@/pages/DashboardPage'
+import { PlaceholderPage } from '@/pages/PlaceholderPage'
 
 export function AppRouter() {
   return (
@@ -19,6 +20,15 @@ export function AppRouter() {
         <Route element={<AuthGuard />}>
           <Route element={<DashboardLayout />}>
             <Route path="/" element={<DashboardPage />} />
+            <Route path="/products" element={<PlaceholderPage />} />
+            <Route path="/products/categories" element={<PlaceholderPage />} />
+            <Route path="/pages" element={<PlaceholderPage />} />
+            <Route path="/blog" element={<PlaceholderPage />} />
+            <Route path="/blog/categories" element={<PlaceholderPage />} />
+            <Route path="/bookings" element={<PlaceholderPage />} />
+            <Route path="/bookings/services" element={<PlaceholderPage />} />
+            <Route path="/bookings/appointments" element={<PlaceholderPage />} />
+            <Route path="/settings" element={<PlaceholderPage />} />
           </Route>
         </Route>
       </Routes>

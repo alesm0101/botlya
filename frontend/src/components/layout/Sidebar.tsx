@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { contentItems, systemItems, type NavItem } from '@/config/navigation'
@@ -6,21 +7,66 @@ import { cn } from '@/lib/utils'
 function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const location = useLocation()
   const Icon = item.icon
+  const hasChildren = item.children && item.children.length > 0
+
+  const isParentActive =
+    item.path === '/'
+      ? location.pathname === '/'
+      : location.pathname.startsWith(item.path)
+
+  const [expanded, setExpanded] = useState(isParentActive && hasChildren)
+
+  const handleClick = () => {
+    if (hasChildren) {
+      setExpanded((prev) => !prev)
+    } else {
+      navigate(item.path)
+    }
+  }
 
   return (
-    <button
-      onClick={() => navigate(item.path)}
-      className={cn(
-        'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
-        isActive
-          ? 'bg-indigo-50 font-semibold text-indigo-500'
-          : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900',
+    <div>
+      <button
+        onClick={handleClick}
+        className={cn(
+          'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
+          isActive && !hasChildren
+            ? 'bg-indigo-50 font-semibold text-indigo-500'
+            : isParentActive && hasChildren
+              ? 'font-medium text-slate-900'
+              : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900',
+        )}
+      >
+        <Icon className="h-5 w-5 shrink-0" />
+        <span>{t(item.labelKey)}</span>
+      </button>
+      {hasChildren && expanded && (
+        <div className="ml-4 flex flex-col gap-0.5 border-l border-slate-100 pl-4 pt-0.5">
+          {item.children!.map((child) => {
+            const childActive =
+              child.path === item.path
+                ? location.pathname === child.path
+                : location.pathname.startsWith(child.path)
+            return (
+              <button
+                key={child.id}
+                onClick={() => navigate(child.path)}
+                className={cn(
+                  'rounded-md px-3 py-2 text-left text-sm transition-colors',
+                  childActive
+                    ? 'font-medium text-indigo-500'
+                    : 'text-slate-500 hover:text-slate-900',
+                )}
+              >
+                {t(child.labelKey)}
+              </button>
+            )
+          })}
+        </div>
       )}
-    >
-      <Icon className="h-5 w-5 shrink-0" />
-      <span>{t(item.labelKey)}</span>
-    </button>
+    </div>
   )
 }
 
@@ -28,6 +74,7 @@ export function Sidebar() {
   const location = useLocation()
 
   const isActive = (item: NavItem) => {
+    if (item.children && item.children.length > 0) return false
     if (item.path === '/') return location.pathname === '/'
     return location.pathname.startsWith(item.path)
   }

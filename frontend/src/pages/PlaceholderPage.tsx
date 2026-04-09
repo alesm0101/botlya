@@ -1,0 +1,16 @@
+import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
+
+export function PlaceholderPage() {
+  const { t } = useTranslation()
+  const location = useLocation()
+
+  const sectionName = location.pathname.split('/').filter(Boolean).join(' / ') || 'Home'
+
+  return (
+    <div className="p-6 lg:p-8">
+      <h1 className="text-2xl font-bold capitalize text-slate-900">{sectionName}</h1>
+      <p className="mt-2 text-slate-500">{t('dashboard.emptyMessage')}</p>
+    </div>
+  )
+}
