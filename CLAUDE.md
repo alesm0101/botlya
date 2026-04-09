@@ -15,6 +15,7 @@
 ### General
 - Always use pnpm as the package manager (never npm or yarn).
 - Use Docker for the development environment.
+- All dependencies MUST use pinned (exact) versions — no `^`, `~`, or ranges. Applies to both `package.json` and `requirements.txt`.
 
 ### Frontend
 - React

@@ -189,3 +189,5 @@ All sensitive and environment-specific values are read via `django-environ` from
 | drf-nested-routers for child resources | ProductImages and PageBlocks are nested under their parent |
 | drf-spectacular for API docs | Auto-generated OpenAPI 3.0, Swagger UI at /api/docs/, ReDoc at /api/redoc/ |
 | Nested viewsets without pagination | Child resources (images, blocks) return all items, not paginated |
+| Pinned dependency versions | All dependencies use exact versions (no `^` or `~` or ranges) in both `package.json` and `requirements.txt` to ensure reproducible builds |
+| Inter font from Google Fonts CDN | Replaced self-hosted Geist with Inter loaded via Google Fonts CDN link in `index.html` |
