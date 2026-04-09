@@ -19,9 +19,15 @@ Cuando el usuario invoque este skill, sigue estos pasos:
 Pregunta al usuario lo siguiente (si no lo proporcionó como argumento):
 - **Título** de la tarea
 - **Descripción** (opcional)
-- **Lista** donde crear la tarea (nombre de la lista en ClickUp)
+- **Lista** donde crear la tarea — default: **"Multi-tenant SaaS"** (ID: `901521544262`, carpeta "Proyectos", espacio "Espacio del equipo [ES]")
 - **Prioridad** (1=urgente, 2=alta, 3=normal, 4=baja) — default: 3 (normal)
 - **Task ID** (solo si quiere actualizar una tarea existente)
+
+### 1.1. Reglas sobre listas
+
+- **NUNCA** crear una lista nueva salvo que el usuario lo pida explícitamente.
+- **NUNCA** usar la lista "Get Started with ClickUp".
+- Si el usuario no especifica lista, usar siempre la lista por defecto: **"Multi-tenant SaaS"** (ID: `901521544262`).
 
 ### 2. Estados disponibles
 

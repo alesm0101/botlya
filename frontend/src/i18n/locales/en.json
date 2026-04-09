@@ -55,6 +55,22 @@
     "tagline": "Manage your online presence, all in one place",
     "taglineSubtitle": "Products, pages, blog, bookings — everything your website needs"
   },
+  "nav": {
+    "dashboard": "Dashboard",
+    "home": "Home",
+    "products": "Products",
+    "pages": "Pages",
+    "blog": "Blog",
+    "bookings": "Bookings",
+    "settings": "Settings",
+    "more": "More",
+    "addWorkspace": "Add workspace",
+    "upgradePro": "Upgrade to Pro",
+    "upgradeProSubtitle": "Unlock unlimited workspaces & features"
+  },
+  "header": {
+    "notifications": "Notifications"
+  },
   "dashboard": {
     "welcome": "Welcome",
     "emptyMessage": "Your dashboard is ready. Content will be added in upcoming updates.",

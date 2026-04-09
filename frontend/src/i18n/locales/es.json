@@ -55,6 +55,22 @@
     "tagline": "Gestiona tu presencia online, todo en un solo lugar",
     "taglineSubtitle": "Productos, páginas, blog, reservas — todo lo que tu web necesita"
   },
+  "nav": {
+    "dashboard": "Panel",
+    "home": "Inicio",
+    "products": "Productos",
+    "pages": "Páginas",
+    "blog": "Blog",
+    "bookings": "Reservas",
+    "settings": "Configuración",
+    "more": "Más",
+    "addWorkspace": "Agregar workspace",
+    "upgradePro": "Mejorar a Pro",
+    "upgradeProSubtitle": "Desbloquea workspaces ilimitados y más funciones"
+  },
+  "header": {
+    "notifications": "Notificaciones"
+  },
   "dashboard": {
     "welcome": "Bienvenido",
     "emptyMessage": "Tu panel está listo. El contenido se añadirá en próximas actualizaciones.",
