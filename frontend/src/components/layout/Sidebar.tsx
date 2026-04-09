@@ -87,7 +87,7 @@ export function Sidebar() {
         </div>
         <span className="text-lg font-semibold text-slate-900">Botlya</span>
       </div>
-      <div className="flex flex-col gap-0.5">
+      <div className="flex flex-1 flex-col gap-0.5">
         {contentItems.map((item) => (
           <NavLink key={item.id} item={item} isActive={isActive(item)} />
         ))}
