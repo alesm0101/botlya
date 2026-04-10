@@ -73,7 +73,10 @@
     "upgradeProSubtitle": "Unlock unlimited workspaces & features"
   },
   "header": {
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "userMenu": "User menu",
+    "profile": "Profile",
+    "logout": "Log out"
   },
   "dashboard": {
     "welcome": "Welcome",

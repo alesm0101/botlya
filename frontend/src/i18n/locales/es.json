@@ -73,7 +73,10 @@
     "upgradeProSubtitle": "Desbloquea workspaces ilimitados y más funciones"
   },
   "header": {
-    "notifications": "Notificaciones"
+    "notifications": "Notificaciones",
+    "userMenu": "Menú de usuario",
+    "profile": "Perfil",
+    "logout": "Cerrar sesión"
   },
   "dashboard": {
     "welcome": "Bienvenido",

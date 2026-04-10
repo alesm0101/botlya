@@ -1,6 +1,7 @@
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation } from 'react-router'
-import { Bell, ChevronsUpDown } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router'
+import { Bell, ChevronsUpDown, LogOut, Settings, User as UserIcon } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth'
 import { allItems } from '@/config/navigation'
 
@@ -29,9 +30,90 @@ function useBreadcrumb() {
   return [t('nav.dashboard'), t('nav.home')]
 }
 
+function UserMenu() {
+  const { t } = useTranslation()
+  const { user, logout } = useAuthStore()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [open])
+
+  const handleLogout = async () => {
+    setOpen(false)
+    await logout()
+    navigate('/login', { replace: true })
+  }
+
+  const initial = (user?.first_name?.[0] || user?.username?.[0] || 'A').toUpperCase()
+  const displayName =
+    [user?.first_name, user?.last_name].filter(Boolean).join(' ') ||
+    user?.username ||
+    ''
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-500 ring-offset-2 transition-shadow hover:ring-2 hover:ring-indigo-200"
+        aria-label={t('header.userMenu')}
+      >
+        <span className="text-sm font-semibold uppercase text-white">{initial}</span>
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full z-20 mt-2 w-56 overflow-hidden rounded-xl bg-white shadow-lg shadow-slate-900/10 ring-1 ring-slate-200">
+          <div className="border-b border-slate-100 px-4 py-3">
+            <p className="truncate text-sm font-medium text-slate-900">{displayName}</p>
+            <p className="truncate text-xs text-slate-500">{user?.email}</p>
+          </div>
+          <div className="py-1">
+            <button
+              onClick={() => {
+                setOpen(false)
+                navigate('/settings')
+              }}
+              className="flex w-full items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+            >
+              <UserIcon className="h-4 w-4" />
+              {t('header.profile')}
+            </button>
+            <button
+              onClick={() => {
+                setOpen(false)
+                navigate('/settings')
+              }}
+              className="flex w-full items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+            >
+              <Settings className="h-4 w-4" />
+              {t('nav.settings')}
+            </button>
+          </div>
+          <div className="border-t border-slate-100 py-1">
+            <button
+              onClick={handleLogout}
+              className="flex w-full items-center gap-2.5 px-4 py-2 text-sm text-rose-500 hover:bg-rose-50"
+            >
+              <LogOut className="h-4 w-4" />
+              {t('header.logout')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function Header() {
   const { t } = useTranslation()
-  const { user } = useAuthStore()
   const [parentLabel, currentLabel] = useBreadcrumb()
 
   return (
@@ -68,10 +150,8 @@ export function Header() {
         >
           <Bell className="h-5 w-5 text-slate-400" />
         </button>
-        <div className="hidden h-8 w-8 items-center justify-center rounded-full bg-indigo-500 lg:flex">
-          <span className="text-sm font-semibold uppercase text-white">
-            {user?.first_name?.[0] || user?.username?.[0] || 'A'}
-          </span>
+        <div className="hidden lg:block">
+          <UserMenu />
         </div>
       </div>
     </header>
