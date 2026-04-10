@@ -32,11 +32,9 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
         onClick={handleClick}
         className={cn(
           'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
-          isActive && !hasChildren
-            ? 'bg-indigo-50 font-semibold text-indigo-500'
-            : isParentActive && hasChildren
-              ? 'font-medium text-slate-900'
-              : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900',
+          (isActive && !hasChildren) || (isParentActive && hasChildren)
+            ? 'bg-indigo-50 font-medium text-indigo-500 ring-1 ring-indigo-100'
+            : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900',
         )}
       >
         <Icon className="h-5 w-5 shrink-0" />
@@ -56,7 +54,7 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
                 className={cn(
                   'rounded-md px-3 py-2 text-left text-sm transition-colors',
                   childActive
-                    ? 'font-medium text-indigo-500'
+                    ? 'text-indigo-500'
                     : 'text-slate-500 hover:text-slate-900',
                 )}
               >
@@ -81,12 +79,6 @@ export function Sidebar() {
 
   return (
     <nav className="flex flex-1 flex-col gap-1 overflow-y-auto rounded-2xl bg-white p-4 shadow-lg shadow-slate-900/5 ring-1 ring-slate-200">
-      <div className="mb-2 flex items-center gap-2.5 px-3 py-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
-          <span className="text-base font-bold text-white">B</span>
-        </div>
-        <span className="text-lg font-semibold text-slate-900">Botlya</span>
-      </div>
       <div className="flex flex-1 flex-col gap-0.5">
         {contentItems.map((item) => (
           <NavLink key={item.id} item={item} isActive={isActive(item)} />
