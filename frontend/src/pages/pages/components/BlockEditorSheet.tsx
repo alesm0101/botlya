@@ -1,0 +1,267 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import type { BlockType, BlockWritable, PageBlock } from '@/lib/pages'
+
+interface Props {
+  open: boolean
+  block: PageBlock | null
+  blockType: BlockType | null
+  saving: boolean
+  onClose: () => void
+  onSave: (data: BlockWritable, image: File | null) => void
+}
+
+interface FormState {
+  // text
+  text_body: string
+  // image
+  image_alt: string
+  image_caption: string
+  // hero
+  hero_title: string
+  hero_body: string
+  hero_cta_label: string
+  hero_cta_url: string
+  // gallery
+  gallery_images: string
+}
+
+const emptyState: FormState = {
+  text_body: '',
+  image_alt: '',
+  image_caption: '',
+  hero_title: '',
+  hero_body: '',
+  hero_cta_label: '',
+  hero_cta_url: '',
+  gallery_images: '',
+}
+
+function blockToState(block: PageBlock | null): FormState {
+  if (!block) return { ...emptyState }
+  const c = block.content as Record<string, unknown>
+  const str = (key: string) => (typeof c[key] === 'string' ? (c[key] as string) : '')
+  const galleryArr = Array.isArray(c.images) ? (c.images as string[]) : []
+  return {
+    text_body: str('body'),
+    image_alt: str('alt'),
+    image_caption: str('caption'),
+    hero_title: str('title'),
+    hero_body: str('body'),
+    hero_cta_label: str('cta_label'),
+    hero_cta_url: str('cta_url'),
+    gallery_images: galleryArr.join('\n'),
+  }
+}
+
+function buildContent(type: BlockType, state: FormState): Record<string, unknown> {
+  switch (type) {
+    case 'text':
+      return { body: state.text_body }
+    case 'image':
+      return { alt: state.image_alt, caption: state.image_caption }
+    case 'hero':
+      return {
+        title: state.hero_title,
+        body: state.hero_body,
+        cta_label: state.hero_cta_label,
+        cta_url: state.hero_cta_url,
+      }
+    case 'gallery':
+      return {
+        images: state.gallery_images
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      }
+  }
+}
+
+export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSave }: Props) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<FormState>(() => blockToState(block))
+  const [image, setImage] = useState<File | null>(null)
+  const [prevKey, setPrevKey] = useState<string>(`${open}-${block?.id ?? 'new'}`)
+
+  const type = blockType ?? block?.block_type ?? null
+
+  // React-idiomatic "derive state during render": reset form when the sheet opens
+  // for a different block (or when it transitions to open).
+  const currentKey = `${open}-${block?.id ?? 'new'}`
+  if (currentKey !== prevKey) {
+    setPrevKey(currentKey)
+    if (open) {
+      setState(blockToState(block))
+      setImage(null)
+    }
+  }
+
+  if (!type) return null
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+    setState((prev) => ({ ...prev, [key]: value }))
+
+  const handleSave = () => {
+    onSave(
+      {
+        block_type: type,
+        content: buildContent(type, state),
+        order: block?.order ?? 0,
+      },
+      image,
+    )
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
+      <SheetContent side="right" className="w-full sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>
+            {block
+              ? t('pages.blocks.editTitle', { type: t(`pages.blocks.types.${type}`) })
+              : t('pages.blocks.newTitle', { type: t(`pages.blocks.types.${type}`) })}
+          </SheetTitle>
+          <SheetDescription>{t('pages.blocks.editDescription')}</SheetDescription>
+        </SheetHeader>
+
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4">
+          {type === 'text' && (
+            <div className="grid gap-2">
+              <Label htmlFor="text-body">{t('pages.blocks.fields.body')}</Label>
+              <Textarea
+                id="text-body"
+                rows={10}
+                value={state.text_body}
+                onChange={(e) => set('text_body', e.target.value)}
+              />
+            </div>
+          )}
+
+          {type === 'image' && (
+            <>
+              <div className="grid gap-2">
+                <Label htmlFor="image-file">{t('pages.blocks.fields.image')}</Label>
+                <Input
+                  id="image-file"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setImage(e.target.files?.[0] ?? null)}
+                />
+                {block?.image && !image && (
+                  <p className="text-xs text-slate-500">
+                    {t('pages.blocks.fields.currentImage')}:{' '}
+                    <span className="font-mono">{block.image}</span>
+                  </p>
+                )}
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="image-alt">{t('pages.blocks.fields.alt')}</Label>
+                <Input
+                  id="image-alt"
+                  value={state.image_alt}
+                  onChange={(e) => set('image_alt', e.target.value)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="image-caption">{t('pages.blocks.fields.caption')}</Label>
+                <Input
+                  id="image-caption"
+                  value={state.image_caption}
+                  onChange={(e) => set('image_caption', e.target.value)}
+                />
+              </div>
+            </>
+          )}
+
+          {type === 'hero' && (
+            <>
+              <div className="grid gap-2">
+                <Label htmlFor="hero-title">{t('pages.blocks.fields.title')}</Label>
+                <Input
+                  id="hero-title"
+                  value={state.hero_title}
+                  onChange={(e) => set('hero_title', e.target.value)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="hero-body">{t('pages.blocks.fields.body')}</Label>
+                <Textarea
+                  id="hero-body"
+                  rows={4}
+                  value={state.hero_body}
+                  onChange={(e) => set('hero_body', e.target.value)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="hero-image">{t('pages.blocks.fields.image')}</Label>
+                <Input
+                  id="hero-image"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setImage(e.target.files?.[0] ?? null)}
+                />
+                {block?.image && !image && (
+                  <p className="text-xs text-slate-500">
+                    {t('pages.blocks.fields.currentImage')}:{' '}
+                    <span className="font-mono">{block.image}</span>
+                  </p>
+                )}
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="hero-cta-label">{t('pages.blocks.fields.ctaLabel')}</Label>
+                <Input
+                  id="hero-cta-label"
+                  value={state.hero_cta_label}
+                  onChange={(e) => set('hero_cta_label', e.target.value)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="hero-cta-url">{t('pages.blocks.fields.ctaUrl')}</Label>
+                <Input
+                  id="hero-cta-url"
+                  value={state.hero_cta_url}
+                  onChange={(e) => set('hero_cta_url', e.target.value)}
+                />
+              </div>
+            </>
+          )}
+
+          {type === 'gallery' && (
+            <div className="grid gap-2">
+              <Label htmlFor="gallery-images">{t('pages.blocks.fields.galleryImages')}</Label>
+              <Textarea
+                id="gallery-images"
+                rows={8}
+                placeholder={t('pages.blocks.fields.galleryHint')}
+                value={state.gallery_images}
+                onChange={(e) => set('gallery_images', e.target.value)}
+              />
+              <p className="text-xs text-slate-500">{t('pages.blocks.fields.galleryHint')}</p>
+            </div>
+          )}
+        </div>
+
+        <SheetFooter className="border-t border-slate-100">
+          <Button variant="outline" onClick={onClose} disabled={saving}>
+            {t('pages.editor.cancel')}
+          </Button>
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? t('pages.editor.saving') : t('pages.editor.save')}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  )
+}

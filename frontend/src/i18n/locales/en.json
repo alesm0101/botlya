@@ -97,5 +97,89 @@
     "welcome": "Welcome",
     "emptyMessage": "Your dashboard is ready. Content will be added in upcoming updates.",
     "navPlaceholder": "Navigation items coming soon"
+  },
+  "pages": {
+    "title": "Pages",
+    "subtitle": "Manage the static pages of your site",
+    "newPage": "New page",
+    "search": "Search pages by title or slug...",
+    "empty": "No pages yet",
+    "searchEmpty": "No pages match your search",
+    "confirmDeleteTitle": "Delete page",
+    "confirmDeleteDescription": "Are you sure you want to delete \"{{title}}\"? This action cannot be undone.",
+    "confirmDeleteWithChildren": "\"{{title}}\" has {{count}} child page(s). They will become root pages. Are you sure you want to delete it?",
+    "fields": {
+      "title": "Title",
+      "titlePlaceholder": "e.g. About us",
+      "subtitle": "Subtitle",
+      "slugPreview": "Slug preview",
+      "parent": "Parent",
+      "noParent": "(no parent)",
+      "order": "Order",
+      "active": "Active",
+      "activeHint": "Inactive pages are hidden from the public site",
+      "metaTitle": "Meta title",
+      "metaDescription": "Meta description",
+      "createdAt": "Created",
+      "updatedAt": "Updated"
+    },
+    "validation": {
+      "titleRequired": "Title is required"
+    },
+    "editor": {
+      "metadata": "Metadata",
+      "seo": "SEO",
+      "blocks": "Content blocks",
+      "newTitle": "New page",
+      "editTitle": "Edit page",
+      "back": "Back to pages",
+      "save": "Save changes",
+      "saving": "Saving...",
+      "create": "Create page",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "editBlock": "Edit block",
+      "deleteBlock": "Delete block"
+    },
+    "tree": {
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "actions": "Actions",
+      "edit": "Edit",
+      "addChild": "Add child page"
+    },
+    "blocks": {
+      "add": "Add block",
+      "empty": "No content blocks. Add a block to get started.",
+      "editTitle": "Edit {{type}} block",
+      "newTitle": "New {{type}} block",
+      "editDescription": "Configure the content of this block.",
+      "confirmDeleteTitle": "Delete block",
+      "confirmDeleteDescription": "Are you sure you want to delete this block? This action cannot be undone.",
+      "types": {
+        "text": "Text",
+        "image": "Image",
+        "hero": "Hero",
+        "gallery": "Gallery"
+      },
+      "fields": {
+        "title": "Title",
+        "body": "Body",
+        "image": "Image",
+        "currentImage": "Current image",
+        "alt": "Alt text",
+        "caption": "Caption",
+        "ctaLabel": "CTA label",
+        "ctaUrl": "CTA URL",
+        "galleryImages": "Gallery image URLs",
+        "galleryHint": "One image URL per line"
+      }
+    },
+    "errors": {
+      "load": "Could not load pages",
+      "save": "Could not save changes"
+    }
   }
 }

@@ -97,5 +97,89 @@
     "welcome": "Bienvenido",
     "emptyMessage": "Tu panel está listo. El contenido se añadirá en próximas actualizaciones.",
     "navPlaceholder": "Elementos de navegación próximamente"
+  },
+  "pages": {
+    "title": "Páginas",
+    "subtitle": "Gestiona las páginas estáticas de tu sitio",
+    "newPage": "Nueva página",
+    "search": "Buscar páginas por título o slug...",
+    "empty": "Aún no hay páginas",
+    "searchEmpty": "No hay páginas que coincidan con la búsqueda",
+    "confirmDeleteTitle": "Eliminar página",
+    "confirmDeleteDescription": "¿Seguro que quieres eliminar \"{{title}}\"? Esta acción no se puede deshacer.",
+    "confirmDeleteWithChildren": "\"{{title}}\" tiene {{count}} página(s) hija(s). Pasarán a ser páginas raíz. ¿Seguro que quieres eliminarla?",
+    "fields": {
+      "title": "Título",
+      "titlePlaceholder": "Ej: Sobre nosotros",
+      "subtitle": "Subtítulo",
+      "slugPreview": "Vista previa del slug",
+      "parent": "Página padre",
+      "noParent": "(sin padre)",
+      "order": "Orden",
+      "active": "Activa",
+      "activeHint": "Las páginas inactivas se ocultan en el sitio público",
+      "metaTitle": "Meta título",
+      "metaDescription": "Meta descripción",
+      "createdAt": "Creada",
+      "updatedAt": "Actualizada"
+    },
+    "validation": {
+      "titleRequired": "El título es requerido"
+    },
+    "editor": {
+      "metadata": "Datos generales",
+      "seo": "SEO",
+      "blocks": "Bloques de contenido",
+      "newTitle": "Nueva página",
+      "editTitle": "Editar página",
+      "back": "Volver a páginas",
+      "save": "Guardar cambios",
+      "saving": "Guardando...",
+      "create": "Crear página",
+      "cancel": "Cancelar",
+      "delete": "Eliminar",
+      "moveUp": "Mover arriba",
+      "moveDown": "Mover abajo",
+      "editBlock": "Editar bloque",
+      "deleteBlock": "Eliminar bloque"
+    },
+    "tree": {
+      "expand": "Expandir",
+      "collapse": "Colapsar",
+      "actions": "Acciones",
+      "edit": "Editar",
+      "addChild": "Agregar página hija"
+    },
+    "blocks": {
+      "add": "Agregar bloque",
+      "empty": "No hay bloques de contenido. Agrega uno para empezar.",
+      "editTitle": "Editar bloque {{type}}",
+      "newTitle": "Nuevo bloque {{type}}",
+      "editDescription": "Configura el contenido de este bloque.",
+      "confirmDeleteTitle": "Eliminar bloque",
+      "confirmDeleteDescription": "¿Seguro que quieres eliminar este bloque? Esta acción no se puede deshacer.",
+      "types": {
+        "text": "Texto",
+        "image": "Imagen",
+        "hero": "Hero",
+        "gallery": "Galería"
+      },
+      "fields": {
+        "title": "Título",
+        "body": "Cuerpo",
+        "image": "Imagen",
+        "currentImage": "Imagen actual",
+        "alt": "Texto alternativo",
+        "caption": "Pie de imagen",
+        "ctaLabel": "Etiqueta del CTA",
+        "ctaUrl": "URL del CTA",
+        "galleryImages": "URLs de imágenes",
+        "galleryHint": "Una URL por línea"
+      }
+    },
+    "errors": {
+      "load": "No se pudieron cargar las páginas",
+      "save": "No se pudieron guardar los cambios"
+    }
   }
 }
