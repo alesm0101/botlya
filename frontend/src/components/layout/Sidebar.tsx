@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { contentItems, systemItems, type NavItem } from '@/config/navigation'
@@ -22,10 +22,14 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
       : location.pathname.startsWith(item.path)
 
   const [open, setOpen] = useState(isParentActive && hasChildren)
+  const [prevPath, setPrevPath] = useState(location.pathname)
 
-  useEffect(() => {
+  // React-idiomatic "derive state during render" pattern.
+  // When the route changes and this section becomes active, auto-open.
+  if (location.pathname !== prevPath) {
+    setPrevPath(location.pathname)
     if (hasChildren && isParentActive) setOpen(true)
-  }, [location.pathname, hasChildren, isParentActive])
+  }
 
   const buttonClasses = cn(
     'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',

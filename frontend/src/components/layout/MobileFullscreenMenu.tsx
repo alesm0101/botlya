@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import {
@@ -41,10 +41,14 @@ function MenuItem({
       : location.pathname.startsWith(item.path)
 
   const [open, setOpen] = useState(isParentActive && hasChildren)
+  const [prevPath, setPrevPath] = useState(location.pathname)
 
-  useEffect(() => {
+  // React-idiomatic "derive state during render" pattern.
+  // Sync open state with the active section when the route changes.
+  if (location.pathname !== prevPath) {
+    setPrevPath(location.pathname)
     if (hasChildren) setOpen(isParentActive)
-  }, [location.pathname, isParentActive, hasChildren])
+  }
 
   const triggerClasses = cn(
     'flex w-full items-center justify-between px-5 py-4',

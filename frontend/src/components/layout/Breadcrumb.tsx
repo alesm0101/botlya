@@ -57,3 +57,12 @@ export function Breadcrumb({ className }: BreadcrumbProps) {
     </div>
   )
 }
+
+/** Sticky breadcrumb bar visible only on mobile, sits below the mobile header. */
+export function MobileBreadcrumbBar() {
+  return (
+    <div className="sticky top-14 z-[5] border-b border-slate-200 bg-slate-50 px-5 py-3 lg:hidden">
+      <Breadcrumb />
+    </div>
+  )
+}
