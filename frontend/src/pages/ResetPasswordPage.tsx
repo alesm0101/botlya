@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useAuthStore } from '@/stores/auth'
 import { apiFetch } from '@/lib/api'
 
@@ -36,10 +37,10 @@ export function ResetPasswordPage() {
   if (!uid || !token) {
     return (
       <>
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          {t('auth.resetPassword.invalidLink')}
-        </div>
+        <Alert variant="destructive" className="mb-4">
+          <AlertCircle />
+          <AlertDescription>{t('auth.resetPassword.invalidLink')}</AlertDescription>
+        </Alert>
         <div className="mt-4 text-center">
           <Link to="/login" className="text-sm text-primary hover:underline">
             {t('auth.forgotPassword.backToLogin')}
@@ -85,19 +86,19 @@ export function ResetPasswordPage() {
       </p>
 
       {success && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-green-500/50 bg-green-500/10 p-3 text-sm text-green-700 dark:text-green-400">
-          <CheckCircle className="h-4 w-4 shrink-0" />
-          {t('auth.resetPassword.success')}
-        </div>
+        <Alert className="mb-4 border-green-500/50 text-green-700 *:data-[slot=alert-description]:text-green-700/90 dark:text-green-400 dark:*:data-[slot=alert-description]:text-green-400/90">
+          <CheckCircle />
+          <AlertDescription>{t('auth.resetPassword.success')}</AlertDescription>
+        </Alert>
       )}
 
       {!success && (
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="flex items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              {error}
-            </div>
+            <Alert variant="destructive">
+              <AlertCircle />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           )}
 
           <div className="space-y-2">
