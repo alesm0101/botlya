@@ -6,6 +6,13 @@
 ## Dependencias
 - En package.json usar siempre versiones fijas (sin `^` ni `~`). Ejemplo: `"react": "19.1.0"` en vez de `"react": "^19.1.0"`.
 
+## Componentes UI (shadcn/ui)
+- **SIEMPRE** preferir componentes de shadcn/ui sobre soluciones custom.
+- Antes de implementar UI manualmente (tooltip, dialog, dropdown, popover, sheet, etc.), verificar si existe en shadcn/ui en https://ui.shadcn.com/docs/components.
+- Si existe, instalarlo con `pnpm dlx shadcn@latest add <component>` y usarlo.
+- Solo construir custom cuando shadcn no ofrezca esa funcionalidad o cuando se necesite una variante muy específica que no se puede lograr componiendo los primitivos.
+- Razones: accesibilidad (ARIA, keyboard, focus), consistencia visual, mantenibilidad, menos código que probar.
+
 ## Accesibilidad (a11y)
 - Todos los elementos interactivos DEBEN ser accesibles con teclado y screen readers.
 - Botones e inputs DEBEN tener `aria-label` cuando no tienen texto visible.

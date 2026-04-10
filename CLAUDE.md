@@ -22,7 +22,7 @@
 - TypeScript
 - React Router
 - Zustand
-- shadcn/ui
+- shadcn/ui — **ALWAYS** prefer shadcn components over custom ones. If a piece of UI functionality (tooltip, dialog, dropdown, etc.) is available in shadcn/ui, install it via `pnpm dlx shadcn@latest add <component>` and use it instead of building a custom one. Only build custom when shadcn doesn't offer it.
 - Tailwind CSS
 - Vite (Rolldown-Vite)
 - OXC

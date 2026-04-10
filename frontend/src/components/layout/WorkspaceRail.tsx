@@ -1,5 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 interface Workspace {
@@ -28,28 +33,24 @@ function RailButton({
   children: React.ReactNode
 }) {
   return (
-    <div className="group relative">
-      <button
-        className={cn(
-          'flex h-10 w-10 items-center justify-center rounded-xl transition-all',
-          className,
-          active && 'ring-2 ring-white/40',
-        )}
-      >
-        {children}
-      </button>
-      {/* Tooltip */}
-      <span
-        role="tooltip"
-        className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg ring-1 ring-slate-700 transition-opacity duration-150 group-hover:opacity-100"
-      >
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            className={cn(
+              'flex h-10 w-10 items-center justify-center rounded-xl transition-all',
+              className,
+              active && 'ring-2 ring-white/40',
+            )}
+          >
+            {children}
+          </button>
+        }
+      />
+      <TooltipContent side="right" sideOffset={12}>
         {label}
-        <span
-          aria-hidden
-          className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-slate-900"
-        />
-      </span>
-    </div>
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

@@ -2,10 +2,13 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './i18n'
 import './index.css'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppRouter } from './router'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <AppRouter />
+    <TooltipProvider>
+      <AppRouter />
+    </TooltipProvider>
   </StrictMode>,
 )

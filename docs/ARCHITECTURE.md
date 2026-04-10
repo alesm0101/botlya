@@ -191,3 +191,4 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Nested viewsets without pagination | Child resources (images, blocks) return all items, not paginated |
 | Pinned dependency versions | All dependencies use exact versions (no `^` or `~` or ranges) in both `package.json` and `requirements.txt` to ensure reproducible builds |
 | Inter font from Google Fonts CDN | Replaced self-hosted Geist with Inter loaded via Google Fonts CDN link in `index.html` |
+| Prefer shadcn/ui over custom UI | Whenever a UI primitive (tooltip, dialog, dropdown, popover, sheet, etc.) is available in shadcn/ui, install it via `pnpm dlx shadcn@latest add <component>` and use it instead of building a custom one. Custom UI only when shadcn doesn't offer it. Reasons: accessibility, consistency, less surface to test |
