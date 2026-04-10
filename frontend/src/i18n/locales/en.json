@@ -74,9 +74,15 @@
   },
   "header": {
     "notifications": "Notifications",
+    "noNotifications": "No notifications",
+    "markAllRead": "Mark all as read",
     "userMenu": "User menu",
     "profile": "Profile",
-    "logout": "Log out"
+    "logout": "Log out",
+    "notif": {
+      "welcomeTitle": "Welcome to Botlya",
+      "welcomeMessage": "Your dashboard is ready to use."
+    }
   },
   "dashboard": {
     "welcome": "Welcome",

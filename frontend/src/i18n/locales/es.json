@@ -74,9 +74,15 @@
   },
   "header": {
     "notifications": "Notificaciones",
+    "noNotifications": "Sin notificaciones",
+    "markAllRead": "Marcar todas como leídas",
     "userMenu": "Menú de usuario",
     "profile": "Perfil",
-    "logout": "Cerrar sesión"
+    "logout": "Cerrar sesión",
+    "notif": {
+      "welcomeTitle": "Bienvenido a Botlya",
+      "welcomeMessage": "Tu panel está listo para usar."
+    }
   },
   "dashboard": {
     "welcome": "Bienvenido",

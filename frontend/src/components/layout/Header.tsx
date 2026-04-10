@@ -30,6 +30,81 @@ function useBreadcrumb() {
   return [t('nav.dashboard'), t('nav.home')]
 }
 
+function NotificationsMenu() {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [open])
+
+  const notifications = [
+    {
+      id: 1,
+      title: t('header.notif.welcomeTitle'),
+      message: t('header.notif.welcomeMessage'),
+      time: '2m',
+      unread: true,
+    },
+  ]
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        onClick={() => setOpen((prev) => !prev)}
+        className="relative"
+        aria-label={t('header.notifications')}
+      >
+        <Bell className="h-5 w-5 text-slate-400" />
+        {notifications.some((n) => n.unread) && (
+          <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-slate-50" />
+        )}
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full z-20 mt-2 w-80 overflow-hidden rounded-xl bg-white shadow-lg shadow-slate-900/10 ring-1 ring-slate-200">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+            <p className="text-sm font-medium text-slate-900">{t('header.notifications')}</p>
+            <button className="text-xs text-indigo-500 hover:underline">
+              {t('header.markAllRead')}
+            </button>
+          </div>
+          <div className="max-h-80 overflow-y-auto">
+            {notifications.length === 0 ? (
+              <p className="px-4 py-8 text-center text-sm text-slate-500">
+                {t('header.noNotifications')}
+              </p>
+            ) : (
+              notifications.map((n) => (
+                <div
+                  key={n.id}
+                  className="flex items-start gap-3 border-b border-slate-100 px-4 py-3 last:border-b-0 hover:bg-slate-50"
+                >
+                  {n.unread && (
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-500" />
+                  )}
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-slate-900">{n.title}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{n.message}</p>
+                    <p className="mt-1 text-xs text-slate-400">{n.time}</p>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function UserMenu() {
   const { t } = useTranslation()
   const { user, logout } = useAuthStore()
@@ -144,12 +219,9 @@ export function Header() {
           <ChevronsUpDown className="h-3.5 w-3.5 text-slate-400" />
         </button>
         {/* Desktop: bell + avatar */}
-        <button
-          className="relative hidden lg:block"
-          title={t('header.notifications')}
-        >
-          <Bell className="h-5 w-5 text-slate-400" />
-        </button>
+        <div className="hidden lg:block">
+          <NotificationsMenu />
+        </div>
         <div className="hidden lg:block">
           <UserMenu />
         </div>
