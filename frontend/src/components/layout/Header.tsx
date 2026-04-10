@@ -1,25 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { Bell, ChevronsUpDown, LogOut, Settings, User as UserIcon } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth'
 import { Breadcrumb } from './Breadcrumb'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 
 function NotificationsMenu() {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [open])
 
   const notifications = [
     {
@@ -32,51 +26,54 @@ function NotificationsMenu() {
   ]
 
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        onClick={() => setOpen((prev) => !prev)}
-        className="relative"
-        aria-label={t('header.notifications')}
-      >
-        <Bell className="h-5 w-5 text-slate-400" />
-        {notifications.some((n) => n.unread) && (
-          <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-slate-50" />
-        )}
-      </button>
-      {open && (
-        <div className="absolute right-0 top-full z-20 mt-2 w-80 overflow-hidden rounded-xl bg-white shadow-lg shadow-slate-900/10 ring-1 ring-slate-200">
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <p className="text-sm font-medium text-slate-900">{t('header.notifications')}</p>
-            <button className="text-xs text-indigo-500 hover:underline">
-              {t('header.markAllRead')}
-            </button>
-          </div>
-          <div className="max-h-80 overflow-y-auto">
-            {notifications.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-slate-500">
-                {t('header.noNotifications')}
-              </p>
-            ) : (
-              notifications.map((n) => (
-                <div
-                  key={n.id}
-                  className="flex items-start gap-3 border-b border-slate-100 px-4 py-3 last:border-b-0 hover:bg-slate-50"
-                >
-                  {n.unread && (
-                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-500" />
-                  )}
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-slate-900">{n.title}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">{n.message}</p>
-                    <p className="mt-1 text-xs text-slate-400">{n.time}</p>
-                  </div>
-                </div>
-              ))
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            className="relative rounded-md p-1 outline-none transition-colors hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-200"
+            aria-label={t('header.notifications')}
+          >
+            <Bell className="h-5 w-5 text-slate-400" />
+            {notifications.some((n) => n.unread) && (
+              <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-slate-50" />
             )}
-          </div>
+          </button>
+        }
+      />
+      <DropdownMenuContent align="end" sideOffset={8} className="w-80 p-0">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <p className="text-sm font-medium text-slate-900">
+            {t('header.notifications')}
+          </p>
+          <button className="text-xs text-indigo-500 hover:underline">
+            {t('header.markAllRead')}
+          </button>
         </div>
-      )}
-    </div>
+        <div className="max-h-80 overflow-y-auto">
+          {notifications.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-slate-500">
+              {t('header.noNotifications')}
+            </p>
+          ) : (
+            notifications.map((n) => (
+              <div
+                key={n.id}
+                className="flex items-start gap-3 border-b border-slate-100 px-4 py-3 last:border-b-0 hover:bg-slate-50"
+              >
+                {n.unread && (
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-500" />
+                )}
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-slate-900">{n.title}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">{n.message}</p>
+                  <p className="mt-1 text-xs text-slate-400">{n.time}</p>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -84,22 +81,8 @@ function UserMenu() {
   const { t } = useTranslation()
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [open])
 
   const handleLogout = async () => {
-    setOpen(false)
     await logout()
     navigate('/login', { replace: true })
   }
@@ -111,54 +94,41 @@ function UserMenu() {
     ''
 
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        onClick={() => setOpen((prev) => !prev)}
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-500 ring-offset-2 transition-shadow hover:ring-2 hover:ring-indigo-200"
-        aria-label={t('header.userMenu')}
-      >
-        <span className="text-sm font-semibold uppercase text-white">{initial}</span>
-      </button>
-      {open && (
-        <div className="absolute right-0 top-full z-20 mt-2 w-56 overflow-hidden rounded-xl bg-white shadow-lg shadow-slate-900/10 ring-1 ring-slate-200">
-          <div className="border-b border-slate-100 px-4 py-3">
-            <p className="truncate text-sm font-medium text-slate-900">{displayName}</p>
-            <p className="truncate text-xs text-slate-500">{user?.email}</p>
-          </div>
-          <div className="py-1">
-            <button
-              onClick={() => {
-                setOpen(false)
-                navigate('/settings')
-              }}
-              className="flex w-full items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
-            >
-              <UserIcon className="h-4 w-4" />
-              {t('header.profile')}
-            </button>
-            <button
-              onClick={() => {
-                setOpen(false)
-                navigate('/settings')
-              }}
-              className="flex w-full items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
-            >
-              <Settings className="h-4 w-4" />
-              {t('nav.settings')}
-            </button>
-          </div>
-          <div className="border-t border-slate-100 py-1">
-            <button
-              onClick={handleLogout}
-              className="flex w-full items-center gap-2.5 px-4 py-2 text-sm text-rose-500 hover:bg-rose-50"
-            >
-              <LogOut className="h-4 w-4" />
-              {t('header.logout')}
-            </button>
-          </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-500 outline-none ring-offset-2 transition-shadow hover:ring-2 hover:ring-indigo-200 focus-visible:ring-2 focus-visible:ring-indigo-300"
+            aria-label={t('header.userMenu')}
+          >
+            <span className="text-sm font-semibold uppercase text-white">{initial}</span>
+          </button>
+        }
+      />
+      <DropdownMenuContent align="end" sideOffset={8} className="w-56 p-0">
+        <DropdownMenuLabel className="border-b border-slate-100 px-4 py-3">
+          <p className="truncate text-sm font-medium text-slate-900">{displayName}</p>
+          <p className="truncate text-xs font-normal text-slate-500">{user?.email}</p>
+        </DropdownMenuLabel>
+        <div className="p-1">
+          <DropdownMenuItem onClick={() => navigate('/settings')}>
+            <UserIcon className="h-4 w-4" />
+            {t('header.profile')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => navigate('/settings')}>
+            <Settings className="h-4 w-4" />
+            {t('nav.settings')}
+          </DropdownMenuItem>
         </div>
-      )}
-    </div>
+        <DropdownMenuSeparator />
+        <div className="p-1">
+          <DropdownMenuItem variant="destructive" onClick={handleLogout}>
+            <LogOut className="h-4 w-4" />
+            {t('header.logout')}
+          </DropdownMenuItem>
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
