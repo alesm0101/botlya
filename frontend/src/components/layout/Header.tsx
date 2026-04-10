@@ -188,7 +188,6 @@ function UserMenu() {
 }
 
 export function Header() {
-  const { t } = useTranslation()
   const [parentLabel, currentLabel] = useBreadcrumb()
 
   return (
