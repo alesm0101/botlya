@@ -7,7 +7,8 @@
     "lightMode": "Cambiar a modo claro",
     "darkMode": "Cambiar a modo oscuro",
     "showPassword": "Mostrar contraseña",
-    "hidePassword": "Ocultar contraseña"
+    "hidePassword": "Ocultar contraseña",
+    "back": "Volver"
   },
   "auth": {
     "login": {
@@ -53,7 +54,44 @@
       "requirements": "Mínimo 8 caracteres. No puede ser demasiado común ni totalmente numérica."
     },
     "tagline": "Gestiona tu presencia online, todo en un solo lugar",
-    "taglineSubtitle": "Productos, páginas, blog, reservas — todo lo que tu web necesita"
+    "taglineSubtitle": "Productos, páginas, blog, reservas — todo lo que tu web necesita",
+    "validation": {
+      "emailInvalid": "Ingresa un email válido",
+      "passwordRequired": "La contraseña es requerida",
+      "passwordMinLength": "La contraseña debe tener al menos 8 caracteres",
+      "passwordNotNumeric": "La contraseña no puede ser solo números",
+      "confirmPasswordRequired": "Confirma tu contraseña"
+    }
+  },
+  "nav": {
+    "dashboard": "Panel",
+    "home": "Inicio",
+    "products": "Productos",
+    "pages": "Páginas",
+    "blog": "Blog",
+    "bookings": "Reservas",
+    "categories": "Categorías",
+    "posts": "Publicaciones",
+    "services": "Servicios",
+    "appointments": "Citas",
+    "settings": "Configuración",
+    "more": "Más",
+    "addWorkspace": "Agregar workspace",
+    "upgradePro": "Mejorar a Pro",
+    "upgradeProSubtitle": "Desbloquea workspaces ilimitados y más funciones"
+  },
+  "header": {
+    "notifications": "Notificaciones",
+    "noNotifications": "Sin notificaciones",
+    "markAllRead": "Marcar todas como leídas",
+    "switchWorkspace": "Cambiar workspace",
+    "userMenu": "Menú de usuario",
+    "profile": "Perfil",
+    "logout": "Cerrar sesión",
+    "notif": {
+      "welcomeTitle": "Bienvenido a Botlya",
+      "welcomeMessage": "Tu panel está listo para usar."
+    }
   },
   "dashboard": {
     "welcome": "Bienvenido",

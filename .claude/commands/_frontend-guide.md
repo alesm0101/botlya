@@ -6,6 +6,37 @@
 ## Dependencias
 - En package.json usar siempre versiones fijas (sin `^` ni `~`). Ejemplo: `"react": "19.1.0"` en vez de `"react": "^19.1.0"`.
 
+## Componentes UI (shadcn/ui)
+- **SIEMPRE** preferir componentes de shadcn/ui sobre soluciones custom.
+- Antes de implementar UI manualmente (tooltip, dialog, dropdown, popover, sheet, etc.), verificar si existe en shadcn/ui en https://ui.shadcn.com/docs/components.
+- Si existe, instalarlo con `pnpm dlx shadcn@latest add <component>` y usarlo.
+- Solo construir custom cuando shadcn no ofrezca esa funcionalidad o cuando se necesite una variante muy específica que no se puede lograr componiendo los primitivos.
+- Razones: accesibilidad (ARIA, keyboard, focus), consistencia visual, mantenibilidad, menos código que probar.
+
+## Formularios (react-hook-form + zod)
+- TODOS los formularios DEBEN usar `react-hook-form` con un schema `zod` (vía `@hookform/resolvers/zod`) y el componente shadcn `Form`.
+- NUNCA usar `useState` manual por campo ni validación manual.
+- Estructura estándar:
+  ```tsx
+  const schema = z.object({ email: z.string().email(t('...')), ... })
+  type FormValues = z.infer<typeof schema>
+  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: {...} })
+
+  <Form {...form}>
+    <form onSubmit={form.handleSubmit(onSubmit)}>
+      <FormField name="email" control={form.control} render={({ field }) => (
+        <FormItem>
+          <FormLabel>...</FormLabel>
+          <FormControl><Input {...field} /></FormControl>
+          <FormMessage />
+        </FormItem>
+      )} />
+    </form>
+  </Form>
+  ```
+- Mensajes de validación SIEMPRE vía i18n (`t('auth.validation.emailInvalid')`, etc.).
+- `FormMessage` muestra automáticamente los errores de zod.
+
 ## Accesibilidad (a11y)
 - Todos los elementos interactivos DEBEN ser accesibles con teclado y screen readers.
 - Botones e inputs DEBEN tener `aria-label` cuando no tienen texto visible.
@@ -22,3 +53,69 @@
 - Archivos de traducción en `src/i18n/locales/{lang}.json` (en, es).
 - Estructura de claves: `{module}.{section}.{key}` (e.g., `auth.login.title`).
 - Al crear una nueva página o componente con texto, agregar las claves en todos los archivos de idioma.
+
+## Anti-patterns (NO HACER)
+
+### React state
+
+- **NUNCA** llamar `setState` dentro de `useEffect` solo para sincronizar con props o ruta. Usar el patrón "derive state during render":
+  ```tsx
+  // ❌ Mal — cascading renders, lint warning
+  useEffect(() => {
+    if (isParentActive) setOpen(true)
+  }, [location.pathname, isParentActive])
+
+  // ✅ Bien — derive durante render
+  const [open, setOpen] = useState(isParentActive)
+  const [prevPath, setPrevPath] = useState(location.pathname)
+  if (location.pathname !== prevPath) {
+    setPrevPath(location.pathname)
+    if (isParentActive) setOpen(true)
+  }
+  ```
+- Referencia: https://react.dev/learn/you-might-not-need-an-effect
+
+### Fast Refresh
+
+- **NUNCA** exportar hooks, constantes o funciones en el mismo archivo que un componente. Mover a un archivo separado (`<name>-context.ts`, `<name>-utils.ts`, etc.). Romper esta regla rompe Fast Refresh y muestra el error `react-refresh/only-export-components`.
+
+### shadcn Form
+
+- **NUNCA** envolver un `<div>` u otro contenedor dentro de `<FormControl>`. Debe envolver directamente el `<Input>` (u otro elemento de formulario) para que los `aria-invalid` y `aria-describedby` lleguen al input real y el estilo de error funcione.
+  ```tsx
+  // ❌ Mal — aria-invalid se pierde en el div
+  <FormControl>
+    <div className="relative">
+      <Input {...field} />
+      <button>...</button>
+    </div>
+  </FormControl>
+
+  // ✅ Bien — FormControl envuelve solo el Input, el wrapper queda fuera
+  <div className="relative">
+    <FormControl>
+      <Input {...field} />
+    </FormControl>
+    <button>...</button>
+  </div>
+  ```
+- **NUNCA** usar `useState` por campo + handlers `onChange` manuales para formularios — usar `react-hook-form` + `zod` siempre.
+- **NUNCA** validar manualmente con `if` antes del submit — usar el schema de zod.
+
+### shadcn DropdownMenu (base-ui)
+
+- `DropdownMenuLabel` y `DropdownMenuItem` DEBEN vivir dentro de un `DropdownMenuGroup`. Sin el group, base-ui falla con `MenuGroupRootContext is missing`.
+- Usar `DropdownMenuTrigger` directo con `className` y children, NO el patrón `render={<button>}` con elementos interactivos anidados (rompe el manejo de eventos).
+
+### shadcn Collapsible / Sheet / otros componentes con `open`
+
+- Cuando el estado abre/cierra depende de props externas (ej. ruta activa), usar el patrón **controlado** (`open` + `onOpenChange`) y NO `defaultOpen`. base-ui emite warning si `defaultOpen` cambia entre renders.
+
+### CSS / Layout
+
+- **NUNCA** confiar en `h-auto` por defecto cuando se necesita scroll interno. Si el contenedor debe tener altura fija y scrollear su contenido, usar `!h-[XX]` (importante) o garantizar que el padre tenga layout flex con `min-h-0` en los hijos scrollables.
+- Para scroll interno dentro de un flex container, los hijos scrollables necesitan `flex-1 min-h-0 overflow-y-auto`. Sin `min-h-0` el flex item no puede ser más chico que su contenido y el scroll no funciona.
+
+### Custom UI cuando shadcn lo ofrece
+
+- Ya cubierto arriba pero vale repetir: si shadcn tiene el componente, instalarlo y usarlo. No reinventar tooltips, dropdowns, sheets, popovers, alerts, badges, avatars, etc. con divs + `useState` + transitions manuales.

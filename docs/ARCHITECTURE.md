@@ -7,7 +7,7 @@ Botlya is a multi-tenant SaaS — "Backend as a Service for websites." Each clie
 ## Tech Stack
 
 - **Backend:** Django 6.0, Django REST Framework, PostgreSQL 17
-- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS 4, shadcn/ui, Zustand, React Router 7
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS 4, shadcn/ui, Zustand, React Router 7, react-hook-form + zod (forms)
 - **Infrastructure:** Docker Compose (db, backend, frontend services)
 - **Auth:** Django Allauth + django-axes (brute force protection: 5 attempts/30 min per user+IP)
 
@@ -189,3 +189,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | drf-nested-routers for child resources | ProductImages and PageBlocks are nested under their parent |
 | drf-spectacular for API docs | Auto-generated OpenAPI 3.0, Swagger UI at /api/docs/, ReDoc at /api/redoc/ |
 | Nested viewsets without pagination | Child resources (images, blocks) return all items, not paginated |
+| Pinned dependency versions | All dependencies use exact versions (no `^` or `~` or ranges) in both `package.json` and `requirements.txt` to ensure reproducible builds |
+| Inter font from Google Fonts CDN | Replaced self-hosted Geist with Inter loaded via Google Fonts CDN link in `index.html` |
+| Prefer shadcn/ui over custom UI | Whenever a UI primitive (tooltip, dialog, dropdown, popover, sheet, etc.) is available in shadcn/ui, install it via `pnpm dlx shadcn@latest add <component>` and use it instead of building a custom one. Custom UI only when shadcn doesn't offer it. Reasons: accessibility, consistency, less surface to test |
+| react-hook-form + zod for all forms | Every form uses `react-hook-form` with a `zod` schema (via `@hookform/resolvers/zod`) and the shadcn `Form` component. No manual `useState` per field, no manual validation. Validation messages go through i18n. Provides typed inference, accessibility (ARIA), and consistent error rendering |

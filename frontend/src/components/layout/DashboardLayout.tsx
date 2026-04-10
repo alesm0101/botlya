@@ -1,0 +1,30 @@
+import { Outlet } from 'react-router'
+import { WorkspaceRail } from './WorkspaceRail'
+import { Sidebar } from './Sidebar'
+import { Header } from './Header'
+import { MobileBottomNav } from './MobileBottomNav'
+import { MobileFullscreenMenu } from './MobileFullscreenMenu'
+
+export function DashboardLayout() {
+  return (
+    <div className="flex h-screen bg-slate-50">
+      {/* Desktop sidebar area (sticky, full height) */}
+      <div className="hidden shrink-0 gap-3 p-5 pr-0 lg:flex">
+        <WorkspaceRail />
+        <Sidebar />
+      </div>
+
+      {/* Main scrollable area (header scrolls with content on desktop) */}
+      <div className="flex flex-1 flex-col overflow-y-auto">
+        <Header />
+        <main className="flex-1 pb-20 lg:pb-0">
+          <Outlet />
+        </main>
+      </div>
+
+      {/* Mobile navigation */}
+      <MobileBottomNav />
+      <MobileFullscreenMenu />
+    </div>
+  )
+}

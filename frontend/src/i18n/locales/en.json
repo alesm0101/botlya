@@ -7,7 +7,8 @@
     "lightMode": "Switch to light mode",
     "darkMode": "Switch to dark mode",
     "showPassword": "Show password",
-    "hidePassword": "Hide password"
+    "hidePassword": "Hide password",
+    "back": "Go back"
   },
   "auth": {
     "login": {
@@ -53,7 +54,44 @@
       "requirements": "Must be at least 8 characters. Cannot be too common or entirely numeric."
     },
     "tagline": "Manage your online presence, all in one place",
-    "taglineSubtitle": "Products, pages, blog, bookings — everything your website needs"
+    "taglineSubtitle": "Products, pages, blog, bookings — everything your website needs",
+    "validation": {
+      "emailInvalid": "Please enter a valid email address",
+      "passwordRequired": "Password is required",
+      "passwordMinLength": "Password must be at least 8 characters",
+      "passwordNotNumeric": "Password cannot be entirely numeric",
+      "confirmPasswordRequired": "Please confirm your password"
+    }
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "home": "Home",
+    "products": "Products",
+    "pages": "Pages",
+    "blog": "Blog",
+    "bookings": "Bookings",
+    "categories": "Categories",
+    "posts": "Posts",
+    "services": "Services",
+    "appointments": "Appointments",
+    "settings": "Settings",
+    "more": "More",
+    "addWorkspace": "Add workspace",
+    "upgradePro": "Upgrade to Pro",
+    "upgradeProSubtitle": "Unlock unlimited workspaces & features"
+  },
+  "header": {
+    "notifications": "Notifications",
+    "noNotifications": "No notifications",
+    "markAllRead": "Mark all as read",
+    "switchWorkspace": "Switch workspace",
+    "userMenu": "User menu",
+    "profile": "Profile",
+    "logout": "Log out",
+    "notif": {
+      "welcomeTitle": "Welcome to Botlya",
+      "welcomeMessage": "Your dashboard is ready to use."
+    }
   },
   "dashboard": {
     "welcome": "Welcome",

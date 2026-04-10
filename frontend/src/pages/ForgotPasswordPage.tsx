@@ -1,34 +1,56 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
 import { ArrowLeft, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form'
 import { useAuthStore } from '@/stores/auth'
 import { apiFetch } from '@/lib/api'
 
 export function ForgotPasswordPage() {
   const { t } = useTranslation()
   const { user, fetchUser, initializing } = useAuthStore()
-  const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
 
-  useEffect(() => { fetchUser() }, [fetchUser])
+  const schema = z.object({
+    email: z.string().email(t('auth.validation.emailInvalid')),
+  })
+
+  type FormValues = z.infer<typeof schema>
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { email: '' },
+  })
+
+  useEffect(() => {
+    fetchUser()
+  }, [fetchUser])
 
   if (initializing) return null
   if (user) return <Navigate to="/" replace />
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault()
+  const onSubmit = async (values: FormValues) => {
     setLoading(true)
     setError('')
     try {
       await apiFetch('/auth/forgot-password/', {
         method: 'POST',
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: values.email }),
       })
       setSent(true)
     } catch (err: unknown) {
@@ -53,42 +75,56 @@ export function ForgotPasswordPage() {
         {t('auth.forgotPassword.back')}
       </Link>
 
-      <h1 className="text-[28px] font-bold text-foreground">{t('auth.forgotPassword.title')}</h1>
+      <h1 className="text-[28px] font-bold text-foreground">
+        {t('auth.forgotPassword.title')}
+      </h1>
       <p className="mb-6 text-sm text-muted-foreground">
         {t('auth.forgotPassword.subtitle')}
       </p>
 
       {sent && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-green-500/50 bg-green-500/10 p-3 text-sm text-green-700 dark:text-green-400">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          {t('auth.forgotPassword.success')}
-        </div>
+        <Alert className="mb-4 border-green-500/50 text-green-700 *:data-[slot=alert-description]:text-green-700/90 dark:text-green-400 dark:*:data-[slot=alert-description]:text-green-400/90">
+          <CheckCircle2 />
+          <AlertDescription>{t('auth.forgotPassword.success')}</AlertDescription>
+        </Alert>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {error && (
-          <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-            {error}
-          </div>
-        )}
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
 
-        <div className="space-y-2">
-          <Label htmlFor="email">{t('auth.login.email')}</Label>
-          <Input
-            id="email"
-            type="email"
-            placeholder={t('auth.login.emailPlaceholder')}
-            value={email}
-            onChange={(e) => { setEmail(e.target.value); setError('') }}
-            disabled={sent}
-            required
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('auth.login.email')}</FormLabel>
+                <FormControl>
+                  <Input
+                    type="email"
+                    placeholder={t('auth.login.emailPlaceholder')}
+                    disabled={sent}
+                    {...field}
+                    onChange={(e) => {
+                      field.onChange(e)
+                      setError('')
+                    }}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
           />
-        </div>
 
-        <Button type="submit" className="w-full" disabled={loading || sent}>
-          {loading ? t('auth.forgotPassword.sending') : t('auth.forgotPassword.submit')}
-        </Button>
-      </form>
+          <Button type="submit" className="w-full" disabled={loading || sent}>
+            {loading ? t('auth.forgotPassword.sending') : t('auth.forgotPassword.submit')}
+          </Button>
+        </form>
+      </Form>
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         {t('auth.forgotPassword.rememberPassword')}{' '}

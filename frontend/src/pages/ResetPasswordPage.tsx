@@ -1,10 +1,22 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
 import { AlertCircle, CheckCircle, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form'
 import { useAuthStore } from '@/stores/auth'
 import { apiFetch } from '@/lib/api'
 
@@ -12,23 +24,38 @@ export function ResetPasswordPage() {
   const { t } = useTranslation()
   const { user, fetchUser, initializing } = useAuthStore()
   const [searchParams] = useSearchParams()
-  const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
-  const [error, setError] = useState('')
+  const [serverError, setServerError] = useState('')
 
   const uid = searchParams.get('uid') || ''
   const token = searchParams.get('token') || ''
 
-  const isNumericOnly = /^\d+$/.test(password)
-  const isPasswordValid = password.length >= 8 && !isNumericOnly
-  const doPasswordsMatch = password === confirmPassword
-  const canSubmit = isPasswordValid && doPasswordsMatch && confirmPassword.length > 0
+  const schema = z
+    .object({
+      password: z
+        .string()
+        .min(8, t('auth.validation.passwordMinLength'))
+        .refine((v) => !/^\d+$/.test(v), t('auth.validation.passwordNotNumeric')),
+      confirmPassword: z.string().min(1, t('auth.validation.confirmPasswordRequired')),
+    })
+    .refine((data) => data.password === data.confirmPassword, {
+      message: t('auth.resetPassword.mismatch'),
+      path: ['confirmPassword'],
+    })
 
-  useEffect(() => { fetchUser() }, [fetchUser])
+  type FormValues = z.infer<typeof schema>
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { password: '', confirmPassword: '' },
+  })
+
+  useEffect(() => {
+    fetchUser()
+  }, [fetchUser])
 
   if (initializing) return null
   if (user) return <Navigate to="/" replace />
@@ -36,10 +63,10 @@ export function ResetPasswordPage() {
   if (!uid || !token) {
     return (
       <>
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          {t('auth.resetPassword.invalidLink')}
-        </div>
+        <Alert variant="destructive" className="mb-4">
+          <AlertCircle />
+          <AlertDescription>{t('auth.resetPassword.invalidLink')}</AlertDescription>
+        </Alert>
         <div className="mt-4 text-center">
           <Link to="/login" className="text-sm text-primary hover:underline">
             {t('auth.forgotPassword.backToLogin')}
@@ -49,28 +76,21 @@ export function ResetPasswordPage() {
     )
   }
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault()
-    setError('')
-
-    if (password !== confirmPassword) {
-      setError(t('auth.resetPassword.mismatch'))
-      return
-    }
-
+  const onSubmit = async (values: FormValues) => {
+    setServerError('')
     setLoading(true)
     try {
       await apiFetch('/auth/reset-password/', {
         method: 'POST',
-        body: JSON.stringify({ uid, token, new_password: password }),
+        body: JSON.stringify({ uid, token, new_password: values.password }),
       })
       setSuccess(true)
     } catch (err: unknown) {
       const apiError = err as { detail?: string | string[] }
       if (Array.isArray(apiError.detail)) {
-        setError(apiError.detail.join(' '))
+        setServerError(apiError.detail.join(' '))
       } else {
-        setError(apiError.detail || t('auth.resetPassword.error'))
+        setServerError(apiError.detail || t('auth.resetPassword.error'))
       }
     } finally {
       setLoading(false)
@@ -79,81 +99,112 @@ export function ResetPasswordPage() {
 
   return (
     <>
-      <h1 className="text-[28px] font-bold text-foreground">{t('auth.resetPassword.title')}</h1>
+      <h1 className="text-[28px] font-bold text-foreground">
+        {t('auth.resetPassword.title')}
+      </h1>
       <p className="mb-6 text-sm text-muted-foreground">
         {t('auth.resetPassword.subtitle')}
       </p>
 
       {success && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-green-500/50 bg-green-500/10 p-3 text-sm text-green-700 dark:text-green-400">
-          <CheckCircle className="h-4 w-4 shrink-0" />
-          {t('auth.resetPassword.success')}
-        </div>
+        <Alert className="mb-4 border-green-500/50 text-green-700 *:data-[slot=alert-description]:text-green-700/90 dark:text-green-400 dark:*:data-[slot=alert-description]:text-green-400/90">
+          <CheckCircle />
+          <AlertDescription>{t('auth.resetPassword.success')}</AlertDescription>
+        </Alert>
       )}
 
       {!success && (
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {error && (
-            <div className="flex items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              {error}
-            </div>
-          )}
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            {serverError && (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertDescription>{serverError}</AlertDescription>
+              </Alert>
+            )}
 
-          <div className="space-y-2">
-            <Label htmlFor="password">{t('auth.resetPassword.newPassword')}</Label>
-            <div className="relative">
-              <Input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                placeholder={t('auth.login.passwordPlaceholder')}
-                value={password}
-                onChange={(e) => { setPassword(e.target.value); setError('') }}
-                className="pr-10"
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                aria-label={showPassword ? t('common.hidePassword') : t('common.showPassword')}
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
+            <FormField
+              control={form.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('auth.resetPassword.newPassword')}</FormLabel>
+                  <div className="relative">
+                    <FormControl>
+                      <Input
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder={t('auth.login.passwordPlaceholder')}
+                        className="pr-10"
+                        {...field}
+                      />
+                    </FormControl>
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      aria-label={
+                        showPassword
+                          ? t('common.hidePassword')
+                          : t('common.showPassword')
+                      }
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                  <FormDescription>{t('auth.resetPassword.requirements')}</FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-          <p className="text-xs text-muted-foreground">
-            {t('auth.resetPassword.requirements')}
-          </p>
+            <FormField
+              control={form.control}
+              name="confirmPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('auth.resetPassword.confirmPassword')}</FormLabel>
+                  <div className="relative">
+                    <FormControl>
+                      <Input
+                        type={showConfirm ? 'text' : 'password'}
+                        placeholder={t('auth.login.passwordPlaceholder')}
+                        className="pr-10"
+                        {...field}
+                      />
+                    </FormControl>
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirm(!showConfirm)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      aria-label={
+                        showConfirm
+                          ? t('common.hidePassword')
+                          : t('common.showPassword')
+                      }
+                    >
+                      {showConfirm ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-          <div className="space-y-2">
-            <Label htmlFor="confirmPassword">{t('auth.resetPassword.confirmPassword')}</Label>
-            <div className="relative">
-              <Input
-                id="confirmPassword"
-                type={showConfirm ? 'text' : 'password'}
-                placeholder={t('auth.login.passwordPlaceholder')}
-                value={confirmPassword}
-                onChange={(e) => { setConfirmPassword(e.target.value); setError('') }}
-                className="pr-10"
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirm(!showConfirm)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                aria-label={showConfirm ? t('common.hidePassword') : t('common.showPassword')}
-              >
-                {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
-
-          <Button type="submit" className="w-full" disabled={loading || !canSubmit}>
-            {loading ? t('auth.resetPassword.submitting') : t('auth.resetPassword.submit')}
-          </Button>
-        </form>
+            <Button type="submit" className="w-full" disabled={loading}>
+              {loading
+                ? t('auth.resetPassword.submitting')
+                : t('auth.resetPassword.submit')}
+            </Button>
+          </form>
+        </Form>
       )}
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
@@ -161,7 +212,6 @@ export function ResetPasswordPage() {
           {t('auth.forgotPassword.backToLogin')}
         </Link>
       </p>
-
     </>
   )
 }

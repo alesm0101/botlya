@@ -15,13 +15,15 @@
 ### General
 - Always use pnpm as the package manager (never npm or yarn).
 - Use Docker for the development environment.
+- All dependencies MUST use pinned (exact) versions — no `^`, `~`, or ranges. Applies to both `package.json` and `requirements.txt`.
 
 ### Frontend
 - React
 - TypeScript
 - React Router
 - Zustand
-- shadcn/ui
+- shadcn/ui — **ALWAYS** prefer shadcn components over custom ones. If a piece of UI functionality (tooltip, dialog, dropdown, etc.) is available in shadcn/ui, install it via `pnpm dlx shadcn@latest add <component>` and use it instead of building a custom one. Only build custom when shadcn doesn't offer it.
+- react-hook-form + zod (with `@hookform/resolvers/zod`) — all forms MUST use `react-hook-form` with a `zod` schema and the shadcn `Form` component. No manual `useState` per field, no manual validation.
 - Tailwind CSS
 - Vite (Rolldown-Vite)
 - OXC
