@@ -16,6 +16,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
+import { Badge } from '@/components/ui/badge'
 import { contentItems, systemItems } from '@/config/navigation'
 import { useSidebarStore } from '@/stores/sidebar'
 import { useAuthStore } from '@/stores/auth'
@@ -205,9 +206,7 @@ export function MobileFullscreenMenu() {
                 </span>
               </div>
               <span className="flex items-center gap-2">
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-semibold text-white">
-                  1
-                </span>
+                <Badge className="bg-rose-500 text-white">1</Badge>
                 <ChevronRight className="h-[18px] w-[18px] text-slate-400" />
               </span>
             </button>
