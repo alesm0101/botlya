@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import {
-  X,
   ChevronRight,
   ChevronDown,
   ArrowRight,
@@ -10,6 +9,7 @@ import {
   User as UserIcon,
   LogOut,
 } from 'lucide-react'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { contentItems, systemItems } from '@/config/navigation'
 import { useSidebarStore } from '@/stores/sidebar'
 import { useAuthStore } from '@/stores/auth'
@@ -128,7 +128,7 @@ function MenuItem({
 export function MobileFullscreenMenu() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { isMobileMenuOpen, closeMobileMenu } = useSidebarStore()
+  const { isMobileMenuOpen, openMobileMenu, closeMobileMenu } = useSidebarStore()
   const { user, logout } = useAuthStore()
 
   const handleNavigate = (path: string) => {
@@ -149,32 +149,15 @@ export function MobileFullscreenMenu() {
     ''
 
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        aria-hidden
-        onClick={closeMobileMenu}
-        className={cn(
-          'fixed inset-0 z-40 bg-slate-900/40 transition-opacity duration-300 ease-out lg:hidden',
-          isMobileMenuOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
-        )}
-      />
-
-      {/* Sheet */}
-      <div
-        aria-hidden={!isMobileMenuOpen}
-        className={cn(
-          'fixed inset-x-0 bottom-0 z-50 h-[95vh] overflow-y-auto rounded-t-2xl bg-slate-50 shadow-2xl shadow-slate-900/20 transition-transform duration-300 ease-out lg:hidden',
-          isMobileMenuOpen ? 'translate-y-0' : 'pointer-events-none translate-y-full',
-        )}
+    <Sheet
+      open={isMobileMenuOpen}
+      onOpenChange={(open) => (open ? openMobileMenu() : closeMobileMenu())}
+    >
+      <SheetContent
+        side="bottom"
+        className="h-[95vh] overflow-y-auto rounded-t-2xl border-t-0 bg-slate-50 p-0 lg:hidden"
       >
-        <div className="sticky top-0 z-10 flex items-center justify-end bg-slate-50 px-5 py-4">
-          <button onClick={closeMobileMenu}>
-            <X className="h-6 w-6 text-slate-900" />
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-3 px-4 pb-8">
+        <div className="flex flex-col gap-3 px-4 pb-8 pt-12">
           <button className="flex items-center justify-between rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-400 px-5 py-4">
             <div className="flex flex-col gap-1 text-left">
               <span className="text-sm font-semibold text-white">
@@ -254,7 +237,7 @@ export function MobileFullscreenMenu() {
             </button>
           </div>
         </div>
-      </div>
-    </>
+      </SheetContent>
+    </Sheet>
   )
 }
