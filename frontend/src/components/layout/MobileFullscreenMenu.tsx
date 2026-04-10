@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
-import { X, ChevronRight, ChevronDown, ArrowRight } from 'lucide-react'
+import {
+  X,
+  ChevronRight,
+  ChevronDown,
+  ArrowRight,
+  Bell,
+  User as UserIcon,
+  LogOut,
+} from 'lucide-react'
 import { contentItems, systemItems } from '@/config/navigation'
 import { useSidebarStore } from '@/stores/sidebar'
+import { useAuthStore } from '@/stores/auth'
 import { cn } from '@/lib/utils'
 import type { NavItem } from '@/config/navigation'
 
@@ -120,11 +129,24 @@ export function MobileFullscreenMenu() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { isMobileMenuOpen, closeMobileMenu } = useSidebarStore()
+  const { user, logout } = useAuthStore()
 
   const handleNavigate = (path: string) => {
     closeMobileMenu()
     navigate(path)
   }
+
+  const handleLogout = async () => {
+    closeMobileMenu()
+    await logout()
+    navigate('/login', { replace: true })
+  }
+
+  const initial = (user?.first_name?.[0] || user?.username?.[0] || 'A').toUpperCase()
+  const displayName =
+    [user?.first_name, user?.last_name].filter(Boolean).join(' ') ||
+    user?.username ||
+    ''
 
   return (
     <>
@@ -142,17 +164,17 @@ export function MobileFullscreenMenu() {
       <div
         aria-hidden={!isMobileMenuOpen}
         className={cn(
-          'fixed inset-x-0 bottom-0 z-50 flex h-[95vh] flex-col rounded-t-2xl bg-slate-50 shadow-2xl shadow-slate-900/20 transition-transform duration-300 ease-out lg:hidden',
+          'fixed inset-x-0 bottom-0 z-50 h-[95vh] overflow-y-auto rounded-t-2xl bg-slate-50 shadow-2xl shadow-slate-900/20 transition-transform duration-300 ease-out lg:hidden',
           isMobileMenuOpen ? 'translate-y-0' : 'pointer-events-none translate-y-full',
         )}
       >
-        <div className="flex items-center justify-end px-5 py-4">
+        <div className="sticky top-0 z-10 flex items-center justify-end bg-slate-50 px-5 py-4">
           <button onClick={closeMobileMenu}>
             <X className="h-6 w-6 text-slate-900" />
           </button>
         </div>
 
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
+        <div className="flex flex-col gap-3 px-4 pb-8">
           <button className="flex items-center justify-between rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-400 px-5 py-4">
             <div className="flex flex-col gap-1 text-left">
               <span className="text-sm font-semibold text-white">
@@ -175,6 +197,61 @@ export function MobileFullscreenMenu() {
             {systemItems.map((item) => (
               <MenuItem key={item.id} item={item} onNavigate={handleNavigate} />
             ))}
+          </div>
+
+          {/* Notifications */}
+          <div className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
+            <button
+              onClick={() => handleNavigate('/notifications')}
+              className="flex w-full items-center justify-between px-5 py-4"
+            >
+              <div className="flex items-center gap-3.5">
+                <Bell className="h-[22px] w-[22px] text-slate-500" />
+                <span className="text-base text-slate-900">
+                  {t('header.notifications')}
+                </span>
+              </div>
+              <span className="flex items-center gap-2">
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-semibold text-white">
+                  1
+                </span>
+                <ChevronRight className="h-[18px] w-[18px] text-slate-400" />
+              </span>
+            </button>
+          </div>
+
+          {/* User profile */}
+          <div className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
+            <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-500">
+                <span className="text-sm font-semibold uppercase text-white">
+                  {initial}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-slate-900">
+                  {displayName}
+                </p>
+                <p className="truncate text-xs text-slate-500">{user?.email}</p>
+              </div>
+            </div>
+            <button
+              onClick={() => handleNavigate('/settings')}
+              className="flex w-full items-center justify-between border-b border-slate-100 px-5 py-4"
+            >
+              <div className="flex items-center gap-3.5">
+                <UserIcon className="h-[22px] w-[22px] text-slate-500" />
+                <span className="text-base text-slate-900">{t('header.profile')}</span>
+              </div>
+              <ChevronRight className="h-[18px] w-[18px] text-slate-400" />
+            </button>
+            <button
+              onClick={handleLogout}
+              className="flex w-full items-center gap-3.5 px-5 py-4"
+            >
+              <LogOut className="h-[22px] w-[22px] text-rose-500" />
+              <span className="text-base text-rose-500">{t('header.logout')}</span>
+            </button>
           </div>
         </div>
       </div>

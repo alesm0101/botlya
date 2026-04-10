@@ -1,34 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { Bell, ChevronsUpDown, LogOut, Settings, User as UserIcon } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth'
-import { allItems } from '@/config/navigation'
-
-function useBreadcrumb() {
-  const { t } = useTranslation()
-  const location = useLocation()
-
-  if (location.pathname === '/') {
-    return [t('nav.dashboard'), t('nav.home')]
-  }
-
-  for (const item of allItems) {
-    if (item.children) {
-      const child = item.children.find(
-        (c) => c.path === location.pathname && c.path !== item.path,
-      )
-      if (child) {
-        return [t(item.labelKey), t(child.labelKey)]
-      }
-    }
-    if (item.path !== '/' && location.pathname.startsWith(item.path)) {
-      return [t(item.labelKey), t(item.labelKey)]
-    }
-  }
-
-  return [t('nav.dashboard'), t('nav.home')]
-}
+import { Breadcrumb } from './Breadcrumb'
 
 function NotificationsMenu() {
   const { t } = useTranslation()
@@ -188,8 +163,6 @@ function UserMenu() {
 }
 
 export function Header() {
-  const [parentLabel, currentLabel] = useBreadcrumb()
-
   return (
     <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3 lg:static lg:z-auto lg:mx-6 lg:bg-transparent lg:px-0 lg:py-4">
       {/* Mobile: logo */}
@@ -201,11 +174,7 @@ export function Header() {
       </div>
 
       {/* Desktop: breadcrumb */}
-      <div className="hidden items-center gap-2 text-sm lg:flex">
-        <span className="text-slate-400">{parentLabel}</span>
-        <span className="text-slate-300">/</span>
-        <span className="font-medium text-slate-900">{currentLabel}</span>
-      </div>
+      <Breadcrumb className="hidden lg:flex" />
 
       {/* Right side */}
       <div className="flex items-center gap-4">
