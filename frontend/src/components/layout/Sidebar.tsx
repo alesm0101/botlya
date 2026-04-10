@@ -1,7 +1,11 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { contentItems, systemItems, type NavItem } from '@/config/navigation'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
 
 function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
@@ -9,38 +13,36 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
   const navigate = useNavigate()
   const location = useLocation()
   const Icon = item.icon
-  const hasChildren = item.children && item.children.length > 0
+  const hasChildren = !!item.children && item.children.length > 0
 
   const isParentActive =
     item.path === '/'
       ? location.pathname === '/'
       : location.pathname.startsWith(item.path)
 
-  const [expanded, setExpanded] = useState(isParentActive && hasChildren)
+  const buttonClasses = cn(
+    'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
+    (isActive && !hasChildren) || (isParentActive && hasChildren)
+      ? 'bg-indigo-50 font-medium text-indigo-500 ring-1 ring-indigo-100'
+      : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900',
+  )
 
-  const handleClick = () => {
-    if (hasChildren) {
-      setExpanded((prev) => !prev)
-    } else {
-      navigate(item.path)
-    }
-  }
-
-  return (
-    <div>
-      <button
-        onClick={handleClick}
-        className={cn(
-          'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
-          (isActive && !hasChildren) || (isParentActive && hasChildren)
-            ? 'bg-indigo-50 font-medium text-indigo-500 ring-1 ring-indigo-100'
-            : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900',
-        )}
-      >
+  if (!hasChildren) {
+    return (
+      <button onClick={() => navigate(item.path)} className={buttonClasses}>
         <Icon className="h-5 w-5 shrink-0" />
         <span>{t(item.labelKey)}</span>
       </button>
-      {hasChildren && expanded && (
+    )
+  }
+
+  return (
+    <Collapsible defaultOpen={isParentActive}>
+      <CollapsibleTrigger render={<button className={buttonClasses} />}>
+        <Icon className="h-5 w-5 shrink-0" />
+        <span>{t(item.labelKey)}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
         <div className="ml-4 flex flex-col gap-0.5 border-l border-slate-100 pl-4 pt-0.5">
           {item.children!.map((child) => {
             const childActive =
@@ -63,8 +65,8 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
             )
           })}
         </div>
-      )}
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 

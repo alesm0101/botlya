@@ -11,6 +11,11 @@ import {
 } from 'lucide-react'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
 import { contentItems, systemItems } from '@/config/navigation'
 import { useSidebarStore } from '@/stores/sidebar'
 import { useAuthStore } from '@/stores/auth'
@@ -34,94 +39,98 @@ function MenuItem({
       ? location.pathname === '/'
       : location.pathname.startsWith(item.path)
 
-  const [expanded, setExpanded] = useState(isParentActive && hasChildren)
+  const [open, setOpen] = useState(isParentActive && hasChildren)
 
   useEffect(() => {
-    if (hasChildren) setExpanded(isParentActive)
+    if (hasChildren) setOpen(isParentActive)
   }, [location.pathname, isParentActive, hasChildren])
 
-  const handleClick = () => {
-    if (hasChildren) {
-      setExpanded((prev) => !prev)
-    } else {
-      onNavigate(item.path)
-    }
-  }
+  const triggerClasses = cn(
+    'flex w-full items-center justify-between px-5 py-4',
+    isParentActive && 'bg-indigo-50',
+  )
 
-  return (
-    <div className="border-b border-slate-100 last:border-b-0">
-      <button
-        onClick={handleClick}
+  const renderLeft = () => (
+    <div className="flex items-center gap-3.5">
+      <Icon
         className={cn(
-          'flex w-full items-center justify-between px-5 py-4',
-          isParentActive && 'bg-indigo-50',
+          'h-[22px] w-[22px]',
+          isParentActive ? 'text-indigo-500' : 'text-slate-500',
+        )}
+      />
+      <span
+        className={cn(
+          'text-base',
+          isParentActive ? 'text-indigo-500' : 'text-slate-900',
         )}
       >
-        <div className="flex items-center gap-3.5">
-          <Icon
-            className={cn(
-              'h-[22px] w-[22px]',
-              isParentActive ? 'text-indigo-500' : 'text-slate-500',
-            )}
-          />
-          <span
-            className={cn(
-              'text-base',
-              isParentActive ? 'text-indigo-500' : 'text-slate-900',
-            )}
-          >
-            {t(item.labelKey)}
-          </span>
-        </div>
-        {hasChildren ? (
-          <ChevronDown
-            className={cn(
-              'h-[18px] w-[18px] transition-transform duration-200',
-              isParentActive ? 'text-indigo-500' : 'text-slate-400',
-              expanded && 'rotate-180',
-            )}
-          />
-        ) : (
+        {t(item.labelKey)}
+      </span>
+    </div>
+  )
+
+  if (!hasChildren) {
+    return (
+      <div className="border-b border-slate-100 last:border-b-0">
+        <button onClick={() => onNavigate(item.path)} className={triggerClasses}>
+          {renderLeft()}
           <ChevronRight
             className={cn(
               'h-[18px] w-[18px]',
               isParentActive ? 'text-indigo-500' : 'text-slate-400',
             )}
           />
-        )}
-      </button>
-      {hasChildren && expanded && (
-        <div className="flex flex-col bg-slate-50/60">
-          {item.children!.map((child) => {
-            const childActive =
-              child.path === item.path
-                ? location.pathname === child.path
-                : location.pathname.startsWith(child.path)
-            return (
-              <button
-                key={child.id}
-                onClick={() => onNavigate(child.path)}
-                className="flex items-center justify-between border-t border-slate-100 px-5 py-3 pl-[58px]"
-              >
-                <span
-                  className={cn(
-                    'text-sm',
-                    childActive ? 'text-indigo-500' : 'text-slate-700',
-                  )}
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="border-b border-slate-100 last:border-b-0">
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <CollapsibleTrigger render={<button className={triggerClasses} />}>
+          {renderLeft()}
+          <ChevronDown
+            className={cn(
+              'h-[18px] w-[18px] transition-transform duration-200',
+              isParentActive ? 'text-indigo-500' : 'text-slate-400',
+              open && 'rotate-180',
+            )}
+          />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="flex flex-col bg-slate-50/60">
+            {item.children!.map((child) => {
+              const childActive =
+                child.path === item.path
+                  ? location.pathname === child.path
+                  : location.pathname.startsWith(child.path)
+              return (
+                <button
+                  key={child.id}
+                  onClick={() => onNavigate(child.path)}
+                  className="flex items-center justify-between border-t border-slate-100 px-5 py-3 pl-[58px]"
                 >
-                  {t(child.labelKey)}
-                </span>
-                <ChevronRight
-                  className={cn(
-                    'h-4 w-4',
-                    childActive ? 'text-indigo-500' : 'text-slate-400',
-                  )}
-                />
-              </button>
-            )
-          })}
-        </div>
-      )}
+                  <span
+                    className={cn(
+                      'text-sm',
+                      childActive ? 'text-indigo-500' : 'text-slate-700',
+                    )}
+                  >
+                    {t(child.labelKey)}
+                  </span>
+                  <ChevronRight
+                    className={cn(
+                      'h-4 w-4',
+                      childActive ? 'text-indigo-500' : 'text-slate-400',
+                    )}
+                  />
+                </button>
+              )
+            })}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   )
 }
