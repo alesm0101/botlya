@@ -10,6 +10,7 @@ import {
   LogOut,
 } from 'lucide-react'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { contentItems, systemItems } from '@/config/navigation'
 import { useSidebarStore } from '@/stores/sidebar'
 import { useAuthStore } from '@/stores/auth'
@@ -206,11 +207,11 @@ export function MobileFullscreenMenu() {
           {/* User profile */}
           <div className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
             <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-500">
-                <span className="text-sm font-semibold uppercase text-white">
+              <Avatar size="lg">
+                <AvatarFallback className="bg-indigo-500 text-sm font-semibold uppercase text-white">
                   {initial}
-                </span>
-              </div>
+                </AvatarFallback>
+              </Avatar>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-slate-900">
                   {displayName}

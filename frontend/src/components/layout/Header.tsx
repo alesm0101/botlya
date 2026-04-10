@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 
 function NotificationsMenu() {
   const { t } = useTranslation()
@@ -98,10 +99,14 @@ function UserMenu() {
       <DropdownMenuTrigger
         render={
           <button
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-500 outline-none ring-offset-2 transition-shadow hover:ring-2 hover:ring-indigo-200 focus-visible:ring-2 focus-visible:ring-indigo-300"
+            className="rounded-full outline-none transition-shadow hover:ring-2 hover:ring-indigo-200 focus-visible:ring-2 focus-visible:ring-indigo-300"
             aria-label={t('header.userMenu')}
           >
-            <span className="text-sm font-semibold uppercase text-white">{initial}</span>
+            <Avatar>
+              <AvatarFallback className="bg-indigo-500 text-sm font-semibold uppercase text-white">
+                {initial}
+              </AvatarFallback>
+            </Avatar>
           </button>
         }
       />
