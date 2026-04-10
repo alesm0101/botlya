@@ -35,13 +35,25 @@ export function MobileFullscreenMenu() {
   }
 
   return (
-    <div
-      aria-hidden={!isMobileMenuOpen}
-      className={cn(
-        'fixed inset-0 z-50 flex flex-col bg-slate-50 transition-transform duration-300 ease-out lg:hidden',
-        isMobileMenuOpen ? 'translate-y-0' : 'pointer-events-none translate-y-full',
-      )}
-    >
+    <>
+      {/* Backdrop */}
+      <div
+        aria-hidden
+        onClick={closeMobileMenu}
+        className={cn(
+          'fixed inset-0 z-40 bg-slate-900/40 transition-opacity duration-300 ease-out lg:hidden',
+          isMobileMenuOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
+        )}
+      />
+
+      {/* Sheet */}
+      <div
+        aria-hidden={!isMobileMenuOpen}
+        className={cn(
+          'fixed inset-x-0 bottom-0 z-50 flex h-[90vh] flex-col rounded-t-2xl bg-slate-50 shadow-2xl shadow-slate-900/20 transition-transform duration-300 ease-out lg:hidden',
+          isMobileMenuOpen ? 'translate-y-0' : 'pointer-events-none translate-y-full',
+        )}
+      >
       <div className="flex items-center justify-between px-5 py-4">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
@@ -79,6 +91,7 @@ export function MobileFullscreenMenu() {
           ))}
         </div>
       </div>
-    </div>
+      </div>
+    </>
   )
 }
