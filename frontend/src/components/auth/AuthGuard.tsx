@@ -1,7 +1,30 @@
 import { useEffect } from 'react'
 import { Navigate, Outlet } from 'react-router'
 import { useAuthStore } from '@/stores/auth'
-import { Loader2 } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+
+function DashboardSkeleton() {
+  return (
+    <div className="flex h-screen bg-slate-50">
+      {/* Sidebar skeletons (desktop) */}
+      <div className="hidden gap-3 p-5 pr-0 lg:flex">
+        <Skeleton className="h-full w-14 rounded-2xl" />
+        <Skeleton className="h-full w-60 rounded-2xl" />
+      </div>
+      {/* Main area */}
+      <div className="flex flex-1 flex-col gap-4 p-5 lg:p-6">
+        <Skeleton className="h-12 w-full lg:h-16" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Skeleton className="h-32" />
+          <Skeleton className="h-32" />
+          <Skeleton className="h-32" />
+          <Skeleton className="h-32" />
+        </div>
+        <Skeleton className="h-64" />
+      </div>
+    </div>
+  )
+}
 
 export function AuthGuard() {
   const { user, initializing, fetchUser } = useAuthStore()
@@ -11,11 +34,7 @@ export function AuthGuard() {
   }, [fetchUser])
 
   if (initializing) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    )
+    return <DashboardSkeleton />
   }
 
   if (!user) {
