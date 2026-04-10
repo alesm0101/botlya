@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import { Bell, ChevronsUpDown, LogOut, Settings, User as UserIcon } from 'lucide-react'
+import { Bell, Check, ChevronsUpDown, LogOut, Plus, Settings, User as UserIcon } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth'
 import { Breadcrumb } from './Breadcrumb'
 import {
@@ -11,7 +11,103 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { cn } from '@/lib/utils'
+
+interface WorkspaceOption {
+  id: string
+  initial: string
+  name: string
+  slug: string
+  color: string
+  active: boolean
+}
+
+const mockWorkspaces: WorkspaceOption[] = [
+  {
+    id: '1',
+    initial: 'M',
+    name: 'My Store',
+    slug: 'my-store.botlya.com',
+    color: 'bg-indigo-500',
+    active: true,
+  },
+  {
+    id: '2',
+    initial: 'T',
+    name: 'Tech Blog',
+    slug: 'tech-blog.botlya.com',
+    color: 'bg-green-500',
+    active: false,
+  },
+  {
+    id: '3',
+    initial: 'D',
+    name: 'Demo',
+    slug: 'demo.botlya.com',
+    color: 'bg-slate-400',
+    active: false,
+  },
+]
+
+function MobileWorkspaceSwitcher() {
+  const { t } = useTranslation()
+  const active = mockWorkspaces.find((w) => w.active) ?? mockWorkspaces[0]
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <button className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 text-sm ring-1 ring-slate-200 transition-colors hover:bg-slate-200 lg:hidden">
+            <div className={cn('flex h-5.5 w-5.5 items-center justify-center rounded', active.color)}>
+              <span className="text-[10px] font-bold text-white">{active.initial}</span>
+            </div>
+            <span className="font-medium text-slate-700">{active.name}</span>
+            <ChevronsUpDown className="h-3.5 w-3.5 text-slate-400" />
+          </button>
+        }
+      />
+      <PopoverContent align="end" sideOffset={8} className="w-64 p-2">
+        <p className="px-2 py-1 text-xs font-medium text-slate-500">
+          {t('header.switchWorkspace')}
+        </p>
+        <div className="flex flex-col">
+          {mockWorkspaces.map((ws) => (
+            <button
+              key={ws.id}
+              className="flex items-center gap-2.5 rounded-md px-2 py-2 text-left hover:bg-slate-50"
+            >
+              <div
+                className={cn(
+                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
+                  ws.color,
+                )}
+              >
+                <span className="text-xs font-bold text-white">{ws.initial}</span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-slate-900">{ws.name}</p>
+                <p className="truncate text-xs text-slate-500">{ws.slug}</p>
+              </div>
+              {ws.active && <Check className="h-4 w-4 shrink-0 text-indigo-500" />}
+            </button>
+          ))}
+        </div>
+        <div className="mt-1 border-t border-slate-100 pt-1">
+          <button className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-sm text-indigo-500 hover:bg-indigo-50">
+            <Plus className="h-4 w-4" />
+            {t('nav.addWorkspace')}
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 function NotificationsMenu() {
   const { t } = useTranslation()
@@ -154,13 +250,7 @@ export function Header() {
       {/* Right side */}
       <div className="flex items-center gap-4">
         {/* Mobile: workspace switcher only */}
-        <button className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 text-sm ring-1 ring-slate-200 transition-colors hover:bg-slate-200 lg:hidden">
-          <div className="flex h-5.5 w-5.5 items-center justify-center rounded bg-indigo-500">
-            <span className="text-[10px] font-bold text-white">M</span>
-          </div>
-          <span className="font-medium text-slate-700">My Store</span>
-          <ChevronsUpDown className="h-3.5 w-3.5 text-slate-400" />
-        </button>
+        <MobileWorkspaceSwitcher />
         {/* Desktop: bell + avatar */}
         <div className="hidden lg:block">
           <NotificationsMenu />
