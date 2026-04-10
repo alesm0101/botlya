@@ -54,7 +54,14 @@
       "requirements": "Mínimo 8 caracteres. No puede ser demasiado común ni totalmente numérica."
     },
     "tagline": "Gestiona tu presencia online, todo en un solo lugar",
-    "taglineSubtitle": "Productos, páginas, blog, reservas — todo lo que tu web necesita"
+    "taglineSubtitle": "Productos, páginas, blog, reservas — todo lo que tu web necesita",
+    "validation": {
+      "emailInvalid": "Ingresa un email válido",
+      "passwordRequired": "La contraseña es requerida",
+      "passwordMinLength": "La contraseña debe tener al menos 8 caracteres",
+      "passwordNotNumeric": "La contraseña no puede ser solo números",
+      "confirmPasswordRequired": "Confirma tu contraseña"
+    }
   },
   "nav": {
     "dashboard": "Panel",

@@ -13,6 +13,30 @@
 - Solo construir custom cuando shadcn no ofrezca esa funcionalidad o cuando se necesite una variante muy específica que no se puede lograr componiendo los primitivos.
 - Razones: accesibilidad (ARIA, keyboard, focus), consistencia visual, mantenibilidad, menos código que probar.
 
+## Formularios (react-hook-form + zod)
+- TODOS los formularios DEBEN usar `react-hook-form` con un schema `zod` (vía `@hookform/resolvers/zod`) y el componente shadcn `Form`.
+- NUNCA usar `useState` manual por campo ni validación manual.
+- Estructura estándar:
+  ```tsx
+  const schema = z.object({ email: z.string().email(t('...')), ... })
+  type FormValues = z.infer<typeof schema>
+  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: {...} })
+
+  <Form {...form}>
+    <form onSubmit={form.handleSubmit(onSubmit)}>
+      <FormField name="email" control={form.control} render={({ field }) => (
+        <FormItem>
+          <FormLabel>...</FormLabel>
+          <FormControl><Input {...field} /></FormControl>
+          <FormMessage />
+        </FormItem>
+      )} />
+    </form>
+  </Form>
+  ```
+- Mensajes de validación SIEMPRE vía i18n (`t('auth.validation.emailInvalid')`, etc.).
+- `FormMessage` muestra automáticamente los errores de zod.
+
 ## Accesibilidad (a11y)
 - Todos los elementos interactivos DEBEN ser accesibles con teclado y screen readers.
 - Botones e inputs DEBEN tener `aria-label` cuando no tienen texto visible.

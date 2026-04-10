@@ -54,7 +54,14 @@
       "requirements": "Must be at least 8 characters. Cannot be too common or entirely numeric."
     },
     "tagline": "Manage your online presence, all in one place",
-    "taglineSubtitle": "Products, pages, blog, bookings — everything your website needs"
+    "taglineSubtitle": "Products, pages, blog, bookings — everything your website needs",
+    "validation": {
+      "emailInvalid": "Please enter a valid email address",
+      "passwordRequired": "Password is required",
+      "passwordMinLength": "Password must be at least 8 characters",
+      "passwordNotNumeric": "Password cannot be entirely numeric",
+      "confirmPasswordRequired": "Please confirm your password"
+    }
   },
   "nav": {
     "dashboard": "Dashboard",
