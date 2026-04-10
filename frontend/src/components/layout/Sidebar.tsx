@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
+import { ChevronDown } from 'lucide-react'
 import { contentItems, systemItems, type NavItem } from '@/config/navigation'
 import {
   Collapsible,
@@ -51,7 +52,14 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger render={<button className={buttonClasses} />}>
         <Icon className="h-5 w-5 shrink-0" />
-        <span>{t(item.labelKey)}</span>
+        <span className="flex-1 text-left">{t(item.labelKey)}</span>
+        <ChevronDown
+          className={cn(
+            'h-4 w-4 shrink-0 transition-transform duration-200',
+            isParentActive ? 'text-indigo-500' : 'text-slate-400',
+            open && 'rotate-180',
+          )}
+        />
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="ml-4 flex flex-col gap-0.5 border-l border-slate-100 pl-4 pt-0.5">
