@@ -166,9 +166,9 @@ export function MobileFullscreenMenu() {
     >
       <SheetContent
         side="bottom"
-        className="h-[95vh] overflow-y-auto rounded-t-2xl border-t-0 bg-slate-50 p-0 lg:hidden"
+        className="!h-[95vh] gap-0 overflow-hidden rounded-t-2xl border-t-0 bg-slate-50 p-0 lg:hidden"
       >
-        <div className="flex flex-col gap-3 px-4 pb-8 pt-12">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-8 pt-12">
           <button className="flex items-center justify-between rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-400 px-5 py-4">
             <div className="flex flex-col gap-1 text-left">
               <span className="text-sm font-semibold text-white">
