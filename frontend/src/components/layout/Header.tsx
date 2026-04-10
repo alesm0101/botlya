@@ -7,7 +7,7 @@ export function Header() {
   const { user } = useAuthStore()
 
   return (
-    <header className="sticky top-0 z-10 flex min-h-[64px] items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3 lg:static lg:z-auto lg:mx-6 lg:mt-4 lg:min-h-[72px] lg:bg-transparent lg:px-0 lg:py-4">
+    <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3 lg:static lg:z-auto lg:mx-6 lg:mt-4 lg:bg-transparent lg:px-0 lg:py-4">
       <div className="flex items-center gap-2 text-sm">
         <span className="text-slate-400">{t('nav.dashboard')}</span>
         <span className="text-slate-300">/</span>
