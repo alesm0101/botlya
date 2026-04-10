@@ -8,16 +8,16 @@ import { MobileFullscreenMenu } from './MobileFullscreenMenu'
 export function DashboardLayout() {
   return (
     <div className="flex h-screen bg-slate-50">
-      {/* Desktop sidebar area */}
-      <div className="hidden gap-3 p-5 pr-0 lg:flex">
+      {/* Desktop sidebar area (sticky, full height) */}
+      <div className="hidden shrink-0 gap-3 p-5 pr-0 lg:flex">
         <WorkspaceRail />
         <Sidebar />
       </div>
 
-      {/* Main content area */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      {/* Main scrollable area (header scrolls with content on desktop) */}
+      <div className="flex flex-1 flex-col overflow-y-auto">
         <Header />
-        <main className="flex-1 overflow-y-auto pb-20 lg:pb-0">
+        <main className="flex-1 pb-20 lg:pb-0">
           <Outlet />
         </main>
       </div>
