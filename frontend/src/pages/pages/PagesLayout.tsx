@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { Outlet, useLocation, useNavigate } from 'react-router'
 import { listPages, type Page } from '@/lib/pages'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { cn } from '@/lib/utils'
+import { useWorkspaceStore } from '@/stores/workspace'
 import { PagesContext, type PagesContextValue } from './pages-context'
 import { PagesTreeSidebar } from './components/PagesTreeSidebar'
 
@@ -14,7 +15,9 @@ import { PagesTreeSidebar } from './components/PagesTreeSidebar'
  */
 export function PagesLayout() {
   const location = useLocation()
+  const navigate = useNavigate()
   const isAtRoot = location.pathname === '/pages' || location.pathname === '/pages/'
+  const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
 
   const [pages, setPages] = useState<Page[]>([])
   const [loading, setLoading] = useState(true)
@@ -34,9 +37,19 @@ export function PagesLayout() {
     }
   }, [])
 
+  // Refetch on mount AND whenever the active workspace changes.
+  // Also, if the user is currently editing a page (/pages/:id), navigate
+  // back to /pages so we don't try to render a page that belongs to the
+  // previous workspace.
   useEffect(() => {
     refetch()
-  }, [refetch])
+    if (!isAtRoot && location.pathname !== '/pages/new') {
+      navigate('/pages')
+    }
+    // Intentionally exclude `location.pathname` and `navigate` from deps:
+    // we only want to navigate when the workspace changes, not on every route change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refetch, activeWorkspaceId])
 
   const upsertPage = useCallback((page: Page) => {
     setPages((prev) => {
