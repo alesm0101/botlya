@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { X, ChevronRight, ArrowRight } from 'lucide-react'
 import { contentItems, systemItems } from '@/config/navigation'
 import { useSidebarStore } from '@/stores/sidebar'
+import { cn } from '@/lib/utils'
 import type { NavItem } from '@/config/navigation'
 
 function MenuItem({ item, onNavigate }: { item: NavItem; onNavigate: (path: string) => void }) {
@@ -28,15 +29,19 @@ export function MobileFullscreenMenu() {
   const navigate = useNavigate()
   const { isMobileMenuOpen, closeMobileMenu } = useSidebarStore()
 
-  if (!isMobileMenuOpen) return null
-
   const handleNavigate = (path: string) => {
     closeMobileMenu()
     navigate(path)
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-50 lg:hidden">
+    <div
+      aria-hidden={!isMobileMenuOpen}
+      className={cn(
+        'fixed inset-0 z-50 flex flex-col bg-slate-50 transition-transform duration-300 ease-out lg:hidden',
+        isMobileMenuOpen ? 'translate-y-0' : 'pointer-events-none translate-y-full',
+      )}
+    >
       <div className="flex items-center justify-between px-5 py-4">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
