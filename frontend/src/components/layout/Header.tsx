@@ -6,6 +6,7 @@ import { Breadcrumb } from './Breadcrumb'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -193,25 +194,23 @@ function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={
-          <button
-            className="rounded-full outline-none transition-shadow hover:ring-2 hover:ring-indigo-200 focus-visible:ring-2 focus-visible:ring-indigo-300"
-            aria-label={t('header.userMenu')}
-          >
-            <Avatar>
-              <AvatarFallback className="bg-indigo-500 text-sm font-semibold uppercase text-white">
-                {initial}
-              </AvatarFallback>
-            </Avatar>
-          </button>
-        }
-      />
+        className="rounded-full outline-none transition-shadow hover:ring-2 hover:ring-indigo-200 focus-visible:ring-2 focus-visible:ring-indigo-300"
+        aria-label={t('header.userMenu')}
+      >
+        <Avatar>
+          <AvatarFallback className="bg-indigo-500 text-sm font-semibold uppercase text-white">
+            {initial}
+          </AvatarFallback>
+        </Avatar>
+      </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="w-56 p-0">
-        <DropdownMenuLabel className="border-b border-slate-100 px-4 py-3">
-          <p className="truncate text-sm font-medium text-slate-900">{displayName}</p>
-          <p className="truncate text-xs font-normal text-slate-500">{user?.email}</p>
-        </DropdownMenuLabel>
-        <div className="p-1">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="border-b border-slate-100 px-4 py-3">
+            <p className="truncate text-sm font-medium text-slate-900">{displayName}</p>
+            <p className="truncate text-xs font-normal text-slate-500">{user?.email}</p>
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
+        <DropdownMenuGroup className="p-1">
           <DropdownMenuItem onClick={() => navigate('/settings')}>
             <UserIcon className="h-4 w-4" />
             {t('header.profile')}
@@ -220,14 +219,14 @@ function UserMenu() {
             <Settings className="h-4 w-4" />
             {t('nav.settings')}
           </DropdownMenuItem>
-        </div>
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <div className="p-1">
+        <DropdownMenuGroup className="p-1">
           <DropdownMenuItem variant="destructive" onClick={handleLogout}>
             <LogOut className="h-4 w-4" />
             {t('header.logout')}
           </DropdownMenuItem>
-        </div>
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )

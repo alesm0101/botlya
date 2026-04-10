@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { contentItems, systemItems, type NavItem } from '@/config/navigation'
@@ -20,6 +21,12 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
       ? location.pathname === '/'
       : location.pathname.startsWith(item.path)
 
+  const [open, setOpen] = useState(isParentActive && hasChildren)
+
+  useEffect(() => {
+    if (hasChildren && isParentActive) setOpen(true)
+  }, [location.pathname, hasChildren, isParentActive])
+
   const buttonClasses = cn(
     'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
     (isActive && !hasChildren) || (isParentActive && hasChildren)
@@ -37,7 +44,7 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
   }
 
   return (
-    <Collapsible defaultOpen={isParentActive}>
+    <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger render={<button className={buttonClasses} />}>
         <Icon className="h-5 w-5 shrink-0" />
         <span>{t(item.labelKey)}</span>
