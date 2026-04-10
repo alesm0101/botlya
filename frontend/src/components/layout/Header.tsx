@@ -1,10 +1,38 @@
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { Bell, ChevronsUpDown } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth'
+import { allItems } from '@/config/navigation'
+
+function useBreadcrumb() {
+  const { t } = useTranslation()
+  const location = useLocation()
+
+  if (location.pathname === '/') {
+    return [t('nav.dashboard'), t('nav.home')]
+  }
+
+  for (const item of allItems) {
+    if (item.children) {
+      const child = item.children.find(
+        (c) => c.path === location.pathname && c.path !== item.path,
+      )
+      if (child) {
+        return [t(item.labelKey), t(child.labelKey)]
+      }
+    }
+    if (item.path !== '/' && location.pathname.startsWith(item.path)) {
+      return [t(item.labelKey), t(item.labelKey)]
+    }
+  }
+
+  return [t('nav.dashboard'), t('nav.home')]
+}
 
 export function Header() {
   const { t } = useTranslation()
   const { user } = useAuthStore()
+  const [parentLabel, currentLabel] = useBreadcrumb()
 
   return (
     <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3 lg:static lg:z-auto lg:mx-6 lg:bg-transparent lg:px-0 lg:py-4">
@@ -18,9 +46,9 @@ export function Header() {
 
       {/* Desktop: breadcrumb */}
       <div className="hidden items-center gap-2 text-sm lg:flex">
-        <span className="text-slate-400">{t('nav.dashboard')}</span>
+        <span className="text-slate-400">{parentLabel}</span>
         <span className="text-slate-300">/</span>
-        <span className="font-medium text-slate-900">{t('nav.home')}</span>
+        <span className="font-medium text-slate-900">{currentLabel}</span>
       </div>
 
       {/* Right side */}
