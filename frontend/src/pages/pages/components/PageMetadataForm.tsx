@@ -5,7 +5,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -31,10 +30,19 @@ interface Props {
   allPages: Page[]
   saving: boolean
   canEdit: boolean
+  /** When creating a new page, preselect this id as the parent. */
+  initialParentId?: number | null
   onSubmit: (data: PageWritable) => void
 }
 
-export function PageMetadataForm({ page, allPages, saving, canEdit, onSubmit }: Props) {
+export function PageMetadataForm({
+  page,
+  allPages,
+  saving,
+  canEdit,
+  initialParentId,
+  onSubmit,
+}: Props) {
   const { t } = useTranslation()
 
   const schema = z.object({
@@ -42,39 +50,43 @@ export function PageMetadataForm({ page, allPages, saving, canEdit, onSubmit }: 
     subtitle: z.string().max(255),
     parent: z.string(),
     order: z.string(),
-    active: z.boolean(),
     meta_title: z.string().max(255),
     meta_description: z.string(),
   })
 
   type FormValues = z.infer<typeof schema>
 
+  const initialParent = (() => {
+    if (page?.parent != null) return String(page.parent)
+    if (initialParentId != null) return String(initialParentId)
+    return 'none'
+  })()
+
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       title: page?.title ?? '',
       subtitle: page?.subtitle ?? '',
-      parent: page?.parent != null ? String(page.parent) : 'none',
+      parent: initialParent,
       order: String(page?.order ?? 0),
-      active: page?.active ?? true,
       meta_title: page?.meta_title ?? '',
       meta_description: page?.meta_description ?? '',
     },
   })
 
-  // Reset the form when the loaded page changes (e.g. after first save).
+  // Reset the form when the loaded page changes (e.g. after first save) or when
+  // the initial parent (from URL query string) changes.
   useEffect(() => {
     form.reset({
       title: page?.title ?? '',
       subtitle: page?.subtitle ?? '',
-      parent: page?.parent != null ? String(page.parent) : 'none',
+      parent: initialParent,
       order: String(page?.order ?? 0),
-      active: page?.active ?? true,
       meta_title: page?.meta_title ?? '',
       meta_description: page?.meta_description ?? '',
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page?.id])
+  }, [page?.id, initialParentId])
 
   const titleValue = form.watch('title')
   const slugDisplay = page?.slug || slugifyPreview(titleValue || '')
@@ -88,7 +100,6 @@ export function PageMetadataForm({ page, allPages, saving, canEdit, onSubmit }: 
       subtitle: values.subtitle,
       parent: values.parent === 'none' ? null : Number(values.parent),
       order: order < 0 ? 0 : order,
-      active: values.active,
       meta_title: values.meta_title,
       meta_description: values.meta_description,
     })
@@ -143,27 +154,36 @@ export function PageMetadataForm({ page, allPages, saving, canEdit, onSubmit }: 
           <FormField
             control={form.control}
             name="parent"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>{t('pages.fields.parent')}</FormLabel>
-                <Select value={field.value} onValueChange={field.onChange} disabled={!canEdit}>
-                  <FormControl>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder={t('pages.fields.noParent')} />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    <SelectItem value="none">{t('pages.fields.noParent')}</SelectItem>
-                    {parentOptions.map((p) => (
-                      <SelectItem key={p.id} value={String(p.id)}>
-                        {p.title}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
+            render={({ field }) => {
+              const renderSelectedLabel = (value: unknown) => {
+                if (value === 'none' || value == null) return t('pages.fields.noParent')
+                const found = parentOptions.find((p) => String(p.id) === String(value))
+                return found?.title ?? t('pages.fields.noParent')
+              }
+              return (
+                <FormItem>
+                  <FormLabel>{t('pages.fields.parent')}</FormLabel>
+                  <Select value={field.value} onValueChange={field.onChange} disabled={!canEdit}>
+                    <FormControl>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder={t('pages.fields.noParent')}>
+                          {renderSelectedLabel}
+                        </SelectValue>
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="none">{t('pages.fields.noParent')}</SelectItem>
+                      {parentOptions.map((p) => (
+                        <SelectItem key={p.id} value={String(p.id)}>
+                          {p.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )
+            }}
           />
 
           <FormField
@@ -180,27 +200,6 @@ export function PageMetadataForm({ page, allPages, saving, canEdit, onSubmit }: 
             )}
           />
 
-          <FormField
-            control={form.control}
-            name="active"
-            render={({ field }) => (
-              <FormItem className="md:col-span-2">
-                <div className="flex items-center justify-between rounded-lg border border-slate-200 px-4 py-3">
-                  <div>
-                    <FormLabel className="text-sm font-medium text-slate-900">
-                      {t('pages.fields.active')}
-                    </FormLabel>
-                    <p className="text-xs text-slate-500">{t('pages.fields.activeHint')}</p>
-                  </div>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                    disabled={!canEdit}
-                  />
-                </div>
-              </FormItem>
-            )}
-          />
         </div>
 
         <div className="flex flex-col gap-4 rounded-xl bg-slate-50 p-4">
@@ -253,7 +252,7 @@ export function PageMetadataForm({ page, allPages, saving, canEdit, onSubmit }: 
 
         {canEdit && (
           <div className="flex justify-end">
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || !form.formState.isDirty}>
               {saving
                 ? t('pages.editor.saving')
                 : page

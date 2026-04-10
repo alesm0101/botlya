@@ -13,6 +13,7 @@ from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
+from tenants.models import Workspace
 
 from .serializers import (
     APIKeySerializer,
@@ -30,6 +31,7 @@ from .serializers import (
     ProductImageSerializer,
     ProductSerializer,
     SubscriptionSerializer,
+    WorkspaceSerializer,
 )
 
 
@@ -49,6 +51,34 @@ class TenantPermissionMixin:
         if self.action == "destroy":
             return [IsTenantAdmin()]
         return [IsTenantViewer()]
+
+
+# Workspaces
+
+class WorkspaceViewSet(ReadOnlyModelViewSet):
+    """
+    Lists workspaces of the authenticated user's tenant.
+    Includes a `switch_active` action to change which workspace is active for the user.
+    """
+
+    serializer_class = WorkspaceSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+        tenant = getattr(self.request, "tenant", None)
+        if tenant is None:
+            if self.request.user and self.request.user.is_staff:
+                return Workspace.objects.all()
+            return Workspace.objects.none()
+        return Workspace.objects.filter(tenant=tenant, active=True)
+
+    @action(methods=["post"], detail=True, url_path="activate")
+    def activate(self, request, pk=None):
+        workspace = self.get_object()
+        request.user.workspace = workspace
+        request.user.save(update_fields=["workspace"])
+        return Response(self.get_serializer(workspace).data)
 
 
 # Products

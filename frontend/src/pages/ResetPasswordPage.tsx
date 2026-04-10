@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { toast } from 'sonner'
 import { AlertCircle, CheckCircle, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,7 +19,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { useAuthStore } from '@/stores/auth'
-import { apiFetch } from '@/lib/api'
+import { resetPassword } from '@/lib/auth'
 
 export function ResetPasswordPage() {
   const { t } = useTranslation()
@@ -80,18 +81,16 @@ export function ResetPasswordPage() {
     setServerError('')
     setLoading(true)
     try {
-      await apiFetch('/auth/reset-password/', {
-        method: 'POST',
-        body: JSON.stringify({ uid, token, new_password: values.password }),
-      })
+      await resetPassword({ uid, token, new_password: values.password })
       setSuccess(true)
+      toast.success(t('auth.resetPassword.success'))
     } catch (err: unknown) {
       const apiError = err as { detail?: string | string[] }
-      if (Array.isArray(apiError.detail)) {
-        setServerError(apiError.detail.join(' '))
-      } else {
-        setServerError(apiError.detail || t('auth.resetPassword.error'))
-      }
+      const msg = Array.isArray(apiError.detail)
+        ? apiError.detail.join(' ')
+        : apiError.detail || t('auth.resetPassword.error')
+      setServerError(msg)
+      toast.error(msg)
     } finally {
       setLoading(false)
     }

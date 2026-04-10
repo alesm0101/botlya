@@ -55,6 +55,11 @@
     },
     "tagline": "Gestiona tu presencia online, todo en un solo lugar",
     "taglineSubtitle": "Productos, páginas, blog, reservas — todo lo que tu web necesita",
+    "toasts": {
+      "loggedIn": "Bienvenido",
+      "loggedOut": "Sesión cerrada",
+      "logoutError": "No se pudo cerrar sesión"
+    },
     "validation": {
       "emailInvalid": "Ingresa un email válido",
       "passwordRequired": "La contraseña es requerida",
@@ -80,6 +85,12 @@
     "upgradePro": "Mejorar a Pro",
     "upgradeProSubtitle": "Desbloquea workspaces ilimitados y más funciones"
   },
+  "workspace": {
+    "toasts": {
+      "switched": "Cambiado a {{name}}",
+      "switchError": "No se pudo cambiar de workspace"
+    }
+  },
   "header": {
     "notifications": "Notificaciones",
     "noNotifications": "Sin notificaciones",
@@ -100,7 +111,7 @@
   },
   "pages": {
     "title": "Páginas",
-    "subtitle": "Gestiona las páginas estáticas de tu sitio",
+    "subtitle": "Gestiona las páginas de {{workspace}}",
     "newPage": "Nueva página",
     "search": "Buscar páginas por título o slug...",
     "empty": "Aún no hay páginas",
@@ -132,11 +143,13 @@
       "blocks": "Bloques de contenido",
       "newTitle": "Nueva página",
       "editTitle": "Editar página",
+      "selectPrompt": "Seleccioná una página del árbol para editarla, o creá una nueva.",
       "back": "Volver a páginas",
       "save": "Guardar cambios",
       "saving": "Guardando...",
       "create": "Crear página",
       "cancel": "Cancelar",
+      "confirm": "Confirmar",
       "delete": "Eliminar",
       "moveUp": "Mover arriba",
       "moveDown": "Mover abajo",
@@ -148,7 +161,13 @@
       "collapse": "Colapsar",
       "actions": "Acciones",
       "edit": "Editar",
-      "addChild": "Agregar página hija"
+      "addChild": "Agregar página hija",
+      "toggleTooltipActive": "Activa — visible en el sitio público. Click para desactivar.",
+      "toggleTooltipInactive": "Inactiva — oculta del sitio público. Click para activar.",
+      "confirmActivateTitle": "Activar página",
+      "confirmActivateDescription": "¿Hacer visible \"{{title}}\" en el sitio público?",
+      "confirmDeactivateTitle": "Desactivar página",
+      "confirmDeactivateDescription": "¿Ocultar \"{{title}}\" del sitio público? Los editores la siguen viendo en el dashboard."
     },
     "blocks": {
       "add": "Agregar bloque",
@@ -180,6 +199,17 @@
     "errors": {
       "load": "No se pudieron cargar las páginas",
       "save": "No se pudieron guardar los cambios"
+    },
+    "toasts": {
+      "created": "Página creada",
+      "saved": "Página guardada",
+      "deleted": "Página \"{{title}}\" eliminada",
+      "activated": "Página activada",
+      "deactivated": "Página desactivada",
+      "reordered": "Orden actualizado",
+      "blockCreated": "Bloque agregado",
+      "blockSaved": "Bloque guardado",
+      "blockDeleted": "Bloque eliminado"
     }
   }
 }

@@ -7,7 +7,8 @@ import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
-import { PagesTreePage } from '@/pages/pages/PagesTreePage'
+import { PagesLayout } from '@/pages/pages/PagesLayout'
+import { PagesEmptyState } from '@/pages/pages/PagesEmptyState'
 import { PageEditorPage } from '@/pages/pages/PageEditorPage'
 
 export function AppRouter() {
@@ -24,9 +25,11 @@ export function AppRouter() {
             <Route path="/" element={<DashboardPage />} />
             <Route path="/products" element={<PlaceholderPage />} />
             <Route path="/products/categories" element={<PlaceholderPage />} />
-            <Route path="/pages" element={<PagesTreePage />} />
-            <Route path="/pages/new" element={<PageEditorPage />} />
-            <Route path="/pages/:id" element={<PageEditorPage />} />
+            <Route path="/pages" element={<PagesLayout />}>
+              <Route index element={<PagesEmptyState />} />
+              <Route path="new" element={<PageEditorPage />} />
+              <Route path=":id" element={<PageEditorPage />} />
+            </Route>
             <Route path="/blog" element={<PlaceholderPage />} />
             <Route path="/blog/categories" element={<PlaceholderPage />} />
             <Route path="/bookings" element={<PlaceholderPage />} />

@@ -5,6 +5,16 @@ from blog.models import Post, PostCategory
 from bookings.models import Appointment, Availability, AvailabilityOverride, Service
 from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
+from tenants.models import Workspace
+
+
+# Workspaces
+
+class WorkspaceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Workspace
+        fields = ["id", "tenant", "name", "slug", "active", "created_at", "updated_at"]
+        read_only_fields = ["tenant", "slug", "created_at", "updated_at"]
 
 
 # Products

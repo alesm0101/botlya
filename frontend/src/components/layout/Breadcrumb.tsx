@@ -3,30 +3,43 @@ import { useLocation, useNavigate } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
 import { allItems } from '@/config/navigation'
 import { cn } from '@/lib/utils'
+import { useBreadcrumbStore } from '@/stores/breadcrumb'
 
-function useBreadcrumbLabels(): [string, string] {
+/**
+ * Returns the labels to show in the breadcrumb for the current route.
+ * - `[parent]` when the current route is a top-level item.
+ * - `[parent, child]` when the current route is a sub-route under a parent item.
+ * - Any `extraLabel` set via `useBreadcrumbStore` is appended as the last segment
+ *   (used by detail pages to show the entity title, e.g. "Pages / Servicios").
+ */
+function useBreadcrumbLabels(): string[] {
   const { t } = useTranslation()
   const location = useLocation()
+  const extraLabel = useBreadcrumbStore((s) => s.extraLabel)
 
-  if (location.pathname === '/') {
-    return [t('nav.dashboard'), t('nav.home')]
-  }
+  const baseSegments: string[] = (() => {
+    if (location.pathname === '/') {
+      return [t('nav.dashboard')]
+    }
 
-  for (const item of allItems) {
-    if (item.children) {
-      const child = item.children.find(
-        (c) => c.path === location.pathname && c.path !== item.path,
-      )
-      if (child) {
-        return [t(item.labelKey), t(child.labelKey)]
+    for (const item of allItems) {
+      if (item.children) {
+        const child = item.children.find(
+          (c) => c.path === location.pathname && c.path !== item.path,
+        )
+        if (child) {
+          return [t(item.labelKey), t(child.labelKey)]
+        }
+      }
+      if (item.path !== '/' && location.pathname.startsWith(item.path)) {
+        return [t(item.labelKey)]
       }
     }
-    if (item.path !== '/' && location.pathname.startsWith(item.path)) {
-      return [t(item.labelKey), t(item.labelKey)]
-    }
-  }
 
-  return [t('nav.dashboard'), t('nav.home')]
+    return [t('nav.dashboard')]
+  })()
+
+  return extraLabel ? [...baseSegments, extraLabel] : baseSegments
 }
 
 interface BreadcrumbProps {
@@ -36,7 +49,7 @@ interface BreadcrumbProps {
 export function Breadcrumb({ className }: BreadcrumbProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const [parentLabel, currentLabel] = useBreadcrumbLabels()
+  const segments = useBreadcrumbLabels()
 
   const canGoBack = window.history.length > 1
 
@@ -46,14 +59,22 @@ export function Breadcrumb({ className }: BreadcrumbProps) {
         <button
           onClick={() => navigate(-1)}
           aria-label={t('common.back')}
-          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:hidden"
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
       )}
-      <span className="text-slate-400">{parentLabel}</span>
-      <span className="text-slate-300">/</span>
-      <span className="font-medium text-slate-900">{currentLabel}</span>
+      {segments.map((segment, idx) => {
+        const isLast = idx === segments.length - 1
+        return (
+          <span key={idx} className="flex items-center gap-2">
+            {idx > 0 && <span className="text-slate-300">/</span>}
+            <span className={isLast ? 'font-medium text-slate-900' : 'text-slate-400'}>
+              {segment}
+            </span>
+          </span>
+        )
+      })}
     </div>
   )
 }

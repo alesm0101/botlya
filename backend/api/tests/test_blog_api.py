@@ -34,7 +34,7 @@ class BlogAPITestBase(TestCase):
 
     def login(self, user):
         self.client.logout()
-        self.client.login(username=user.username, password="test")
+        self.client.force_login(user)
 
 
 class PostCategoryAPITest(BlogAPITestBase):

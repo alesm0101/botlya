@@ -12,7 +12,7 @@ class Page(WorkspaceMixin, TimeStampedMixin):
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="children"
     )
     order = models.PositiveIntegerField(default=0)
-    active = models.BooleanField(default=True)
+    active = models.BooleanField(default=False)
     meta_title = models.CharField(max_length=255, blank=True)
     meta_description = models.TextField(blank=True)
 

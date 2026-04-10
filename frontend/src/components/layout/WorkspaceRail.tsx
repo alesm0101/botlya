@@ -1,34 +1,43 @@
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { Plus } from 'lucide-react'
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { useWorkspaceStore, type Workspace } from '@/stores/workspace'
 import { cn } from '@/lib/utils'
 
-interface Workspace {
-  id: string
-  initial: string
-  name: string
-  color: string
-  active: boolean
+const COLOR_PALETTE = [
+  'bg-indigo-500',
+  'bg-emerald-500',
+  'bg-amber-500',
+  'bg-rose-500',
+  'bg-cyan-500',
+  'bg-fuchsia-500',
+  'bg-slate-500',
+]
+
+function colorFor(workspace: Workspace): string {
+  const idx = workspace.id % COLOR_PALETTE.length
+  return COLOR_PALETTE[idx]
 }
 
-const mockWorkspaces: Workspace[] = [
-  { id: '1', initial: 'M', name: 'My Store', color: 'bg-indigo-500', active: true },
-  { id: '2', initial: 'T', name: 'Tech Blog', color: 'bg-green-500', active: false },
-  { id: '3', initial: 'D', name: 'Demo', color: 'bg-slate-400', active: false },
-]
+function initialFor(workspace: Workspace): string {
+  return (workspace.name[0] ?? '?').toUpperCase()
+}
 
 function RailButton({
   label,
   active,
+  onClick,
   className,
   children,
 }: {
   label: string
   active?: boolean
+  onClick?: () => void
   className?: string
   children: React.ReactNode
 }) {
@@ -37,6 +46,7 @@ function RailButton({
       <TooltipTrigger
         render={
           <button
+            onClick={onClick}
             className={cn(
               'flex h-10 w-10 items-center justify-center rounded-xl transition-all',
               className,
@@ -56,24 +66,40 @@ function RailButton({
 
 export function WorkspaceRail() {
   const { t } = useTranslation()
+  const workspaces = useWorkspaceStore((s) => s.workspaces)
+  const activeId = useWorkspaceStore((s) => s.activeId)
+  const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
 
   return (
     <div className="flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
       <div className="flex flex-col items-center gap-3">
-        {mockWorkspaces.map((ws) => (
-          <RailButton
-            key={ws.id}
-            label={ws.name}
-            active={ws.active}
-            className={cn(
-              'text-sm font-bold text-white',
-              ws.color,
-              !ws.active && 'opacity-70 hover:opacity-100',
-            )}
-          >
-            {ws.initial}
-          </RailButton>
-        ))}
+        {workspaces.map((ws) => {
+          const isActive = ws.id === activeId
+          const handleSwitch = async () => {
+            try {
+              await switchWorkspace(ws.id)
+              toast.success(t('workspace.toasts.switched', { name: ws.name }))
+            } catch (err: unknown) {
+              const apiError = err as { detail?: string }
+              toast.error(apiError.detail ?? t('workspace.toasts.switchError'))
+            }
+          }
+          return (
+            <RailButton
+              key={ws.id}
+              label={ws.name}
+              active={isActive}
+              onClick={() => !isActive && handleSwitch()}
+              className={cn(
+                'text-sm font-bold text-white',
+                colorFor(ws),
+                !isActive && 'opacity-70 hover:opacity-100',
+              )}
+            >
+              {initialFor(ws)}
+            </RailButton>
+          )
+        })}
         <RailButton
           label={t('nav.addWorkspace')}
           className="border-2 border-dashed border-white/30 hover:border-white/50"

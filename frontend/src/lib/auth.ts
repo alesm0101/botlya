@@ -1,0 +1,67 @@
+import { apiFetch } from './api'
+
+// ----- Types -----
+
+export interface AuthUser {
+  id: number
+  username: string
+  email: string
+  first_name: string
+  last_name: string
+  role: string
+  tenant_id: number | null
+  workspace_id: number | null
+  workspace_name: string | null
+  workspace_slug: string | null
+}
+
+export interface LoginPayload {
+  email: string
+  password: string
+  remember?: boolean
+}
+
+export interface ForgotPasswordPayload {
+  email: string
+}
+
+export interface ResetPasswordPayload {
+  uid: string
+  token: string
+  new_password: string
+}
+
+interface DetailResponse {
+  detail: string
+}
+
+// ----- API calls -----
+
+export async function login(payload: LoginPayload): Promise<AuthUser> {
+  return apiFetch<AuthUser>('/auth/login/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function logout(): Promise<DetailResponse> {
+  return apiFetch<DetailResponse>('/auth/logout/', { method: 'POST' })
+}
+
+export async function fetchMe(): Promise<AuthUser> {
+  return apiFetch<AuthUser>('/auth/me/')
+}
+
+export async function forgotPassword(payload: ForgotPasswordPayload): Promise<DetailResponse> {
+  return apiFetch<DetailResponse>('/auth/forgot-password/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function resetPassword(payload: ResetPasswordPayload): Promise<DetailResponse> {
+  return apiFetch<DetailResponse>('/auth/reset-password/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}

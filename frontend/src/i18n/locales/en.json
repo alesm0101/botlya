@@ -55,6 +55,11 @@
     },
     "tagline": "Manage your online presence, all in one place",
     "taglineSubtitle": "Products, pages, blog, bookings — everything your website needs",
+    "toasts": {
+      "loggedIn": "Welcome back",
+      "loggedOut": "You have been logged out",
+      "logoutError": "Could not log out"
+    },
     "validation": {
       "emailInvalid": "Please enter a valid email address",
       "passwordRequired": "Password is required",
@@ -80,6 +85,12 @@
     "upgradePro": "Upgrade to Pro",
     "upgradeProSubtitle": "Unlock unlimited workspaces & features"
   },
+  "workspace": {
+    "toasts": {
+      "switched": "Switched to {{name}}",
+      "switchError": "Could not switch workspace"
+    }
+  },
   "header": {
     "notifications": "Notifications",
     "noNotifications": "No notifications",
@@ -100,7 +111,7 @@
   },
   "pages": {
     "title": "Pages",
-    "subtitle": "Manage the static pages of your site",
+    "subtitle": "Manage the pages of {{workspace}}",
     "newPage": "New page",
     "search": "Search pages by title or slug...",
     "empty": "No pages yet",
@@ -132,11 +143,13 @@
       "blocks": "Content blocks",
       "newTitle": "New page",
       "editTitle": "Edit page",
+      "selectPrompt": "Select a page from the tree to edit, or create a new one.",
       "back": "Back to pages",
       "save": "Save changes",
       "saving": "Saving...",
       "create": "Create page",
       "cancel": "Cancel",
+      "confirm": "Confirm",
       "delete": "Delete",
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -148,7 +161,13 @@
       "collapse": "Collapse",
       "actions": "Actions",
       "edit": "Edit",
-      "addChild": "Add child page"
+      "addChild": "Add child page",
+      "toggleTooltipActive": "Active — visible on the public site. Click to deactivate.",
+      "toggleTooltipInactive": "Inactive — hidden from the public site. Click to activate.",
+      "confirmActivateTitle": "Activate page",
+      "confirmActivateDescription": "Make \"{{title}}\" visible on the public site?",
+      "confirmDeactivateTitle": "Deactivate page",
+      "confirmDeactivateDescription": "Hide \"{{title}}\" from the public site? Editors will still see it in the dashboard."
     },
     "blocks": {
       "add": "Add block",
@@ -180,6 +199,17 @@
     "errors": {
       "load": "Could not load pages",
       "save": "Could not save changes"
+    },
+    "toasts": {
+      "created": "Page created",
+      "saved": "Page saved",
+      "deleted": "Page \"{{title}}\" deleted",
+      "activated": "Page activated",
+      "deactivated": "Page deactivated",
+      "reordered": "Order updated",
+      "blockCreated": "Block added",
+      "blockSaved": "Block saved",
+      "blockDeleted": "Block deleted"
     }
   }
 }

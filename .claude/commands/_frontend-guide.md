@@ -37,6 +37,62 @@
 - Mensajes de validación SIEMPRE vía i18n (`t('auth.validation.emailInvalid')`, etc.).
 - `FormMessage` muestra automáticamente los errores de zod.
 
+## Notificaciones (toasts)
+
+- **TODA** operación de escritura iniciada por el usuario (`POST`, `PATCH`, `PUT`, `DELETE`) DEBE notificar el resultado con un toast de [sonner](https://sonner.emilkowal.ski/) usando el componente shadcn `<Toaster />`.
+- Toast en éxito Y en error. Sin excepciones para "operaciones rápidas" o "obvias".
+- Las lecturas (`GET`) NO disparan toast (los errores de fetch se muestran inline en la página/lista).
+- Mensajes SIEMPRE vía i18n (`t('module.toasts.action')`).
+- El toast se dispara en el **componente** que llama el wrapper typed, no dentro del wrapper de `lib/`. Razón: el componente conoce el contexto del usuario y los textos i18n correctos.
+- Patrón estándar:
+  ```ts
+  import { toast } from 'sonner'
+  import { useTranslation } from 'react-i18next'
+
+  const { t } = useTranslation()
+
+  const handleSave = async () => {
+    try {
+      await updateSomething(payload)
+      toast.success(t('module.toasts.saved'))
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t('module.toasts.error'))
+    }
+  }
+  ```
+- El `<Toaster />` global ya está montado en `main.tsx` con `position="top-center"` y `richColors`.
+- Para acciones que afectan UI inmediatamente (toggle active, switch workspace), igualmente notificar — el toast confirma que la acción se persistió en el backend.
+
+## Llamadas a la API (typed wrappers)
+
+- **NUNCA** llamar `apiFetch` directamente desde un componente, página o store. SIEMPRE crear una función typed en `src/lib/<domain>.ts` y consumirla desde el resto del código.
+- Cada función de API DEBE tener interfaces tipadas para **el response** Y **el payload** (cuando aplique).
+- Estructura estándar de un cliente de API por dominio:
+  ```ts
+  // src/lib/<domain>.ts
+
+  // 1. Types (entidades + payloads + responses)
+  export interface SomeEntity { id: number; name: string; ... }
+  export interface CreateSomePayload { name: string; ... }
+  export interface UpdateSomePayload { name?: string; ... }
+
+  // 2. Funciones typed que envuelven apiFetch
+  export async function listSomething(): Promise<SomeEntity[]> {
+    return apiFetch<SomeEntity[]>('/something/')
+  }
+
+  export async function createSomething(data: CreateSomePayload): Promise<SomeEntity> {
+    return apiFetch<SomeEntity>('/something/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+  ```
+- Beneficios: tipos centralizados, fácil de testear, refactorizable, autocompletar en el editor, payload contracts explícitos.
+- Ejemplos en el repo: `src/lib/pages.ts`, `src/lib/auth.ts`, `src/lib/workspaces.ts` (cuando exista).
+- Los stores (Zustand) y los componentes consumen estas funciones, NO `apiFetch` directo.
+
 ## Accesibilidad (a11y)
 - Todos los elementos interactivos DEBEN ser accesibles con teclado y screen readers.
 - Botones e inputs DEBEN tener `aria-label` cuando no tienen texto visible.

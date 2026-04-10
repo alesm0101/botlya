@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import {
   ArrowDown,
   ArrowUp,
@@ -87,12 +88,17 @@ export function BlocksEditor({ pageId, blocks, canEdit, canDelete, onChange }: P
       if (editing?.block) {
         const updated = await updateBlock(pageId, editing.block.id, data, image)
         onChange(blocks.map((b) => (b.id === updated.id ? updated : b)))
+        toast.success(t('pages.toasts.blockSaved'))
       } else {
         const order = sortedBlocks.length
         const created = await createBlock(pageId, { ...data, order }, image)
         onChange([...blocks, created])
+        toast.success(t('pages.toasts.blockCreated'))
       }
       setEditing(null)
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t('pages.errors.save'))
     } finally {
       setSaving(false)
     }
@@ -110,6 +116,10 @@ export function BlocksEditor({ pageId, blocks, canEdit, canDelete, onChange }: P
         updateBlock(pageId, other.id, { order: block.order }),
       ])
       onChange(blocks.map((blk) => (blk.id === a.id ? a : blk.id === b.id ? b : blk)))
+      toast.success(t('pages.toasts.reordered'))
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t('pages.errors.save'))
     } finally {
       setSaving(false)
     }
@@ -122,6 +132,10 @@ export function BlocksEditor({ pageId, blocks, canEdit, canDelete, onChange }: P
       await deleteBlock(pageId, pendingDelete.id)
       onChange(blocks.filter((b) => b.id !== pendingDelete.id))
       setPendingDelete(null)
+      toast.success(t('pages.toasts.blockDeleted'))
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t('pages.errors.save'))
     } finally {
       setSaving(false)
     }
