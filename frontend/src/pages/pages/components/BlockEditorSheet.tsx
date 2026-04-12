@@ -105,7 +105,9 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
   const { t } = useTranslation()
   const [state, setState] = useState<FormState>(() => blockToState(block))
   const [image, setImage] = useState<File | null>(null)
+  const [initialState, setInitialState] = useState<FormState>(() => blockToState(block))
   const [prevKey, setPrevKey] = useState<string>(`${open}-${block?.id ?? 'new'}`)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
 
   const type = blockType ?? block?.block_type ?? null
 
@@ -113,12 +115,19 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
   if (currentKey !== prevKey) {
     setPrevKey(currentKey)
     if (open) {
-      setState(blockToState(block))
+      const fresh = blockToState(block)
+      setState(fresh)
+      setInitialState(fresh)
       setImage(null)
+      setConfirmDiscard(false)
     }
   }
 
   if (!type) return null
+
+  const isDirty =
+    image !== null ||
+    JSON.stringify(state) !== JSON.stringify(initialState)
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setState((prev) => ({ ...prev, [key]: value }))
@@ -134,8 +143,22 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
     )
   }
 
+  const handleRequestClose = () => {
+    if (isDirty) {
+      setConfirmDiscard(true)
+    } else {
+      onClose()
+    }
+  }
+
+  const handleConfirmDiscard = () => {
+    setConfirmDiscard(false)
+    onClose()
+  }
+
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+    <>
+    <Dialog open={open} onOpenChange={(v) => !v && handleRequestClose()}>
       <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden sm:max-w-lg">
         <DialogHeader className="shrink-0 px-4 pt-4">
           <DialogTitle>
@@ -262,7 +285,7 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
         </div>
 
         <DialogFooter className="shrink-0 border-t border-slate-100 px-4 pb-4 pt-3">
-          <Button variant="outline" onClick={onClose} disabled={saving}>
+          <Button variant="outline" onClick={handleRequestClose} disabled={saving}>
             {t('pages.editor.cancel')}
           </Button>
           <Button onClick={handleSave} disabled={saving}>
@@ -271,5 +294,23 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <Dialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('pages.blocks.confirmDiscardTitle')}</DialogTitle>
+          <DialogDescription>{t('pages.blocks.confirmDiscardDescription')}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setConfirmDiscard(false)}>
+            {t('pages.blocks.confirmDiscardKeep')}
+          </Button>
+          <Button variant="destructive" onClick={handleConfirmDiscard}>
+            {t('pages.blocks.confirmDiscardLeave')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   )
 }

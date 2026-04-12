@@ -177,6 +177,10 @@
       "editDescription": "Configura el contenido de este bloque.",
       "confirmDeleteTitle": "Eliminar bloque",
       "confirmDeleteDescription": "¿Seguro que quieres eliminar este bloque? Esta acción no se puede deshacer.",
+      "confirmDiscardTitle": "Cambios sin guardar",
+      "confirmDiscardDescription": "Tienes cambios sin guardar. ¿Seguro que quieres cerrar sin guardar?",
+      "confirmDiscardKeep": "Seguir editando",
+      "confirmDiscardLeave": "Descartar cambios",
       "types": {
         "text": "Texto",
         "image": "Imagen",

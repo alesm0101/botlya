@@ -177,6 +177,10 @@
       "editDescription": "Configure the content of this block.",
       "confirmDeleteTitle": "Delete block",
       "confirmDeleteDescription": "Are you sure you want to delete this block? This action cannot be undone.",
+      "confirmDiscardTitle": "Unsaved changes",
+      "confirmDiscardDescription": "You have unsaved changes. Are you sure you want to close without saving?",
+      "confirmDiscardKeep": "Keep editing",
+      "confirmDiscardLeave": "Discard changes",
       "types": {
         "text": "Text",
         "image": "Image",
