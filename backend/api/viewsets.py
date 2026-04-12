@@ -128,6 +128,24 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Page.objects.all()
     serializer_class = PageSerializer
 
+    def perform_destroy(self, instance):
+        """Soft delete: set deleted_at instead of actually removing the row."""
+        instance.soft_delete()
+
+    @action(methods=["post"], detail=True)
+    def restore(self, request, pk=None):
+        """Restore a soft-deleted page. Uses all_objects to find it."""
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        page = Page.all_objects.filter(
+            pk=pk, workspace=workspace, deleted_at__isnull=False,
+        ).first()
+        if page is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        page.restore()
+        return Response(self.get_serializer(page).data)
+
 
 class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = PageBlockSerializer

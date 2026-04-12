@@ -84,6 +84,49 @@ class PageAPITest(PagesAPITestBase):
         self.login(self.admin)
         response = self.client.delete(f"/api/pages/{self.page.id}/")
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        # Soft delete: row still exists but has deleted_at set
+        self.page.refresh_from_db()
+        self.assertIsNotNone(self.page.deleted_at)
+        # Excluded from default queryset
+        self.assertFalse(Page.objects.filter(id=self.page.id).exists())
+        # Still in all_objects
+        self.assertTrue(Page.all_objects.filter(id=self.page.id).exists())
+
+    def test_soft_deleted_page_excluded_from_list(self):
+        self.login(self.admin)
+        self.client.delete(f"/api/pages/{self.page.id}/")
+        response = self.client.get("/api/pages/")
+        self.assertEqual(response.data["count"], 0)
+
+    def test_restore_soft_deleted_page(self):
+        self.login(self.admin)
+        self.client.delete(f"/api/pages/{self.page.id}/")
+        response = self.client.post(f"/api/pages/{self.page.id}/restore/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.page.refresh_from_db()
+        self.assertIsNone(self.page.deleted_at)
+        # Back in list
+        response = self.client.get("/api/pages/")
+        self.assertEqual(response.data["count"], 1)
+
+    def test_restore_non_deleted_page_returns_404(self):
+        self.login(self.admin)
+        response = self.client.post(f"/api/pages/{self.page.id}/restore/")
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_blocks_survive_soft_delete(self):
+        PageBlock.objects.create(
+            page=self.page, block_type="text",
+            content={"body": "Test"}, order=0,
+        )
+        self.login(self.admin)
+        self.client.delete(f"/api/pages/{self.page.id}/")
+        # Blocks still exist in DB
+        self.assertEqual(PageBlock.objects.filter(page=self.page).count(), 1)
+        # Restore the page, blocks come back
+        self.client.post(f"/api/pages/{self.page.id}/restore/")
+        response = self.client.get(f"/api/pages/{self.page.id}/")
+        self.assertEqual(len(response.data["blocks"]), 1)
 
     def test_tenant_isolation(self):
         self.login(self.user_b)

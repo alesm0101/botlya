@@ -1,10 +1,16 @@
 from django.db import models
 from django.utils.text import slugify
 
-from core.mixins import TimeStampedMixin, WorkspaceMixin
+from core.mixins import (
+    AllObjectsManager,
+    SoftDeleteManager,
+    SoftDeleteMixin,
+    TimeStampedMixin,
+    WorkspaceMixin,
+)
 
 
-class Page(WorkspaceMixin, TimeStampedMixin):
+class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
     title = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
     subtitle = models.CharField(max_length=255, blank=True)
@@ -15,6 +21,9 @@ class Page(WorkspaceMixin, TimeStampedMixin):
     active = models.BooleanField(default=False)
     meta_title = models.CharField(max_length=255, blank=True)
     meta_description = models.TextField(blank=True)
+
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
 
     class Meta:
         ordering = ["order", "title"]

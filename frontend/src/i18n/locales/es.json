@@ -116,9 +116,9 @@
     "search": "Buscar páginas por título o slug...",
     "empty": "Aún no hay páginas",
     "searchEmpty": "No hay páginas que coincidan con la búsqueda",
-    "confirmDeleteTitle": "Eliminar página",
-    "confirmDeleteDescription": "¿Seguro que quieres eliminar \"{{title}}\"? Esta acción no se puede deshacer.",
-    "confirmDeleteWithChildren": "\"{{title}}\" tiene {{count}} página(s) hija(s). Pasarán a ser páginas raíz. ¿Seguro que quieres eliminarla?",
+    "confirmDeleteTitle": "Mover a papelera",
+    "confirmDeleteDescription": "¿Mover \"{{title}}\" a la papelera? Podrás restaurarla luego.",
+    "confirmDeleteWithChildren": "\"{{title}}\" tiene {{count}} página(s) hija(s). Pasarán a ser páginas raíz. ¿Mover a la papelera?",
     "fields": {
       "title": "Título",
       "titlePlaceholder": "Ej: Sobre nosotros",
@@ -203,7 +203,7 @@
     "toasts": {
       "created": "Página creada",
       "saved": "Página guardada",
-      "deleted": "Página \"{{title}}\" eliminada",
+      "deleted": "\"{{title}}\" movida a la papelera",
       "activated": "Página activada",
       "deactivated": "Página desactivada",
       "reordered": "Orden actualizado",

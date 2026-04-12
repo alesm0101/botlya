@@ -116,9 +116,9 @@
     "search": "Search pages by title or slug...",
     "empty": "No pages yet",
     "searchEmpty": "No pages match your search",
-    "confirmDeleteTitle": "Delete page",
-    "confirmDeleteDescription": "Are you sure you want to delete \"{{title}}\"? This action cannot be undone.",
-    "confirmDeleteWithChildren": "\"{{title}}\" has {{count}} child page(s). They will become root pages. Are you sure you want to delete it?",
+    "confirmDeleteTitle": "Move to trash",
+    "confirmDeleteDescription": "Move \"{{title}}\" to the trash? You can restore it later.",
+    "confirmDeleteWithChildren": "\"{{title}}\" has {{count}} child page(s). They will become root pages. Move it to the trash?",
     "fields": {
       "title": "Title",
       "titlePlaceholder": "e.g. About us",
@@ -203,7 +203,7 @@
     "toasts": {
       "created": "Page created",
       "saved": "Page saved",
-      "deleted": "Page \"{{title}}\" deleted",
+      "deleted": "\"{{title}}\" moved to trash",
       "activated": "Page activated",
       "deactivated": "Page deactivated",
       "reordered": "Order updated",

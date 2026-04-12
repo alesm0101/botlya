@@ -26,6 +26,7 @@ export interface Page {
   blocks: PageBlock[]
   created_at: string
   updated_at: string
+  deleted_at: string | null
 }
 
 export interface PageWritable {
@@ -79,6 +80,10 @@ export async function updatePage(id: number, data: Partial<PageWritable>): Promi
 
 export async function deletePage(id: number): Promise<void> {
   await apiFetch<void>(`/pages/${id}/`, { method: 'DELETE' })
+}
+
+export async function restorePage(id: number): Promise<Page> {
+  return apiFetch<Page>(`/pages/${id}/restore/`, { method: 'POST' })
 }
 
 // ----- Blocks -----

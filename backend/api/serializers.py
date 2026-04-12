@@ -62,9 +62,9 @@ class PageSerializer(serializers.ModelSerializer):
         fields = [
             "id", "workspace", "title", "slug", "subtitle", "parent", "order",
             "active", "meta_title", "meta_description", "blocks",
-            "created_at", "updated_at",
+            "created_at", "updated_at", "deleted_at",
         ]
-        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "slug", "created_at", "updated_at", "deleted_at"]
 
 
 # Blog
