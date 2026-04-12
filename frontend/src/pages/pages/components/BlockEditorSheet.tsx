@@ -5,13 +5,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import type { BlockType, BlockWritable, PageBlock } from '@/lib/pages'
 import { LinkPicker } from './LinkPicker'
 
@@ -135,18 +135,18 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
   }
 
   return (
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent side="right" className="w-full sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
             {block
               ? t('pages.blocks.editTitle', { type: t(`pages.blocks.types.${type}`) })
               : t('pages.blocks.newTitle', { type: t(`pages.blocks.types.${type}`) })}
-          </SheetTitle>
-          <SheetDescription>{t('pages.blocks.editDescription')}</SheetDescription>
-        </SheetHeader>
+          </DialogTitle>
+          <DialogDescription>{t('pages.blocks.editDescription')}</DialogDescription>
+        </DialogHeader>
 
-        <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4">
+        <div className="flex flex-col gap-4">
           {/* Type-specific fields */}
           {type === 'text' && (
             <div className="grid gap-2">
@@ -261,15 +261,15 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
           </div>
         </div>
 
-        <SheetFooter className="border-t border-slate-100">
+        <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={saving}>
             {t('pages.editor.cancel')}
           </Button>
           <Button onClick={handleSave} disabled={saving}>
             {saving ? t('pages.editor.saving') : t('pages.editor.save')}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
