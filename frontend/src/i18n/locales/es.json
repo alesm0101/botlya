@@ -137,6 +137,25 @@
     "validation": {
       "titleRequired": "El título es requerido"
     },
+    "overview": {
+      "total": "Total",
+      "active": "Publicadas",
+      "drafts": "Borradores",
+      "settingsTitle": "Opciones generales",
+      "defaultLanguage": "Idioma predeterminado",
+      "defaultLanguageHint": "Idioma para páginas nuevas",
+      "deactivateAll": "Desactivar todas las páginas",
+      "deactivateAllHint": "Ocultar todas las páginas del sitio público de una vez",
+      "deactivateAllBtn": "Desactivar todas",
+      "deactivatedAll": "{{count}} página(s) desactivada(s)",
+      "confirmDeactivateTitle": "Desactivar todas las páginas",
+      "confirmDeactivateDescription": "Esto ocultará las {{count}} página(s) activa(s) del sitio público. Podrás reactivarlas individualmente después."
+    },
+    "preview": {
+      "edit": "Editar",
+      "active": "Activa",
+      "inactive": "Inactiva"
+    },
     "editor": {
       "metadata": "Datos generales",
       "seo": "SEO",
@@ -144,6 +163,7 @@
       "newTitle": "Nueva página",
       "editTitle": "Editar página",
       "selectPrompt": "Seleccioná una página del árbol para editarla, o creá una nueva.",
+      "editDescription": "Actualizá los datos generales y los campos SEO.",
       "back": "Volver a páginas",
       "save": "Guardar cambios",
       "saving": "Guardando...",

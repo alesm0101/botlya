@@ -37,17 +37,21 @@ export function PagesLayout() {
     }
   }, [])
 
-  // Refetch on mount AND whenever the active workspace changes.
-  // Also, if the user is currently editing a page (/pages/:id), navigate
-  // back to /pages so we don't try to render a page that belongs to the
-  // previous workspace.
+  // Track previous workspace id to distinguish initial mount from actual switch.
+  const [prevWorkspaceId, setPrevWorkspaceId] = useState<number | null>(activeWorkspaceId)
+  const workspaceChanged = activeWorkspaceId !== prevWorkspaceId
+
+  if (workspaceChanged) {
+    setPrevWorkspaceId(activeWorkspaceId)
+  }
+
+  // Refetch on mount. When the workspace actually changes (not initial load),
+  // also navigate back to /pages so we don't render a page from the old workspace.
   useEffect(() => {
     refetch()
-    if (!isAtRoot && location.pathname !== '/pages/new') {
+    if (workspaceChanged && !isAtRoot && location.pathname !== '/pages/new') {
       navigate('/pages')
     }
-    // Intentionally exclude `location.pathname` and `navigate` from deps:
-    // we only want to navigate when the workspace changes, not on every route change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refetch, activeWorkspaceId])
 
@@ -77,7 +81,7 @@ export function PagesLayout() {
         {/* Tree sidebar */}
         <aside
           className={cn(
-            'min-h-0 w-full lg:h-full lg:w-96 lg:flex-shrink-0',
+            'min-h-0 w-full lg:h-full lg:w-[28rem] lg:flex-shrink-0',
             !isAtRoot && 'hidden lg:block',
           )}
         >

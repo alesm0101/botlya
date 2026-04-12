@@ -135,7 +135,7 @@ export function PageTreeRow({
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={() => navigate(`/pages/${page.id}`)}
+          onClick={() => navigate(`/pages/${page.id}?edit=1`)}
           aria-label={t('pages.tree.edit')}
         >
           <Pencil className="h-4 w-4 text-slate-500" />
@@ -150,17 +150,14 @@ export function PageTreeRow({
             }
           />
           <DropdownMenuContent align="end" sideOffset={6} className="w-44">
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => navigate(`/pages/${page.id}`)}>
-                {t('pages.tree.edit')}
-              </DropdownMenuItem>
-              {canEdit && (
+            {canEdit && (
+              <DropdownMenuGroup>
                 <DropdownMenuItem onClick={() => navigate(`/pages/new?parent=${page.id}`)}>
                   <Plus />
                   {t('pages.tree.addChild')}
                 </DropdownMenuItem>
-              )}
-            </DropdownMenuGroup>
+              </DropdownMenuGroup>
+            )}
             {canEdit && (
               <>
                 <DropdownMenuSeparator />

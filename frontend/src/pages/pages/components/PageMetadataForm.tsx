@@ -33,6 +33,12 @@ interface Props {
   /** When creating a new page, preselect this id as the parent. */
   initialParentId?: number | null
   onSubmit: (data: PageWritable) => void
+  /** Called when the form's dirty state changes. */
+  onDirtyChange?: (dirty: boolean) => void
+  /** When true, remove the card wrapper (used inside a Dialog). */
+  bare?: boolean
+  /** Render slot for external footer (e.g. DialogFooter). Receives submit handler and isDirty. */
+  renderFooter?: (props: { onSubmit: () => void; isDirty: boolean; saving: boolean }) => React.ReactNode
 }
 
 export function PageMetadataForm({
@@ -42,6 +48,9 @@ export function PageMetadataForm({
   canEdit,
   initialParentId,
   onSubmit,
+  onDirtyChange,
+  bare,
+  renderFooter,
 }: Props) {
   const { t } = useTranslation()
 
@@ -91,6 +100,12 @@ export function PageMetadataForm({
   const titleValue = form.watch('title')
   const slugDisplay = page?.slug || slugifyPreview(titleValue || '')
 
+  // Notify parent when dirty state changes.
+  const isDirty = form.formState.isDirty
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+  }, [isDirty, onDirtyChange])
+
   const parentOptions = getAvailableParents(allPages, page?.id)
 
   const handleSubmit = (values: FormValues) => {
@@ -105,15 +120,20 @@ export function PageMetadataForm({
     })
   }
 
+  const triggerSubmit = () => form.handleSubmit(handleSubmit)()
+
   return (
     <Form {...form}>
       <form
+        id="page-metadata-form"
         onSubmit={form.handleSubmit(handleSubmit)}
-        className="flex flex-col gap-6 rounded-2xl bg-white p-6 ring-1 ring-slate-200"
+        className={bare ? 'flex flex-col gap-6' : 'flex flex-col gap-6 rounded-2xl bg-white p-6 ring-1 ring-slate-200'}
       >
-        <h2 className="text-base font-semibold text-slate-900">
-          {t('pages.editor.metadata')}
-        </h2>
+        {!bare && (
+          <h2 className="text-base font-semibold text-slate-900">
+            {t('pages.editor.metadata')}
+          </h2>
+        )}
 
         <div className="grid gap-4 md:grid-cols-2">
           <FormField
@@ -250,7 +270,7 @@ export function PageMetadataForm({
           </div>
         )}
 
-        {canEdit && (
+        {canEdit && !renderFooter && (
           <div className="flex justify-end">
             <Button type="submit" disabled={saving || !form.formState.isDirty}>
               {saving
@@ -262,6 +282,7 @@ export function PageMetadataForm({
           </div>
         )}
       </form>
+      {renderFooter?.({ onSubmit: triggerSubmit, isDirty: form.formState.isDirty, saving })}
     </Form>
   )
 }
