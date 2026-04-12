@@ -61,11 +61,11 @@ export function LinkPicker({ value, label, onValueChange, onLabelChange }: Props
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3">
       <div className="flex items-center gap-2">
-        <Label className="text-xs font-medium text-slate-600">
+        <Label className="shrink-0 text-xs font-medium text-slate-600">
           {t('pages.blocks.fields.linkType')}
         </Label>
         <Select value={mode} onValueChange={handleModeChange}>
-          <SelectTrigger className="h-7 w-auto text-xs">
+          <SelectTrigger className="h-7 flex-1 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
