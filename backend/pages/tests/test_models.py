@@ -13,7 +13,7 @@ class PageModelTest(TestCase):
         page = Page.objects.create(workspace=self.workspace, title="About Us")
         self.assertEqual(page.title, "About Us")
         self.assertEqual(page.slug, "about-us")
-        self.assertTrue(page.active)
+        self.assertFalse(page.active)
         self.assertIsNone(page.parent)
 
     def test_slug_auto_generated(self):
@@ -120,15 +120,16 @@ class PageModelTest(TestCase):
         self.assertEqual(page.meta_title, "Home | Acme Corp")
         self.assertEqual(page.meta_description, "Welcome to Acme Corp website.")
 
-    def test_default_active_is_true(self):
+    def test_default_active_is_false(self):
+        # New pages start as drafts (inactive). Editors must explicitly publish.
         page = Page.objects.create(workspace=self.workspace, title="Draft Page")
-        self.assertTrue(page.active)
-
-    def test_inactive_page(self):
-        page = Page.objects.create(
-            workspace=self.workspace, title="Hidden Page", active=False
-        )
         self.assertFalse(page.active)
+
+    def test_active_page(self):
+        page = Page.objects.create(
+            workspace=self.workspace, title="Published Page", active=True
+        )
+        self.assertTrue(page.active)
 
 
 class PageBlockModelTest(TestCase):

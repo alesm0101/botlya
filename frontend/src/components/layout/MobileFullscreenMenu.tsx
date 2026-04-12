@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import {
   ChevronRight,
   ChevronDown,
@@ -153,8 +154,14 @@ export function MobileFullscreenMenu() {
 
   const handleLogout = async () => {
     closeMobileMenu()
-    await logout()
-    navigate('/login', { replace: true })
+    try {
+      await logout()
+      toast.success(t('auth.toasts.loggedOut'))
+      navigate('/login', { replace: true })
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t('auth.toasts.logoutError'))
+    }
   }
 
   const initial = (user?.first_name?.[0] || user?.username?.[0] || 'A').toUpperCase()

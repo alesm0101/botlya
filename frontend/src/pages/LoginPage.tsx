@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { toast } from 'sonner'
 import { AlertCircle, Eye, EyeOff } from 'lucide-react'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import { Button } from '@/components/ui/button'
@@ -50,9 +51,11 @@ export function LoginPage() {
   const onSubmit = async (values: FormValues) => {
     try {
       await login(values.email, values.password, remember)
+      toast.success(t('auth.toasts.loggedIn'))
       navigate('/', { replace: true })
-    } catch {
-      // error is set in the store
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t('auth.login.error'))
     }
   }
 

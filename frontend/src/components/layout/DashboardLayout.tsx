@@ -17,7 +17,7 @@ export function DashboardLayout() {
       {/* Main scrollable area (header scrolls with content on desktop) */}
       <div className="flex flex-1 flex-col overflow-y-auto">
         <Header />
-        <main className="flex-1 pb-20 lg:pb-0">
+        <main className="flex min-h-0 flex-1 flex-col pb-20 lg:pb-0">
           <Outlet />
         </main>
       </div>

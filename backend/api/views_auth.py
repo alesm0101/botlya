@@ -22,6 +22,35 @@ from accounts.models import User
 logger = logging.getLogger(__name__)
 
 
+def _user_payload(user):
+    """Builds the user dict returned by login/me endpoints, including the active workspace."""
+    from tenants.models import Workspace
+
+    workspace = user.workspace
+    # Auto-assign first available workspace if the user has none yet but belongs to a tenant.
+    if workspace is None and user.tenant_id is not None:
+        workspace = (
+            Workspace.objects.filter(tenant_id=user.tenant_id, active=True)
+            .order_by("created_at")
+            .first()
+        )
+        if workspace is not None:
+            user.workspace = workspace
+            user.save(update_fields=["workspace"])
+    return {
+        "id": user.id,
+        "username": user.username,
+        "email": user.email,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "role": user.role,
+        "tenant_id": user.tenant_id,
+        "workspace_id": workspace.id if workspace else None,
+        "workspace_name": workspace.name if workspace else None,
+        "workspace_slug": workspace.slug if workspace else None,
+    }
+
+
 def axes_lockout_response(request, credentials, *args, **kwargs):
     """Custom lockout response for django-axes."""
     return JsonResponse(
@@ -46,6 +75,9 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "last_name": serializers.CharField(),
             "role": serializers.CharField(),
             "tenant_id": serializers.IntegerField(allow_null=True),
+            "workspace_id": serializers.IntegerField(allow_null=True),
+            "workspace_name": serializers.CharField(allow_null=True),
+            "workspace_slug": serializers.CharField(allow_null=True),
         }),
         400: OpenApiResponse(description="Missing fields"),
         401: OpenApiResponse(description="Invalid credentials"),
@@ -83,15 +115,7 @@ def login_view(request):
         request.session.set_expiry(0)
     else:
         request.session.set_expiry(60 * 60 * 24 * 30)
-    return Response({
-        "id": user.id,
-        "username": user.username,
-        "email": user.email,
-        "first_name": user.first_name,
-        "last_name": user.last_name,
-        "role": user.role,
-        "tenant_id": user.tenant_id,
-    })
+    return Response(_user_payload(user))
 
 
 @extend_schema(
@@ -119,6 +143,9 @@ def logout_view(request):
             "last_name": serializers.CharField(),
             "role": serializers.CharField(),
             "tenant_id": serializers.IntegerField(allow_null=True),
+            "workspace_id": serializers.IntegerField(allow_null=True),
+            "workspace_name": serializers.CharField(allow_null=True),
+            "workspace_slug": serializers.CharField(allow_null=True),
         }),
         403: OpenApiResponse(description="Not authenticated"),
     },
@@ -126,16 +153,7 @@ def logout_view(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def me_view(request):
-    user = request.user
-    return Response({
-        "id": user.id,
-        "username": user.username,
-        "email": user.email,
-        "first_name": user.first_name,
-        "last_name": user.last_name,
-        "role": user.role,
-        "tenant_id": user.tenant_id,
-    })
+    return Response(_user_payload(request.user))
 
 
 @extend_schema(

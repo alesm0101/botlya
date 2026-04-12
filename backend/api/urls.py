@@ -21,6 +21,7 @@ from .viewsets import (
     PublicBookingViewSet,
     ServiceViewSet,
     SubscriptionViewSet,
+    WorkspaceViewSet,
 )
 
 # Products
@@ -49,6 +50,10 @@ billing_router.register("plans", PlanViewSet, basename="plan")
 billing_router.register("subscription", SubscriptionViewSet, basename="subscription")
 billing_router.register("api-keys", APIKeyViewSet, basename="api-key")
 
+# Workspaces
+workspaces_router = DefaultRouter()
+workspaces_router.register("", WorkspaceViewSet, basename="workspace")
+
 # Bookings
 bookings_router = DefaultRouter()
 bookings_router.register("services", ServiceViewSet, basename="service")
@@ -73,6 +78,8 @@ urlpatterns = [
     # Bookings
     path("bookings/", include(bookings_router.urls)),
     path("bookings/", include(bookings_nested_router.urls)),
+    # Workspaces
+    path("workspaces/", include(workspaces_router.urls)),
     # Auth
     path("auth/login/", auth_views.login_view, name="auth-login"),
 path("auth/logout/", auth_views.logout_view, name="auth-logout"),

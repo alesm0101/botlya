@@ -1,18 +1,10 @@
 import { create } from 'zustand'
-import { apiFetch } from '@/lib/api'
-
-interface User {
-  id: number
-  username: string
-  email: string
-  first_name: string
-  last_name: string
-  role: string
-  tenant_id: number | null
-}
+import * as authApi from '@/lib/auth'
+import type { AuthUser } from '@/lib/auth'
+import { useWorkspaceStore } from './workspace'
 
 interface AuthState {
-  user: User | null
+  user: AuthUser | null
   loading: boolean
   initializing: boolean
   error: string | null
@@ -20,6 +12,12 @@ interface AuthState {
   logout: () => Promise<void>
   fetchUser: () => Promise<void>
   clearError: () => void
+}
+
+async function bootstrapWorkspaces(user: AuthUser) {
+  const { fetchWorkspaces, setActiveId } = useWorkspaceStore.getState()
+  if (user.workspace_id) setActiveId(user.workspace_id)
+  await fetchWorkspaces()
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -31,11 +29,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   login: async (email, password, remember = false) => {
     set({ error: null, loading: true })
     try {
-      const user = await apiFetch<User>('/auth/login/', {
-        method: 'POST',
-        body: JSON.stringify({ email, password, remember }),
-      })
+      const user = await authApi.login({ email, password, remember })
       set({ user, loading: false })
+      await bootstrapWorkspaces(user)
     } catch (err: unknown) {
       const error = err as { detail?: string }
       set({ error: error.detail || 'Login failed', loading: false })
@@ -44,15 +40,17 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: async () => {
-    await apiFetch('/auth/logout/', { method: 'POST' })
+    await authApi.logout()
     set({ user: null })
+    useWorkspaceStore.setState({ workspaces: [], activeId: null })
   },
 
   fetchUser: async () => {
     set({ initializing: true })
     try {
-      const user = await apiFetch<User>('/auth/me/')
+      const user = await authApi.fetchMe()
       set({ user, initializing: false })
+      await bootstrapWorkspaces(user)
     } catch {
       set({ user: null, initializing: false })
     }

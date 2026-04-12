@@ -55,6 +55,11 @@
     },
     "tagline": "Gestiona tu presencia online, todo en un solo lugar",
     "taglineSubtitle": "Productos, páginas, blog, reservas — todo lo que tu web necesita",
+    "toasts": {
+      "loggedIn": "Bienvenido",
+      "loggedOut": "Sesión cerrada",
+      "logoutError": "No se pudo cerrar sesión"
+    },
     "validation": {
       "emailInvalid": "Ingresa un email válido",
       "passwordRequired": "La contraseña es requerida",
@@ -80,6 +85,12 @@
     "upgradePro": "Mejorar a Pro",
     "upgradeProSubtitle": "Desbloquea workspaces ilimitados y más funciones"
   },
+  "workspace": {
+    "toasts": {
+      "switched": "Cambiado a {{name}}",
+      "switchError": "No se pudo cambiar de workspace"
+    }
+  },
   "header": {
     "notifications": "Notificaciones",
     "noNotifications": "Sin notificaciones",
@@ -97,5 +108,140 @@
     "welcome": "Bienvenido",
     "emptyMessage": "Tu panel está listo. El contenido se añadirá en próximas actualizaciones.",
     "navPlaceholder": "Elementos de navegación próximamente"
+  },
+  "pages": {
+    "title": "Páginas",
+    "subtitle": "Gestiona las páginas de {{workspace}}",
+    "newPage": "Nueva página",
+    "search": "Buscar páginas por título o slug...",
+    "empty": "Aún no hay páginas",
+    "searchEmpty": "No hay páginas que coincidan con la búsqueda",
+    "confirmDeleteTitle": "Mover a papelera",
+    "confirmDeleteDescription": "¿Mover \"{{title}}\" a la papelera? Podrás restaurarla luego.",
+    "confirmDeleteWithChildren": "\"{{title}}\" tiene {{count}} página(s) hija(s). Pasarán a ser páginas raíz. ¿Mover a la papelera?",
+    "fields": {
+      "title": "Título",
+      "titlePlaceholder": "Ej: Sobre nosotros",
+      "subtitle": "Subtítulo",
+      "slugPreview": "Vista previa del slug",
+      "parent": "Página padre",
+      "noParent": "(sin padre)",
+      "order": "Orden",
+      "active": "Activa",
+      "activeHint": "Las páginas inactivas se ocultan en el sitio público",
+      "metaTitle": "Meta título",
+      "metaDescription": "Meta descripción",
+      "createdAt": "Creada",
+      "updatedAt": "Actualizada"
+    },
+    "validation": {
+      "titleRequired": "El título es requerido"
+    },
+    "overview": {
+      "total": "Total",
+      "active": "Publicadas",
+      "drafts": "Borradores",
+      "settingsTitle": "Opciones generales",
+      "defaultLanguage": "Idioma predeterminado",
+      "defaultLanguageHint": "Idioma para páginas nuevas",
+      "deactivateAll": "Desactivar todas las páginas",
+      "deactivateAllHint": "Ocultar todas las páginas del sitio público de una vez",
+      "deactivateAllBtn": "Desactivar todas",
+      "deactivatedAll": "{{count}} página(s) desactivada(s)",
+      "confirmDeactivateTitle": "Desactivar todas las páginas",
+      "confirmDeactivateDescription": "Esto ocultará las {{count}} página(s) activa(s) del sitio público. Podrás reactivarlas individualmente después."
+    },
+    "preview": {
+      "edit": "Editar",
+      "active": "Activa",
+      "inactive": "Inactiva"
+    },
+    "editor": {
+      "metadata": "Datos generales",
+      "seo": "SEO",
+      "blocks": "Bloques de contenido",
+      "newTitle": "Nueva página",
+      "editTitle": "Editar página",
+      "selectPrompt": "Seleccioná una página del árbol para editarla, o creá una nueva.",
+      "editDescription": "Actualizá los datos generales y los campos SEO.",
+      "back": "Volver a páginas",
+      "save": "Guardar cambios",
+      "saving": "Guardando...",
+      "create": "Crear página",
+      "cancel": "Cancelar",
+      "confirm": "Confirmar",
+      "delete": "Eliminar",
+      "moveUp": "Mover arriba",
+      "moveDown": "Mover abajo",
+      "editBlock": "Editar bloque",
+      "deleteBlock": "Eliminar bloque"
+    },
+    "tree": {
+      "expand": "Expandir",
+      "collapse": "Colapsar",
+      "actions": "Acciones",
+      "edit": "Editar",
+      "addChild": "Agregar página hija",
+      "toggleTooltipActive": "Activa — visible en el sitio público. Click para desactivar.",
+      "toggleTooltipInactive": "Inactiva — oculta del sitio público. Click para activar.",
+      "confirmActivateTitle": "Activar página",
+      "confirmActivateDescription": "¿Hacer visible \"{{title}}\" en el sitio público?",
+      "confirmDeactivateTitle": "Desactivar página",
+      "confirmDeactivateDescription": "¿Ocultar \"{{title}}\" del sitio público? Los editores la siguen viendo en el dashboard."
+    },
+    "blocks": {
+      "add": "Agregar bloque",
+      "empty": "No hay bloques de contenido. Agrega uno para empezar.",
+      "editTitle": "Editar bloque {{type}}",
+      "newTitle": "Nuevo bloque {{type}}",
+      "editDescription": "Configura el contenido de este bloque.",
+      "confirmDeleteTitle": "Eliminar bloque",
+      "confirmDeleteDescription": "¿Seguro que quieres eliminar este bloque? Esta acción no se puede deshacer.",
+      "confirmDiscardTitle": "Cambios sin guardar",
+      "confirmDiscardDescription": "Tienes cambios sin guardar. ¿Seguro que quieres cerrar sin guardar?",
+      "confirmDiscardKeep": "Seguir editando",
+      "confirmDiscardLeave": "Descartar cambios",
+      "types": {
+        "text": "Texto",
+        "image": "Imagen",
+        "hero": "Hero",
+        "gallery": "Galería"
+      },
+      "fields": {
+        "title": "Título",
+        "body": "Cuerpo",
+        "image": "Imagen",
+        "currentImage": "Imagen actual",
+        "alt": "Texto alternativo",
+        "caption": "Pie de imagen",
+        "galleryImages": "URLs de imágenes",
+        "galleryHint": "Una URL por línea",
+        "linkSection": "Enlace / CTA",
+        "linkType": "Enlazar a",
+        "linkPage": "Página interna",
+        "linkCustom": "URL externa",
+        "linkSelectPage": "Seleccionar página",
+        "linkSelectPlaceholder": "Elegir una página...",
+        "linkNone": "(sin enlace)",
+        "linkUrl": "URL",
+        "linkLabel": "Texto del botón",
+        "linkLabelPlaceholder": "Ej: Saber más"
+      }
+    },
+    "errors": {
+      "load": "No se pudieron cargar las páginas",
+      "save": "No se pudieron guardar los cambios"
+    },
+    "toasts": {
+      "created": "Página creada",
+      "saved": "Página guardada",
+      "deleted": "\"{{title}}\" movida a la papelera",
+      "activated": "Página activada",
+      "deactivated": "Página desactivada",
+      "reordered": "Orden actualizado",
+      "blockCreated": "Bloque agregado",
+      "blockSaved": "Bloque guardado",
+      "blockDeleted": "Bloque eliminado"
+    }
   }
 }

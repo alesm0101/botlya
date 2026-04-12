@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { toast } from 'sonner'
 import { ArrowLeft, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,7 +18,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { useAuthStore } from '@/stores/auth'
-import { apiFetch } from '@/lib/api'
+import { forgotPassword } from '@/lib/auth'
 
 export function ForgotPasswordPage() {
   const { t } = useTranslation()
@@ -48,18 +49,17 @@ export function ForgotPasswordPage() {
     setLoading(true)
     setError('')
     try {
-      await apiFetch('/auth/forgot-password/', {
-        method: 'POST',
-        body: JSON.stringify({ email: values.email }),
-      })
+      await forgotPassword({ email: values.email })
       setSent(true)
+      toast.success(t('auth.forgotPassword.success'))
     } catch (err: unknown) {
       const apiError = err as { status?: number }
-      if (apiError.status === 429) {
-        setError(t('auth.forgotPassword.tooManyAttempts'))
-      } else {
-        setError(t('auth.forgotPassword.error'))
-      }
+      const msg =
+        apiError.status === 429
+          ? t('auth.forgotPassword.tooManyAttempts')
+          : t('auth.forgotPassword.error')
+      setError(msg)
+      toast.error(msg)
     } finally {
       setLoading(false)
     }

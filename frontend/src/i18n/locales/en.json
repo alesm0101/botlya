@@ -55,6 +55,11 @@
     },
     "tagline": "Manage your online presence, all in one place",
     "taglineSubtitle": "Products, pages, blog, bookings — everything your website needs",
+    "toasts": {
+      "loggedIn": "Welcome back",
+      "loggedOut": "You have been logged out",
+      "logoutError": "Could not log out"
+    },
     "validation": {
       "emailInvalid": "Please enter a valid email address",
       "passwordRequired": "Password is required",
@@ -80,6 +85,12 @@
     "upgradePro": "Upgrade to Pro",
     "upgradeProSubtitle": "Unlock unlimited workspaces & features"
   },
+  "workspace": {
+    "toasts": {
+      "switched": "Switched to {{name}}",
+      "switchError": "Could not switch workspace"
+    }
+  },
   "header": {
     "notifications": "Notifications",
     "noNotifications": "No notifications",
@@ -97,5 +108,140 @@
     "welcome": "Welcome",
     "emptyMessage": "Your dashboard is ready. Content will be added in upcoming updates.",
     "navPlaceholder": "Navigation items coming soon"
+  },
+  "pages": {
+    "title": "Pages",
+    "subtitle": "Manage the pages of {{workspace}}",
+    "newPage": "New page",
+    "search": "Search pages by title or slug...",
+    "empty": "No pages yet",
+    "searchEmpty": "No pages match your search",
+    "confirmDeleteTitle": "Move to trash",
+    "confirmDeleteDescription": "Move \"{{title}}\" to the trash? You can restore it later.",
+    "confirmDeleteWithChildren": "\"{{title}}\" has {{count}} child page(s). They will become root pages. Move it to the trash?",
+    "fields": {
+      "title": "Title",
+      "titlePlaceholder": "e.g. About us",
+      "subtitle": "Subtitle",
+      "slugPreview": "Slug preview",
+      "parent": "Parent",
+      "noParent": "(no parent)",
+      "order": "Order",
+      "active": "Active",
+      "activeHint": "Inactive pages are hidden from the public site",
+      "metaTitle": "Meta title",
+      "metaDescription": "Meta description",
+      "createdAt": "Created",
+      "updatedAt": "Updated"
+    },
+    "validation": {
+      "titleRequired": "Title is required"
+    },
+    "overview": {
+      "total": "Total",
+      "active": "Published",
+      "drafts": "Drafts",
+      "settingsTitle": "General options",
+      "defaultLanguage": "Default language",
+      "defaultLanguageHint": "Language for new pages",
+      "deactivateAll": "Deactivate all pages",
+      "deactivateAllHint": "Hide all pages from the public site at once",
+      "deactivateAllBtn": "Deactivate all",
+      "deactivatedAll": "{{count}} page(s) deactivated",
+      "confirmDeactivateTitle": "Deactivate all pages",
+      "confirmDeactivateDescription": "This will hide all {{count}} active page(s) from the public site. You can reactivate them individually later."
+    },
+    "preview": {
+      "edit": "Edit",
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "editor": {
+      "metadata": "Metadata",
+      "seo": "SEO",
+      "blocks": "Content blocks",
+      "newTitle": "New page",
+      "editTitle": "Edit page",
+      "selectPrompt": "Select a page from the tree to edit, or create a new one.",
+      "editDescription": "Update the page metadata and SEO fields.",
+      "back": "Back to pages",
+      "save": "Save changes",
+      "saving": "Saving...",
+      "create": "Create page",
+      "cancel": "Cancel",
+      "confirm": "Confirm",
+      "delete": "Delete",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "editBlock": "Edit block",
+      "deleteBlock": "Delete block"
+    },
+    "tree": {
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "actions": "Actions",
+      "edit": "Edit",
+      "addChild": "Add child page",
+      "toggleTooltipActive": "Active — visible on the public site. Click to deactivate.",
+      "toggleTooltipInactive": "Inactive — hidden from the public site. Click to activate.",
+      "confirmActivateTitle": "Activate page",
+      "confirmActivateDescription": "Make \"{{title}}\" visible on the public site?",
+      "confirmDeactivateTitle": "Deactivate page",
+      "confirmDeactivateDescription": "Hide \"{{title}}\" from the public site? Editors will still see it in the dashboard."
+    },
+    "blocks": {
+      "add": "Add block",
+      "empty": "No content blocks. Add a block to get started.",
+      "editTitle": "Edit {{type}} block",
+      "newTitle": "New {{type}} block",
+      "editDescription": "Configure the content of this block.",
+      "confirmDeleteTitle": "Delete block",
+      "confirmDeleteDescription": "Are you sure you want to delete this block? This action cannot be undone.",
+      "confirmDiscardTitle": "Unsaved changes",
+      "confirmDiscardDescription": "You have unsaved changes. Are you sure you want to close without saving?",
+      "confirmDiscardKeep": "Keep editing",
+      "confirmDiscardLeave": "Discard changes",
+      "types": {
+        "text": "Text",
+        "image": "Image",
+        "hero": "Hero",
+        "gallery": "Gallery"
+      },
+      "fields": {
+        "title": "Title",
+        "body": "Body",
+        "image": "Image",
+        "currentImage": "Current image",
+        "alt": "Alt text",
+        "caption": "Caption",
+        "galleryImages": "Gallery image URLs",
+        "galleryHint": "One image URL per line",
+        "linkSection": "Link / CTA",
+        "linkType": "Link to",
+        "linkPage": "Internal page",
+        "linkCustom": "Custom URL",
+        "linkSelectPage": "Select a page",
+        "linkSelectPlaceholder": "Choose a page...",
+        "linkNone": "(no link)",
+        "linkUrl": "URL",
+        "linkLabel": "Button text",
+        "linkLabelPlaceholder": "e.g. Learn more"
+      }
+    },
+    "errors": {
+      "load": "Could not load pages",
+      "save": "Could not save changes"
+    },
+    "toasts": {
+      "created": "Page created",
+      "saved": "Page saved",
+      "deleted": "\"{{title}}\" moved to trash",
+      "activated": "Page activated",
+      "deactivated": "Page deactivated",
+      "reordered": "Order updated",
+      "blockCreated": "Block added",
+      "blockSaved": "Block saved",
+      "blockDeleted": "Block deleted"
+    }
   }
 }

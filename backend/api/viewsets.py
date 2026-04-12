@@ -13,6 +13,7 @@ from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
+from tenants.models import Workspace
 
 from .serializers import (
     APIKeySerializer,
@@ -30,6 +31,7 @@ from .serializers import (
     ProductImageSerializer,
     ProductSerializer,
     SubscriptionSerializer,
+    WorkspaceSerializer,
 )
 
 
@@ -49,6 +51,34 @@ class TenantPermissionMixin:
         if self.action == "destroy":
             return [IsTenantAdmin()]
         return [IsTenantViewer()]
+
+
+# Workspaces
+
+class WorkspaceViewSet(ReadOnlyModelViewSet):
+    """
+    Lists workspaces of the authenticated user's tenant.
+    Includes a `switch_active` action to change which workspace is active for the user.
+    """
+
+    serializer_class = WorkspaceSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+        tenant = getattr(self.request, "tenant", None)
+        if tenant is None:
+            if self.request.user and self.request.user.is_staff:
+                return Workspace.objects.all()
+            return Workspace.objects.none()
+        return Workspace.objects.filter(tenant=tenant, active=True)
+
+    @action(methods=["post"], detail=True, url_path="activate")
+    def activate(self, request, pk=None):
+        workspace = self.get_object()
+        request.user.workspace = workspace
+        request.user.save(update_fields=["workspace"])
+        return Response(self.get_serializer(workspace).data)
 
 
 # Products
@@ -97,6 +127,24 @@ class ProductImageViewSet(TenantPermissionMixin, ModelViewSet):
 class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Page.objects.all()
     serializer_class = PageSerializer
+
+    def perform_destroy(self, instance):
+        """Soft delete: set deleted_at instead of actually removing the row."""
+        instance.soft_delete()
+
+    @action(methods=["post"], detail=True)
+    def restore(self, request, pk=None):
+        """Restore a soft-deleted page. Uses all_objects to find it."""
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        page = Page.all_objects.filter(
+            pk=pk, workspace=workspace, deleted_at__isnull=False,
+        ).first()
+        if page is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        page.restore()
+        return Response(self.get_serializer(page).data)
 
 
 class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
