@@ -190,10 +190,18 @@
         "currentImage": "Imagen actual",
         "alt": "Texto alternativo",
         "caption": "Pie de imagen",
-        "ctaLabel": "Etiqueta del CTA",
-        "ctaUrl": "URL del CTA",
         "galleryImages": "URLs de imágenes",
-        "galleryHint": "Una URL por línea"
+        "galleryHint": "Una URL por línea",
+        "linkSection": "Enlace / CTA",
+        "linkType": "Enlazar a",
+        "linkPage": "Página interna",
+        "linkCustom": "URL externa",
+        "linkSelectPage": "Seleccionar página",
+        "linkSelectPlaceholder": "Elegir una página...",
+        "linkNone": "(sin enlace)",
+        "linkUrl": "URL",
+        "linkLabel": "Texto del botón",
+        "linkLabelPlaceholder": "Ej: Saber más"
       }
     },
     "errors": {

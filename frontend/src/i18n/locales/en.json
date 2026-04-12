@@ -190,10 +190,18 @@
         "currentImage": "Current image",
         "alt": "Alt text",
         "caption": "Caption",
-        "ctaLabel": "CTA label",
-        "ctaUrl": "CTA URL",
         "galleryImages": "Gallery image URLs",
-        "galleryHint": "One image URL per line"
+        "galleryHint": "One image URL per line",
+        "linkSection": "Link / CTA",
+        "linkType": "Link to",
+        "linkPage": "Internal page",
+        "linkCustom": "Custom URL",
+        "linkSelectPage": "Select a page",
+        "linkSelectPlaceholder": "Choose a page...",
+        "linkNone": "(no link)",
+        "linkUrl": "URL",
+        "linkLabel": "Button text",
+        "linkLabelPlaceholder": "e.g. Learn more"
       }
     },
     "errors": {

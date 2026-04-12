@@ -13,6 +13,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import type { BlockType, BlockWritable, PageBlock } from '@/lib/pages'
+import { LinkPicker } from './LinkPicker'
 
 interface Props {
   open: boolean
@@ -32,10 +33,11 @@ interface FormState {
   // hero
   hero_title: string
   hero_body: string
-  hero_cta_label: string
-  hero_cta_url: string
   // gallery
   gallery_images: string
+  // shared link (all block types)
+  link_url: string
+  link_label: string
 }
 
 const emptyState: FormState = {
@@ -44,9 +46,9 @@ const emptyState: FormState = {
   image_caption: '',
   hero_title: '',
   hero_body: '',
-  hero_cta_label: '',
-  hero_cta_url: '',
   gallery_images: '',
+  link_url: '',
+  link_label: '',
 }
 
 function blockToState(block: PageBlock | null): FormState {
@@ -54,30 +56,39 @@ function blockToState(block: PageBlock | null): FormState {
   const c = block.content as Record<string, unknown>
   const str = (key: string) => (typeof c[key] === 'string' ? (c[key] as string) : '')
   const galleryArr = Array.isArray(c.images) ? (c.images as string[]) : []
+
+  // Backwards compat: hero used to have cta_url/cta_label, now uses link_url/link_label
+  const linkUrl = str('link_url') || str('cta_url')
+  const linkLabel = str('link_label') || str('cta_label')
+
   return {
     text_body: str('body'),
     image_alt: str('alt'),
     image_caption: str('caption'),
     hero_title: str('title'),
     hero_body: str('body'),
-    hero_cta_label: str('cta_label'),
-    hero_cta_url: str('cta_url'),
     gallery_images: galleryArr.join('\n'),
+    link_url: linkUrl,
+    link_label: linkLabel,
   }
 }
 
 function buildContent(type: BlockType, state: FormState): Record<string, unknown> {
+  const linkFields =
+    state.link_url || state.link_label
+      ? { link_url: state.link_url, link_label: state.link_label }
+      : {}
+
   switch (type) {
     case 'text':
-      return { body: state.text_body }
+      return { body: state.text_body, ...linkFields }
     case 'image':
-      return { alt: state.image_alt, caption: state.image_caption }
+      return { alt: state.image_alt, caption: state.image_caption, ...linkFields }
     case 'hero':
       return {
         title: state.hero_title,
         body: state.hero_body,
-        cta_label: state.hero_cta_label,
-        cta_url: state.hero_cta_url,
+        ...linkFields,
       }
     case 'gallery':
       return {
@@ -85,6 +96,7 @@ function buildContent(type: BlockType, state: FormState): Record<string, unknown
           .split('\n')
           .map((s) => s.trim())
           .filter(Boolean),
+        ...linkFields,
       }
   }
 }
@@ -97,8 +109,6 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
 
   const type = blockType ?? block?.block_type ?? null
 
-  // React-idiomatic "derive state during render": reset form when the sheet opens
-  // for a different block (or when it transitions to open).
   const currentKey = `${open}-${block?.id ?? 'new'}`
   if (currentKey !== prevKey) {
     setPrevKey(currentKey)
@@ -137,6 +147,7 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
         </SheetHeader>
 
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4">
+          {/* Type-specific fields */}
           {type === 'text' && (
             <div className="grid gap-2">
               <Label htmlFor="text-body">{t('pages.blocks.fields.body')}</Label>
@@ -219,22 +230,6 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
                   </p>
                 )}
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="hero-cta-label">{t('pages.blocks.fields.ctaLabel')}</Label>
-                <Input
-                  id="hero-cta-label"
-                  value={state.hero_cta_label}
-                  onChange={(e) => set('hero_cta_label', e.target.value)}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="hero-cta-url">{t('pages.blocks.fields.ctaUrl')}</Label>
-                <Input
-                  id="hero-cta-url"
-                  value={state.hero_cta_url}
-                  onChange={(e) => set('hero_cta_url', e.target.value)}
-                />
-              </div>
             </>
           )}
 
@@ -251,6 +246,19 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
               <p className="text-xs text-slate-500">{t('pages.blocks.fields.galleryHint')}</p>
             </div>
           )}
+
+          {/* Link / CTA section — available for all block types */}
+          <div className="grid gap-2">
+            <Label className="text-sm font-medium text-slate-900">
+              {t('pages.blocks.fields.linkSection')}
+            </Label>
+            <LinkPicker
+              value={state.link_url}
+              label={state.link_label}
+              onValueChange={(v) => set('link_url', v)}
+              onLabelChange={(v) => set('link_label', v)}
+            />
+          </div>
         </div>
 
         <SheetFooter className="border-t border-slate-100">
