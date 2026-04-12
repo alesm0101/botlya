@@ -136,8 +136,8 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden sm:max-w-lg">
+        <DialogHeader className="shrink-0 px-4 pt-4">
           <DialogTitle>
             {block
               ? t('pages.blocks.editTitle', { type: t(`pages.blocks.types.${type}`) })
@@ -146,7 +146,7 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
           <DialogDescription>{t('pages.blocks.editDescription')}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
           {/* Type-specific fields */}
           {type === 'text' && (
             <div className="grid gap-2">
@@ -261,7 +261,7 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0 border-t border-slate-100 px-4 pb-4 pt-3">
           <Button variant="outline" onClick={onClose} disabled={saving}>
             {t('pages.editor.cancel')}
           </Button>
