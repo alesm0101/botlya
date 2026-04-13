@@ -32,6 +32,7 @@ export const contentItems: NavItem[] = [
     children: [
       { id: 'products-categories', labelKey: 'nav.categories', path: '/products/categories' },
       { id: 'products-list', labelKey: 'nav.products', path: '/products' },
+      { id: 'products-templates', labelKey: 'nav.templates', path: '/products/templates' },
     ],
   },
   { id: 'pages', labelKey: 'nav.pages', icon: FileText, path: '/pages' },
@@ -58,15 +59,7 @@ export const contentItems: NavItem[] = [
 ]
 
 export const systemItems: NavItem[] = [
-  {
-    id: 'settings',
-    labelKey: 'nav.settings',
-    icon: Settings,
-    path: '/settings',
-    children: [
-      { id: 'settings-templates', labelKey: 'nav.templates', path: '/settings/templates' },
-    ],
-  },
+  { id: 'settings', labelKey: 'nav.settings', icon: Settings, path: '/settings' },
 ]
 
 export const allItems: NavItem[] = [...contentItems, ...systemItems]

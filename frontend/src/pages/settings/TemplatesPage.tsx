@@ -50,7 +50,7 @@ export function TemplatesPage() {
         : t('templates.defaults.categoryName')
       const created = await createTemplate({ name, entity_type: entityType })
       toast.success(t('templates.toasts.created'))
-      navigate(`/settings/templates/${created.id}`)
+      navigate(`/products/templates/${created.id}`)
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
       toast.error(apiError.detail ?? t('templates.errors.save'))
@@ -86,7 +86,7 @@ export function TemplatesPage() {
               return (
                 <button
                   key={tmpl.id}
-                  onClick={() => navigate(`/settings/templates/${tmpl.id}`)}
+                  onClick={() => navigate(`/products/templates/${tmpl.id}`)}
                   className="flex items-center gap-4 rounded-2xl bg-white p-5 text-left ring-1 ring-slate-200 transition-colors hover:bg-slate-50"
                 >
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-500">

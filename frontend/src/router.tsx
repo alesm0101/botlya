@@ -37,9 +37,9 @@ export function AppRouter() {
             <Route path="/bookings" element={<PlaceholderPage />} />
             <Route path="/bookings/services" element={<PlaceholderPage />} />
             <Route path="/bookings/appointments" element={<PlaceholderPage />} />
+            <Route path="/products/templates" element={<TemplatesPage />} />
+            <Route path="/products/templates/:id" element={<TemplateEditorPage />} />
             <Route path="/settings" element={<PlaceholderPage />} />
-            <Route path="/settings/templates" element={<TemplatesPage />} />
-            <Route path="/settings/templates/:id" element={<TemplateEditorPage />} />
           </Route>
         </Route>
       </Routes>
