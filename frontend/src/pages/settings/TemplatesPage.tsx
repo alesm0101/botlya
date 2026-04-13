@@ -108,28 +108,45 @@ export function TemplatesPage() {
               )
             })}
 
-            {/* Create buttons for missing entity types */}
-            {editAllowed && (
+            {/* Empty state + create buttons */}
+            {templates.length === 0 && (
+              <div className="flex flex-col items-center gap-6 rounded-lg border border-dashed border-slate-200 py-12 text-center">
+                <Layers className="h-10 w-10 text-slate-300" />
+                <p className="text-sm text-slate-500">{t('templates.empty')}</p>
+                {editAllowed && (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    {!existingTypes.has('product') && (
+                      <Button onClick={() => handleCreate('product')} disabled={creating}>
+                        <Plus className="h-4 w-4" />
+                        {t('templates.createProduct')}
+                      </Button>
+                    )}
+                    {!existingTypes.has('category') && (
+                      <Button onClick={() => handleCreate('category')} disabled={creating}>
+                        <Plus className="h-4 w-4" />
+                        {t('templates.createCategory')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Create buttons when some templates exist but not all */}
+            {templates.length > 0 && editAllowed && (existingTypes.size < 2) && (
               <div className="flex flex-wrap gap-3">
                 {!existingTypes.has('product') && (
-                  <Button variant="outline" onClick={() => handleCreate('product')} disabled={creating}>
+                  <Button onClick={() => handleCreate('product')} disabled={creating}>
                     <Plus className="h-4 w-4" />
                     {t('templates.createProduct')}
                   </Button>
                 )}
                 {!existingTypes.has('category') && (
-                  <Button variant="outline" onClick={() => handleCreate('category')} disabled={creating}>
+                  <Button onClick={() => handleCreate('category')} disabled={creating}>
                     <Plus className="h-4 w-4" />
                     {t('templates.createCategory')}
                   </Button>
                 )}
-              </div>
-            )}
-
-            {templates.length === 0 && !editAllowed && (
-              <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-slate-200 py-12 text-center">
-                <Layers className="h-10 w-10 text-slate-300" />
-                <p className="text-sm text-slate-500">{t('templates.empty')}</p>
               </div>
             )}
           </div>
