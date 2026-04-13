@@ -81,6 +81,7 @@
     "appointments": "Citas",
     "settings": "Configuración",
     "more": "Más",
+    "templates": "Plantillas",
     "addWorkspace": "Agregar workspace",
     "upgradePro": "Mejorar a Pro",
     "upgradeProSubtitle": "Desbloquea workspaces ilimitados y más funciones"
@@ -242,6 +243,76 @@
       "blockCreated": "Bloque agregado",
       "blockSaved": "Bloque guardado",
       "blockDeleted": "Bloque eliminado"
+    }
+  },
+  "templates": {
+    "title": "Plantillas de página",
+    "subtitle": "Definí layouts reutilizables para páginas de productos y categorías",
+    "empty": "No hay plantillas aún",
+    "inactive": "Inactiva",
+    "blocksCount": "bloque(s)",
+    "createProduct": "Crear plantilla de producto",
+    "createCategory": "Crear plantilla de categoría",
+    "entityTypes": {
+      "product": "Producto",
+      "category": "Categoría"
+    },
+    "defaults": {
+      "productName": "Detalle de producto",
+      "categoryName": "Listado de categoría"
+    },
+    "editor": {
+      "back": "Volver a plantillas",
+      "name": "Nombre de la plantilla",
+      "active": "Activa",
+      "blocks": "Bloques de la plantilla"
+    },
+    "blocks": {
+      "add": "Agregar bloque",
+      "empty": "No hay bloques. Agregá bloques para definir el layout de la plantilla.",
+      "editTitle": "Editar bloque {{type}}",
+      "newTitle": "Nuevo bloque {{type}}",
+      "editDescription": "Usá {{variables}} para insertar datos dinámicos de la entidad.",
+      "confirmDeleteTitle": "Eliminar bloque",
+      "confirmDeleteDescription": "¿Quitar este bloque de la plantilla?",
+      "types": {
+        "text": "Texto",
+        "image": "Imagen",
+        "hero": "Hero",
+        "gallery": "Galería",
+        "product_info": "Info de producto",
+        "product_gallery": "Galería de producto",
+        "product_list": "Listado de productos"
+      },
+      "fields": {
+        "title": "Título",
+        "body": "Cuerpo",
+        "image": "Imagen",
+        "alt": "Texto alternativo",
+        "galleryImages": "URLs de imágenes o {{product.images}}",
+        "productInfoFields": "Campos a mostrar",
+        "productInfoHint": "Separados por coma: price, stock, category",
+        "layout": "Layout",
+        "mode": "Modo",
+        "limit": "Límite"
+      }
+    },
+    "variablePicker": {
+      "title": "Variables disponibles",
+      "hint": "Hacé click en una variable para insertarla en el campo activo"
+    },
+    "toasts": {
+      "created": "Plantilla creada",
+      "saved": "Plantilla guardada",
+      "activated": "Plantilla activada",
+      "deactivated": "Plantilla desactivada",
+      "blockCreated": "Bloque agregado",
+      "blockSaved": "Bloque guardado",
+      "blockDeleted": "Bloque eliminado",
+      "reordered": "Orden actualizado"
+    },
+    "errors": {
+      "save": "No se pudieron guardar los cambios"
     }
   }
 }

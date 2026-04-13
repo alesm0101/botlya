@@ -81,6 +81,7 @@
     "appointments": "Appointments",
     "settings": "Settings",
     "more": "More",
+    "templates": "Templates",
     "addWorkspace": "Add workspace",
     "upgradePro": "Upgrade to Pro",
     "upgradeProSubtitle": "Unlock unlimited workspaces & features"
@@ -242,6 +243,76 @@
       "blockCreated": "Block added",
       "blockSaved": "Block saved",
       "blockDeleted": "Block deleted"
+    }
+  },
+  "templates": {
+    "title": "Page Templates",
+    "subtitle": "Define reusable layouts for product and category pages",
+    "empty": "No templates yet",
+    "inactive": "Inactive",
+    "blocksCount": "block(s)",
+    "createProduct": "Create product template",
+    "createCategory": "Create category template",
+    "entityTypes": {
+      "product": "Product",
+      "category": "Category"
+    },
+    "defaults": {
+      "productName": "Product Detail",
+      "categoryName": "Category Listing"
+    },
+    "editor": {
+      "back": "Back to templates",
+      "name": "Template name",
+      "active": "Active",
+      "blocks": "Template blocks"
+    },
+    "blocks": {
+      "add": "Add block",
+      "empty": "No blocks yet. Add blocks to define the template layout.",
+      "editTitle": "Edit {{type}} block",
+      "newTitle": "New {{type}} block",
+      "editDescription": "Use {{variables}} to insert dynamic data from the entity.",
+      "confirmDeleteTitle": "Delete block",
+      "confirmDeleteDescription": "Remove this block from the template?",
+      "types": {
+        "text": "Text",
+        "image": "Image",
+        "hero": "Hero",
+        "gallery": "Gallery",
+        "product_info": "Product Info",
+        "product_gallery": "Product Gallery",
+        "product_list": "Product List"
+      },
+      "fields": {
+        "title": "Title",
+        "body": "Body",
+        "image": "Image",
+        "alt": "Alt text",
+        "galleryImages": "Image URLs or {{product.images}}",
+        "productInfoFields": "Fields to display",
+        "productInfoHint": "Comma-separated: price, stock, category",
+        "layout": "Layout",
+        "mode": "Mode",
+        "limit": "Limit"
+      }
+    },
+    "variablePicker": {
+      "title": "Available variables",
+      "hint": "Click a variable to insert it into the active field"
+    },
+    "toasts": {
+      "created": "Template created",
+      "saved": "Template saved",
+      "activated": "Template activated",
+      "deactivated": "Template deactivated",
+      "blockCreated": "Block added",
+      "blockSaved": "Block saved",
+      "blockDeleted": "Block deleted",
+      "reordered": "Order updated"
+    },
+    "errors": {
+      "save": "Could not save changes"
     }
   }
 }

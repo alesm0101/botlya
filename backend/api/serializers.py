@@ -3,7 +3,7 @@ from rest_framework import serializers
 from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory
 from bookings.models import Appointment, Availability, AvailabilityOverride, Service
-from pages.models import Page, PageBlock
+from pages.models import Page, PageBlock, PageTemplate, PageTemplateBlock
 from products.models import Category, Product, ProductImage
 from tenants.models import Workspace
 
@@ -22,7 +22,7 @@ class WorkspaceSerializer(serializers.ModelSerializer):
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = ["id", "workspace", "name", "slug", "created_at", "updated_at"]
+        fields = ["id", "workspace", "name", "slug", "custom_page", "created_at", "updated_at"]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
 
 
@@ -40,7 +40,7 @@ class ProductSerializer(serializers.ModelSerializer):
         model = Product
         fields = [
             "id", "workspace", "category", "name", "slug", "price", "stock",
-            "description", "active", "images", "created_at", "updated_at",
+            "description", "active", "custom_page", "images", "created_at", "updated_at",
         ]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
 
@@ -65,6 +65,42 @@ class PageSerializer(serializers.ModelSerializer):
             "created_at", "updated_at", "deleted_at",
         ]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at", "deleted_at"]
+
+
+# Page Templates
+
+class PageTemplateBlockSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PageTemplateBlock
+        fields = ["id", "block_type", "content", "image", "order", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class PageTemplateSerializer(serializers.ModelSerializer):
+    blocks = PageTemplateBlockSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = PageTemplate
+        fields = [
+            "id", "workspace", "name", "entity_type", "active", "blocks",
+            "created_at", "updated_at", "deleted_at",
+        ]
+        read_only_fields = ["workspace", "created_at", "updated_at", "deleted_at"]
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        workspace = getattr(request, "workspace", None) if request else None
+        if workspace is None:
+            return attrs
+        entity_type = attrs.get("entity_type", getattr(self.instance, "entity_type", None))
+        qs = PageTemplate.objects.filter(workspace=workspace, entity_type=entity_type)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError(
+                {"entity_type": "A template for this entity type already exists in this workspace."}
+            )
+        return attrs
 
 
 # Blog

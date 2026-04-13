@@ -12,6 +12,8 @@ from .viewsets import (
     AvailabilityViewSet,
     CategoryViewSet,
     PageBlockViewSet,
+    PageTemplateBlockViewSet,
+    PageTemplateViewSet,
     PageViewSet,
     PlanViewSet,
     PostCategoryViewSet,
@@ -54,6 +56,13 @@ billing_router.register("api-keys", APIKeyViewSet, basename="api-key")
 workspaces_router = DefaultRouter()
 workspaces_router.register("", WorkspaceViewSet, basename="workspace")
 
+# Page Templates
+templates_router = DefaultRouter()
+templates_router.register("", PageTemplateViewSet, basename="template")
+
+templates_nested_router = NestedDefaultRouter(templates_router, "", lookup="template")
+templates_nested_router.register("blocks", PageTemplateBlockViewSet, basename="template-block")
+
 # Bookings
 bookings_router = DefaultRouter()
 bookings_router.register("services", ServiceViewSet, basename="service")
@@ -80,6 +89,9 @@ urlpatterns = [
     path("bookings/", include(bookings_nested_router.urls)),
     # Workspaces
     path("workspaces/", include(workspaces_router.urls)),
+    # Page Templates
+    path("templates/", include(templates_router.urls)),
+    path("templates/", include(templates_nested_router.urls)),
     # Auth
     path("auth/login/", auth_views.login_view, name="auth-login"),
 path("auth/logout/", auth_views.logout_view, name="auth-logout"),

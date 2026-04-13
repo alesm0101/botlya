@@ -10,6 +10,8 @@ import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { PagesLayout } from '@/pages/pages/PagesLayout'
 import { PagesEmptyState } from '@/pages/pages/PagesEmptyState'
 import { PageEditorPage } from '@/pages/pages/PageEditorPage'
+import { TemplatesPage } from '@/pages/settings/TemplatesPage'
+import { TemplateEditorPage } from '@/pages/settings/TemplateEditorPage'
 
 export function AppRouter() {
   return (
@@ -36,6 +38,8 @@ export function AppRouter() {
             <Route path="/bookings/services" element={<PlaceholderPage />} />
             <Route path="/bookings/appointments" element={<PlaceholderPage />} />
             <Route path="/settings" element={<PlaceholderPage />} />
+            <Route path="/settings/templates" element={<TemplatesPage />} />
+            <Route path="/settings/templates/:id" element={<TemplateEditorPage />} />
           </Route>
         </Route>
       </Routes>

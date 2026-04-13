@@ -38,6 +38,59 @@ class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
         super().save(*args, **kwargs)
 
 
+class PageTemplate(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
+    """
+    A reusable page layout for products or categories. Template blocks use
+    variable placeholders like {{product.name}} that are resolved at render time.
+    """
+
+    ENTITY_TYPE_CHOICES = [
+        ("product", "Product"),
+        ("category", "Category"),
+    ]
+
+    name = models.CharField(max_length=255)
+    entity_type = models.CharField(max_length=20, choices=ENTITY_TYPE_CHOICES)
+    active = models.BooleanField(default=True)
+
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
+
+    class Meta:
+        ordering = ["name"]
+        unique_together = ["workspace", "entity_type"]
+
+    def __str__(self):
+        return f"{self.name} ({self.get_entity_type_display()})"
+
+
+TEMPLATE_BLOCK_TYPE_CHOICES = [
+    ("text", "Text"),
+    ("image", "Image"),
+    ("hero", "Hero"),
+    ("gallery", "Gallery"),
+    ("product_info", "Product Info"),
+    ("product_gallery", "Product Gallery"),
+    ("product_list", "Product List"),
+]
+
+
+class PageTemplateBlock(TimeStampedMixin):
+    template = models.ForeignKey(
+        PageTemplate, on_delete=models.CASCADE, related_name="blocks"
+    )
+    block_type = models.CharField(max_length=20, choices=TEMPLATE_BLOCK_TYPE_CHOICES)
+    content = models.JSONField(default=dict, blank=True)
+    image = models.ImageField(upload_to="templates/blocks/", blank=True)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order"]
+
+    def __str__(self):
+        return f"{self.template.name} - {self.get_block_type_display()} ({self.order})"
+
+
 class PageBlock(TimeStampedMixin):
     BLOCK_TYPE_CHOICES = [
         ("text", "Text"),

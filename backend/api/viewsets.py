@@ -11,7 +11,8 @@ from bookings.models import Appointment, Availability, AvailabilityOverride, Ser
 from bookings.slots import get_available_slots
 from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
-from pages.models import Page, PageBlock
+from pages.models import Page, PageBlock, PageTemplate, PageTemplateBlock
+from pages.template_resolver import resolve_template
 from products.models import Category, Product, ProductImage
 from tenants.models import Workspace
 
@@ -23,6 +24,8 @@ from .serializers import (
     CategorySerializer,
     PageBlockSerializer,
     PageSerializer,
+    PageTemplateBlockSerializer,
+    PageTemplateSerializer,
     PlanSerializer,
     PostCategorySerializer,
     PostSerializer,
@@ -174,6 +177,73 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
                 filters["workspace_id"] = workspace_id
         page = Page.objects.get(**filters)
         serializer.save(page=page)
+
+
+# Page Templates
+
+class PageTemplateViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
+    queryset = PageTemplate.objects.all()
+    serializer_class = PageTemplateSerializer
+
+    def perform_destroy(self, instance):
+        instance.soft_delete()
+
+    @action(methods=["get"], detail=True)
+    def preview(self, request, pk=None):
+        """Preview a template resolved with a real entity's data."""
+        template = self.get_object()
+        entity_id = request.query_params.get("entity_id")
+        if not entity_id:
+            return Response(
+                {"detail": "entity_id query parameter is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        workspace = getattr(request, "workspace", None)
+        try:
+            if template.entity_type == "product":
+                filters = {"pk": entity_id}
+                if workspace:
+                    filters["workspace"] = workspace
+                entity = Product.objects.get(**filters)
+            elif template.entity_type == "category":
+                filters = {"pk": entity_id}
+                if workspace:
+                    filters["workspace"] = workspace
+                entity = Category.objects.get(**filters)
+            else:
+                return Response(
+                    {"detail": f"Unknown entity type: {template.entity_type}"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        except (Product.DoesNotExist, Category.DoesNotExist):
+            return Response(
+                {"detail": "Entity not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        blocks = resolve_template(template, entity)
+        return Response({"entity_type": template.entity_type, "entity_id": int(entity_id), "blocks": blocks})
+
+
+class PageTemplateBlockViewSet(TenantPermissionMixin, ModelViewSet):
+    serializer_class = PageTemplateBlockSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = PageTemplateBlock.objects.filter(template_id=self.kwargs["template_pk"])
+        workspace = getattr(self.request, "workspace", None)
+        if workspace is not None:
+            return qs.filter(template__workspace=workspace)
+        if self.request.user and self.request.user.is_staff:
+            return qs
+        return qs.none()
+
+    def perform_create(self, serializer):
+        workspace = getattr(self.request, "workspace", None)
+        filters = {"pk": self.kwargs["template_pk"]}
+        if workspace is not None:
+            filters["workspace"] = workspace
+        template = PageTemplate.objects.get(**filters)
+        serializer.save(template=template)
 
 
 # Blog

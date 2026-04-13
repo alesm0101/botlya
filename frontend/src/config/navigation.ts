@@ -58,7 +58,15 @@ export const contentItems: NavItem[] = [
 ]
 
 export const systemItems: NavItem[] = [
-  { id: 'settings', labelKey: 'nav.settings', icon: Settings, path: '/settings' },
+  {
+    id: 'settings',
+    labelKey: 'nav.settings',
+    icon: Settings,
+    path: '/settings',
+    children: [
+      { id: 'settings-templates', labelKey: 'nav.templates', path: '/settings/templates' },
+    ],
+  },
 ]
 
 export const allItems: NavItem[] = [...contentItems, ...systemItems]

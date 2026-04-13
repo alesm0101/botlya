@@ -7,6 +7,10 @@ from core.mixins import TimeStampedMixin, WorkspaceMixin
 class Category(WorkspaceMixin, TimeStampedMixin):
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
+    custom_page = models.OneToOneField(
+        "pages.Page", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="category",
+    )
 
     class Meta:
         verbose_name_plural = "categories"
@@ -28,6 +32,10 @@ class Product(WorkspaceMixin, TimeStampedMixin):
     )
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
+    custom_page = models.OneToOneField(
+        "pages.Page", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="product",
+    )
     price = models.DecimalField(max_digits=10, decimal_places=2)
     stock = models.IntegerField(default=0)
     description = models.TextField(blank=True)
