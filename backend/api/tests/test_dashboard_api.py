@@ -41,15 +41,19 @@ class DashboardStatsAPITests(TestCase):
         )
 
         # Workspace A content
-        Product.objects.create(workspace=self.workspace_a, name="P1", price=10)
-        Product.objects.create(workspace=self.workspace_a, name="P2", price=20)
-        Page.objects.create(workspace=self.workspace_a, title="Home")
+        Product.objects.create(workspace=self.workspace_a, name="P1", price=10, active=True)
+        Product.objects.create(workspace=self.workspace_a, name="P2", price=20, active=False)
+        Page.objects.create(workspace=self.workspace_a, title="Home", active=True)
+        Page.objects.create(workspace=self.workspace_a, title="Draft", active=False)
 
         Post.objects.create(
             workspace=self.workspace_a, title="Published", content="x", status="published"
         )
         Post.objects.create(
             workspace=self.workspace_a, title="Draft", content="x", status="draft"
+        )
+        Post.objects.create(
+            workspace=self.workspace_a, title="Scheduled", content="x", status="scheduled"
         )
 
         service_a = Service.objects.create(
@@ -59,7 +63,7 @@ class DashboardStatsAPITests(TestCase):
         Appointment.objects.create(
             workspace=self.workspace_a,
             service=service_a,
-            customer_name="John",
+            customer_name="Future",
             starts_at=now + timedelta(days=1),
             ends_at=now + timedelta(days=1, minutes=30),
             status="confirmed",
@@ -82,8 +86,8 @@ class DashboardStatsAPITests(TestCase):
         )
 
         # Workspace B content (should not leak)
-        Product.objects.create(workspace=self.workspace_b, name="Other", price=5)
-        Page.objects.create(workspace=self.workspace_b, title="Other")
+        Product.objects.create(workspace=self.workspace_b, name="Other", price=5, active=True)
+        Page.objects.create(workspace=self.workspace_b, title="Other", active=True)
         Post.objects.create(
             workspace=self.workspace_b, title="Other", content="x", status="published"
         )
@@ -101,23 +105,41 @@ class DashboardStatsAPITests(TestCase):
         res = self.client.get("/api/dashboard/stats/")
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_returns_workspace_scoped_counts(self):
+    def test_returns_workspace_scoped_breakdowns(self):
         self.login(self.user_a)
         res = self.client.get("/api/dashboard/stats/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         body = res.json()
-        self.assertEqual(body["total_products"], 2)
-        self.assertEqual(body["total_pages"], 1)
-        self.assertEqual(body["published_posts"], 1)
-        # Only the future confirmed appointment counts
-        self.assertEqual(body["upcoming_appointments"], 1)
+        self.assertEqual(body["products"], {"published": 1, "draft": 1})
+        self.assertEqual(body["pages"], {"published": 1, "draft": 1})
+        # Posts: 1 published, draft+scheduled = 2
+        self.assertEqual(body["posts"], {"published": 1, "draft": 2})
+        # Appointments: 1 upcoming confirmed, 1 pending
+        self.assertEqual(body["appointments"], {"published": 1, "draft": 1})
 
     def test_workspace_isolation(self):
         self.login(self.user_b)
         res = self.client.get("/api/dashboard/stats/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         body = res.json()
-        self.assertEqual(body["total_products"], 1)
-        self.assertEqual(body["total_pages"], 1)
-        self.assertEqual(body["published_posts"], 1)
-        self.assertEqual(body["upcoming_appointments"], 0)
+        self.assertEqual(body["products"], {"published": 1, "draft": 0})
+        self.assertEqual(body["pages"], {"published": 1, "draft": 0})
+        self.assertEqual(body["posts"], {"published": 1, "draft": 0})
+        self.assertEqual(body["appointments"], {"published": 0, "draft": 0})
+
+    def test_recent_activity_returns_workspace_items(self):
+        self.login(self.user_a)
+        res = self.client.get("/api/dashboard/stats/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        activity = res.json()["recent_activity"]
+        self.assertGreater(len(activity), 0)
+        # Only items from workspace A — workspace B's "Other" never appears
+        titles = {item["title"] for item in activity}
+        self.assertNotIn("Other", titles)
+        # All activity types present in the response are valid
+        valid_types = {"page", "product", "post", "appointment"}
+        types = {item["type"] for item in activity}
+        self.assertTrue(types.issubset(valid_types))
+        # Sorted by created_at desc
+        timestamps = [item["created_at"] for item in activity]
+        self.assertEqual(timestamps, sorted(timestamps, reverse=True))

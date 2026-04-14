@@ -111,26 +111,42 @@
     "emptyMessage": "Your dashboard is ready. Content will be added in upcoming updates.",
     "navPlaceholder": "Navigation items coming soon",
     "stats": {
-      "totalProducts": "Total Products",
-      "totalPages": "Total Pages",
-      "publishedPosts": "Published Posts",
-      "upcomingAppointments": "Upcoming Appointments"
+      "products": "Products",
+      "pages": "Pages",
+      "posts": "Blog Posts",
+      "appointments": "Appointments",
+      "pills": {
+        "active": "Active",
+        "published": "Published",
+        "upcoming": "Upcoming"
+      },
+      "drafts": {
+        "inactive_one": "{{count}} inactive",
+        "inactive_other": "{{count}} inactive",
+        "draft_one": "{{count}} draft / scheduled",
+        "draft_other": "{{count}} drafts / scheduled",
+        "pending_one": "{{count}} pending",
+        "pending_other": "{{count}} pending"
+      }
     },
     "recentActivity": {
       "title": "Recent Activity",
-      "items": [
-        "Product \"Wireless Headphones\" was updated",
-        "Blog post \"Getting Started\" was published",
-        "New appointment booked for next week",
-        "Page \"About Us\" was created"
-      ],
-      "times": ["2h ago", "5h ago", "1d ago", "2d ago"]
+      "empty": "No recent activity yet.",
+      "justNow": "just now",
+      "minutesAgo": "{{n}}m ago",
+      "hoursAgo": "{{n}}h ago",
+      "daysAgo": "{{n}}d ago",
+      "lines": {
+        "page": "Page \"{{title}}\" was created",
+        "product": "Product \"{{title}}\" was created",
+        "post": "Blog post \"{{title}}\" was created",
+        "appointment": "New appointment: {{title}}"
+      }
     },
     "quickActions": {
       "title": "Quick Actions",
       "newProduct": "New Product",
       "newPage": "New Page",
-      "newPost": "New Post",
       "newService": "New Service"
     }
   },

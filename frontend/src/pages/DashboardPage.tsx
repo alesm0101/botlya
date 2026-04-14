@@ -10,15 +10,24 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth'
+import { useWorkspaceStore } from '@/stores/workspace'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getDashboardStats, type DashboardStats } from '@/lib/dashboard'
+import {
+  getDashboardStats,
+  type ActivityType,
+  type DashboardStats,
+} from '@/lib/dashboard'
+
+type StatKey = 'products' | 'pages' | 'posts' | 'appointments'
 
 interface StatConfig {
-  key: keyof DashboardStats
+  key: StatKey
   labelKey: string
+  pillKey: string
+  draftKey: string
   icon: LucideIcon
   iconBg: string
   iconColor: string
@@ -26,29 +35,37 @@ interface StatConfig {
 
 const STATS: StatConfig[] = [
   {
-    key: 'total_products',
-    labelKey: 'dashboard.stats.totalProducts',
+    key: 'products',
+    labelKey: 'dashboard.stats.products',
+    pillKey: 'dashboard.stats.pills.active',
+    draftKey: 'dashboard.stats.drafts.inactive',
     icon: Package,
     iconBg: 'bg-indigo-50',
     iconColor: 'text-indigo-500',
   },
   {
-    key: 'total_pages',
-    labelKey: 'dashboard.stats.totalPages',
+    key: 'pages',
+    labelKey: 'dashboard.stats.pages',
+    pillKey: 'dashboard.stats.pills.active',
+    draftKey: 'dashboard.stats.drafts.inactive',
     icon: FileText,
     iconBg: 'bg-emerald-50',
     iconColor: 'text-emerald-500',
   },
   {
-    key: 'published_posts',
-    labelKey: 'dashboard.stats.publishedPosts',
+    key: 'posts',
+    labelKey: 'dashboard.stats.posts',
+    pillKey: 'dashboard.stats.pills.published',
+    draftKey: 'dashboard.stats.drafts.draft',
     icon: PenLine,
     iconBg: 'bg-amber-50',
     iconColor: 'text-amber-500',
   },
   {
-    key: 'upcoming_appointments',
-    labelKey: 'dashboard.stats.upcomingAppointments',
+    key: 'appointments',
+    labelKey: 'dashboard.stats.appointments',
+    pillKey: 'dashboard.stats.pills.upcoming',
+    draftKey: 'dashboard.stats.drafts.pending',
     icon: Calendar,
     iconBg: 'bg-sky-50',
     iconColor: 'text-sky-500',
@@ -63,34 +80,55 @@ interface QuickAction {
 const QUICK_ACTIONS: QuickAction[] = [
   { labelKey: 'dashboard.quickActions.newProduct', to: '/products/new' },
   { labelKey: 'dashboard.quickActions.newPage', to: '/pages/new' },
-  { labelKey: 'dashboard.quickActions.newPost', to: '/blog/posts/new' },
   { labelKey: 'dashboard.quickActions.newService', to: '/bookings/services/new' },
 ]
 
-// Static sample activity — replace with real feed in a future ticket.
-const ACTIVITY_DOTS = ['bg-indigo-500', 'bg-emerald-500', 'bg-amber-500', 'bg-sky-500']
+const ACTIVITY_DOT: Record<ActivityType, string> = {
+  page: 'bg-emerald-500',
+  product: 'bg-indigo-500',
+  post: 'bg-amber-500',
+  appointment: 'bg-sky-500',
+}
+
+function formatRelative(iso: string, t: (k: string, o?: Record<string, unknown>) => string) {
+  const diff = Date.now() - new Date(iso).getTime()
+  const minutes = Math.floor(diff / 60_000)
+  if (minutes < 1) return t('dashboard.recentActivity.justNow')
+  if (minutes < 60) return t('dashboard.recentActivity.minutesAgo', { n: minutes })
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return t('dashboard.recentActivity.hoursAgo', { n: hours })
+  const days = Math.floor(hours / 24)
+  return t('dashboard.recentActivity.daysAgo', { n: days })
+}
 
 export function DashboardPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
+  const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
 
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    let cancelled = false
+    setLoading(true)
     getDashboardStats()
-      .then(setStats)
-      .catch(() => setStats(null))
-      .finally(() => setLoading(false))
-  }, [])
+      .then((data) => {
+        if (!cancelled) setStats(data)
+      })
+      .catch(() => {
+        if (!cancelled) setStats(null)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeWorkspaceId])
 
-  const activityItems = [
-    t('dashboard.recentActivity.items.0'),
-    t('dashboard.recentActivity.items.1'),
-    t('dashboard.recentActivity.items.2'),
-    t('dashboard.recentActivity.items.3'),
-  ]
+  const activity = stats?.recent_activity ?? []
 
   return (
     <div>
@@ -103,24 +141,43 @@ export function DashboardPage() {
           <p className="text-sm text-slate-500">{t('dashboard.welcomeSubtitle')}</p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div
+          className="grid gap-4"
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}
+        >
           {STATS.map((stat) => {
             const Icon = stat.icon
+            const entry = stats?.[stat.key]
             return (
-              <Card key={stat.key} className="gap-3 p-5">
-                <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg ${stat.iconBg}`}
-                >
-                  <Icon className={`h-5 w-5 ${stat.iconColor}`} />
+              <Card key={stat.key} className="gap-2 p-5">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${stat.iconBg}`}
+                  >
+                    <Icon className={`h-5 w-5 ${stat.iconColor}`} />
+                  </div>
+                  <span className="text-sm font-medium text-slate-700">{t(stat.labelKey)}</span>
                 </div>
                 {loading ? (
-                  <Skeleton className="h-8 w-16" />
+                  <Skeleton className="mt-2 h-8 w-16" />
                 ) : (
-                  <span className="text-3xl font-semibold text-slate-900">
-                    {stats?.[stat.key] ?? 0}
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="text-3xl font-semibold text-slate-900">
+                      {entry?.published ?? 0}
+                    </span>
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                      {t(stat.pillKey)}
+                    </span>
+                  </div>
+                )}
+                <div className="my-1 border-t border-slate-100" />
+                {loading ? (
+                  <Skeleton className="h-3 w-24" />
+                ) : (
+                  <span className="text-xs text-slate-500">
+                    {t(stat.draftKey, { count: entry?.draft ?? 0 })}
                   </span>
                 )}
-                <span className="text-sm text-slate-500">{t(stat.labelKey)}</span>
               </Card>
             )
           })}
@@ -131,17 +188,32 @@ export function DashboardPage() {
             <h2 className="text-base font-semibold text-slate-900">
               {t('dashboard.recentActivity.title')}
             </h2>
-            <ul className="flex flex-col gap-3">
-              {activityItems.map((item, idx) => (
-                <li key={idx} className="flex items-center gap-3 text-sm text-slate-700">
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${ACTIVITY_DOTS[idx]}`} />
-                  <span className="flex-1">{item}</span>
-                  <span className="text-xs text-slate-400">
-                    {t(`dashboard.recentActivity.times.${idx}`)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            {loading ? (
+              <div className="flex flex-col gap-3">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-3/4" />
+              </div>
+            ) : activity.length === 0 ? (
+              <p className="text-sm text-slate-500">{t('dashboard.recentActivity.empty')}</p>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {activity.map((item, idx) => (
+                  <li
+                    key={`${item.type}-${idx}-${item.created_at}`}
+                    className="flex items-center gap-3 text-sm text-slate-700"
+                  >
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${ACTIVITY_DOT[item.type]}`} />
+                    <span className="flex-1 truncate">
+                      {t(`dashboard.recentActivity.lines.${item.type}`, { title: item.title })}
+                    </span>
+                    <span className="shrink-0 text-xs text-slate-400">
+                      {formatRelative(item.created_at, t)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
 
           <Card className="gap-3 p-6">

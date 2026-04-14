@@ -111,26 +111,42 @@
     "emptyMessage": "Tu panel está listo. El contenido se añadirá en próximas actualizaciones.",
     "navPlaceholder": "Elementos de navegación próximamente",
     "stats": {
-      "totalProducts": "Total de productos",
-      "totalPages": "Total de páginas",
-      "publishedPosts": "Publicaciones publicadas",
-      "upcomingAppointments": "Próximas citas"
+      "products": "Productos",
+      "pages": "Páginas",
+      "posts": "Entradas del blog",
+      "appointments": "Citas",
+      "pills": {
+        "active": "Activos",
+        "published": "Publicadas",
+        "upcoming": "Próximas"
+      },
+      "drafts": {
+        "inactive_one": "{{count}} inactivo",
+        "inactive_other": "{{count}} inactivos",
+        "draft_one": "{{count}} borrador / programado",
+        "draft_other": "{{count}} borradores / programados",
+        "pending_one": "{{count}} pendiente",
+        "pending_other": "{{count}} pendientes"
+      }
     },
     "recentActivity": {
       "title": "Actividad reciente",
-      "items": [
-        "Se actualizó el producto \"Auriculares inalámbricos\"",
-        "Se publicó la entrada \"Primeros pasos\"",
-        "Nueva cita reservada para la próxima semana",
-        "Se creó la página \"Sobre nosotros\""
-      ],
-      "times": ["hace 2h", "hace 5h", "hace 1d", "hace 2d"]
+      "empty": "Aún no hay actividad reciente.",
+      "justNow": "ahora mismo",
+      "minutesAgo": "hace {{n}}m",
+      "hoursAgo": "hace {{n}}h",
+      "daysAgo": "hace {{n}}d",
+      "lines": {
+        "page": "Se creó la página \"{{title}}\"",
+        "product": "Se creó el producto \"{{title}}\"",
+        "post": "Se creó la entrada \"{{title}}\"",
+        "appointment": "Nueva cita: {{title}}"
+      }
     },
     "quickActions": {
       "title": "Acciones rápidas",
       "newProduct": "Nuevo producto",
       "newPage": "Nueva página",
-      "newPost": "Nueva entrada",
       "newService": "Nuevo servicio"
     }
   },

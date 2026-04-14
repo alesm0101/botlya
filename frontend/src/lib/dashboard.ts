@@ -1,10 +1,24 @@
 import { apiFetch } from './api'
 
+export type ActivityType = 'page' | 'product' | 'post' | 'appointment'
+
+export interface ActivityItem {
+  type: ActivityType
+  title: string
+  created_at: string
+}
+
+export interface StatEntry {
+  published: number
+  draft: number
+}
+
 export interface DashboardStats {
-  total_products: number
-  total_pages: number
-  published_posts: number
-  upcoming_appointments: number
+  products: StatEntry
+  pages: StatEntry
+  posts: StatEntry
+  appointments: StatEntry
+  recent_activity: ActivityItem[]
 }
 
 export async function getDashboardStats(): Promise<DashboardStats> {
