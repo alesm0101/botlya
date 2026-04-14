@@ -106,8 +106,49 @@
   },
   "dashboard": {
     "welcome": "Welcome",
+    "welcomeBack": "Welcome back, {{name}}",
+    "welcomeSubtitle": "Here's what's happening with your store today.",
     "emptyMessage": "Your dashboard is ready. Content will be added in upcoming updates.",
-    "navPlaceholder": "Navigation items coming soon"
+    "navPlaceholder": "Navigation items coming soon",
+    "stats": {
+      "products": "Products",
+      "pages": "Pages",
+      "posts": "Blog Posts",
+      "appointments": "Appointments",
+      "pills": {
+        "active": "Active",
+        "published": "Published",
+        "upcoming": "Upcoming"
+      },
+      "drafts": {
+        "inactive_one": "{{count}} inactive",
+        "inactive_other": "{{count}} inactive",
+        "draft_one": "{{count}} draft / scheduled",
+        "draft_other": "{{count}} drafts / scheduled",
+        "pending_one": "{{count}} pending",
+        "pending_other": "{{count}} pending"
+      }
+    },
+    "recentActivity": {
+      "title": "Recent Activity",
+      "empty": "No recent activity yet.",
+      "justNow": "just now",
+      "minutesAgo": "{{n}}m ago",
+      "hoursAgo": "{{n}}h ago",
+      "daysAgo": "{{n}}d ago",
+      "lines": {
+        "page": "Page \"{{title}}\" was created",
+        "product": "Product \"{{title}}\" was created",
+        "post": "Blog post \"{{title}}\" was created",
+        "appointment": "New appointment: {{title}}"
+      }
+    },
+    "quickActions": {
+      "title": "Quick Actions",
+      "newProduct": "New Product",
+      "newPage": "New Page",
+      "newService": "New Service"
+    }
   },
   "pages": {
     "title": "Pages",

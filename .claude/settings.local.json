@@ -51,7 +51,22 @@
       "Bash(pnpm dlx:*)",
       "Bash(pnpm build:*)",
       "Bash(git rm:*)",
-      "Bash(git reset:*)"
+      "Bash(git reset:*)",
+      "Bash(node:*)",
+      "Bash(pnpm run:*)",
+      "Bash(pnpm eslint:*)",
+      "Bash(pnpm remove:*)",
+      "Bash(pnpm list:*)",
+      "Bash(pnpm install:*)",
+      "Bash(xargs -I '{}' sh -c 'name=$\\(basename \"{}\" | sed \"s/\\\\.tsx*$//\"\\); if ! grep -rq \"from.*$name\\\\|import.*$name\" src --include=\"*.tsx\" --include=\"*.ts\" 2>/dev/null; then echo \"Possibly unused: {}\"; fi')",
+      "Bash(python manage.py test api.tests.test_pages_api.PageAPITest.test_list_pages_filtered_by_tenant -v 2)",
+      "Bash(python3 -c ':*)",
+      "Bash(grep -vE \"Warning|^$\")",
+      "Bash(curl -s http://localhost:8000/api/schema/)",
+      "Bash(grep -v \"imported\\\\|^$\")",
+      "Bash(pnpm tsc:*)",
+      "Bash(grep -E \"\\\\.\\(ts|js\\)$\")",
+      "Bash(pnpm exec:*)"
     ]
   }
 }

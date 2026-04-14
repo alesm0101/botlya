@@ -106,8 +106,49 @@
   },
   "dashboard": {
     "welcome": "Bienvenido",
+    "welcomeBack": "Bienvenido de nuevo, {{name}}",
+    "welcomeSubtitle": "Esto es lo que está pasando en tu tienda hoy.",
     "emptyMessage": "Tu panel está listo. El contenido se añadirá en próximas actualizaciones.",
-    "navPlaceholder": "Elementos de navegación próximamente"
+    "navPlaceholder": "Elementos de navegación próximamente",
+    "stats": {
+      "products": "Productos",
+      "pages": "Páginas",
+      "posts": "Entradas del blog",
+      "appointments": "Citas",
+      "pills": {
+        "active": "Activos",
+        "published": "Publicadas",
+        "upcoming": "Próximas"
+      },
+      "drafts": {
+        "inactive_one": "{{count}} inactivo",
+        "inactive_other": "{{count}} inactivos",
+        "draft_one": "{{count}} borrador / programado",
+        "draft_other": "{{count}} borradores / programados",
+        "pending_one": "{{count}} pendiente",
+        "pending_other": "{{count}} pendientes"
+      }
+    },
+    "recentActivity": {
+      "title": "Actividad reciente",
+      "empty": "Aún no hay actividad reciente.",
+      "justNow": "ahora mismo",
+      "minutesAgo": "hace {{n}}m",
+      "hoursAgo": "hace {{n}}h",
+      "daysAgo": "hace {{n}}d",
+      "lines": {
+        "page": "Se creó la página \"{{title}}\"",
+        "product": "Se creó el producto \"{{title}}\"",
+        "post": "Se creó la entrada \"{{title}}\"",
+        "appointment": "Nueva cita: {{title}}"
+      }
+    },
+    "quickActions": {
+      "title": "Acciones rápidas",
+      "newProduct": "Nuevo producto",
+      "newPage": "Nueva página",
+      "newService": "Nuevo servicio"
+    }
   },
   "pages": {
     "title": "Páginas",

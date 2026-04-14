@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AuthGuard } from '@/components/auth/AuthGuard'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { DashboardLayout } from '@/components/layout/DashboardLayout'
@@ -36,8 +36,10 @@ export function AppRouter() {
             <Route path="/bookings/services" element={<PlaceholderPage />} />
             <Route path="/bookings/appointments" element={<PlaceholderPage />} />
             <Route path="/settings" element={<PlaceholderPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   )
