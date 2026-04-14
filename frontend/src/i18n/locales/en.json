@@ -106,8 +106,33 @@
   },
   "dashboard": {
     "welcome": "Welcome",
+    "welcomeBack": "Welcome back, {{name}}",
+    "welcomeSubtitle": "Here's what's happening with your store today.",
     "emptyMessage": "Your dashboard is ready. Content will be added in upcoming updates.",
-    "navPlaceholder": "Navigation items coming soon"
+    "navPlaceholder": "Navigation items coming soon",
+    "stats": {
+      "totalProducts": "Total Products",
+      "totalPages": "Total Pages",
+      "publishedPosts": "Published Posts",
+      "upcomingAppointments": "Upcoming Appointments"
+    },
+    "recentActivity": {
+      "title": "Recent Activity",
+      "items": [
+        "Product \"Wireless Headphones\" was updated",
+        "Blog post \"Getting Started\" was published",
+        "New appointment booked for next week",
+        "Page \"About Us\" was created"
+      ],
+      "times": ["2h ago", "5h ago", "1d ago", "2d ago"]
+    },
+    "quickActions": {
+      "title": "Quick Actions",
+      "newProduct": "New Product",
+      "newPage": "New Page",
+      "newPost": "New Post",
+      "newService": "New Service"
+    }
   },
   "pages": {
     "title": "Pages",

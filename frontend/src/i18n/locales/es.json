@@ -106,8 +106,33 @@
   },
   "dashboard": {
     "welcome": "Bienvenido",
+    "welcomeBack": "Bienvenido de nuevo, {{name}}",
+    "welcomeSubtitle": "Esto es lo que está pasando en tu tienda hoy.",
     "emptyMessage": "Tu panel está listo. El contenido se añadirá en próximas actualizaciones.",
-    "navPlaceholder": "Elementos de navegación próximamente"
+    "navPlaceholder": "Elementos de navegación próximamente",
+    "stats": {
+      "totalProducts": "Total de productos",
+      "totalPages": "Total de páginas",
+      "publishedPosts": "Publicaciones publicadas",
+      "upcomingAppointments": "Próximas citas"
+    },
+    "recentActivity": {
+      "title": "Actividad reciente",
+      "items": [
+        "Se actualizó el producto \"Auriculares inalámbricos\"",
+        "Se publicó la entrada \"Primeros pasos\"",
+        "Nueva cita reservada para la próxima semana",
+        "Se creó la página \"Sobre nosotros\""
+      ],
+      "times": ["hace 2h", "hace 5h", "hace 1d", "hace 2d"]
+    },
+    "quickActions": {
+      "title": "Acciones rápidas",
+      "newProduct": "Nuevo producto",
+      "newPage": "Nueva página",
+      "newPost": "Nueva entrada",
+      "newService": "Nuevo servicio"
+    }
   },
   "pages": {
     "title": "Páginas",
