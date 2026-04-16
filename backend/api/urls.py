@@ -20,6 +20,8 @@ from .viewsets import (
     ProductImageViewSet,
     ProductViewSet,
     PublicBookingViewSet,
+    ServiceBlockViewSet,
+    ServiceCategoryViewSet,
     ServiceViewSet,
     SubscriptionViewSet,
     WorkspaceViewSet,
@@ -55,9 +57,17 @@ billing_router.register("api-keys", APIKeyViewSet, basename="api-key")
 workspaces_router = DefaultRouter()
 workspaces_router.register("", WorkspaceViewSet, basename="workspace")
 
+# Services
+services_router = DefaultRouter()
+services_router.register("categories", ServiceCategoryViewSet, basename="service-category")
+services_router.register("", ServiceViewSet, basename="service")
+
+services_nested_router = NestedDefaultRouter(services_router, "", lookup="service")
+services_nested_router.register("blocks", ServiceBlockViewSet, basename="service-block")
+
 # Bookings
 bookings_router = DefaultRouter()
-bookings_router.register("services", ServiceViewSet, basename="service")
+bookings_router.register("services", ServiceViewSet, basename="booking-service")
 bookings_router.register("appointments", AppointmentViewSet, basename="appointment")
 bookings_router.register("book", PublicBookingViewSet, basename="public-booking")
 
@@ -76,6 +86,9 @@ urlpatterns = [
     path("blog/", include(blog_router.urls)),
     # Billing
     path("billing/", include(billing_router.urls)),
+    # Services
+    path("services/", include(services_router.urls)),
+    path("services/", include(services_nested_router.urls)),
     # Bookings
     path("bookings/", include(bookings_router.urls)),
     path("bookings/", include(bookings_nested_router.urls)),

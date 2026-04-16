@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from django.test import TestCase
 
-from services.models import Service, ServiceCategory
+from services.models import Service, ServiceBlock, ServiceCategory
 from tenants.models import Tenant
 
 
@@ -105,3 +105,48 @@ class ServiceModelTest(TestCase):
         cat.delete()
         service.refresh_from_db()
         self.assertIsNone(service.category)
+
+
+class ServiceBlockModelTest(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
+        self.service = Service.objects.create(
+            workspace=self.workspace, name="Haircut", duration_minutes=30
+        )
+
+    def test_create_block(self):
+        block = ServiceBlock.objects.create(
+            service=self.service, block_type="hero", content={"title": "Welcome"}, order=0
+        )
+        self.assertEqual(block.block_type, "hero")
+        self.assertEqual(block.content, {"title": "Welcome"})
+        self.assertEqual(block.order, 0)
+
+    def test_str_representation(self):
+        block = ServiceBlock.objects.create(
+            service=self.service, block_type="text", order=1
+        )
+        self.assertEqual(str(block), "Haircut - Text (1)")
+
+    def test_blocks_ordered_by_order(self):
+        ServiceBlock.objects.create(service=self.service, block_type="text", order=2)
+        ServiceBlock.objects.create(service=self.service, block_type="hero", order=0)
+        ServiceBlock.objects.create(service=self.service, block_type="gallery", order=1)
+        blocks = list(self.service.blocks.values_list("block_type", flat=True))
+        self.assertEqual(blocks, ["hero", "gallery", "text"])
+
+    def test_cascade_delete(self):
+        ServiceBlock.objects.create(service=self.service, block_type="hero", order=0)
+        ServiceBlock.objects.create(service=self.service, block_type="text", order=1)
+        self.assertEqual(ServiceBlock.objects.count(), 2)
+        self.service.delete()
+        self.assertEqual(ServiceBlock.objects.count(), 0)
+
+    def test_all_block_types_valid(self):
+        valid_types = ["hero", "text", "gallery", "highlights", "booking_cta", "faq", "testimonials"]
+        for idx, bt in enumerate(valid_types):
+            block = ServiceBlock.objects.create(
+                service=self.service, block_type=bt, order=idx
+            )
+            self.assertEqual(block.block_type, bt)

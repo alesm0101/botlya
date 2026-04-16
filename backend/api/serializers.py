@@ -3,7 +3,7 @@ from rest_framework import serializers
 from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory
 from bookings.models import Appointment, Availability, AvailabilityOverride
-from services.models import Service
+from services.models import Service, ServiceBlock, ServiceCategory
 from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
 from tenants.models import Workspace
@@ -139,8 +139,23 @@ class AvailabilityOverrideSerializer(serializers.ModelSerializer):
         read_only_fields = ["created_at", "updated_at"]
 
 
+class ServiceCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ServiceCategory
+        fields = ["id", "workspace", "name", "slug", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
+
+
+class ServiceBlockSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ServiceBlock
+        fields = ["id", "block_type", "content", "image", "order", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
 class ServiceSerializer(serializers.ModelSerializer):
     availabilities = AvailabilitySerializer(many=True, read_only=True)
+    blocks = ServiceBlockSerializer(many=True, read_only=True)
 
     class Meta:
         model = Service
@@ -148,7 +163,7 @@ class ServiceSerializer(serializers.ModelSerializer):
             "id", "workspace", "category", "name", "slug", "description", "price",
             "duration_minutes", "buffer_minutes", "capacity", "status", "auto_confirm",
             "hero_image", "meta_title", "meta_description",
-            "availabilities", "created_at", "updated_at",
+            "availabilities", "blocks", "created_at", "updated_at",
         ]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
 

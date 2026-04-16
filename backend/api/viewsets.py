@@ -9,7 +9,7 @@ from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory
 from bookings.models import Appointment, Availability, AvailabilityOverride
 from bookings.slots import get_available_slots
-from services.models import Service
+from services.models import Service, ServiceBlock, ServiceCategory
 from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from pages.models import Page, PageBlock
@@ -28,6 +28,8 @@ from .serializers import (
     PostCategorySerializer,
     PostSerializer,
     PublicBookingSerializer,
+    ServiceBlockSerializer,
+    ServiceCategorySerializer,
     ServiceSerializer,
     ProductImageSerializer,
     ProductSerializer,
@@ -244,7 +246,13 @@ class APIKeyViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
 
-# Bookings
+# Services
+
+class ServiceCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
+    queryset = ServiceCategory.objects.all()
+    serializer_class = ServiceCategorySerializer
+    pagination_class = None
+
 
 class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Service.objects.all()
@@ -266,6 +274,30 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         slots = get_available_slots(service, date)
         return Response(slots)
 
+
+class ServiceBlockViewSet(TenantPermissionMixin, ModelViewSet):
+    serializer_class = ServiceBlockSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = ServiceBlock.objects.filter(service_id=self.kwargs["service_pk"])
+        workspace = getattr(self.request, "workspace", None)
+        if workspace is not None:
+            return qs.filter(service__workspace=workspace)
+        if self.request.user and self.request.user.is_staff:
+            return qs
+        return qs.none()
+
+    def perform_create(self, serializer):
+        workspace = getattr(self.request, "workspace", None)
+        filters = {"pk": self.kwargs["service_pk"]}
+        if workspace is not None:
+            filters["workspace"] = workspace
+        service = Service.objects.get(**filters)
+        serializer.save(service=service)
+
+
+# Bookings
 
 class AvailabilityViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = AvailabilitySerializer
