@@ -44,8 +44,12 @@ botlya/
 │   │   ├── models.py     # Page, PageBlock
 │   │   ├── admin.py      # Page admin with PageBlock inline
 │   │   └── tests/
+│   ├── services/         # Service catalog
+│   │   ├── models.py     # ServiceCategory, Service, ServiceBlock
+│   │   ├── admin.py      # Service admin with ServiceBlock inline
+│   │   └── tests/
 │   ├── bookings/         # Calendar and reservations
-│   │   ├── models.py     # Service, Availability, AvailabilityOverride, Appointment
+│   │   ├── models.py     # Availability, AvailabilityOverride, Appointment
 │   │   ├── slots.py      # Slot calculation logic
 │   │   ├── admin.py
 │   │   └── tests/
@@ -140,7 +144,8 @@ All sensitive and environment-specific values are read via `django-environ` from
 | `blog` | Implemented | Blog posts with categories, featured flag, and scheduled publishing |
 | `api` | Implemented | REST endpoints with DRF, drf-spectacular docs, nested routers |
 | `billing` | Implemented | Plans, subscriptions, API keys, rate limiting, plan limits |
-| `bookings` | Implemented | Calendar/reservations: services, availability, overrides, appointments, slot calculation |
+| `services` | Implemented | Service catalog: Service, ServiceCategory, ServiceBlock (block-based landing pages per service) |
+| `bookings` | Implemented | Calendar/reservations: availability, overrides, appointments, slot calculation |
 
 ## Decisions
 
@@ -193,3 +198,9 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Inter font from Google Fonts CDN | Replaced self-hosted Geist with Inter loaded via Google Fonts CDN link in `index.html` |
 | Prefer shadcn/ui over custom UI | Whenever a UI primitive (tooltip, dialog, dropdown, popover, sheet, etc.) is available in shadcn/ui, install it via `pnpm dlx shadcn@latest add <component>` and use it instead of building a custom one. Custom UI only when shadcn doesn't offer it. Reasons: accessibility, consistency, less surface to test |
 | react-hook-form + zod for all forms | Every form uses `react-hook-form` with a `zod` schema (via `@hookform/resolvers/zod`) and the shadcn `Form` component. No manual `useState` per field, no manual validation. Validation messages go through i18n. Provides typed inference, accessibility (ARIA), and consistent error rendering |
+| Service extracted from bookings to own app | Service is a catalog entity (name, price, duration, SEO, blocks). Bookings is operations (appointments, availability). Different domains, different evolution rates |
+| Unified status field (draft/active/archived) | Replaces boolean `active` on Product, Page, Service. Richer lifecycle states, consistent across all catalog entities |
+| ServiceBlock mirrors PageBlock | Block-based content system for service landing pages. Same pattern (JSONField + ImageField + order), 7 block types: hero, text, gallery, highlights, booking_cta, faq, testimonials |
+| Shared BlockRenderer/BlockEditor components | `frontend/src/components/blocks/` consumed by both Pages and Services. Parameterized by block type config and API callbacks |
+| Public API at /api/public/<tenant>/<workspace>/... | Tenant slug + workspace slug for unique resolution (workspace slug is not globally unique). No auth required, returns only active content |
+| ServiceCategory as separate model | Mirrors products.Category pattern. Hybrid admin: dedicated page + inline create in Service editor |
