@@ -284,5 +284,76 @@
       "blockSaved": "Block saved",
       "blockDeleted": "Block deleted"
     }
+  },
+  "services": {
+    "title": "Services",
+    "newService": "New service",
+    "empty": "No services yet. Create your first one.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "status": {
+      "draft": "Draft",
+      "active": "Active",
+      "archived": "Archived"
+    },
+    "fields": {
+      "name": "Name",
+      "price": "Price",
+      "description": "Description",
+      "duration": "Duration (min)",
+      "buffer": "Buffer (min)",
+      "capacity": "Capacity",
+      "metaTitle": "SEO title",
+      "metaDescription": "SEO description"
+    },
+    "editor": {
+      "newTitle": "New service",
+      "editTitle": "Edit service",
+      "back": "Back",
+      "saving": "Saving...",
+      "create": "Create service",
+      "save": "Save changes",
+      "tabs": {
+        "metadata": "Details",
+        "blocks": "Blocks"
+      }
+    },
+    "confirmDelete": {
+      "title": "Delete service",
+      "description": "This service and all its blocks will be permanently removed.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
+    },
+    "toasts": {
+      "created": "Service created",
+      "saved": "Service saved",
+      "deleted": "Service deleted",
+      "blockEditSoon": "Block editor coming soon"
+    },
+    "errors": {
+      "load": "Could not load services",
+      "save": "Could not save service",
+      "delete": "Could not delete service"
+    }
+  },
+  "blocks": {
+    "addBlock": "Add block",
+    "empty": "Empty block",
+    "confirmDelete": {
+      "title": "Delete block",
+      "description": "This block will be permanently removed.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
+    },
+    "toasts": {
+      "deleted": "Block deleted"
+    },
+    "errors": {
+      "reorder": "Could not reorder blocks",
+      "delete": "Could not delete block"
+    },
+    "bookingCta": {
+      "button": "Book now"
+    }
   }
 }

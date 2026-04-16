@@ -284,5 +284,76 @@
       "blockSaved": "Bloque guardado",
       "blockDeleted": "Bloque eliminado"
     }
+  },
+  "services": {
+    "title": "Servicios",
+    "newService": "Nuevo servicio",
+    "empty": "Aún no hay servicios. Crea el primero.",
+    "edit": "Editar",
+    "delete": "Eliminar",
+    "status": {
+      "draft": "Borrador",
+      "active": "Activo",
+      "archived": "Archivado"
+    },
+    "fields": {
+      "name": "Nombre",
+      "price": "Precio",
+      "description": "Descripción",
+      "duration": "Duración (min)",
+      "buffer": "Buffer (min)",
+      "capacity": "Capacidad",
+      "metaTitle": "Título SEO",
+      "metaDescription": "Descripción SEO"
+    },
+    "editor": {
+      "newTitle": "Nuevo servicio",
+      "editTitle": "Editar servicio",
+      "back": "Volver",
+      "saving": "Guardando...",
+      "create": "Crear servicio",
+      "save": "Guardar cambios",
+      "tabs": {
+        "metadata": "Detalles",
+        "blocks": "Bloques"
+      }
+    },
+    "confirmDelete": {
+      "title": "Eliminar servicio",
+      "description": "Este servicio y todos sus bloques se eliminarán permanentemente.",
+      "cancel": "Cancelar",
+      "confirm": "Eliminar"
+    },
+    "toasts": {
+      "created": "Servicio creado",
+      "saved": "Servicio guardado",
+      "deleted": "Servicio eliminado",
+      "blockEditSoon": "Editor de bloques próximamente"
+    },
+    "errors": {
+      "load": "No se pudieron cargar los servicios",
+      "save": "No se pudo guardar el servicio",
+      "delete": "No se pudo eliminar el servicio"
+    }
+  },
+  "blocks": {
+    "addBlock": "Agregar bloque",
+    "empty": "Bloque vacío",
+    "confirmDelete": {
+      "title": "Eliminar bloque",
+      "description": "Este bloque se eliminará permanentemente.",
+      "cancel": "Cancelar",
+      "confirm": "Eliminar"
+    },
+    "toasts": {
+      "deleted": "Bloque eliminado"
+    },
+    "errors": {
+      "reorder": "No se pudo reordenar los bloques",
+      "delete": "No se pudo eliminar el bloque"
+    },
+    "bookingCta": {
+      "button": "Reservar ahora"
+    }
   }
 }
