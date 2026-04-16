@@ -7,8 +7,9 @@ from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory
-from bookings.models import Appointment, Availability, AvailabilityOverride, Service
+from bookings.models import Appointment, Availability, AvailabilityOverride
 from bookings.slots import get_available_slots
+from services.models import Service
 from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from pages.models import Page, PageBlock

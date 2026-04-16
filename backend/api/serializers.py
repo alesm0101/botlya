@@ -2,7 +2,8 @@ from rest_framework import serializers
 
 from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory
-from bookings.models import Appointment, Availability, AvailabilityOverride, Service
+from bookings.models import Appointment, Availability, AvailabilityOverride
+from services.models import Service
 from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
 from tenants.models import Workspace
@@ -144,8 +145,9 @@ class ServiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Service
         fields = [
-            "id", "workspace", "name", "slug", "description", "duration_minutes",
-            "buffer_minutes", "capacity", "status", "auto_confirm",
+            "id", "workspace", "category", "name", "slug", "description", "price",
+            "duration_minutes", "buffer_minutes", "capacity", "status", "auto_confirm",
+            "hero_image", "meta_title", "meta_description",
             "availabilities", "created_at", "updated_at",
         ]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at"]

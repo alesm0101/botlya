@@ -4,7 +4,8 @@ from django.utils import timezone as tz
 
 from django.test import TestCase
 
-from bookings.models import Appointment, Availability, AvailabilityOverride, Service
+from bookings.models import Appointment, Availability, AvailabilityOverride
+from services.models import Service
 from bookings.slots import get_available_slots
 from tenants.models import Tenant
 

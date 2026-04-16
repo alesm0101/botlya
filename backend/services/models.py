@@ -1,0 +1,62 @@
+from django.db import models
+from django.utils.text import slugify
+
+from core.mixins import TimeStampedMixin, WorkspaceMixin
+
+STATUS_CHOICES = [
+    ("draft", "Draft"),
+    ("active", "Active"),
+    ("archived", "Archived"),
+]
+
+
+class ServiceCategory(WorkspaceMixin, TimeStampedMixin):
+    name = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
+
+    class Meta:
+        verbose_name_plural = "service categories"
+        ordering = ["name"]
+        unique_together = ["workspace", "slug"]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name)
+        super().save(*args, **kwargs)
+
+
+class Service(WorkspaceMixin, TimeStampedMixin):
+    category = models.ForeignKey(
+        ServiceCategory,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="services",
+    )
+    name = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
+    description = models.TextField(blank=True)
+    price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    duration_minutes = models.PositiveIntegerField()
+    buffer_minutes = models.PositiveIntegerField(default=0)
+    capacity = models.PositiveIntegerField(default=1)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
+    auto_confirm = models.BooleanField(default=True)
+    hero_image = models.ImageField(upload_to="services/", blank=True)
+    meta_title = models.CharField(max_length=255, blank=True)
+    meta_description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        unique_together = ["workspace", "slug"]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name)
+        super().save(*args, **kwargs)
