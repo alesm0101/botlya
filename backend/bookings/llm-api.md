@@ -1,43 +1,8 @@
 # Bookings API Reference
 
-> Last updated: 2026-03-24
+> Last updated: 2026-04-16
 
-## Services
-
-### GET /api/bookings/services/
-- Auth: IsTenantViewer
-- Response 200: `{count, next, previous, results: [{id, name, slug, description, duration_minutes, buffer_minutes, capacity, is_active, auto_confirm, availabilities: [{id, day_of_week, start_time, end_time, created_at, updated_at}], created_at, updated_at}]}`
-- Response 403: `{"detail": "..."}`
-- Notes: Paginated. Filtered by tenant. Includes nested availabilities (read-only).
-
-### POST /api/bookings/services/
-- Auth: IsTenantEditor
-- Request: `{name, duration_minutes, description?, buffer_minutes?, capacity?, is_active?, auto_confirm?}`
-- Response 201: `{id, name, slug, ...}`
-- Response 400: `{"name": ["This field is required."], "duration_minutes": ["This field is required."]}`
-- Response 403: `{"detail": "..."}`
-- Notes: `slug` auto-generated. `tenant` auto-set.
-
-### GET /api/bookings/services/:id/
-- Auth: IsTenantViewer
-- Response 200: Same as list item
-- Response 403/404
-
-### PUT/PATCH /api/bookings/services/:id/
-- Auth: IsTenantEditor
-- Response 200/400/403/404
-
-### DELETE /api/bookings/services/:id/
-- Auth: IsTenantAdmin
-- Response 204/403/404
-
-### GET /api/bookings/services/:id/slots/?date=YYYY-MM-DD
-- Auth: AllowAny
-- Response 200: `[{"start": "09:00", "end": "09:30"}, ...]`
-- Response 400: `{"date": "This query parameter is required (YYYY-MM-DD)."}`
-- Notes: Returns available time slots for the given date. Considers availability, overrides, existing appointments, capacity, and buffer.
-
----
+> **Note:** Service model has been moved to the `services` app. See `backend/services/llm-api.md` for Service CRUD, categories, and blocks. The `/api/bookings/services/` endpoints below are kept as aliases for backwards compatibility.
 
 ## Availabilities (nested under service)
 

@@ -1,6 +1,6 @@
 # Botlya API Reference Index
 
-> Last updated: 2026-03-23
+> Last updated: 2026-04-16
 
 **Base URL:** `http://localhost:8000/api/`
 **Auth:** Session-based (login via `/admin/`)
@@ -13,7 +13,8 @@
 - [Pages API](../backend/pages/llm-api.md) — Pages (hierarchical), Page Blocks
 - [Blog API](../backend/blog/llm-api.md) — Post Categories, Posts, Featured, Latest
 - [Billing API](../backend/billing/llm-api.md) — Plans, Subscription, API Keys, Rate Limiting
-- [Bookings API](../backend/bookings/llm-api.md) — Services, Availability, Overrides, Appointments, Slots, Public Booking
+- [Services API](../backend/services/llm-api.md) — ServiceCategories, Services, ServiceBlocks, Public Services
+- [Bookings API](../backend/bookings/llm-api.md) — Availability, Overrides, Appointments, Slots, Public Booking
 
 ## Staff Bypass
 
@@ -41,3 +42,4 @@ Django staff users (`is_staff=True`) without a tenant can access all API endpoin
 | `author` | `request.user` | Post creation only |
 | `product` | From URL `:product_id` | ProductImage creation |
 | `page` | From URL `:page_id` | PageBlock creation |
+| `service` | From URL `:service_id` | ServiceBlock creation |
