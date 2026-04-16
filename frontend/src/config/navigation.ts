@@ -3,6 +3,7 @@ import {
   Package,
   FileText,
   PenLine,
+  Sparkles,
   Calendar,
   Settings,
   type LucideIcon,
@@ -35,6 +36,7 @@ export const contentItems: NavItem[] = [
     ],
   },
   { id: 'pages', labelKey: 'nav.pages', icon: FileText, path: '/pages' },
+  { id: 'services', labelKey: 'nav.services', icon: Sparkles, path: '/services' },
   {
     id: 'blog',
     labelKey: 'nav.blog',
@@ -51,7 +53,6 @@ export const contentItems: NavItem[] = [
     icon: Calendar,
     path: '/bookings',
     children: [
-      { id: 'bookings-services', labelKey: 'nav.services', path: '/bookings/services' },
       { id: 'bookings-appointments', labelKey: 'nav.appointments', path: '/bookings/appointments' },
     ],
   },
