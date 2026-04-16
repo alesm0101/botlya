@@ -1,14 +1,6 @@
 from django.db import models
-from django.utils.text import slugify
 
 from core.mixins import TimeStampedMixin, WorkspaceMixin
-
-
-STATUS_CHOICES = [
-    ("draft", "Draft"),
-    ("active", "Active"),
-    ("archived", "Archived"),
-]
 
 
 DAY_CHOICES = [
@@ -22,32 +14,9 @@ DAY_CHOICES = [
 ]
 
 
-class Service(WorkspaceMixin, TimeStampedMixin):
-    name = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=255, blank=True)
-    description = models.TextField(blank=True)
-    duration_minutes = models.PositiveIntegerField()
-    buffer_minutes = models.PositiveIntegerField(default=0)
-    capacity = models.PositiveIntegerField(default=1)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
-    auto_confirm = models.BooleanField(default=True)
-
-    class Meta:
-        ordering = ["name"]
-        unique_together = ["workspace", "slug"]
-
-    def __str__(self):
-        return self.name
-
-    def save(self, *args, **kwargs):
-        if not self.slug:
-            self.slug = slugify(self.name)
-        super().save(*args, **kwargs)
-
-
 class Availability(TimeStampedMixin):
     service = models.ForeignKey(
-        Service, on_delete=models.CASCADE, related_name="availabilities"
+        "services.Service", on_delete=models.CASCADE, related_name="availabilities"
     )
     day_of_week = models.IntegerField(choices=DAY_CHOICES)
     start_time = models.TimeField()
@@ -63,7 +32,7 @@ class Availability(TimeStampedMixin):
 
 class AvailabilityOverride(TimeStampedMixin):
     service = models.ForeignKey(
-        Service, on_delete=models.CASCADE, related_name="overrides"
+        "services.Service", on_delete=models.CASCADE, related_name="overrides"
     )
     date = models.DateField()
     is_closed = models.BooleanField(default=True)
@@ -88,7 +57,7 @@ class Appointment(WorkspaceMixin, TimeStampedMixin):
     ]
 
     service = models.ForeignKey(
-        Service, on_delete=models.CASCADE, related_name="appointments"
+        "services.Service", on_delete=models.CASCADE, related_name="appointments"
     )
     customer_name = models.CharField(max_length=255)
     customer_email = models.EmailField(blank=True)

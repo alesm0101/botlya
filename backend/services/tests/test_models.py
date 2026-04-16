@@ -1,0 +1,107 @@
+from decimal import Decimal
+
+from django.test import TestCase
+
+from services.models import Service, ServiceCategory
+from tenants.models import Tenant
+
+
+class ServiceCategoryModelTest(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
+
+    def test_create_category(self):
+        cat = ServiceCategory.objects.create(workspace=self.workspace, name="Hair")
+        self.assertEqual(cat.name, "Hair")
+        self.assertEqual(cat.slug, "hair")
+
+    def test_slug_auto_generated(self):
+        cat = ServiceCategory.objects.create(workspace=self.workspace, name="Skin Care")
+        self.assertEqual(cat.slug, "skin-care")
+
+    def test_str_representation(self):
+        cat = ServiceCategory.objects.create(workspace=self.workspace, name="Nails")
+        self.assertEqual(str(cat), "Nails")
+
+    def test_unique_slug_per_workspace(self):
+        ServiceCategory.objects.create(workspace=self.workspace, name="Hair")
+        tenant2 = Tenant.objects.create(name="Other Corp")
+        workspace2 = tenant2.tenants_workspace_set.first()
+        cat2 = ServiceCategory.objects.create(workspace=workspace2, name="Hair")
+        self.assertEqual(cat2.slug, "hair")
+
+
+class ServiceModelTest(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
+
+    def test_create_service(self):
+        service = Service.objects.create(
+            workspace=self.workspace, name="Haircut", duration_minutes=30
+        )
+        self.assertEqual(service.name, "Haircut")
+        self.assertEqual(service.slug, "haircut")
+        self.assertEqual(service.duration_minutes, 30)
+        self.assertEqual(service.buffer_minutes, 0)
+        self.assertEqual(service.capacity, 1)
+        self.assertEqual(service.status, "draft")
+        self.assertTrue(service.auto_confirm)
+        self.assertIsNone(service.price)
+        self.assertIsNone(service.category)
+
+    def test_service_with_price_and_category(self):
+        cat = ServiceCategory.objects.create(workspace=self.workspace, name="Hair")
+        service = Service.objects.create(
+            workspace=self.workspace,
+            name="Premium Cut",
+            duration_minutes=45,
+            price=Decimal("35.00"),
+            category=cat,
+        )
+        self.assertEqual(service.price, Decimal("35.00"))
+        self.assertEqual(service.category, cat)
+
+    def test_service_seo_fields(self):
+        service = Service.objects.create(
+            workspace=self.workspace,
+            name="Facial",
+            duration_minutes=60,
+            meta_title="Best Facial Treatment",
+            meta_description="Relax with our premium facial.",
+        )
+        self.assertEqual(service.meta_title, "Best Facial Treatment")
+        self.assertEqual(service.meta_description, "Relax with our premium facial.")
+
+    def test_slug_auto_generated(self):
+        service = Service.objects.create(
+            workspace=self.workspace, name="Deep Tissue Massage", duration_minutes=60
+        )
+        self.assertEqual(service.slug, "deep-tissue-massage")
+
+    def test_str_representation(self):
+        service = Service.objects.create(
+            workspace=self.workspace, name="Consultation", duration_minutes=45
+        )
+        self.assertEqual(str(service), "Consultation")
+
+    def test_unique_slug_per_workspace(self):
+        Service.objects.create(
+            workspace=self.workspace, name="Haircut", duration_minutes=30
+        )
+        tenant2 = Tenant.objects.create(name="Other Corp")
+        workspace2 = tenant2.tenants_workspace_set.first()
+        service2 = Service.objects.create(
+            workspace=workspace2, name="Haircut", duration_minutes=30
+        )
+        self.assertEqual(service2.slug, "haircut")
+
+    def test_category_deletion_sets_null(self):
+        cat = ServiceCategory.objects.create(workspace=self.workspace, name="Hair")
+        service = Service.objects.create(
+            workspace=self.workspace, name="Haircut", duration_minutes=30, category=cat
+        )
+        cat.delete()
+        service.refresh_from_db()
+        self.assertIsNone(service.category)

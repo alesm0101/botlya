@@ -2,26 +2,7 @@ from django.contrib import admin
 
 from core.admin import WorkspaceAdminMixin
 
-from .models import Appointment, Availability, AvailabilityOverride, Service
-
-
-class AvailabilityInline(admin.TabularInline):
-    model = Availability
-    extra = 1
-
-
-class AvailabilityOverrideInline(admin.TabularInline):
-    model = AvailabilityOverride
-    extra = 0
-
-
-@admin.register(Service)
-class ServiceAdmin(WorkspaceAdminMixin, admin.ModelAdmin):
-    list_display = ("name", "slug", "duration_minutes", "capacity", "status", "auto_confirm", "workspace")
-    list_filter = ("status", "auto_confirm", "workspace")
-    search_fields = ("name", "slug")
-    prepopulated_fields = {"slug": ("name",)}
-    inlines = [AvailabilityInline, AvailabilityOverrideInline]
+from .models import Appointment
 
 
 @admin.register(Appointment)

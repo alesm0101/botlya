@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "api",
     "billing",
     "bookings",
+    "services",
 ]
 
 SITE_ID = 1

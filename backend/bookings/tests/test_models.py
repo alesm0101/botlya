@@ -3,7 +3,8 @@ from datetime import timedelta
 from django.test import TestCase
 from django.utils import timezone
 
-from bookings.models import Appointment, Availability, AvailabilityOverride, Service
+from bookings.models import Appointment, Availability, AvailabilityOverride
+from services.models import Service
 from tenants.models import Tenant
 
 

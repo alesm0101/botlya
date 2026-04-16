@@ -7,7 +7,8 @@ from rest_framework.test import APIClient
 
 from accounts.models import User
 from blog.models import Post
-from bookings.models import Appointment, Service
+from bookings.models import Appointment
+from services.models import Service
 from pages.models import Page
 from products.models import Product
 from tenants.models import Tenant, Workspace
