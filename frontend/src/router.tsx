@@ -12,6 +12,8 @@ import { ServiceEditorPage } from '@/pages/services/ServiceEditorPage'
 import { PagesLayout } from '@/pages/pages/PagesLayout'
 import { PagesEmptyState } from '@/pages/pages/PagesEmptyState'
 import { PageEditorPage } from '@/pages/pages/PageEditorPage'
+import { PublicServicesListPage } from '@/pages/public/PublicServicesListPage'
+import { PublicServiceDetailPage } from '@/pages/public/PublicServiceDetailPage'
 
 export function AppRouter() {
   return (
@@ -43,6 +45,9 @@ export function AppRouter() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Route>
+        {/* Public routes (no auth) */}
+        <Route path="/p/:tenantSlug/:workspaceSlug/services" element={<PublicServicesListPage />} />
+        <Route path="/p/:tenantSlug/:workspaceSlug/services/:slug" element={<PublicServiceDetailPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
