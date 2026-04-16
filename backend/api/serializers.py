@@ -40,7 +40,7 @@ class ProductSerializer(serializers.ModelSerializer):
         model = Product
         fields = [
             "id", "workspace", "category", "name", "slug", "price", "stock",
-            "description", "active", "images", "created_at", "updated_at",
+            "description", "status", "images", "created_at", "updated_at",
         ]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
 
@@ -61,7 +61,7 @@ class PageSerializer(serializers.ModelSerializer):
         model = Page
         fields = [
             "id", "workspace", "title", "slug", "subtitle", "parent", "order",
-            "active", "meta_title", "meta_description", "blocks",
+            "status", "meta_title", "meta_description", "blocks",
             "created_at", "updated_at", "deleted_at",
         ]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at", "deleted_at"]
@@ -145,7 +145,7 @@ class ServiceSerializer(serializers.ModelSerializer):
         model = Service
         fields = [
             "id", "workspace", "name", "slug", "description", "duration_minutes",
-            "buffer_minutes", "capacity", "is_active", "auto_confirm",
+            "buffer_minutes", "capacity", "status", "auto_confirm",
             "availabilities", "created_at", "updated_at",
         ]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at"]

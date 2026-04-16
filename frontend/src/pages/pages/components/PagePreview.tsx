@@ -51,8 +51,8 @@ export function PagePreview({ page, canEdit, onEdit }: Props) {
           <Field
             label={t('pages.fields.active')}
             value={
-              <Badge variant={page.active ? 'default' : 'secondary'}>
-                {page.active ? t('pages.preview.active') : t('pages.preview.inactive')}
+              <Badge variant={page.status === 'active' ? 'default' : 'secondary'}>
+                {page.status === 'active' ? t('pages.preview.active') : t('pages.preview.inactive')}
               </Badge>
             }
           />

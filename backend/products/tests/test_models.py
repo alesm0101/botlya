@@ -65,7 +65,7 @@ class ProductModelTest(TestCase):
         self.assertEqual(product.slug, "laptop")
         self.assertEqual(product.price, Decimal("999.99"))
         self.assertEqual(product.stock, 10)
-        self.assertTrue(product.active)
+        self.assertEqual(product.status, "draft")
 
     def test_product_without_category(self):
         product = Product.objects.create(
@@ -98,11 +98,11 @@ class ProductModelTest(TestCase):
         )
         self.assertEqual(product.stock, 0)
 
-    def test_default_active_is_true(self):
+    def test_default_status_is_draft(self):
         product = Product.objects.create(
             workspace=self.workspace, name="Active Item", price=Decimal("10.00")
         )
-        self.assertTrue(product.active)
+        self.assertEqual(product.status, "draft")
 
     def test_category_products_related_name(self):
         Product.objects.create(

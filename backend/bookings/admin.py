@@ -17,8 +17,8 @@ class AvailabilityOverrideInline(admin.TabularInline):
 
 @admin.register(Service)
 class ServiceAdmin(WorkspaceAdminMixin, admin.ModelAdmin):
-    list_display = ("name", "slug", "duration_minutes", "capacity", "is_active", "auto_confirm", "workspace")
-    list_filter = ("is_active", "auto_confirm", "workspace")
+    list_display = ("name", "slug", "duration_minutes", "capacity", "status", "auto_confirm", "workspace")
+    list_filter = ("status", "auto_confirm", "workspace")
     search_fields = ("name", "slug")
     prepopulated_fields = {"slug": ("name",)}
     inlines = [AvailabilityInline, AvailabilityOverrideInline]

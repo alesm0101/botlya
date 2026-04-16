@@ -92,7 +92,7 @@ export function PageEditorPage() {
     const fromContext = allPages.find((p) => p.id === pageId)
     if (!fromContext) return
     if (
-      fromContext.active === page.active &&
+      fromContext.status === page.status &&
       fromContext.title === page.title &&
       fromContext.parent === page.parent &&
       fromContext.order === page.order
@@ -114,9 +114,10 @@ export function PageEditorPage() {
 
   const handleToggleActive = async (active: boolean) => {
     if (!page) return
-    setPage({ ...page, active })
+    const nextStatus = active ? 'active' : 'draft'
+    setPage({ ...page, status: nextStatus })
     try {
-      const updated = await updatePage(page.id, { active })
+      const updated = await updatePage(page.id, { status: nextStatus })
       setPage((prev) => (prev ? { ...prev, ...updated, blocks: prev.blocks } : prev))
       upsertPage(updated)
       toast.success(active ? t('pages.toasts.activated') : t('pages.toasts.deactivated'))
@@ -200,7 +201,7 @@ export function PageEditorPage() {
               <p className="text-xs text-slate-500">{t('pages.fields.activeHint')}</p>
             </div>
             <Switch
-              checked={page.active}
+              checked={page.status === 'active'}
               onCheckedChange={handleToggleActive}
               disabled={!editAllowed}
               aria-label={t('pages.fields.active')}

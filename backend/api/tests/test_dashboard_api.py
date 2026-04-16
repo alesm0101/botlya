@@ -41,10 +41,10 @@ class DashboardStatsAPITests(TestCase):
         )
 
         # Workspace A content
-        Product.objects.create(workspace=self.workspace_a, name="P1", price=10, active=True)
-        Product.objects.create(workspace=self.workspace_a, name="P2", price=20, active=False)
-        Page.objects.create(workspace=self.workspace_a, title="Home", active=True)
-        Page.objects.create(workspace=self.workspace_a, title="Draft", active=False)
+        Product.objects.create(workspace=self.workspace_a, name="P1", price=10, status="active")
+        Product.objects.create(workspace=self.workspace_a, name="P2", price=20, status="draft")
+        Page.objects.create(workspace=self.workspace_a, title="Home", status="active")
+        Page.objects.create(workspace=self.workspace_a, title="Draft", status="draft")
 
         Post.objects.create(
             workspace=self.workspace_a, title="Published", content="x", status="published"
@@ -86,8 +86,8 @@ class DashboardStatsAPITests(TestCase):
         )
 
         # Workspace B content (should not leak)
-        Product.objects.create(workspace=self.workspace_b, name="Other", price=5, active=True)
-        Page.objects.create(workspace=self.workspace_b, title="Other", active=True)
+        Product.objects.create(workspace=self.workspace_b, name="Other", price=5, status="active")
+        Page.objects.create(workspace=self.workspace_b, title="Other", status="active")
         Post.objects.create(
             workspace=self.workspace_b, title="Other", content="x", status="published"
         )
