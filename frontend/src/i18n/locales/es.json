@@ -355,5 +355,14 @@
     "bookingCta": {
       "button": "Reservar ahora"
     }
+  },
+  "public": {
+    "services": {
+      "title": "Nuestros Servicios",
+      "empty": "No hay servicios disponibles en este momento.",
+      "notFound": "Servicios no encontrados.",
+      "serviceNotFound": "Servicio no encontrado.",
+      "backToList": "Todos los servicios"
+    }
   }
 }

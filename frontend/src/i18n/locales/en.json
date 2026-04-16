@@ -355,5 +355,14 @@
     "bookingCta": {
       "button": "Book now"
     }
+  },
+  "public": {
+    "services": {
+      "title": "Our Services",
+      "empty": "No services available at this time.",
+      "notFound": "Services not found.",
+      "serviceNotFound": "Service not found.",
+      "backToList": "All services"
+    }
   }
 }
