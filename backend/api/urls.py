@@ -2,6 +2,7 @@ from django.urls import include, path
 
 from . import views_auth as auth_views
 from . import views_dashboard as dashboard_views
+from . import views_public as public_views
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 from rest_framework_nested.routers import NestedDefaultRouter
@@ -94,6 +95,17 @@ urlpatterns = [
     path("bookings/", include(bookings_nested_router.urls)),
     # Workspaces
     path("workspaces/", include(workspaces_router.urls)),
+    # Public
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/services/",
+        public_views.public_services_list,
+        name="public-services-list",
+    ),
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/services/<slug:slug>/",
+        public_views.public_service_detail,
+        name="public-service-detail",
+    ),
     # Dashboard
     path("dashboard/stats/", dashboard_views.dashboard_stats_view, name="dashboard-stats"),
     # Auth

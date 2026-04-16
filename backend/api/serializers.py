@@ -191,3 +191,30 @@ class PublicBookingSerializer(serializers.ModelSerializer):
             "customer_phone", "starts_at", "ends_at", "status", "notes",
         ]
         read_only_fields = ["ends_at", "status"]
+
+
+# Public Services
+
+class PublicServiceListSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
+
+    class Meta:
+        model = Service
+        fields = [
+            "id", "name", "slug", "description", "price",
+            "duration_minutes", "hero_image", "category", "category_name",
+        ]
+
+
+class PublicServiceDetailSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
+    blocks = ServiceBlockSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Service
+        fields = [
+            "id", "name", "slug", "description", "price",
+            "duration_minutes", "buffer_minutes", "capacity",
+            "hero_image", "meta_title", "meta_description",
+            "category", "category_name", "blocks",
+        ]
