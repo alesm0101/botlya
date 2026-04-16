@@ -118,7 +118,7 @@ export function PageTreeRow({
           <TooltipTrigger
             render={
               <Switch
-                checked={page.active}
+                checked={page.status === 'active'}
                 onCheckedChange={() => setPendingToggle(true)}
                 disabled={!canEdit || saving}
                 aria-label={t('pages.fields.active')}
@@ -126,7 +126,7 @@ export function PageTreeRow({
             }
           />
           <TooltipContent side="top">
-            {page.active
+            {page.status === 'active'
               ? t('pages.tree.toggleTooltipActive')
               : t('pages.tree.toggleTooltipInactive')}
           </TooltipContent>
@@ -220,12 +220,12 @@ export function PageTreeRow({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {page.active
+              {page.status === 'active'
                 ? t('pages.tree.confirmDeactivateTitle')
                 : t('pages.tree.confirmActivateTitle')}
             </DialogTitle>
             <DialogDescription>
-              {page.active
+              {page.status === 'active'
                 ? t('pages.tree.confirmDeactivateDescription', { title: page.title })
                 : t('pages.tree.confirmActivateDescription', { title: page.title })}
             </DialogDescription>

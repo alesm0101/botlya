@@ -21,7 +21,7 @@ class ServiceModelTest(TestCase):
         self.assertEqual(service.duration_minutes, 30)
         self.assertEqual(service.buffer_minutes, 0)
         self.assertEqual(service.capacity, 1)
-        self.assertTrue(service.is_active)
+        self.assertEqual(service.status, "draft")
         self.assertTrue(service.auto_confirm)
 
     def test_slug_auto_generated(self):

@@ -20,8 +20,8 @@ class ProductImageInline(admin.TabularInline):
 
 @admin.register(Product)
 class ProductAdmin(WorkspaceAdminMixin, admin.ModelAdmin):
-    list_display = ("name", "slug", "category", "price", "stock", "active", "workspace")
-    list_filter = ("active", "workspace", "category")
+    list_display = ("name", "slug", "category", "price", "stock", "status", "workspace")
+    list_filter = ("status", "workspace", "category")
     search_fields = ("name", "slug", "description")
     prepopulated_fields = {"slug": ("name",)}
     inlines = [ProductImageInline]

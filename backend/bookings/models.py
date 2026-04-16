@@ -4,6 +4,13 @@ from django.utils.text import slugify
 from core.mixins import TimeStampedMixin, WorkspaceMixin
 
 
+STATUS_CHOICES = [
+    ("draft", "Draft"),
+    ("active", "Active"),
+    ("archived", "Archived"),
+]
+
+
 DAY_CHOICES = [
     (0, "Monday"),
     (1, "Tuesday"),
@@ -22,7 +29,7 @@ class Service(WorkspaceMixin, TimeStampedMixin):
     duration_minutes = models.PositiveIntegerField()
     buffer_minutes = models.PositiveIntegerField(default=0)
     capacity = models.PositiveIntegerField(default=1)
-    is_active = models.BooleanField(default=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
     auto_confirm = models.BooleanField(default=True)
 
     class Meta:

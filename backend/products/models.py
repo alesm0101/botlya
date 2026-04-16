@@ -3,6 +3,12 @@ from django.utils.text import slugify
 
 from core.mixins import TimeStampedMixin, WorkspaceMixin
 
+STATUS_CHOICES = [
+    ("draft", "Draft"),
+    ("active", "Active"),
+    ("archived", "Archived"),
+]
+
 
 class Category(WorkspaceMixin, TimeStampedMixin):
     name = models.CharField(max_length=255)
@@ -31,7 +37,7 @@ class Product(WorkspaceMixin, TimeStampedMixin):
     price = models.DecimalField(max_digits=10, decimal_places=2)
     stock = models.IntegerField(default=0)
     description = models.TextField(blank=True)
-    active = models.BooleanField(default=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
 
     class Meta:
         ordering = ["name"]

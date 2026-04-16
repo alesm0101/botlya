@@ -32,15 +32,15 @@ export function PagesEmptyState() {
   const [saving, setSaving] = useState(false)
 
   const totalPages = pages.length
-  const activePages = pages.filter((p) => p.active).length
+  const activePages = pages.filter((p) => p.status === 'active').length
   const draftPages = totalPages - activePages
 
   const handleDeactivateAll = async () => {
     setSaving(true)
     try {
-      const activeList = pages.filter((p) => p.active)
+      const activeList = pages.filter((p) => p.status === 'active')
       const results = await Promise.all(
-        activeList.map((p) => updatePage(p.id, { active: false })),
+        activeList.map((p) => updatePage(p.id, { status: 'draft' })),
       )
       for (const updated of results) {
         upsertPage(updated)

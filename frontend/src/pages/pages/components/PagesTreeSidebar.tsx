@@ -104,9 +104,10 @@ export function PagesTreeSidebar() {
     markSaving(page.id, true)
     setActionError(null)
     try {
-      const updated = await updatePage(page.id, { active: !page.active })
+      const nextStatus = page.status === 'active' ? 'draft' : 'active'
+      const updated = await updatePage(page.id, { status: nextStatus })
       upsertPage(updated)
-      toast.success(updated.active ? t('pages.toasts.activated') : t('pages.toasts.deactivated'))
+      toast.success(updated.status === 'active' ? t('pages.toasts.activated') : t('pages.toasts.deactivated'))
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
       const msg = apiError.detail ?? t('pages.errors.save')

@@ -12,8 +12,8 @@ class PageBlockInline(admin.TabularInline):
 
 @admin.register(Page)
 class PageAdmin(WorkspaceAdminMixin, admin.ModelAdmin):
-    list_display = ("title", "slug", "parent", "order", "active", "workspace")
-    list_filter = ("active", "workspace", "parent")
+    list_display = ("title", "slug", "parent", "order", "status", "workspace")
+    list_filter = ("status", "workspace", "parent")
     search_fields = ("title", "slug", "subtitle")
     prepopulated_fields = {"slug": ("title",)}
     inlines = [PageBlockInline]

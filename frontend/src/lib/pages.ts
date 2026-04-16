@@ -1,6 +1,7 @@
 import { apiFetch } from './api'
 
 export type BlockType = 'text' | 'image' | 'hero' | 'gallery'
+export type Status = 'draft' | 'active' | 'archived'
 
 export interface PageBlock {
   id: number
@@ -20,7 +21,7 @@ export interface Page {
   subtitle: string
   parent: number | null
   order: number
-  active: boolean
+  status: Status
   meta_title: string
   meta_description: string
   blocks: PageBlock[]
@@ -34,7 +35,7 @@ export interface PageWritable {
   subtitle?: string
   parent?: number | null
   order?: number
-  active?: boolean
+  status?: Status
   meta_title?: string
   meta_description?: string
 }

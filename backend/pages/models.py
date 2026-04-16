@@ -9,6 +9,12 @@ from core.mixins import (
     WorkspaceMixin,
 )
 
+STATUS_CHOICES = [
+    ("draft", "Draft"),
+    ("active", "Active"),
+    ("archived", "Archived"),
+]
+
 
 class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
     title = models.CharField(max_length=255)
@@ -18,7 +24,7 @@ class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="children"
     )
     order = models.PositiveIntegerField(default=0)
-    active = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
     meta_title = models.CharField(max_length=255, blank=True)
     meta_description = models.TextField(blank=True)
 

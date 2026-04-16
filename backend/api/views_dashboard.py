@@ -18,12 +18,12 @@ def _stat_breakdown(workspace):
     now = timezone.now()
     return {
         "products": {
-            "published": Product.objects.filter(workspace=workspace, active=True).count(),
-            "draft": Product.objects.filter(workspace=workspace, active=False).count(),
+            "published": Product.objects.filter(workspace=workspace, status="active").count(),
+            "draft": Product.objects.filter(workspace=workspace, status="draft").count(),
         },
         "pages": {
-            "published": Page.objects.filter(workspace=workspace, active=True).count(),
-            "draft": Page.objects.filter(workspace=workspace, active=False).count(),
+            "published": Page.objects.filter(workspace=workspace, status="active").count(),
+            "draft": Page.objects.filter(workspace=workspace, status="draft").count(),
         },
         "posts": {
             "published": Post.objects.filter(workspace=workspace, status="published").count(),
