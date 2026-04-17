@@ -1,0 +1,147 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+
+export interface LinkDestination {
+  type: string
+  label: string
+  items: { id: number; title: string; slug: string }[]
+  buildUrl: (item: { id: number; slug: string }) => string
+  detectUrl: (url: string) => string | null
+}
+
+interface LinkPickerProps {
+  value: string
+  label: string
+  destinations: LinkDestination[]
+  onValueChange: (url: string) => void
+  onLabelChange: (label: string) => void
+}
+
+function detectMode(url: string, destinations: LinkDestination[]): string {
+  if (!url) return destinations[0]?.type ?? 'custom'
+  for (const dest of destinations) {
+    if (dest.detectUrl(url)) return dest.type
+  }
+  return 'custom'
+}
+
+function findItemId(url: string, dest: LinkDestination): string {
+  const detected = dest.detectUrl(url)
+  return detected ?? 'none'
+}
+
+export function LinkPicker({
+  value,
+  label,
+  destinations,
+  onValueChange,
+  onLabelChange,
+}: LinkPickerProps) {
+  const { t } = useTranslation()
+  const [mode, setMode] = useState(() => detectMode(value, destinations))
+
+  const activeDest = destinations.find((d) => d.type === mode)
+
+  const handleModeChange = (newMode: string) => {
+    setMode(newMode)
+    onValueChange('')
+  }
+
+  const handleItemSelect = (itemId: string) => {
+    if (!activeDest || itemId === 'none') {
+      onValueChange('')
+      return
+    }
+    const item = activeDest.items.find((i) => String(i.id) === itemId)
+    if (item) {
+      onValueChange(activeDest.buildUrl(item))
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3">
+      <div className="flex items-center gap-2">
+        <Label className="shrink-0 text-xs font-medium text-slate-600">
+          {t('linkPicker.type', { defaultValue: 'Link type' })}
+        </Label>
+        <Select value={mode} onValueChange={handleModeChange}>
+          <SelectTrigger className="h-7 flex-1 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {destinations.map((dest) => (
+              <SelectItem key={dest.type} value={dest.type}>
+                {dest.label}
+              </SelectItem>
+            ))}
+            <SelectItem value="custom">
+              {t('linkPicker.custom', { defaultValue: 'Custom URL' })}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {mode === 'custom' ? (
+        <div className="grid gap-2">
+          <Label className="text-xs">
+            {t('linkPicker.url', { defaultValue: 'URL' })}
+          </Label>
+          <Input
+            type="url"
+            placeholder="https://..."
+            value={value}
+            onChange={(e) => onValueChange(e.target.value)}
+          />
+        </div>
+      ) : activeDest ? (
+        <div className="grid gap-2">
+          <Label className="text-xs">
+            {t('linkPicker.select', { defaultValue: 'Select {{type}}', type: activeDest.label.toLowerCase() })}
+          </Label>
+          <Select
+            value={findItemId(value, activeDest)}
+            onValueChange={handleItemSelect}
+          >
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder={t('linkPicker.none', { defaultValue: 'None' })}>
+                {(val) => {
+                  if (val === 'none' || val == null) return t('linkPicker.none', { defaultValue: 'None' })
+                  const found = activeDest.items.find((i) => String(i.id) === String(val))
+                  return found?.title ?? t('linkPicker.none', { defaultValue: 'None' })
+                }}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">{t('linkPicker.none', { defaultValue: 'None' })}</SelectItem>
+              {activeDest.items.map((item) => (
+                <SelectItem key={item.id} value={String(item.id)}>
+                  {item.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+
+      <div className="grid gap-2">
+        <Label className="text-xs">
+          {t('linkPicker.label', { defaultValue: 'Button text' })}
+        </Label>
+        <Input
+          placeholder={t('linkPicker.labelPlaceholder', { defaultValue: 'Learn more' })}
+          value={label}
+          onChange={(e) => onLabelChange(e.target.value)}
+        />
+      </div>
+    </div>
+  )
+}

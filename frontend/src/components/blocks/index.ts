@@ -1,3 +1,6 @@
 export { BlockRenderer } from './BlockRenderer'
 export { BlockListEditor } from './BlockListEditor'
+export { LinkPicker } from './LinkPicker'
+export { useLinkDestinations } from './useLinkDestinations'
+export type { LinkDestination } from './LinkPicker'
 export type { Block, BlockApi, BlockTypeConfig, BlockWritable } from './types'

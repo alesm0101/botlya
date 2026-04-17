@@ -10,6 +10,7 @@ export interface AuthUser {
   last_name: string
   role: string
   tenant_id: number | null
+  tenant_slug: string | null
   workspace_id: number | null
   workspace_name: string | null
   workspace_slug: string | null

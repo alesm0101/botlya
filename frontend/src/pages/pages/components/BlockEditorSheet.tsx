@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import type { BlockType, BlockWritable, PageBlock } from '@/lib/pages'
-import { LinkPicker } from './LinkPicker'
+import { LinkPicker, useLinkDestinations } from '@/components/blocks'
 
 interface Props {
   open: boolean
@@ -103,6 +103,7 @@ function buildContent(type: BlockType, state: FormState): Record<string, unknown
 
 export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSave }: Props) {
   const { t } = useTranslation()
+  const linkDestinations = useLinkDestinations()
   const [state, setState] = useState<FormState>(() => blockToState(block))
   const [image, setImage] = useState<File | null>(null)
   const [initialState, setInitialState] = useState<FormState>(() => blockToState(block))
@@ -278,6 +279,7 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
             <LinkPicker
               value={state.link_url}
               label={state.link_label}
+              destinations={linkDestinations}
               onValueChange={(v) => set('link_url', v)}
               onLabelChange={(v) => set('link_label', v)}
             />
