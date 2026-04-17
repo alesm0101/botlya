@@ -1,6 +1,6 @@
 # Products API Reference
 
-> Last updated: 2026-03-23
+> Last updated: 2026-04-17
 
 ## Categories
 
@@ -44,27 +44,27 @@
 
 ### GET /api/products/
 - Auth: IsTenantViewer
-- Response 200: `{count, next, previous, results: [{id, category, name, slug, price, stock, description, active, images: [{id, image, alt_text, order, is_cover, created_at, updated_at}], created_at, updated_at}]}`
+- Response 200: `{count, next, previous, results: [{id, category, name, slug, price, stock, description, status, images: [{id, image, alt_text, order, is_cover, created_at, updated_at}], created_at, updated_at}]}`
 - Response 403: `{"detail": "You do not have permission to perform this action."}` or `{"detail": "You must belong to a tenant to access this resource."}`
 - Notes: Paginated. Filtered by tenant. Includes nested images (read-only).
 
 ### POST /api/products/
 - Auth: IsTenantEditor
-- Request: `{category?, name, price, stock?, description?, active?}`
-- Response 201: `{id, category, name, slug, price, stock, description, active, images, created_at, updated_at}`
+- Request: `{category?, name, price, stock?, description?, status?}`
+- Response 201: `{id, category, name, slug, price, stock, description, status, images, created_at, updated_at}`
 - Response 400: `{"name": ["This field is required."], "price": ["This field is required."]}`
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
-- Notes: `slug` auto-generated from name. `tenant` auto-set. `stock` defaults to 0. `active` defaults to true.
+- Notes: `slug` auto-generated from name. `tenant` auto-set. `stock` defaults to 0. `status` defaults to `"draft"`. Valid values: `draft`, `active`, `archived`.
 
 ### GET /api/products/:id/
 - Auth: IsTenantViewer
-- Response 200: `{id, category, name, slug, price, stock, description, active, images, created_at, updated_at}`
+- Response 200: `{id, category, name, slug, price, stock, description, status, images, created_at, updated_at}`
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
 - Response 404: `{"detail": "Not found."}`
 
 ### PUT/PATCH /api/products/:id/
 - Auth: IsTenantEditor
-- Request: `{category?, name?, price?, stock?, description?, active?}`
+- Request: `{category?, name?, price?, stock?, description?, status?}`
 - Response 200: Same as GET
 - Response 400: `{"field": ["Error message."]}`
 - Response 403: `{"detail": "You do not have permission to perform this action."}`

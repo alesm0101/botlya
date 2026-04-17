@@ -1,6 +1,6 @@
 # Tenants / Workspaces API Reference
 
-> Last updated: 2026-04-10
+> Last updated: 2026-04-17
 
 ## Workspaces
 
@@ -26,10 +26,14 @@
 
 ## Auth (workspace-related fields)
 
-The login (`POST /api/auth/login/`) and me (`GET /api/auth/me/`) endpoints return the following workspace fields in addition to the user's own data:
+The login (`POST /api/auth/login/`) and me (`GET /api/auth/me/`) endpoints return the following tenant/workspace fields in addition to the user's own data:
 
+- `tenant_id`: integer or `null`
+- `tenant_slug`: string or `null`
 - `workspace_id`: integer or `null`
 - `workspace_name`: string or `null`
 - `workspace_slug`: string or `null`
+
+`tenant_slug` is used by the frontend to build public URLs (e.g., `/p/<tenant_slug>/<workspace_slug>/services/<slug>`).
 
 If the authenticated user has no `workspace` set but belongs to a tenant, the first active workspace of that tenant is auto-assigned and persisted.
