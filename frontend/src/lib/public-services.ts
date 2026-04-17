@@ -5,7 +5,8 @@ export interface PublicService {
   id: number
   name: string
   slug: string
-  description: string
+  subtitle: string
+  short_description: string
   price: string | null
   duration_minutes: number
   hero_image: string
@@ -14,6 +15,7 @@ export interface PublicService {
 }
 
 export interface PublicServiceDetail extends PublicService {
+  description: string
   buffer_minutes: number
   capacity: number
   locale: string

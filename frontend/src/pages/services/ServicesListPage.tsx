@@ -141,9 +141,9 @@ export function ServicesListPage() {
                     {t(`services.status.${service.status}`, { defaultValue: service.status })}
                   </Badge>
                 </div>
-                {service.description && (
+                {service.short_description || service.description && (
                   <p className="line-clamp-2 text-sm text-slate-500">
-                    {service.description}
+                    {service.short_description || service.description}
                   </p>
                 )}
                 {editAllowed && (

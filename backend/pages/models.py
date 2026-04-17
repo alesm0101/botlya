@@ -22,6 +22,8 @@ class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
     title = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
     subtitle = models.CharField(max_length=255, blank=True)
+    description = models.TextField(blank=True)
+    short_description = models.CharField(max_length=300, blank=True)
     parent = models.ForeignKey(
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="children"
     )

@@ -19,6 +19,8 @@ export interface Page {
   title: string
   slug: string
   subtitle: string
+  description: string
+  short_description: string
   parent: number | null
   order: number
   status: Status
@@ -35,6 +37,8 @@ export interface Page {
 export interface PageWritable {
   title: string
   subtitle?: string
+  description?: string
+  short_description?: string
   parent?: number | null
   order?: number
   status?: Status

@@ -27,7 +27,9 @@ export interface Service {
   category: number | null
   name: string
   slug: string
+  subtitle: string
   description: string
+  short_description: string
   price: string | null
   duration_minutes: number
   buffer_minutes: number
@@ -47,7 +49,9 @@ export interface Service {
 
 export interface ServiceWritable {
   name: string
+  subtitle?: string
   description?: string
+  short_description?: string
   price?: string | null
   duration_minutes: number
   buffer_minutes?: number

@@ -88,7 +88,9 @@ const STATUS_OPTIONS: { value: ServiceStatus; labelKey: string; variant: 'defaul
 
 const serviceSchema = z.object({
   name: z.string().min(1),
+  subtitle: z.string().optional(),
   description: z.string().optional(),
+  short_description: z.string().max(300).optional(),
   price: z.string().optional(),
   duration_minutes: z.coerce.number().int().positive(),
   buffer_minutes: z.coerce.number().int().min(0).optional(),
@@ -129,7 +131,9 @@ export function ServiceEditorPage() {
     resolver: zodResolver(serviceSchema),
     defaultValues: {
       name: '',
+      subtitle: '',
       description: '',
+      short_description: '',
       price: '',
       duration_minutes: 30,
       buffer_minutes: 0,
@@ -156,7 +160,9 @@ export function ServiceEditorPage() {
         setBlocks(data.blocks ?? [])
         form.reset({
           name: data.name,
+          subtitle: data.subtitle,
           description: data.description,
+          short_description: data.short_description,
           price: data.price ?? '',
           duration_minutes: data.duration_minutes,
           buffer_minutes: data.buffer_minutes,
@@ -364,6 +370,32 @@ export function ServiceEditorPage() {
                         )}
                       />
                     </div>
+                    <FormField
+                      control={form.control}
+                      name="subtitle"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('services.fields.subtitle', { defaultValue: 'Subtitle' })}</FormLabel>
+                          <FormControl>
+                            <Input {...field} disabled={!editAllowed} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="short_description"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('services.fields.shortDescription', { defaultValue: 'Short description' })}</FormLabel>
+                          <FormControl>
+                            <Input {...field} maxLength={300} disabled={!editAllowed} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
                     <FormField
                       control={form.control}
                       name="description"

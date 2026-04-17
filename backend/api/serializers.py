@@ -61,8 +61,9 @@ class PageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Page
         fields = [
-            "id", "workspace", "title", "slug", "subtitle", "parent", "order",
-            "status", "locale", "translation_group", "meta_title", "meta_description", "blocks",
+            "id", "workspace", "title", "slug", "subtitle", "description", "short_description",
+            "parent", "order", "status", "locale", "translation_group",
+            "meta_title", "meta_description", "blocks",
             "created_at", "updated_at", "deleted_at",
         ]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at", "deleted_at"]
@@ -160,7 +161,8 @@ class ServiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Service
         fields = [
-            "id", "workspace", "category", "name", "slug", "description", "price",
+            "id", "workspace", "category", "name", "slug", "subtitle", "description",
+            "short_description", "price",
             "duration_minutes", "buffer_minutes", "capacity", "status",
             "locale", "translation_group",
             "auto_confirm", "hero_image", "meta_title", "meta_description",
@@ -202,7 +204,7 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Service
         fields = [
-            "id", "name", "slug", "description", "price",
+            "id", "name", "slug", "subtitle", "short_description", "price",
             "duration_minutes", "hero_image", "category", "category_name",
         ]
 
@@ -214,8 +216,8 @@ class PublicServiceDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = Service
         fields = [
-            "id", "name", "slug", "description", "price",
-            "duration_minutes", "buffer_minutes", "capacity", "locale",
+            "id", "name", "slug", "subtitle", "description", "short_description",
+            "price", "duration_minutes", "buffer_minutes", "capacity", "locale",
             "hero_image", "meta_title", "meta_description",
             "category", "category_name", "blocks",
         ]
