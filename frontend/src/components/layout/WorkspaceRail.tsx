@@ -42,25 +42,27 @@ function RailButton({
   children: React.ReactNode
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            onClick={onClick}
-            className={cn(
-              'flex h-10 w-10 items-center justify-center rounded-xl transition-all',
-              className,
-              active && 'ring-2 ring-white/40',
-            )}
-          >
-            {children}
-          </button>
-        }
-      />
-      <TooltipContent side="right" sideOffset={12}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
+    <div className="relative flex items-center">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <button
+              onClick={onClick}
+              className={cn(
+                'flex h-10 w-10 items-center justify-center rounded-xl transition-all',
+                className,
+                active && 'ring-2 ring-white/80',
+              )}
+            >
+              {children}
+            </button>
+          }
+        />
+        <TooltipContent side="right" sideOffset={12}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    </div>
   )
 }
 
@@ -85,19 +87,20 @@ export function WorkspaceRail() {
             }
           }
           return (
-            <RailButton
-              key={ws.id}
-              label={ws.name}
-              active={isActive}
-              onClick={() => !isActive && handleSwitch()}
-              className={cn(
-                'text-sm font-bold text-white',
-                colorFor(ws),
-                !isActive && 'opacity-70 hover:opacity-100',
-              )}
-            >
-              {initialFor(ws)}
-            </RailButton>
+            <div key={ws.id} className="group">
+              <RailButton
+                label={ws.name}
+                active={isActive}
+                onClick={() => !isActive && handleSwitch()}
+                className={cn(
+                  'text-sm font-bold text-white',
+                  colorFor(ws),
+                  !isActive && 'opacity-70 hover:opacity-100',
+                )}
+              >
+                {initialFor(ws)}
+              </RailButton>
+            </div>
           )
         })}
         <RailButton

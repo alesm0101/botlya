@@ -9,6 +9,7 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { ServicesListPage } from '@/pages/services/ServicesListPage'
 import { ServiceEditorPage } from '@/pages/services/ServiceEditorPage'
+import { ServiceCategoriesPage } from '@/pages/services/ServiceCategoriesPage'
 import { PagesLayout } from '@/pages/pages/PagesLayout'
 import { PagesEmptyState } from '@/pages/pages/PagesEmptyState'
 import { PageEditorPage } from '@/pages/pages/PageEditorPage'
@@ -38,6 +39,7 @@ export function AppRouter() {
             <Route path="/blog/categories" element={<PlaceholderPage />} />
             <Route path="/services" element={<ServicesListPage />} />
             <Route path="/services/new" element={<ServiceEditorPage />} />
+            <Route path="/services/categories" element={<ServiceCategoriesPage />} />
             <Route path="/services/:id" element={<ServiceEditorPage />} />
             <Route path="/bookings" element={<PlaceholderPage />} />
             <Route path="/bookings/appointments" element={<PlaceholderPage />} />

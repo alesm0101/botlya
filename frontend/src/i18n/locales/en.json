@@ -114,6 +114,7 @@
       "products": "Products",
       "pages": "Pages",
       "posts": "Blog Posts",
+      "services": "Services",
       "appointments": "Appointments",
       "pills": {
         "active": "Active",
@@ -140,6 +141,7 @@
         "page": "Page \"{{title}}\" was created",
         "product": "Product \"{{title}}\" was created",
         "post": "Blog post \"{{title}}\" was created",
+        "service": "Service \"{{title}}\" was created",
         "appointment": "New appointment: {{title}}"
       }
     },

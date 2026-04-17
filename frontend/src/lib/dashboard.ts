@@ -1,6 +1,6 @@
 import { apiFetch } from './api'
 
-export type ActivityType = 'page' | 'product' | 'post' | 'appointment'
+export type ActivityType = 'page' | 'product' | 'post' | 'service' | 'appointment'
 
 export interface ActivityItem {
   type: ActivityType
@@ -17,6 +17,7 @@ export interface DashboardStats {
   products: StatEntry
   pages: StatEntry
   posts: StatEntry
+  services: StatEntry
   appointments: StatEntry
   recent_activity: ActivityItem[]
 }
