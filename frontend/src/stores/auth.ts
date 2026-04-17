@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import i18n from '@/i18n'
 import * as authApi from '@/lib/auth'
 import type { AuthUser } from '@/lib/auth'
 import { useWorkspaceStore } from './workspace'
@@ -12,6 +13,13 @@ interface AuthState {
   logout: () => Promise<void>
   fetchUser: () => Promise<void>
   clearError: () => void
+}
+
+function applyUserLocale(user: AuthUser) {
+  if (user.ui_locale) {
+    i18n.changeLanguage(user.ui_locale)
+    localStorage.setItem('ui_locale', user.ui_locale)
+  }
 }
 
 async function bootstrapWorkspaces(user: AuthUser) {
@@ -31,6 +39,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const user = await authApi.login({ email, password, remember })
       set({ user, loading: false })
+      applyUserLocale(user)
       await bootstrapWorkspaces(user)
     } catch (err: unknown) {
       const error = err as { detail?: string }
@@ -42,6 +51,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   logout: async () => {
     await authApi.logout()
     set({ user: null })
+    localStorage.removeItem('ui_locale')
     useWorkspaceStore.setState({ workspaces: [], activeId: null })
   },
 
@@ -50,6 +60,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const user = await authApi.fetchMe()
       set({ user, initializing: false })
+      applyUserLocale(user)
       await bootstrapWorkspaces(user)
     } catch {
       set({ user: null, initializing: false })

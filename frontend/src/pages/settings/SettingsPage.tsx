@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Globe, Plus, X } from 'lucide-react'
+import i18n from '@/i18n'
+import { Check, Globe, Plus, User, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,8 @@ import {
 } from '@/components/ui/select'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
+import { useAuthStore } from '@/stores/auth'
+import { updateUiLocale } from '@/lib/auth'
 import { updateWorkspace } from '@/lib/workspaces'
 
 const ALL_LOCALES = [
@@ -29,8 +32,11 @@ export function SettingsPage() {
   const { t } = useTranslation()
   const workspace = useActiveWorkspace()
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
+  const user = useAuthStore((s) => s.user)
 
   const [saving, setSaving] = useState(false)
+  const [uiLocale, setUiLocale] = useState(user?.ui_locale || i18n.language)
+  const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'system')
   const [supported, setSupported] = useState<string[]>(workspace?.supported_locales ?? [])
   const [defaultLocale, setDefaultLocale] = useState(workspace?.default_locale ?? 'es')
 
@@ -176,6 +182,103 @@ export function SettingsPage() {
               </Button>
             </div>
           )}
+        </Card>
+
+        {/* User preferences */}
+        <Card className="gap-6 p-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50">
+              <User className="h-5 w-5 text-emerald-500" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                {t('settings.preferences.title', { defaultValue: 'Preferences' })}
+              </h2>
+              <p className="text-sm text-slate-500">
+                {t('settings.preferences.description', { defaultValue: 'Personal display settings for your account.' })}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-slate-700">
+                  {t('settings.preferences.uiLanguage', { defaultValue: 'Interface language' })}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {t('settings.preferences.uiLanguageHint', { defaultValue: 'Language for menus and buttons.' })}
+                </p>
+              </div>
+              <Select
+                value={uiLocale}
+                onValueChange={async (val) => {
+                  setUiLocale(val)
+                  i18n.changeLanguage(val)
+                  localStorage.setItem('ui_locale', val)
+                  try {
+                    await updateUiLocale(val)
+                  } catch { /* best-effort */ }
+                }}
+              >
+                <SelectTrigger className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ALL_LOCALES.map((l) => (
+                    <SelectItem key={l.code} value={l.code}>
+                      {l.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-slate-700">
+                  {t('settings.preferences.theme', { defaultValue: 'Theme' })}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {t('settings.preferences.themeHint', { defaultValue: 'Choose light, dark, or follow system.' })}
+                </p>
+              </div>
+              <Select
+                value={theme}
+                onValueChange={(val) => {
+                  setTheme(val)
+                  localStorage.setItem('theme', val)
+                  const root = document.documentElement
+                  if (val === 'dark') {
+                    root.classList.add('dark')
+                  } else if (val === 'light') {
+                    root.classList.remove('dark')
+                  } else {
+                    if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                      root.classList.add('dark')
+                    } else {
+                      root.classList.remove('dark')
+                    }
+                  }
+                }}
+              >
+                <SelectTrigger className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="system">
+                    {t('settings.preferences.themeSystem', { defaultValue: 'System' })}
+                  </SelectItem>
+                  <SelectItem value="light">
+                    {t('settings.preferences.themeLight', { defaultValue: 'Light' })}
+                  </SelectItem>
+                  <SelectItem value="dark">
+                    {t('settings.preferences.themeDark', { defaultValue: 'Dark' })}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </Card>
       </div>
     </div>

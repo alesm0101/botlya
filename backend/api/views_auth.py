@@ -50,6 +50,7 @@ def _user_payload(user):
         "workspace_id": workspace.id if workspace else None,
         "workspace_name": workspace.name if workspace else None,
         "workspace_slug": workspace.slug if workspace else None,
+        "ui_locale": user.ui_locale or None,
     }
 
 
@@ -81,6 +82,7 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "workspace_id": serializers.IntegerField(allow_null=True),
             "workspace_name": serializers.CharField(allow_null=True),
             "workspace_slug": serializers.CharField(allow_null=True),
+            "ui_locale": serializers.CharField(allow_null=True),
         }),
         400: OpenApiResponse(description="Missing fields"),
         401: OpenApiResponse(description="Invalid credentials"),
@@ -150,6 +152,7 @@ def logout_view(request):
             "workspace_id": serializers.IntegerField(allow_null=True),
             "workspace_name": serializers.CharField(allow_null=True),
             "workspace_slug": serializers.CharField(allow_null=True),
+            "ui_locale": serializers.CharField(allow_null=True),
         }),
         403: OpenApiResponse(description="Not authenticated"),
     },
@@ -158,6 +161,24 @@ def logout_view(request):
 @permission_classes([IsAuthenticated])
 def me_view(request):
     return Response(_user_payload(request.user))
+
+
+@extend_schema(
+    tags=["Auth"],
+    request=inline_serializer("UpdateLocaleRequest", fields={
+        "ui_locale": serializers.CharField(),
+    }),
+    responses={200: inline_serializer("UpdateLocaleResponse", fields={
+        "ui_locale": serializers.CharField(),
+    })},
+)
+@api_view(["PATCH"])
+@permission_classes([IsAuthenticated])
+def update_locale_view(request):
+    ui_locale = request.data.get("ui_locale", "")
+    request.user.ui_locale = ui_locale
+    request.user.save(update_fields=["ui_locale"])
+    return Response({"ui_locale": ui_locale})
 
 
 @extend_schema(

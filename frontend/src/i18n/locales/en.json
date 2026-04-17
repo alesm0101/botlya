@@ -441,6 +441,17 @@
     "toasts": {
       "saved": "Settings saved",
       "error": "Could not save settings"
+    },
+    "preferences": {
+      "title": "Preferences",
+      "description": "Personal display settings for your account.",
+      "uiLanguage": "Interface language",
+      "uiLanguageHint": "Language for menus and buttons.",
+      "theme": "Theme",
+      "themeHint": "Choose light, dark, or follow system.",
+      "themeSystem": "System",
+      "themeLight": "Light",
+      "themeDark": "Dark"
     }
   },
   "locale": {

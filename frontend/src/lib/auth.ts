@@ -14,6 +14,7 @@ export interface AuthUser {
   workspace_id: number | null
   workspace_name: string | null
   workspace_slug: string | null
+  ui_locale: string | null
 }
 
 export interface LoginPayload {
@@ -57,6 +58,13 @@ export async function forgotPassword(payload: ForgotPasswordPayload): Promise<De
   return apiFetch<DetailResponse>('/auth/forgot-password/', {
     method: 'POST',
     body: JSON.stringify(payload),
+  })
+}
+
+export async function updateUiLocale(ui_locale: string): Promise<{ ui_locale: string }> {
+  return apiFetch<{ ui_locale: string }>('/auth/locale/', {
+    method: 'PATCH',
+    body: JSON.stringify({ ui_locale }),
   })
 }
 
