@@ -114,6 +114,7 @@
       "products": "Productos",
       "pages": "Páginas",
       "posts": "Entradas del blog",
+      "services": "Servicios",
       "appointments": "Citas",
       "pills": {
         "active": "Activos",
@@ -140,6 +141,7 @@
         "page": "Se creó la página \"{{title}}\"",
         "product": "Se creó el producto \"{{title}}\"",
         "post": "Se creó la entrada \"{{title}}\"",
+        "service": "Se creó el servicio \"{{title}}\"",
         "appointment": "Nueva cita: {{title}}"
       }
     },

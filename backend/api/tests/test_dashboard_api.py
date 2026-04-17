@@ -138,7 +138,7 @@ class DashboardStatsAPITests(TestCase):
         titles = {item["title"] for item in activity}
         self.assertNotIn("Other", titles)
         # All activity types present in the response are valid
-        valid_types = {"page", "product", "post", "appointment"}
+        valid_types = {"page", "product", "post", "service", "appointment"}
         types = {item["type"] for item in activity}
         self.assertTrue(types.issubset(valid_types))
         # Sorted by created_at desc

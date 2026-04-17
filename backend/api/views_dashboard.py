@@ -9,6 +9,7 @@ from core.permissions import IsTenantViewer
 from pages.models import Page
 from blog.models import Post
 from products.models import Product
+from services.models import Service
 
 ACTIVITY_LIMIT = 6
 
@@ -29,6 +30,10 @@ def _stat_breakdown(workspace):
             "published": Post.objects.filter(workspace=workspace, status="published").count(),
             "draft": Post.objects.filter(workspace=workspace, status__in=["draft", "scheduled"]).count(),
         },
+        "services": {
+            "published": Service.objects.filter(workspace=workspace, status="active").count(),
+            "draft": Service.objects.filter(workspace=workspace, status="draft").count(),
+        },
         "appointments": {
             "published": Appointment.objects.filter(
                 workspace=workspace, status="confirmed", starts_at__gte=now
@@ -43,6 +48,7 @@ def _build_activity(workspace):
     pages = Page.objects.filter(workspace=workspace).order_by("-created_at")[:ACTIVITY_LIMIT]
     products = Product.objects.filter(workspace=workspace).order_by("-created_at")[:ACTIVITY_LIMIT]
     posts = Post.objects.filter(workspace=workspace).order_by("-created_at")[:ACTIVITY_LIMIT]
+    services = Service.objects.filter(workspace=workspace).order_by("-created_at")[:ACTIVITY_LIMIT]
     appointments = (
         Appointment.objects.filter(workspace=workspace)
         .select_related("service")
@@ -56,6 +62,8 @@ def _build_activity(workspace):
         items.append({"type": "product", "title": product.name, "created_at": product.created_at})
     for post in posts:
         items.append({"type": "post", "title": post.title, "created_at": post.created_at})
+    for svc in services:
+        items.append({"type": "service", "title": svc.name, "created_at": svc.created_at})
     for appt in appointments:
         items.append({
             "type": "appointment",
@@ -85,6 +93,7 @@ _stat_entry = inline_serializer(
                 "products": _stat_entry,
                 "pages": _stat_entry,
                 "posts": _stat_entry,
+                "services": _stat_entry,
                 "appointments": _stat_entry,
                 "recent_activity": serializers.ListField(
                     child=inline_serializer(
@@ -113,6 +122,7 @@ def dashboard_stats_view(request):
             "products": empty,
             "pages": empty,
             "posts": empty,
+            "services": empty,
             "appointments": empty,
             "recent_activity": [],
         })

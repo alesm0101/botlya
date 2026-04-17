@@ -36,7 +36,16 @@ export const contentItems: NavItem[] = [
     ],
   },
   { id: 'pages', labelKey: 'nav.pages', icon: FileText, path: '/pages' },
-  { id: 'services', labelKey: 'nav.services', icon: Sparkles, path: '/services' },
+  {
+    id: 'services',
+    labelKey: 'nav.services',
+    icon: Sparkles,
+    path: '/services',
+    children: [
+      { id: 'services-list', labelKey: 'nav.services', path: '/services' },
+      { id: 'services-categories', labelKey: 'nav.categories', path: '/services/categories' },
+    ],
+  },
   {
     id: 'blog',
     labelKey: 'nav.blog',

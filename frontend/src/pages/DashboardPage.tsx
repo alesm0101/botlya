@@ -7,6 +7,7 @@ import {
   Package,
   PenLine,
   Plus,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth'
@@ -21,7 +22,7 @@ import {
   type DashboardStats,
 } from '@/lib/dashboard'
 
-type StatKey = 'products' | 'pages' | 'posts' | 'appointments'
+type StatKey = 'products' | 'pages' | 'posts' | 'services' | 'appointments'
 
 interface StatConfig {
   key: StatKey
@@ -62,6 +63,15 @@ const STATS: StatConfig[] = [
     iconColor: 'text-amber-500',
   },
   {
+    key: 'services',
+    labelKey: 'dashboard.stats.services',
+    pillKey: 'dashboard.stats.pills.active',
+    draftKey: 'dashboard.stats.drafts.draft',
+    icon: Sparkles,
+    iconBg: 'bg-fuchsia-50',
+    iconColor: 'text-fuchsia-500',
+  },
+  {
     key: 'appointments',
     labelKey: 'dashboard.stats.appointments',
     pillKey: 'dashboard.stats.pills.upcoming',
@@ -80,13 +90,14 @@ interface QuickAction {
 const QUICK_ACTIONS: QuickAction[] = [
   { labelKey: 'dashboard.quickActions.newProduct', to: '/products/new' },
   { labelKey: 'dashboard.quickActions.newPage', to: '/pages/new' },
-  { labelKey: 'dashboard.quickActions.newService', to: '/bookings/services/new' },
+  { labelKey: 'dashboard.quickActions.newService', to: '/services/new' },
 ]
 
 const ACTIVITY_DOT: Record<ActivityType, string> = {
   page: 'bg-emerald-500',
   product: 'bg-indigo-500',
   post: 'bg-amber-500',
+  service: 'bg-fuchsia-500',
   appointment: 'bg-sky-500',
 }
 

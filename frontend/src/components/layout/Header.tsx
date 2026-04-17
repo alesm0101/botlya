@@ -246,6 +246,20 @@ function UserMenu() {
   )
 }
 
+function DesktopWorkspaceLabel() {
+  const active = useActiveWorkspace()
+  if (!active) return null
+
+  return (
+    <div className="hidden items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 ring-1 ring-slate-200 lg:flex">
+      <div className={cn('flex h-5 w-5 items-center justify-center rounded', workspaceColor(active))}>
+        <span className="text-[10px] font-bold text-white">{workspaceInitial(active)}</span>
+      </div>
+      <span className="text-sm font-medium text-slate-700">{active.name}</span>
+    </div>
+  )
+}
+
 export function Header() {
   return (
     <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3 lg:static lg:z-auto lg:mx-6 lg:bg-transparent lg:px-0 lg:py-4">
@@ -262,9 +276,8 @@ export function Header() {
 
       {/* Right side */}
       <div className="flex items-center gap-4">
-        {/* Mobile: workspace switcher only */}
         <MobileWorkspaceSwitcher />
-        {/* Desktop: bell + avatar */}
+        <DesktopWorkspaceLabel />
         <div className="hidden lg:block">
           <NotificationsMenu />
         </div>
