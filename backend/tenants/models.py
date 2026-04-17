@@ -37,6 +37,8 @@ class Workspace(TenantMixin, TimeStampedMixin):
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
     active = models.BooleanField(default=True)
+    default_locale = models.CharField(max_length=10, default="es")
+    supported_locales = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["name"]

@@ -14,7 +14,7 @@ from tenants.models import Workspace
 class WorkspaceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Workspace
-        fields = ["id", "tenant", "name", "slug", "active", "created_at", "updated_at"]
+        fields = ["id", "tenant", "name", "slug", "active", "default_locale", "supported_locales", "created_at", "updated_at"]
         read_only_fields = ["tenant", "slug", "created_at", "updated_at"]
 
 
@@ -62,7 +62,7 @@ class PageSerializer(serializers.ModelSerializer):
         model = Page
         fields = [
             "id", "workspace", "title", "slug", "subtitle", "parent", "order",
-            "status", "meta_title", "meta_description", "blocks",
+            "status", "locale", "translation_group", "meta_title", "meta_description", "blocks",
             "created_at", "updated_at", "deleted_at",
         ]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at", "deleted_at"]
@@ -161,8 +161,9 @@ class ServiceSerializer(serializers.ModelSerializer):
         model = Service
         fields = [
             "id", "workspace", "category", "name", "slug", "description", "price",
-            "duration_minutes", "buffer_minutes", "capacity", "status", "auto_confirm",
-            "hero_image", "meta_title", "meta_description",
+            "duration_minutes", "buffer_minutes", "capacity", "status",
+            "locale", "translation_group",
+            "auto_confirm", "hero_image", "meta_title", "meta_description",
             "availabilities", "blocks", "created_at", "updated_at",
         ]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at"]

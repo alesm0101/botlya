@@ -6,6 +6,8 @@ export interface Workspace {
   name: string
   slug: string
   active: boolean
+  default_locale: string
+  supported_locales: string[]
   created_at: string
   updated_at: string
 }

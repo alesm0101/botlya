@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.utils.text import slugify
 
@@ -44,6 +46,8 @@ class Service(WorkspaceMixin, TimeStampedMixin):
     buffer_minutes = models.PositiveIntegerField(default=0)
     capacity = models.PositiveIntegerField(default=1)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
+    locale = models.CharField(max_length=10, default="es")
+    translation_group = models.UUIDField(default=uuid.uuid4)
     auto_confirm = models.BooleanField(default=True)
     hero_image = models.ImageField(upload_to="services/", blank=True)
     meta_title = models.CharField(max_length=255, blank=True)
@@ -51,7 +55,10 @@ class Service(WorkspaceMixin, TimeStampedMixin):
 
     class Meta:
         ordering = ["name"]
-        unique_together = ["workspace", "slug"]
+        unique_together = [
+            ["workspace", "slug", "locale"],
+            ["workspace", "locale", "translation_group"],
+        ]
 
     def __str__(self):
         return self.name

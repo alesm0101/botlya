@@ -6,7 +6,7 @@
 
 ### GET /api/workspaces/
 - Auth: IsAuthenticated
-- Response 200: `[{id, tenant, name, slug, active, created_at, updated_at}]`
+- Response 200: `[{id, tenant, name, slug, active, default_locale, supported_locales, created_at, updated_at}]`
 - Response 403: `{"detail": "Authentication credentials were not provided."}`
 - Notes: NOT paginated. Returns the active workspaces of the authenticated user's tenant. Returns empty array if the user has no tenant. Staff users see all workspaces.
 

@@ -1,6 +1,7 @@
+from rest_framework import serializers as drf_serializers
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
@@ -131,13 +132,22 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Page.objects.all()
     serializer_class = PageSerializer
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        locale = self.request.query_params.get("locale")
+        if locale and locale != "all":
+            qs = qs.filter(locale=locale)
+        elif not locale:
+            workspace = getattr(self.request, "workspace", None)
+            if workspace and workspace.default_locale:
+                qs = qs.filter(locale=workspace.default_locale)
+        return qs
+
     def perform_destroy(self, instance):
-        """Soft delete: set deleted_at instead of actually removing the row."""
         instance.soft_delete()
 
     @action(methods=["post"], detail=True)
     def restore(self, request, pk=None):
-        """Restore a soft-deleted page. Uses all_objects to find it."""
         workspace = getattr(request, "workspace", None)
         if workspace is None:
             raise PermissionDenied("You must belong to a workspace.")
@@ -148,6 +158,49 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         page.restore()
         return Response(self.get_serializer(page).data)
+
+    @action(methods=["post"], detail=True, url_path="translate")
+    def translate(self, request, pk=None):
+        page = self.get_object()
+        locale = request.data.get("locale")
+        if not locale:
+            raise ValidationError({"locale": "This field is required."})
+        workspace = getattr(request, "workspace", None)
+        if workspace and locale not in (workspace.supported_locales or []):
+            raise ValidationError({"locale": f"Locale '{locale}' is not enabled for this workspace."})
+        if Page.objects.filter(workspace=page.workspace, translation_group=page.translation_group, locale=locale).exists():
+            raise ValidationError({"locale": f"A translation for '{locale}' already exists."})
+        blocks = list(page.blocks.all())
+        new_page = Page(
+            workspace=page.workspace,
+            title=page.title,
+            subtitle=page.subtitle,
+            parent=page.parent,
+            order=page.order,
+            status="draft",
+            locale=locale,
+            translation_group=page.translation_group,
+            meta_title=page.meta_title,
+            meta_description=page.meta_description,
+        )
+        new_page.save()
+        for block in blocks:
+            PageBlock.objects.create(
+                page=new_page,
+                block_type=block.block_type,
+                content=block.content,
+                image=block.image,
+                order=block.order,
+            )
+        return Response(self.get_serializer(new_page).data, status=status.HTTP_201_CREATED)
+
+    @action(methods=["get"], detail=True, url_path="translations")
+    def translations(self, request, pk=None):
+        page = self.get_object()
+        siblings = Page.objects.filter(
+            workspace=page.workspace, translation_group=page.translation_group,
+        ).values("id", "locale", "title", "slug")
+        return Response(list(siblings))
 
 
 class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
@@ -258,21 +311,78 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
     queryset = Service.objects.all()
     serializer_class = ServiceSerializer
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        locale = self.request.query_params.get("locale")
+        if locale and locale != "all":
+            qs = qs.filter(locale=locale)
+        elif not locale:
+            workspace = getattr(self.request, "workspace", None)
+            if workspace and workspace.default_locale:
+                qs = qs.filter(locale=workspace.default_locale)
+        return qs
+
     @action(detail=True, methods=["get"], permission_classes=[AllowAny])
     def slots(self, request, pk=None):
         service = self.get_object()
         date_str = request.query_params.get("date")
         if not date_str:
-            from rest_framework.exceptions import ValidationError
             raise ValidationError({"date": "This query parameter is required (YYYY-MM-DD)."})
         from datetime import date as date_type
         try:
             date = date_type.fromisoformat(date_str)
         except ValueError:
-            from rest_framework.exceptions import ValidationError
             raise ValidationError({"date": "Invalid date format. Use YYYY-MM-DD."})
         slots = get_available_slots(service, date)
         return Response(slots)
+
+    @action(methods=["post"], detail=True, url_path="translate")
+    def translate(self, request, pk=None):
+        service = self.get_object()
+        locale = request.data.get("locale")
+        if not locale:
+            raise ValidationError({"locale": "This field is required."})
+        workspace = getattr(request, "workspace", None)
+        if workspace and locale not in (workspace.supported_locales or []):
+            raise ValidationError({"locale": f"Locale '{locale}' is not enabled for this workspace."})
+        if Service.objects.filter(workspace=service.workspace, translation_group=service.translation_group, locale=locale).exists():
+            raise ValidationError({"locale": f"A translation for '{locale}' already exists."})
+        blocks = list(service.blocks.all())
+        new_service = Service(
+            workspace=service.workspace,
+            category=service.category,
+            name=service.name,
+            description=service.description,
+            price=service.price,
+            duration_minutes=service.duration_minutes,
+            buffer_minutes=service.buffer_minutes,
+            capacity=service.capacity,
+            status="draft",
+            locale=locale,
+            translation_group=service.translation_group,
+            auto_confirm=service.auto_confirm,
+            hero_image=service.hero_image,
+            meta_title=service.meta_title,
+            meta_description=service.meta_description,
+        )
+        new_service.save()
+        for block in blocks:
+            ServiceBlock.objects.create(
+                service=new_service,
+                block_type=block.block_type,
+                content=block.content,
+                image=block.image,
+                order=block.order,
+            )
+        return Response(self.get_serializer(new_service).data, status=status.HTTP_201_CREATED)
+
+    @action(methods=["get"], detail=True, url_path="translations")
+    def translations(self, request, pk=None):
+        service = self.get_object()
+        siblings = Service.objects.filter(
+            workspace=service.workspace, translation_group=service.translation_group,
+        ).values("id", "locale", "name", "slug")
+        return Response(list(siblings))
 
 
 class ServiceBlockViewSet(TenantPermissionMixin, ModelViewSet):

@@ -95,7 +95,18 @@ urlpatterns = [
     path("bookings/", include(bookings_nested_router.urls)),
     # Workspaces
     path("workspaces/", include(workspaces_router.urls)),
-    # Public
+    # Public (with locale)
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/<slug:locale>/services/",
+        public_views.public_services_list,
+        name="public-services-list-locale",
+    ),
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/<slug:locale>/services/<slug:slug>/",
+        public_views.public_service_detail,
+        name="public-service-detail-locale",
+    ),
+    # Public (without locale — defaults to workspace default_locale)
     path(
         "public/<slug:tenant_slug>/<slug:workspace_slug>/services/",
         public_views.public_services_list,
@@ -105,6 +116,11 @@ urlpatterns = [
         "public/<slug:tenant_slug>/<slug:workspace_slug>/services/<slug:slug>/",
         public_views.public_service_detail,
         name="public-service-detail",
+    ),
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/services/<slug:slug>/translations/",
+        public_views.public_service_translations,
+        name="public-service-translations",
     ),
     # Dashboard
     path("dashboard/stats/", dashboard_views.dashboard_stats_view, name="dashboard-stats"),

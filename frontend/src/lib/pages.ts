@@ -22,6 +22,8 @@ export interface Page {
   parent: number | null
   order: number
   status: Status
+  locale: string
+  translation_group: string
   meta_title: string
   meta_description: string
   blocks: PageBlock[]
@@ -55,10 +57,21 @@ interface Paginated<T> {
 
 // ----- Pages -----
 
-export async function listPages(): Promise<Page[]> {
-  // First page only. Pagination beyond 20 deferred to ticket 86c99f52b.
-  const res = await apiFetch<Paginated<Page>>('/pages/')
+export async function listPages(locale?: string): Promise<Page[]> {
+  const params = locale ? `?locale=${locale}` : ''
+  const res = await apiFetch<Paginated<Page>>(`/pages/${params}`)
   return res.results
+}
+
+export async function getPageTranslations(id: number): Promise<{ id: number; locale: string; title: string; slug: string }[]> {
+  return apiFetch(`/pages/${id}/translations/`)
+}
+
+export async function translatePage(id: number, locale: string): Promise<Page> {
+  return apiFetch<Page>(`/pages/${id}/translate/`, {
+    method: 'POST',
+    body: JSON.stringify({ locale }),
+  })
 }
 
 export async function getPage(id: number): Promise<Page> {

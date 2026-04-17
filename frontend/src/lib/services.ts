@@ -33,6 +33,8 @@ export interface Service {
   buffer_minutes: number
   capacity: number
   status: ServiceStatus
+  locale: string
+  translation_group: string
   auto_confirm: boolean
   hero_image: string
   meta_title: string
@@ -99,13 +101,25 @@ export async function updateServiceCategory(
 
 // ----- Services -----
 
-export async function listServices(): Promise<Service[]> {
-  const res = await apiFetch<Paginated<Service>>('/services/')
+export async function listServices(locale?: string): Promise<Service[]> {
+  const params = locale ? `?locale=${locale}` : ''
+  const res = await apiFetch<Paginated<Service>>(`/services/${params}`)
   return res.results
 }
 
 export async function getService(id: number): Promise<Service> {
   return apiFetch<Service>(`/services/${id}/`)
+}
+
+export async function getServiceTranslations(id: number): Promise<{ id: number; locale: string; name: string; slug: string }[]> {
+  return apiFetch(`/services/${id}/translations/`)
+}
+
+export async function translateService(id: number, locale: string): Promise<Service> {
+  return apiFetch<Service>(`/services/${id}/translate/`, {
+    method: 'POST',
+    body: JSON.stringify({ locale }),
+  })
 }
 
 export async function createService(data: ServiceWritable): Promise<Service> {

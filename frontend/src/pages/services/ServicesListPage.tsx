@@ -22,9 +22,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
+import { LocaleFilter } from '@/components/LocaleFilter'
 import { canEdit } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import { deleteService, listServices, type Service } from '@/lib/services'
 
 const STATUS_VARIANT: Record<string, 'default' | 'secondary' | 'outline'> = {
@@ -39,16 +40,18 @@ export function ServicesListPage() {
   const user = useAuthStore((s) => s.user)
   const editAllowed = canEdit(user)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
+  const workspace = useActiveWorkspace()
 
   const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(true)
+  const [locale, setLocale] = useState(workspace?.default_locale ?? 'es')
   const [pendingDelete, setPendingDelete] = useState<Service | null>(null)
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    listServices()
+    listServices(locale)
       .then((data) => {
         if (!cancelled) setServices(data)
       })
@@ -59,7 +62,7 @@ export function ServicesListPage() {
         if (!cancelled) setLoading(false)
       })
     return () => { cancelled = true }
-  }, [activeWorkspaceId, t])
+  }, [activeWorkspaceId, locale, t])
 
   const handleDelete = async () => {
     if (!pendingDelete) return
@@ -81,9 +84,12 @@ export function ServicesListPage() {
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold text-slate-900">
-            {t('services.title', { defaultValue: 'Services' })}
-          </h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-semibold text-slate-900">
+              {t('services.title', { defaultValue: 'Services' })}
+            </h1>
+            <LocaleFilter value={locale} onChange={setLocale} />
+          </div>
           {editAllowed && (
             <Button onClick={() => navigate('/services/new')}>
               <Plus className="h-4 w-4" />

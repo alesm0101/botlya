@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.utils.text import slugify
 
@@ -25,6 +27,8 @@ class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
     )
     order = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
+    locale = models.CharField(max_length=10, default="es")
+    translation_group = models.UUIDField(default=uuid.uuid4)
     meta_title = models.CharField(max_length=255, blank=True)
     meta_description = models.TextField(blank=True)
 
@@ -33,7 +37,10 @@ class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
 
     class Meta:
         ordering = ["order", "title"]
-        unique_together = ["workspace", "parent", "slug"]
+        unique_together = [
+            ["workspace", "parent", "slug", "locale"],
+            ["workspace", "locale", "translation_group"],
+        ]
 
     def __str__(self):
         return self.title
