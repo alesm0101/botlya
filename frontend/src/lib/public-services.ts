@@ -16,6 +16,7 @@ export interface PublicService {
 export interface PublicServiceDetail extends PublicService {
   buffer_minutes: number
   capacity: number
+  locale: string
   meta_title: string
   meta_description: string
   blocks: ServiceBlock[]
@@ -34,8 +35,18 @@ export async function getPublicService(
   tenantSlug: string,
   workspaceSlug: string,
   slug: string,
+  locale?: string,
 ): Promise<PublicServiceDetail> {
+  const localeSegment = locale ? `${locale}/` : ''
   return apiFetch<PublicServiceDetail>(
-    `/public/${tenantSlug}/${workspaceSlug}/services/${slug}/`,
+    `/public/${tenantSlug}/${workspaceSlug}/${localeSegment}services/${slug}/`,
   )
+}
+
+export async function getPublicServiceTranslations(
+  tenantSlug: string,
+  workspaceSlug: string,
+  slug: string,
+): Promise<{ locale: string; slug: string }[]> {
+  return apiFetch(`/public/${tenantSlug}/${workspaceSlug}/services/${slug}/translations/`)
 }

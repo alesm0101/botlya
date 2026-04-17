@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { listPages, type Page } from '@/lib/pages'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
+import { LocaleFilter } from '@/components/LocaleFilter'
 import { cn } from '@/lib/utils'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import { PagesContext, type PagesContextValue } from './pages-context'
 import { PagesTreeSidebar } from './components/PagesTreeSidebar'
 
@@ -18,16 +19,18 @@ export function PagesLayout() {
   const navigate = useNavigate()
   const isAtRoot = location.pathname === '/pages' || location.pathname === '/pages/'
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
+  const workspace = useActiveWorkspace()
 
   const [pages, setPages] = useState<Page[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [locale, setLocale] = useState(workspace?.default_locale ?? 'es')
 
   const refetch = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const list = await listPages()
+      const list = await listPages(locale)
       setPages(list)
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
@@ -35,7 +38,7 @@ export function PagesLayout() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [locale])
 
   // Track previous workspace id to distinguish initial mount from actual switch.
   const [prevWorkspaceId, setPrevWorkspaceId] = useState<number | null>(activeWorkspaceId)
@@ -77,6 +80,9 @@ export function PagesLayout() {
   return (
     <PagesContext.Provider value={contextValue}>
       <MobileBreadcrumbBar />
+      <div className="flex items-center justify-end px-4 pt-4 lg:px-6 lg:pt-6">
+        <LocaleFilter value={locale} onChange={setLocale} />
+      </div>
       <div className="flex h-full min-h-0 flex-col gap-4 p-4 lg:flex-row lg:p-6">
         {/* Tree sidebar */}
         <aside

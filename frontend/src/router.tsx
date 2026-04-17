@@ -47,7 +47,10 @@ export function AppRouter() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Route>
-        {/* Public routes (no auth) */}
+        {/* Public routes with locale */}
+        <Route path="/p/:tenantSlug/:workspaceSlug/:locale/services" element={<PublicServicesListPage />} />
+        <Route path="/p/:tenantSlug/:workspaceSlug/:locale/services/:slug" element={<PublicServiceDetailPage />} />
+        {/* Public routes without locale (default) */}
         <Route path="/p/:tenantSlug/:workspaceSlug/services" element={<PublicServicesListPage />} />
         <Route path="/p/:tenantSlug/:workspaceSlug/services/:slug" element={<PublicServiceDetailPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

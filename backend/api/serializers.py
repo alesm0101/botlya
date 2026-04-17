@@ -215,7 +215,7 @@ class PublicServiceDetailSerializer(serializers.ModelSerializer):
         model = Service
         fields = [
             "id", "name", "slug", "description", "price",
-            "duration_minutes", "buffer_minutes", "capacity",
+            "duration_minutes", "buffer_minutes", "capacity", "locale",
             "hero_image", "meta_title", "meta_description",
             "category", "category_name", "blocks",
         ]

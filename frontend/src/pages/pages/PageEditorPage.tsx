@@ -14,8 +14,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { createPage, getPage, updatePage, type Page, type PageWritable } from '@/lib/pages'
+import { createPage, getPage, getPageTranslations, translatePage, updatePage, type Page, type PageWritable } from '@/lib/pages'
 import { canDelete, canEdit } from '@/lib/permissions'
+import { LocaleSwitcher } from '@/components/LocaleSwitcher'
 import { useAuthStore } from '@/stores/auth'
 import { useBreadcrumbStore } from '@/stores/breadcrumb'
 import { usePagesContext } from './pages-context'
@@ -175,9 +176,20 @@ export function PageEditorPage() {
 
   return (
     <div className="flex h-full w-full flex-col gap-4 overflow-y-auto">
-      <h1 className="text-lg font-semibold text-slate-900">
-        {isNew ? t('pages.editor.newTitle') : page?.title || t('pages.editor.editTitle')}
-      </h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-semibold text-slate-900">
+          {isNew ? t('pages.editor.newTitle') : page?.title || t('pages.editor.editTitle')}
+        </h1>
+        {!isNew && page && (
+          <LocaleSwitcher
+            currentLocale={page.locale}
+            translationGroup={page.translation_group}
+            fetchTranslations={() => getPageTranslations(pageId!)}
+            onTranslate={(locale) => translatePage(pageId!, locale)}
+            buildEditUrl={(id) => `/pages/${id}`}
+          />
+        )}
+      </div>
 
       {error && (
         <Alert variant="destructive">

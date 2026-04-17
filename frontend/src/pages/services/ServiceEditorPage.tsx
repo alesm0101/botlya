@@ -47,6 +47,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
+import { LocaleSwitcher } from '@/components/LocaleSwitcher'
 import { BlockListEditor } from '@/components/blocks/BlockListEditor'
 import type { Block, BlockTypeConfig } from '@/components/blocks/types'
 import { canEdit } from '@/lib/permissions'
@@ -57,7 +58,9 @@ import {
   createServiceCategory,
   deleteServiceBlock,
   getService,
+  getServiceTranslations,
   listServiceCategories,
+  translateService,
   updateService,
   updateServiceBlock,
   type Service,
@@ -287,6 +290,15 @@ export function ServiceEditorPage() {
                   ))}
                 </SelectContent>
               </Select>
+            )}
+            {!isNew && service && (
+              <LocaleSwitcher
+                currentLocale={service.locale}
+                translationGroup={service.translation_group}
+                fetchTranslations={() => getServiceTranslations(serviceId!)}
+                onTranslate={(locale) => translateService(serviceId!, locale)}
+                buildEditUrl={(id) => `/services/${id}`}
+              />
             )}
             <Button variant="outline" onClick={() => navigate('/services')}>
               {t('services.editor.back')}
