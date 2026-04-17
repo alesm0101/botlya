@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import type { Block } from '@/components/blocks/types'
+import { LinkPicker, useLinkDestinations } from '@/components/blocks'
 
 interface Props {
   open: boolean
@@ -32,6 +33,8 @@ interface FormState {
   highlights: string
   faq: { question: string; answer: string }[]
   testimonials: { name: string; text: string; role: string }[]
+  link_url: string
+  link_label: string
 }
 
 const emptyState: FormState = {
@@ -43,6 +46,8 @@ const emptyState: FormState = {
   highlights: '',
   faq: [{ question: '', answer: '' }],
   testimonials: [{ name: '', text: '', role: '' }],
+  link_url: '',
+  link_label: '',
 }
 
 function blockToState(block: Block | null): FormState {
@@ -63,21 +68,28 @@ function blockToState(block: Block | null): FormState {
     highlights: highlightsArr.join('\n'),
     faq: faqArr.length > 0 ? faqArr.map((f) => ({ question: f.question ?? '', answer: f.answer ?? '' })) : [{ question: '', answer: '' }],
     testimonials: testArr.length > 0 ? testArr.map((t) => ({ name: t.name ?? '', text: t.text ?? '', role: t.role ?? '' })) : [{ name: '', text: '', role: '' }],
+    link_url: str('link_url'),
+    link_label: str('link_label'),
   }
+}
+
+function linkFields(state: FormState): Record<string, unknown> {
+  if (!state.link_url && !state.link_label) return {}
+  return { link_url: state.link_url, link_label: state.link_label }
 }
 
 function buildContent(type: string, state: FormState): Record<string, unknown> {
   switch (type) {
     case 'hero':
-      return { title: state.title, body: state.body }
+      return { title: state.title, body: state.body, ...linkFields(state) }
     case 'text':
-      return { body: state.body }
+      return { body: state.body, ...linkFields(state) }
     case 'gallery':
       return { images: state.gallery_images.split('\n').map((s) => s.trim()).filter(Boolean) }
     case 'highlights':
       return { items: state.highlights.split('\n').map((s) => s.trim()).filter(Boolean) }
     case 'booking_cta':
-      return { title: state.title, description: state.description, booking_url: state.booking_url }
+      return { title: state.title, description: state.description, booking_url: state.booking_url, ...linkFields(state) }
     case 'faq':
       return { items: state.faq.filter((f) => f.question.trim() || f.answer.trim()) }
     case 'testimonials':
@@ -97,8 +109,11 @@ const BLOCK_LABELS: Record<string, string> = {
   testimonials: 'Testimonials',
 }
 
+const LINK_BLOCK_TYPES = new Set(['hero', 'text', 'booking_cta'])
+
 export function ServiceBlockEditorSheet({ open, block, blockType, saving, onClose, onSave }: Props) {
   const { t } = useTranslation()
+  const linkDestinations = useLinkDestinations()
   const [state, setState] = useState<FormState>(() => blockToState(block))
   const [image, setImage] = useState<File | null>(null)
   const [initialState, setInitialState] = useState<FormState>(() => blockToState(block))
@@ -315,6 +330,21 @@ export function ServiceBlockEditorSheet({ open, block, blockType, saving, onClos
                 >
                   {t('blocks.fields.addItem', { defaultValue: '+ Add testimonial' })}
                 </Button>
+              </div>
+            )}
+
+            {type && LINK_BLOCK_TYPES.has(type) && (
+              <div className="grid gap-2">
+                <Label className="text-sm font-medium text-slate-900">
+                  {t('linkPicker.section', { defaultValue: 'Link / CTA' })}
+                </Label>
+                <LinkPicker
+                  value={state.link_url}
+                  label={state.link_label}
+                  destinations={linkDestinations}
+                  onValueChange={(v) => setState((p) => ({ ...p, link_url: v }))}
+                  onLabelChange={(v) => setState((p) => ({ ...p, link_label: v }))}
+                />
               </div>
             )}
           </div>

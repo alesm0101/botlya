@@ -37,6 +37,7 @@ def _user_payload(user):
         if workspace is not None:
             user.workspace = workspace
             user.save(update_fields=["workspace"])
+    tenant = user.tenant
     return {
         "id": user.id,
         "username": user.username,
@@ -45,6 +46,7 @@ def _user_payload(user):
         "last_name": user.last_name,
         "role": user.role,
         "tenant_id": user.tenant_id,
+        "tenant_slug": tenant.slug if tenant else None,
         "workspace_id": workspace.id if workspace else None,
         "workspace_name": workspace.name if workspace else None,
         "workspace_slug": workspace.slug if workspace else None,
@@ -75,6 +77,7 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "last_name": serializers.CharField(),
             "role": serializers.CharField(),
             "tenant_id": serializers.IntegerField(allow_null=True),
+            "tenant_slug": serializers.CharField(allow_null=True),
             "workspace_id": serializers.IntegerField(allow_null=True),
             "workspace_name": serializers.CharField(allow_null=True),
             "workspace_slug": serializers.CharField(allow_null=True),
@@ -143,6 +146,7 @@ def logout_view(request):
             "last_name": serializers.CharField(),
             "role": serializers.CharField(),
             "tenant_id": serializers.IntegerField(allow_null=True),
+            "tenant_slug": serializers.CharField(allow_null=True),
             "workspace_id": serializers.IntegerField(allow_null=True),
             "workspace_name": serializers.CharField(allow_null=True),
             "workspace_slug": serializers.CharField(allow_null=True),
