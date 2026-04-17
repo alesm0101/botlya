@@ -98,36 +98,30 @@ export function SettingsPage() {
           </div>
 
           <div className="flex flex-col gap-4">
-            <div>
-              <p className="mb-2 text-sm font-medium text-slate-700">
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium text-slate-700">
                 {t('settings.languages.supported', { defaultValue: 'Supported languages' })}
               </p>
-              <div className="flex flex-wrap gap-2">
-                {supported.length === 0 ? (
-                  <p className="text-sm text-slate-400">
-                    {t('settings.languages.none', { defaultValue: 'No languages configured. Add at least one.' })}
-                  </p>
-                ) : (
-                  supported.map((code) => {
-                    const locale = ALL_LOCALES.find((l) => l.code === code)
-                    return (
-                      <Badge key={code} variant="secondary" className="gap-1.5 py-1.5 pl-3 pr-1.5">
-                        {locale?.label ?? code.toUpperCase()}
-                        {code === defaultLocale && (
-                          <Check className="h-3 w-3 text-emerald-500" />
-                        )}
-                        <button
-                          type="button"
-                          className="ml-1 rounded-full p-0.5 hover:bg-slate-200"
-                          onClick={() => handleRemoveLocale(code)}
-                          aria-label={`Remove ${code}`}
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </Badge>
-                    )
-                  })
-                )}
+              <div className="flex items-center gap-2">
+                {supported.map((code) => {
+                  const locale = ALL_LOCALES.find((l) => l.code === code)
+                  return (
+                    <Badge key={code} variant="secondary" className="gap-1.5 py-1.5 pl-3 pr-1.5">
+                      {locale?.label ?? code.toUpperCase()}
+                      {code === defaultLocale && (
+                        <Check className="h-3 w-3 text-emerald-500" />
+                      )}
+                      <button
+                        type="button"
+                        className="ml-1 rounded-full p-0.5 hover:bg-slate-200"
+                        onClick={() => handleRemoveLocale(code)}
+                        aria-label={`Remove ${code}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </Badge>
+                  )
+                })}
                 {availableToAdd.length > 0 && (
                   <Select onValueChange={handleAddLocale}>
                     <SelectTrigger className="h-8 w-auto gap-1 border-dashed px-2 text-xs">
