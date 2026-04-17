@@ -59,7 +59,7 @@ export function Breadcrumb({ className }: BreadcrumbProps) {
         <button
           onClick={() => navigate(-1)}
           aria-label={t('common.back')}
-          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
@@ -69,7 +69,7 @@ export function Breadcrumb({ className }: BreadcrumbProps) {
         return (
           <span key={idx} className="flex items-center gap-2">
             {idx > 0 && <span className="text-slate-300">/</span>}
-            <span className={isLast ? 'font-medium text-slate-900' : 'text-slate-400'}>
+            <span className={isLast ? 'font-medium text-foreground' : 'text-muted-foreground'}>
               {segment}
             </span>
           </span>
@@ -82,7 +82,7 @@ export function Breadcrumb({ className }: BreadcrumbProps) {
 /** Sticky breadcrumb bar visible only on mobile, sits below the mobile header. */
 export function MobileBreadcrumbBar() {
   return (
-    <div className="sticky top-14 z-[5] border-b border-slate-200 bg-slate-50 px-5 py-3 lg:hidden">
+    <div className="sticky top-14 z-[5] border-b border-border bg-background px-5 py-3 lg:hidden">
       <Breadcrumb />
     </div>
   )

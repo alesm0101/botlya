@@ -102,7 +102,7 @@ export function ServiceCategoriesPage() {
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold text-slate-900">
+          <h1 className="text-2xl font-semibold text-foreground">
             {t('services.categories.title', { defaultValue: 'Service Categories' })}
           </h1>
           {editAllowed && (
@@ -119,7 +119,7 @@ export function ServiceCategoriesPage() {
           </div>
         ) : categories.length === 0 ? (
           <Card className="flex flex-col items-center gap-3 p-12 text-center">
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-muted-foreground">
               {t('services.categories.empty', { defaultValue: 'No categories yet.' })}
             </p>
           </Card>
@@ -128,11 +128,11 @@ export function ServiceCategoriesPage() {
             {categories.map((cat) => (
               <div
                 key={cat.id}
-                className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3"
+                className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3"
               >
                 <div>
-                  <p className="text-sm font-medium text-slate-900">{cat.name}</p>
-                  <p className="text-xs text-slate-500">{cat.slug}</p>
+                  <p className="text-sm font-medium text-foreground">{cat.name}</p>
+                  <p className="text-xs text-muted-foreground">{cat.slug}</p>
                 </div>
                 {editAllowed && (
                   <div className="flex items-center gap-1">

@@ -37,46 +37,46 @@ export function ProfilePage() {
     <div>
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
-        <h1 className="text-2xl font-semibold text-slate-900">
+        <h1 className="text-2xl font-semibold text-foreground">
           {t('profile.title', { defaultValue: 'Profile' })}
         </h1>
 
         {/* User info */}
         <Card className="gap-4 p-6">
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-foreground">
             {t('profile.account', { defaultValue: 'Account' })}
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <p className="text-xs text-slate-500">{t('profile.name', { defaultValue: 'Name' })}</p>
-              <p className="text-sm font-medium text-slate-900">{displayName}</p>
+              <p className="text-xs text-muted-foreground">{t('profile.name', { defaultValue: 'Name' })}</p>
+              <p className="text-sm font-medium text-foreground">{displayName}</p>
             </div>
             <div>
-              <p className="text-xs text-slate-500">{t('profile.email', { defaultValue: 'Email' })}</p>
-              <p className="text-sm font-medium text-slate-900">{user?.email}</p>
+              <p className="text-xs text-muted-foreground">{t('profile.email', { defaultValue: 'Email' })}</p>
+              <p className="text-sm font-medium text-foreground">{user?.email}</p>
             </div>
             <div>
-              <p className="text-xs text-slate-500">{t('profile.role', { defaultValue: 'Role' })}</p>
-              <p className="text-sm font-medium text-slate-900 capitalize">{user?.role}</p>
+              <p className="text-xs text-muted-foreground">{t('profile.role', { defaultValue: 'Role' })}</p>
+              <p className="text-sm font-medium text-foreground capitalize">{user?.role}</p>
             </div>
           </div>
         </Card>
 
         {/* Preferences */}
         <Card className="gap-4 p-6">
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-foreground">
             {t('profile.preferences', { defaultValue: 'Preferences' })}
           </h2>
 
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <Globe className="h-5 w-5 text-slate-400" />
+                <Globe className="h-5 w-5 text-muted-foreground" />
                 <div>
-                  <p className="text-sm font-medium text-slate-700">
+                  <p className="text-sm font-medium text-foreground">
                     {t('profile.uiLanguage', { defaultValue: 'Interface language' })}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     {t('profile.uiLanguageHint', { defaultValue: 'Language for menus and buttons.' })}
                   </p>
                 </div>
@@ -108,17 +108,17 @@ export function ProfilePage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 {theme === 'dark' ? (
-                  <Moon className="h-5 w-5 text-slate-400" />
+                  <Moon className="h-5 w-5 text-muted-foreground" />
                 ) : theme === 'light' ? (
-                  <Sun className="h-5 w-5 text-slate-400" />
+                  <Sun className="h-5 w-5 text-muted-foreground" />
                 ) : (
-                  <Monitor className="h-5 w-5 text-slate-400" />
+                  <Monitor className="h-5 w-5 text-muted-foreground" />
                 )}
                 <div>
-                  <p className="text-sm font-medium text-slate-700">
+                  <p className="text-sm font-medium text-foreground">
                     {t('profile.theme', { defaultValue: 'Theme' })}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     {t('profile.themeHint', { defaultValue: 'Choose light, dark, or follow system.' })}
                   </p>
                 </div>

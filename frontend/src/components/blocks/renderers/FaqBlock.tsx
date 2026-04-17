@@ -12,11 +12,11 @@ export function FaqBlock({ block }: { block: Block }) {
   return (
     <div className="flex flex-col gap-4">
       {items.map((item, idx) => (
-        <details key={idx} className="group rounded-xl border border-slate-200 px-4 py-3">
-          <summary className="cursor-pointer text-sm font-medium text-slate-900">
+        <details key={idx} className="group rounded-xl border border-border px-4 py-3">
+          <summary className="cursor-pointer text-sm font-medium text-foreground">
             {item.question}
           </summary>
-          <p className="mt-2 text-sm text-slate-600">{item.answer}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{item.answer}</p>
         </details>
       ))}
     </div>

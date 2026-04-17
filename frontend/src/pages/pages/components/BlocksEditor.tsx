@@ -69,8 +69,8 @@ export function BlocksEditor({ pageId, blocks, canEdit, canDelete, onChange }: P
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl bg-white p-6 ring-1 ring-slate-200">
-      <h2 className="text-base font-semibold text-slate-900">{t('pages.editor.blocks')}</h2>
+    <div className="flex flex-col gap-4 rounded-2xl bg-card p-6 ring-1 ring-border">
+      <h2 className="text-base font-semibold text-foreground">{t('pages.editor.blocks')}</h2>
 
       <BlockListEditor
         blocks={blocks as Block[]}

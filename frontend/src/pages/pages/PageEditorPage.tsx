@@ -177,7 +177,7 @@ export function PageEditorPage() {
   return (
     <div className="flex h-full w-full flex-col gap-4 overflow-y-auto">
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-slate-900">
+        <h1 className="text-lg font-semibold text-foreground">
           {isNew ? t('pages.editor.newTitle') : page?.title || t('pages.editor.editTitle')}
         </h1>
         {!isNew && page && (
@@ -205,12 +205,12 @@ export function PageEditorPage() {
       ) : page ? (
         <div className="flex flex-col gap-4">
           {/* Active toggle (live save) */}
-          <div className="flex items-center justify-between rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+          <div className="flex items-center justify-between rounded-2xl bg-card p-4 ring-1 ring-border">
             <div>
-              <p className="text-sm font-medium text-slate-900">
+              <p className="text-sm font-medium text-foreground">
                 {t('pages.fields.active')}
               </p>
-              <p className="text-xs text-slate-500">{t('pages.fields.activeHint')}</p>
+              <p className="text-xs text-muted-foreground">{t('pages.fields.activeHint')}</p>
             </div>
             <Switch
               checked={page.status === 'active'}
@@ -261,7 +261,7 @@ export function PageEditorPage() {
               bare
             />
           </div>
-          <DialogFooter className="shrink-0 border-t border-slate-100 px-4 pb-4 pt-3">
+          <DialogFooter className="shrink-0 border-t border-border px-4 pb-4 pt-3">
             <Button variant="outline" onClick={handleRequestCloseEdit} disabled={saving}>
               {t('pages.editor.cancel')}
             </Button>

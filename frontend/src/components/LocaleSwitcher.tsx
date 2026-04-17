@@ -89,7 +89,7 @@ export function LocaleSwitcher({
           <DropdownMenuItem
             key={tr.locale}
             onClick={() => tr.locale !== currentLocale && navigate(buildEditUrl(tr.id))}
-            className={tr.locale === currentLocale ? 'bg-slate-50 font-medium' : ''}
+            className={tr.locale === currentLocale ? 'bg-background font-medium' : ''}
           >
             <Badge
               variant={tr.locale === currentLocale ? 'default' : 'secondary'}

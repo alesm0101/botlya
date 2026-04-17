@@ -59,23 +59,23 @@ export function PagesEmptyState() {
     <div className="flex h-full flex-col gap-4">
       {/* Stats */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="flex flex-col items-center gap-1 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-          <span className="text-2xl font-bold text-slate-900">{totalPages}</span>
-          <span className="text-xs text-slate-500">{t('pages.overview.total')}</span>
+        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 ring-1 ring-border">
+          <span className="text-2xl font-bold text-foreground">{totalPages}</span>
+          <span className="text-xs text-muted-foreground">{t('pages.overview.total')}</span>
         </div>
-        <div className="flex flex-col items-center gap-1 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 ring-1 ring-border">
           <span className="text-2xl font-bold text-indigo-500">{activePages}</span>
-          <span className="text-xs text-slate-500">{t('pages.overview.active')}</span>
+          <span className="text-xs text-muted-foreground">{t('pages.overview.active')}</span>
         </div>
-        <div className="flex flex-col items-center gap-1 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-          <span className="text-2xl font-bold text-slate-400">{draftPages}</span>
-          <span className="text-xs text-slate-500">{t('pages.overview.drafts')}</span>
+        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 ring-1 ring-border">
+          <span className="text-2xl font-bold text-muted-foreground">{draftPages}</span>
+          <span className="text-xs text-muted-foreground">{t('pages.overview.drafts')}</span>
         </div>
       </div>
 
       {/* General options */}
-      <div className="flex flex-col gap-4 rounded-2xl bg-white p-6 ring-1 ring-slate-200">
-        <h2 className="text-base font-semibold text-slate-900">
+      <div className="flex flex-col gap-4 rounded-2xl bg-card p-6 ring-1 ring-border">
+        <h2 className="text-base font-semibold text-foreground">
           {t('pages.overview.settingsTitle')}
         </h2>
 
@@ -86,10 +86,10 @@ export function PagesEmptyState() {
               <Globe className="h-4 w-4" />
             </div>
             <div>
-              <p className="text-sm font-medium text-slate-900">
+              <p className="text-sm font-medium text-foreground">
                 {t('pages.overview.defaultLanguage')}
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted-foreground">
                 {t('pages.overview.defaultLanguageHint')}
               </p>
             </div>
@@ -113,10 +113,10 @@ export function PagesEmptyState() {
                 <EyeOff className="h-4 w-4" />
               </div>
               <div>
-                <p className="text-sm font-medium text-slate-900">
+                <p className="text-sm font-medium text-foreground">
                   {t('pages.overview.deactivateAll')}
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted-foreground">
                   {t('pages.overview.deactivateAllHint')}
                 </p>
               </div>
@@ -136,10 +136,10 @@ export function PagesEmptyState() {
 
       {/* Empty hint when no pages */}
       {totalPages === 0 && (
-        <div className="flex flex-1 items-center justify-center rounded-2xl bg-white p-6 ring-1 ring-slate-200">
+        <div className="flex flex-1 items-center justify-center rounded-2xl bg-card p-6 ring-1 ring-border">
           <div className="flex flex-col items-center gap-3 text-center">
             <FileText className="h-12 w-12 text-slate-300" />
-            <p className="text-sm text-slate-500">{t('pages.editor.selectPrompt')}</p>
+            <p className="text-sm text-muted-foreground">{t('pages.editor.selectPrompt')}</p>
           </div>
         </div>
       )}

@@ -36,7 +36,7 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
     'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
     (isActive && !hasChildren) || (isParentActive && hasChildren)
       ? 'bg-indigo-50 font-medium text-indigo-500 ring-1 ring-indigo-100'
-      : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900',
+      : 'text-muted-foreground hover:bg-background hover:text-foreground',
   )
 
   if (!hasChildren) {
@@ -56,13 +56,13 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
         <ChevronDown
           className={cn(
             'h-4 w-4 shrink-0 transition-transform duration-200',
-            isParentActive ? 'text-indigo-500' : 'text-slate-400',
+            isParentActive ? 'text-indigo-500' : 'text-muted-foreground',
             open && 'rotate-180',
           )}
         />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="ml-4 flex flex-col gap-0.5 border-l border-slate-100 pl-4 pt-0.5">
+        <div className="ml-4 flex flex-col gap-0.5 border-l border-border pl-4 pt-0.5">
           {item.children!.map((child) => {
             const childActive =
               child.path === item.path
@@ -76,7 +76,7 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
                   'rounded-md px-3 py-2 text-left text-sm transition-colors',
                   childActive
                     ? 'text-indigo-500'
-                    : 'text-slate-500 hover:text-slate-900',
+                    : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 {t(child.labelKey)}
@@ -99,13 +99,13 @@ export function Sidebar() {
   }
 
   return (
-    <nav className="flex flex-1 flex-col gap-1 overflow-y-auto rounded-2xl bg-white p-4 shadow-lg shadow-slate-900/5 ring-1 ring-slate-200">
+    <nav className="flex flex-1 flex-col gap-1 overflow-y-auto rounded-2xl bg-card p-4 shadow-lg shadow-slate-900/5 ring-1 ring-border">
       <div className="flex flex-1 flex-col gap-0.5">
         {contentItems.map((item) => (
           <NavLink key={item.id} item={item} isActive={isActive(item)} />
         ))}
       </div>
-      <div className="my-2 h-px bg-slate-100" />
+      <div className="my-2 h-px bg-muted" />
       <div className="flex flex-col gap-0.5">
         {systemItems.map((item) => (
           <NavLink key={item.id} item={item} isActive={isActive(item)} />

@@ -14,12 +14,12 @@ export function TestimonialsBlock({ block }: { block: Block }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {items.map((t, idx) => (
-        <div key={idx} className="flex flex-col gap-3 rounded-xl bg-slate-50 p-5">
+        <div key={idx} className="flex flex-col gap-3 rounded-xl bg-background p-5">
           <Quote className="h-5 w-5 text-slate-300" />
-          <p className="text-sm text-slate-700">{t.text}</p>
+          <p className="text-sm text-foreground">{t.text}</p>
           <div className="mt-auto">
-            <p className="text-sm font-medium text-slate-900">{t.name}</p>
-            {t.role && <p className="text-xs text-slate-500">{t.role}</p>}
+            <p className="text-sm font-medium text-foreground">{t.name}</p>
+            {t.role && <p className="text-xs text-muted-foreground">{t.role}</p>}
           </div>
         </div>
       ))}

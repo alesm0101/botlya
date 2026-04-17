@@ -61,13 +61,13 @@ function MenuItem({
       <Icon
         className={cn(
           'h-[22px] w-[22px]',
-          isParentActive ? 'text-indigo-500' : 'text-slate-500',
+          isParentActive ? 'text-indigo-500' : 'text-muted-foreground',
         )}
       />
       <span
         className={cn(
           'text-base',
-          isParentActive ? 'text-indigo-500' : 'text-slate-900',
+          isParentActive ? 'text-indigo-500' : 'text-foreground',
         )}
       >
         {t(item.labelKey)}
@@ -77,13 +77,13 @@ function MenuItem({
 
   if (!hasChildren) {
     return (
-      <div className="border-b border-slate-100 last:border-b-0">
+      <div className="border-b border-border last:border-b-0">
         <button onClick={() => onNavigate(item.path)} className={triggerClasses}>
           {renderLeft()}
           <ChevronRight
             className={cn(
               'h-[18px] w-[18px]',
-              isParentActive ? 'text-indigo-500' : 'text-slate-400',
+              isParentActive ? 'text-indigo-500' : 'text-muted-foreground',
             )}
           />
         </button>
@@ -92,20 +92,20 @@ function MenuItem({
   }
 
   return (
-    <div className="border-b border-slate-100 last:border-b-0">
+    <div className="border-b border-border last:border-b-0">
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger render={<button className={triggerClasses} />}>
           {renderLeft()}
           <ChevronDown
             className={cn(
               'h-[18px] w-[18px] transition-transform duration-200',
-              isParentActive ? 'text-indigo-500' : 'text-slate-400',
+              isParentActive ? 'text-indigo-500' : 'text-muted-foreground',
               open && 'rotate-180',
             )}
           />
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <div className="flex flex-col bg-slate-50/60">
+          <div className="flex flex-col bg-background/60">
             {item.children!.map((child) => {
               const childActive =
                 child.path === item.path
@@ -115,12 +115,12 @@ function MenuItem({
                 <button
                   key={child.id}
                   onClick={() => onNavigate(child.path)}
-                  className="flex items-center justify-between border-t border-slate-100 px-5 py-3 pl-[58px]"
+                  className="flex items-center justify-between border-t border-border px-5 py-3 pl-[58px]"
                 >
                   <span
                     className={cn(
                       'text-sm',
-                      childActive ? 'text-indigo-500' : 'text-slate-700',
+                      childActive ? 'text-indigo-500' : 'text-foreground',
                     )}
                   >
                     {t(child.labelKey)}
@@ -128,7 +128,7 @@ function MenuItem({
                   <ChevronRight
                     className={cn(
                       'h-4 w-4',
-                      childActive ? 'text-indigo-500' : 'text-slate-400',
+                      childActive ? 'text-indigo-500' : 'text-muted-foreground',
                     )}
                   />
                 </button>
@@ -177,7 +177,7 @@ export function MobileFullscreenMenu() {
     >
       <SheetContent
         side="bottom"
-        className="!h-[95vh] gap-0 overflow-hidden rounded-t-2xl border-t-0 bg-slate-50 p-0 lg:hidden"
+        className="!h-[95vh] gap-0 overflow-hidden rounded-t-2xl border-t-0 bg-background p-0 lg:hidden"
       >
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-8 pt-12">
           <button className="flex items-center justify-between rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-400 px-5 py-4">
@@ -192,61 +192,61 @@ export function MobileFullscreenMenu() {
             <ArrowRight className="h-5 w-5 text-white" />
           </button>
 
-          <div className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
+          <div className="overflow-hidden rounded-xl bg-card ring-1 ring-border">
             {contentItems.map((item) => (
               <MenuItem key={item.id} item={item} onNavigate={handleNavigate} />
             ))}
           </div>
 
-          <div className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
+          <div className="overflow-hidden rounded-xl bg-card ring-1 ring-border">
             {systemItems.map((item) => (
               <MenuItem key={item.id} item={item} onNavigate={handleNavigate} />
             ))}
           </div>
 
           {/* Notifications */}
-          <div className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
+          <div className="overflow-hidden rounded-xl bg-card ring-1 ring-border">
             <button
               onClick={() => handleNavigate('/notifications')}
               className="flex w-full items-center justify-between px-5 py-4"
             >
               <div className="flex items-center gap-3.5">
-                <Bell className="h-[22px] w-[22px] text-slate-500" />
-                <span className="text-base text-slate-900">
+                <Bell className="h-[22px] w-[22px] text-muted-foreground" />
+                <span className="text-base text-foreground">
                   {t('header.notifications')}
                 </span>
               </div>
               <span className="flex items-center gap-2">
                 <Badge className="bg-rose-500 text-white">1</Badge>
-                <ChevronRight className="h-[18px] w-[18px] text-slate-400" />
+                <ChevronRight className="h-[18px] w-[18px] text-muted-foreground" />
               </span>
             </button>
           </div>
 
           {/* User profile */}
-          <div className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
-            <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
+          <div className="overflow-hidden rounded-xl bg-card ring-1 ring-border">
+            <div className="flex items-center gap-3 border-b border-border px-5 py-4">
               <Avatar size="lg">
                 <AvatarFallback className="bg-indigo-500 text-sm font-semibold uppercase text-white">
                   {initial}
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-slate-900">
+                <p className="truncate text-sm font-medium text-foreground">
                   {displayName}
                 </p>
-                <p className="truncate text-xs text-slate-500">{user?.email}</p>
+                <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
               </div>
             </div>
             <button
               onClick={() => handleNavigate('/settings')}
-              className="flex w-full items-center justify-between border-b border-slate-100 px-5 py-4"
+              className="flex w-full items-center justify-between border-b border-border px-5 py-4"
             >
               <div className="flex items-center gap-3.5">
-                <UserIcon className="h-[22px] w-[22px] text-slate-500" />
-                <span className="text-base text-slate-900">{t('header.profile')}</span>
+                <UserIcon className="h-[22px] w-[22px] text-muted-foreground" />
+                <span className="text-base text-foreground">{t('header.profile')}</span>
               </div>
-              <ChevronRight className="h-[18px] w-[18px] text-slate-400" />
+              <ChevronRight className="h-[18px] w-[18px] text-muted-foreground" />
             </button>
             <button
               onClick={handleLogout}

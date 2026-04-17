@@ -187,7 +187,7 @@ export function ServiceBlockEditorSheet({ open, block, blockType, saving, onClos
                 <div className="grid gap-2">
                   <Label>{t('blocks.fields.image', { defaultValue: 'Image' })}</Label>
                   <Input type="file" accept="image/*" onChange={(e) => setImage(e.target.files?.[0] ?? null)} />
-                  {block?.image && !image && <p className="text-xs text-slate-500">{block.image}</p>}
+                  {block?.image && !image && <p className="text-xs text-muted-foreground">{block.image}</p>}
                 </div>
               </>
             )}
@@ -208,7 +208,7 @@ export function ServiceBlockEditorSheet({ open, block, blockType, saving, onClos
                   value={state.gallery_images}
                   onChange={(e) => setState((p) => ({ ...p, gallery_images: e.target.value }))}
                 />
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted-foreground">
                   {t('blocks.fields.galleryHint', { defaultValue: 'One URL per line' })}
                 </p>
               </div>
@@ -223,7 +223,7 @@ export function ServiceBlockEditorSheet({ open, block, blockType, saving, onClos
                   value={state.highlights}
                   onChange={(e) => setState((p) => ({ ...p, highlights: e.target.value }))}
                 />
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted-foreground">
                   {t('blocks.fields.highlightsHint', { defaultValue: 'One item per line' })}
                 </p>
               </div>
@@ -250,9 +250,9 @@ export function ServiceBlockEditorSheet({ open, block, blockType, saving, onClos
               <div className="flex flex-col gap-4">
                 <Label>{t('blocks.fields.faqItems', { defaultValue: 'Questions & Answers' })}</Label>
                 {state.faq.map((item, idx) => (
-                  <div key={idx} className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3">
+                  <div key={idx} className="flex flex-col gap-2 rounded-lg border border-border p-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-slate-500">#{idx + 1}</span>
+                      <span className="text-xs font-medium text-muted-foreground">#{idx + 1}</span>
                       {state.faq.length > 1 && (
                         <Button
                           variant="ghost"
@@ -291,9 +291,9 @@ export function ServiceBlockEditorSheet({ open, block, blockType, saving, onClos
               <div className="flex flex-col gap-4">
                 <Label>{t('blocks.fields.testimonialItems', { defaultValue: 'Testimonials' })}</Label>
                 {state.testimonials.map((item, idx) => (
-                  <div key={idx} className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3">
+                  <div key={idx} className="flex flex-col gap-2 rounded-lg border border-border p-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-slate-500">#{idx + 1}</span>
+                      <span className="text-xs font-medium text-muted-foreground">#{idx + 1}</span>
                       {state.testimonials.length > 1 && (
                         <Button
                           variant="ghost"
@@ -335,7 +335,7 @@ export function ServiceBlockEditorSheet({ open, block, blockType, saving, onClos
 
             {type && LINK_BLOCK_TYPES.has(type) && (
               <div className="grid gap-2">
-                <Label className="text-sm font-medium text-slate-900">
+                <Label className="text-sm font-medium text-foreground">
                   {t('linkPicker.section', { defaultValue: 'Link / CTA' })}
                 </Label>
                 <LinkPicker
@@ -349,7 +349,7 @@ export function ServiceBlockEditorSheet({ open, block, blockType, saving, onClos
             )}
           </div>
 
-          <DialogFooter className="shrink-0 border-t border-slate-100 px-4 pb-4 pt-3">
+          <DialogFooter className="shrink-0 border-t border-border px-4 pb-4 pt-3">
             <Button variant="outline" onClick={handleRequestClose} disabled={saving}>
               {t('blocks.cancel', { defaultValue: 'Cancel' })}
             </Button>

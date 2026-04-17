@@ -78,7 +78,7 @@ export function SettingsPage() {
     <div>
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
-        <h1 className="text-2xl font-semibold text-slate-900">
+        <h1 className="text-2xl font-semibold text-foreground">
           {t('settings.title', { defaultValue: 'Settings' })}
         </h1>
 
@@ -88,10 +88,10 @@ export function SettingsPage() {
               <Globe className="h-5 w-5 text-indigo-500" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-foreground">
                 {t('settings.languages.title', { defaultValue: 'Languages' })}
               </h2>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-muted-foreground">
                 {t('settings.languages.description', { defaultValue: 'Configure which languages are available for content in this workspace.' })}
               </p>
             </div>
@@ -99,7 +99,7 @@ export function SettingsPage() {
 
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
-              <p className="text-sm font-medium text-slate-700">
+              <p className="text-sm font-medium text-foreground">
                 {t('settings.languages.supported', { defaultValue: 'Supported languages' })}
               </p>
               <div className="flex items-center gap-2">
@@ -142,7 +142,7 @@ export function SettingsPage() {
 
             {supported.length >= 2 && (
               <div>
-                <p className="mb-2 text-sm font-medium text-slate-700">
+                <p className="mb-2 text-sm font-medium text-foreground">
                   {t('settings.languages.default', { defaultValue: 'Default language' })}
                 </p>
                 <Select value={defaultLocale} onValueChange={setDefaultLocale}>
@@ -160,7 +160,7 @@ export function SettingsPage() {
                     })}
                   </SelectContent>
                 </Select>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {t('settings.languages.defaultHint', { defaultValue: 'Content lists will show this language by default.' })}
                 </p>
               </div>
@@ -168,7 +168,7 @@ export function SettingsPage() {
           </div>
 
           {hasChanges && (
-            <div className="flex justify-end border-t border-slate-100 pt-4">
+            <div className="flex justify-end border-t border-border pt-4">
               <Button onClick={handleSave} disabled={saving}>
                 {saving
                   ? t('settings.saving', { defaultValue: 'Saving...' })

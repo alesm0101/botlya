@@ -10,7 +10,7 @@ export function ImageBlock({ block }: { block: Block }) {
     <figure className="flex flex-col items-center gap-2">
       <img src={src} alt={alt ?? ''} className="max-w-full rounded-xl" />
       {caption && (
-        <figcaption className="text-sm text-slate-500">{caption}</figcaption>
+        <figcaption className="text-sm text-muted-foreground">{caption}</figcaption>
       )}
     </figure>
   )

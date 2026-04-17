@@ -103,15 +103,15 @@ export function BlockListEditor({
         return (
           <div
             key={block.id}
-            className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3"
+            className="flex items-center gap-3 rounded-xl border border-border bg-card p-3"
           >
-            {Icon && <Icon className="h-4 w-4 shrink-0 text-slate-400" />}
+            {Icon && <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />}
             <Badge variant="outline" className="shrink-0">
               {config?.label ?? block.block_type}
             </Badge>
             <button
               type="button"
-              className="flex-1 truncate text-left text-sm text-slate-600"
+              className="flex-1 truncate text-left text-sm text-muted-foreground"
               onClick={() => onEditBlock(block, block.block_type)}
               disabled={!canEdit}
             >

@@ -277,7 +277,7 @@ export function ServiceEditorPage() {
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold text-slate-900">
+          <h1 className="text-2xl font-semibold text-foreground">
             {isNew ? t('services.editor.newTitle') : service?.name ?? t('services.editor.editTitle')}
           </h1>
           <div className="flex items-center gap-3">

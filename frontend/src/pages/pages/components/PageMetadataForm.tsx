@@ -127,10 +127,10 @@ export function PageMetadataForm({
       <form
         id="page-metadata-form"
         onSubmit={form.handleSubmit(handleSubmit)}
-        className={bare ? 'flex flex-col gap-6' : 'flex flex-col gap-6 rounded-2xl bg-white p-6 ring-1 ring-slate-200'}
+        className={bare ? 'flex flex-col gap-6' : 'flex flex-col gap-6 rounded-2xl bg-card p-6 ring-1 ring-border'}
       >
         {!bare && (
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-foreground">
             {t('pages.editor.metadata')}
           </h2>
         )}
@@ -149,7 +149,7 @@ export function PageMetadataForm({
                     {...field}
                   />
                 </FormControl>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted-foreground">
                   {t('pages.fields.slugPreview')}: <span className="font-mono">{slugDisplay || '—'}</span>
                 </p>
                 <FormMessage />
@@ -222,8 +222,8 @@ export function PageMetadataForm({
 
         </div>
 
-        <div className="flex flex-col gap-4 rounded-xl bg-slate-50 p-4">
-          <h3 className="text-sm font-semibold text-slate-900">{t('pages.editor.seo')}</h3>
+        <div className="flex flex-col gap-4 rounded-xl bg-background p-4">
+          <h3 className="text-sm font-semibold text-foreground">{t('pages.editor.seo')}</h3>
           <div className="grid gap-4">
             <FormField
               control={form.control}
@@ -255,16 +255,16 @@ export function PageMetadataForm({
         </div>
 
         {page && (
-          <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-400">
+          <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
             <span>
-              <Label className="text-xs text-slate-400">ID:</Label> {page.id}
+              <Label className="text-xs text-muted-foreground">ID:</Label> {page.id}
             </span>
             <span>
-              <Label className="text-xs text-slate-400">{t('pages.fields.createdAt')}:</Label>{' '}
+              <Label className="text-xs text-muted-foreground">{t('pages.fields.createdAt')}:</Label>{' '}
               {new Date(page.created_at).toLocaleString()}
             </span>
             <span>
-              <Label className="text-xs text-slate-400">{t('pages.fields.updatedAt')}:</Label>{' '}
+              <Label className="text-xs text-muted-foreground">{t('pages.fields.updatedAt')}:</Label>{' '}
               {new Date(page.updated_at).toLocaleString()}
             </span>
           </div>

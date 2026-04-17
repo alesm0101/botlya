@@ -111,7 +111,7 @@ export function PublicServiceDetailPage() {
   if (error) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <p className="text-slate-500">
+        <p className="text-muted-foreground">
           {t('public.services.serviceNotFound', { defaultValue: 'Service not found.' })}
         </p>
       </div>
@@ -141,28 +141,28 @@ export function PublicServiceDetailPage() {
 
       <Link
         to={`/p/${tenantSlug}/${workspaceSlug}/services`}
-        className="mb-6 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"
+        className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {t('public.services.backToList', { defaultValue: 'All services' })}
       </Link>
 
       <header className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">{service.name}</h1>
+        <h1 className="text-3xl font-bold text-foreground">{service.name}</h1>
         <div className="mt-2 flex items-center gap-4">
-          <div className="flex items-center gap-1 text-sm text-slate-500">
+          <div className="flex items-center gap-1 text-sm text-muted-foreground">
             <Clock className="h-4 w-4" />
             {service.duration_minutes} min
           </div>
           {service.category_name && (
-            <span className="text-sm text-slate-500">{service.category_name}</span>
+            <span className="text-sm text-muted-foreground">{service.category_name}</span>
           )}
           {service.price && (
-            <span className="text-xl font-bold text-slate-900">${service.price}</span>
+            <span className="text-xl font-bold text-foreground">${service.price}</span>
           )}
         </div>
         {service.description && (
-          <p className="mt-4 text-slate-600">{service.description}</p>
+          <p className="mt-4 text-muted-foreground">{service.description}</p>
         )}
       </header>
 

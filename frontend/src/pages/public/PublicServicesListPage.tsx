@@ -36,7 +36,7 @@ export function PublicServicesListPage() {
   if (error) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <p className="text-slate-500">
+        <p className="text-muted-foreground">
           {t('public.services.notFound', { defaultValue: 'Services not found.' })}
         </p>
       </div>
@@ -45,7 +45,7 @@ export function PublicServicesListPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-12">
-      <h1 className="mb-8 text-3xl font-bold text-slate-900">
+      <h1 className="mb-8 text-3xl font-bold text-foreground">
         {t('public.services.title', { defaultValue: 'Our Services' })}
       </h1>
 
@@ -56,7 +56,7 @@ export function PublicServicesListPage() {
           ))}
         </div>
       ) : services.length === 0 ? (
-        <p className="text-slate-500">
+        <p className="text-muted-foreground">
           {t('public.services.empty', { defaultValue: 'No services available at this time.' })}
         </p>
       ) : (
@@ -75,31 +75,31 @@ export function PublicServicesListPage() {
                     className="aspect-video w-full object-cover"
                   />
                 ) : (
-                  <div className="flex aspect-video items-center justify-center bg-slate-100">
+                  <div className="flex aspect-video items-center justify-center bg-muted">
                     <span className="text-4xl font-bold text-slate-200">
                       {service.name.charAt(0)}
                     </span>
                   </div>
                 )}
                 <div className="flex flex-col gap-2 p-5">
-                  <h2 className="text-lg font-semibold text-slate-900 group-hover:text-indigo-600">
+                  <h2 className="text-lg font-semibold text-foreground group-hover:text-indigo-600">
                     {service.name}
                   </h2>
                   {service.category_name && (
-                    <span className="text-xs text-slate-500">{service.category_name}</span>
+                    <span className="text-xs text-muted-foreground">{service.category_name}</span>
                   )}
                   {service.description && (
-                    <p className="line-clamp-2 text-sm text-slate-600">
+                    <p className="line-clamp-2 text-sm text-muted-foreground">
                       {service.description}
                     </p>
                   )}
                   <div className="mt-auto flex items-center justify-between pt-2">
-                    <div className="flex items-center gap-1 text-xs text-slate-500">
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       <Clock className="h-3.5 w-3.5" />
                       {service.duration_minutes} min
                     </div>
                     {service.price && (
-                      <span className="text-lg font-semibold text-slate-900">
+                      <span className="text-lg font-semibold text-foreground">
                         ${service.price}
                       </span>
                     )}
