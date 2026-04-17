@@ -10,6 +10,7 @@ import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { ServicesListPage } from '@/pages/services/ServicesListPage'
 import { ServiceEditorPage } from '@/pages/services/ServiceEditorPage'
 import { ServiceCategoriesPage } from '@/pages/services/ServiceCategoriesPage'
+import { SettingsPage } from '@/pages/settings/SettingsPage'
 import { PagesLayout } from '@/pages/pages/PagesLayout'
 import { PagesEmptyState } from '@/pages/pages/PagesEmptyState'
 import { PageEditorPage } from '@/pages/pages/PageEditorPage'
@@ -43,7 +44,7 @@ export function AppRouter() {
             <Route path="/services/:id" element={<ServiceEditorPage />} />
             <Route path="/bookings" element={<PlaceholderPage />} />
             <Route path="/bookings/appointments" element={<PlaceholderPage />} />
-            <Route path="/settings" element={<PlaceholderPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Route>

@@ -19,3 +19,13 @@ export async function listWorkspaces(): Promise<Workspace[]> {
 export async function activateWorkspace(id: number): Promise<Workspace> {
   return apiFetch<Workspace>(`/workspaces/${id}/activate/`, { method: 'POST' })
 }
+
+export async function updateWorkspace(
+  id: number,
+  data: Partial<Pick<Workspace, 'default_locale' | 'supported_locales'>>,
+): Promise<Workspace> {
+  return apiFetch<Workspace>(`/workspaces/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  })
+}
