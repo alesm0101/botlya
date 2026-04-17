@@ -63,6 +63,9 @@ botlya/
 │   ├── api/              # REST API endpoints
 │   │   ├── serializers.py # All DRF serializers
 │   │   ├── viewsets.py   # All viewsets with tenant isolation
+│   │   ├── views_auth.py  # Login, logout, me, forgot/reset password
+│   │   ├── views_dashboard.py # Dashboard stats + recent activity
+│   │   ├── views_public.py # Public read-only endpoints (no auth)
 │   │   ├── urls.py       # Router config + Swagger/ReDoc
 │   │   └── tests/
 │   ├── blog/             # Blog posts and categories
@@ -72,6 +75,21 @@ botlya/
 │   ├── manage.py
 │   └── requirements.txt
 ├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── blocks/       # Shared block system (BlockRenderer, BlockListEditor, LinkPicker)
+│   │   │   ├── layout/       # Header, Sidebar, WorkspaceRail, Breadcrumb
+│   │   │   ├── auth/         # AuthGuard, AuthLayout
+│   │   │   └── ui/           # shadcn/ui primitives
+│   │   ├── pages/
+│   │   │   ├── pages/        # Pages CMS (tree, editor, blocks)
+│   │   │   ├── services/     # Services CRUD (list, editor, blocks, categories)
+│   │   │   └── public/       # Public routes (service catalog, detail)
+│   │   ├── lib/              # API clients (auth, pages, services, dashboard, etc.)
+│   │   ├── stores/           # Zustand stores (auth, workspace, sidebar)
+│   │   ├── config/           # Navigation config
+│   │   ├── i18n/             # Translations (en, es)
+│   │   └── router.tsx        # All routes (auth, dashboard, public)
 │   └── Dockerfile
 ├── docs/
 │   ├── ARCHITECTURE.md   # This file
@@ -204,3 +222,5 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Shared BlockRenderer/BlockEditor components | `frontend/src/components/blocks/` consumed by both Pages and Services. Parameterized by block type config and API callbacks |
 | Public API at /api/public/<tenant>/<workspace>/... | Tenant slug + workspace slug for unique resolution (workspace slug is not globally unique). No auth required, returns only active content |
 | ServiceCategory as separate model | Mirrors products.Category pattern. Hybrid admin: dedicated page + inline create in Service editor |
+| Generic LinkPicker for block editors | Shared `components/blocks/LinkPicker.tsx` accepts N link destinations via props. `useLinkDestinations` hook provides Pages + Services. Both Pages and Services block editors can link to any internal entity or custom URL. Old page-specific LinkPicker deleted |
+| tenant_slug in auth me/login response | Added to support building public URLs (`/p/<tenant>/<workspace>/services/<slug>`) from the frontend without extra API calls |
