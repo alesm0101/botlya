@@ -225,7 +225,7 @@ function UserMenu() {
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuGroup className="p-1">
-          <DropdownMenuItem onClick={() => navigate('/settings')}>
+          <DropdownMenuItem onClick={() => navigate('/profile')}>
             <UserIcon className="h-4 w-4" />
             {t('header.profile')}
           </DropdownMenuItem>

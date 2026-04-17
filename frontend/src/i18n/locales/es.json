@@ -454,6 +454,21 @@
       "themeDark": "Oscuro"
     }
   },
+  "profile": {
+    "title": "Perfil",
+    "account": "Cuenta",
+    "name": "Nombre",
+    "email": "Email",
+    "role": "Rol",
+    "preferences": "Preferencias",
+    "uiLanguage": "Idioma de la interfaz",
+    "uiLanguageHint": "Idioma para menús y botones.",
+    "theme": "Tema",
+    "themeHint": "Elegí claro, oscuro o seguir el sistema.",
+    "themeSystem": "Sistema",
+    "themeLight": "Claro",
+    "themeDark": "Oscuro"
+  },
   "locale": {
     "all": "Todos los idiomas",
     "current": "Actual",
