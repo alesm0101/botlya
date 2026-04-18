@@ -485,8 +485,14 @@
     "current": "Current",
     "switchTo": "Switch",
     "createTranslation": "Create {{locale}}",
+    "creating": "Creating translation…",
     "translationCreated": "Translation ({{locale}}) created",
-    "translationError": "Could not create translation"
+    "translationError": "Could not create translation",
+    "translateError": "Could not create translation",
+    "translateFailedTitle": "Translation service unavailable",
+    "translateFailedDescription": "We couldn't reach the translation service. Nothing was saved yet — you can clone the content as a copy and translate manually, or cancel.",
+    "cloneWithoutTranslating": "Clone without translating",
+    "cancel": "Cancel"
   },
   "linkPicker": {
     "type": "Link type",

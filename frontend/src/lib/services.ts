@@ -127,6 +127,17 @@ export async function getServiceTranslations(id: number): Promise<{ id: number; 
   return apiFetch(`/services/${id}/translations/`)
 }
 
+export async function translateService(
+  id: number,
+  locale: string,
+  skipTranslation = false,
+): Promise<Service> {
+  return apiFetch<Service>(`/services/${id}/translate/`, {
+    method: 'POST',
+    body: JSON.stringify({ locale, skip_translation: skipTranslation }),
+  })
+}
+
 
 
 export async function createService(data: ServiceWritable): Promise<Service> {

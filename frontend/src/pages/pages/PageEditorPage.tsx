@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { createPage, getPage, getPageTranslations, updatePage, type Page, type PageWritable } from '@/lib/pages'
+import { createPage, getPage, getPageTranslations, translatePage, updatePage, type Page, type PageWritable } from '@/lib/pages'
 import { canDelete, canEdit } from '@/lib/permissions'
 import { LocaleSwitcher } from '@/components/LocaleSwitcher'
 import { useAuthStore } from '@/stores/auth'
@@ -186,7 +186,7 @@ export function PageEditorPage() {
             translationGroup={page.translation_group}
             fetchTranslations={() => getPageTranslations(pageId!)}
             buildEditUrl={(id) => `/pages/${id}`}
-            buildNewUrl={(locale, tg) => `/pages/new?locale=${locale}&translation_group=${tg}`}
+            translate={(locale, skip) => translatePage(pageId!, locale, skip)}
           />
         )}
       </div>

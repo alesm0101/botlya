@@ -1,3 +1,5 @@
+import os
+
 import environ
 from pathlib import Path
 
@@ -197,3 +199,8 @@ EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 # CSRF
 
 CSRF_TRUSTED_ORIGINS = ["http://localhost:5173"]
+
+# Translation (DeepL)
+
+DEEPL_API_KEY = env("DEEPL_API_KEY", default="")
+os.environ.setdefault("DEEPL_API_KEY", DEEPL_API_KEY)

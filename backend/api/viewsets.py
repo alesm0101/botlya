@@ -12,10 +12,13 @@ from bookings.models import Appointment, Availability, AvailabilityOverride
 from bookings.slots import get_available_slots
 from services.models import Service, ServiceBlock, ServiceCategory
 from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
+from core.translator import PAGE_BLOCK_TRANSLATABLE, SERVICE_BLOCK_TRANSLATABLE
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
 from tenants.models import Workspace
+
+from .translate import perform_entity_translate
 
 from .serializers import (
     APIKeySerializer,
@@ -168,6 +171,29 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         ).values("id", "locale", "title", "slug")
         return Response(list(siblings))
 
+    @action(methods=["post"], detail=True, url_path="translate")
+    def translate(self, request, pk=None):
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        source = Page.objects.filter(workspace=workspace, pk=pk).first()
+        if source is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return perform_entity_translate(
+            request=request,
+            source=source,
+            entity_text_fields=[
+                "title", "subtitle", "description", "short_description",
+                "meta_title", "meta_description",
+            ],
+            entity_cloned_fields=["parent", "order"],
+            block_model=PageBlock,
+            block_parent_field="page",
+            block_key_map=PAGE_BLOCK_TRANSLATABLE,
+            serializer_class=PageSerializer,
+            slug_source_field="title",
+        )
+
 
 class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = PageBlockSerializer
@@ -309,6 +335,33 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
             workspace=service.workspace, translation_group=service.translation_group,
         ).values("id", "locale", "name", "slug")
         return Response(list(siblings))
+
+    @action(methods=["post"], detail=True, url_path="translate")
+    def translate(self, request, pk=None):
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        source = Service.objects.filter(workspace=workspace, pk=pk).first()
+        if source is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return perform_entity_translate(
+            request=request,
+            source=source,
+            entity_text_fields=[
+                "name", "subtitle", "description", "short_description",
+                "meta_title", "meta_description",
+            ],
+            entity_cloned_fields=[
+                "category", "price", "price_max", "price_type",
+                "duration_minutes", "buffer_minutes", "capacity",
+                "auto_confirm", "hero_image",
+            ],
+            block_model=ServiceBlock,
+            block_parent_field="service",
+            block_key_map=SERVICE_BLOCK_TRANSLATABLE,
+            serializer_class=ServiceSerializer,
+            slug_source_field="name",
+        )
 
 
 class ServiceBlockViewSet(TenantPermissionMixin, ModelViewSet):

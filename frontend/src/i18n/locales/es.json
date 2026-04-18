@@ -491,8 +491,14 @@
     "current": "Actual",
     "switchTo": "Cambiar",
     "createTranslation": "Crear {{locale}}",
+    "creating": "Creando traducción…",
     "translationCreated": "Traducción ({{locale}}) creada",
-    "translationError": "No se pudo crear la traducción"
+    "translationError": "No se pudo crear la traducción",
+    "translateError": "No se pudo crear la traducción",
+    "translateFailedTitle": "Servicio de traducción no disponible",
+    "translateFailedDescription": "No pudimos conectar con el servicio de traducción. No se guardó nada — podés clonar el contenido como copia y traducirlo manualmente, o cancelar.",
+    "cloneWithoutTranslating": "Clonar sin traducir",
+    "cancel": "Cancelar"
   },
   "linkPicker": {
     "type": "Tipo de link",

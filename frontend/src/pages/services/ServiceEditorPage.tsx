@@ -64,6 +64,7 @@ import {
   getService,
   getServiceTranslations,
   listServiceCategories,
+  translateService,
 
   updateService,
   updateServiceBlock,
@@ -353,7 +354,7 @@ export function ServiceEditorPage() {
                 translationGroup={service.translation_group}
                 fetchTranslations={() => getServiceTranslations(serviceId!)}
                 buildEditUrl={(id) => `/services/${id}`}
-                buildNewUrl={(locale, tg) => `/services/new?locale=${locale}&translation_group=${tg}`}
+                translate={(locale, skip) => translateService(serviceId!, locale, skip)}
               />
             )}
             <Button variant="outline" onClick={() => navigate('/services')} className="hidden sm:inline-flex">

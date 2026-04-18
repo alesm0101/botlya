@@ -50,6 +50,21 @@
 - Auth: AllowAny
 - Response 200: array of available time slots
 
+#### GET /api/services/:id/translations/
+- Auth: session (IsTenantViewer+)
+- Response 200: `[{id, locale, name, slug}]` — all locale siblings sharing the same translation_group
+
+#### POST /api/services/:id/translate/
+- Auth: session (IsTenantEditor+)
+- Body: `{locale, skip_translation?}` — target locale (must be in workspace.supported_locales), `skip_translation` clones without calling the translation provider
+- Clones the service + all blocks into a new record with the target locale, status=draft, same translation_group, auto-generated slug from (translated) name
+- Translates text fields (`name`, `subtitle`, `description`, `short_description`, `meta_title`, `meta_description`) and block content (`hero.title/body/cta_label`, `text.body`, `gallery.caption`, `highlights.items[].title/description`, `booking_cta.title/description/cta_label`, `faq.items[].question/answer`, `testimonials.items[].text/author`)
+- Does NOT translate: `price`, `price_max`, `price_type`, `duration_minutes`, `buffer_minutes`, `capacity`, `category`, `auto_confirm`, `hero_image`, block images
+- Response 201: new service object (with blocks)
+- Response 400: `{locale: "..."}` — missing, same as source, or not in supported_locales
+- Response 409: `{error: "translation_exists", id: <existing_id>}` — target locale already has a translation
+- Response 502: `{error: "translation_failed", message: "..."}` — provider error (no DB writes happen)
+
 ### Service Blocks
 
 #### GET /api/services/:id/blocks/

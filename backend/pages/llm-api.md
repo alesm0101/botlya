@@ -38,6 +38,21 @@
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
 - Response 404: `{"detail": "Not found."}`
 
+### GET /api/pages/:id/translations/
+- Auth: IsTenantViewer
+- Response 200: `[{id, locale, title, slug}]` — all locale siblings sharing the same translation_group
+
+### POST /api/pages/:id/translate/
+- Auth: IsTenantEditor
+- Request: `{locale, skip_translation?}` — target locale (must be in workspace.supported_locales), `skip_translation` clones without calling the translation provider
+- Clones the page + all blocks into a new record with the target locale, status=draft, same translation_group, auto-generated slug from (translated) title
+- Translates text fields (`title`, `subtitle`, `description`, `short_description`, `meta_title`, `meta_description`) and block content (`text.body`, `hero.title/body/cta_label`, `gallery.caption`, `image.caption/alt`)
+- Does NOT translate: `parent`, `order`, block images
+- Response 201: new page object (with blocks)
+- Response 400: `{locale: "..."}` — missing, same as source, or not in supported_locales
+- Response 409: `{error: "translation_exists", id: <existing_id>}` — target locale already has a translation
+- Response 502: `{error: "translation_failed", message: "..."}` — provider error (no DB writes happen)
+
 ---
 
 ## Page Blocks (nested)
