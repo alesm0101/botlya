@@ -1,6 +1,7 @@
+from rest_framework import serializers as drf_serializers
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
@@ -58,7 +59,7 @@ class TenantPermissionMixin:
 
 # Workspaces
 
-class WorkspaceViewSet(ReadOnlyModelViewSet):
+class WorkspaceViewSet(ModelViewSet):
     """
     Lists workspaces of the authenticated user's tenant.
     Includes a `switch_active` action to change which workspace is active for the user.
@@ -67,6 +68,7 @@ class WorkspaceViewSet(ReadOnlyModelViewSet):
     serializer_class = WorkspaceSerializer
     permission_classes = [IsAuthenticated]
     pagination_class = None
+    http_method_names = ["get", "patch", "head", "options"]
 
     def get_queryset(self):
         tenant = getattr(self.request, "tenant", None)
@@ -131,13 +133,22 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Page.objects.all()
     serializer_class = PageSerializer
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        locale = self.request.query_params.get("locale")
+        if locale and locale != "all":
+            qs = qs.filter(locale=locale)
+        elif not locale:
+            workspace = getattr(self.request, "workspace", None)
+            if workspace and workspace.default_locale:
+                qs = qs.filter(locale=workspace.default_locale)
+        return qs
+
     def perform_destroy(self, instance):
-        """Soft delete: set deleted_at instead of actually removing the row."""
         instance.soft_delete()
 
     @action(methods=["post"], detail=True)
     def restore(self, request, pk=None):
-        """Restore a soft-deleted page. Uses all_objects to find it."""
         workspace = getattr(request, "workspace", None)
         if workspace is None:
             raise PermissionDenied("You must belong to a workspace.")
@@ -148,6 +159,14 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         page.restore()
         return Response(self.get_serializer(page).data)
+
+    @action(methods=["get"], detail=True, url_path="translations")
+    def translations(self, request, pk=None):
+        page = self.get_object()
+        siblings = Page.objects.filter(
+            workspace=page.workspace, translation_group=page.translation_group,
+        ).values("id", "locale", "title", "slug")
+        return Response(list(siblings))
 
 
 class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
@@ -258,21 +277,38 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
     queryset = Service.objects.all()
     serializer_class = ServiceSerializer
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        locale = self.request.query_params.get("locale")
+        if locale and locale != "all":
+            qs = qs.filter(locale=locale)
+        elif not locale:
+            workspace = getattr(self.request, "workspace", None)
+            if workspace and workspace.default_locale:
+                qs = qs.filter(locale=workspace.default_locale)
+        return qs
+
     @action(detail=True, methods=["get"], permission_classes=[AllowAny])
     def slots(self, request, pk=None):
         service = self.get_object()
         date_str = request.query_params.get("date")
         if not date_str:
-            from rest_framework.exceptions import ValidationError
             raise ValidationError({"date": "This query parameter is required (YYYY-MM-DD)."})
         from datetime import date as date_type
         try:
             date = date_type.fromisoformat(date_str)
         except ValueError:
-            from rest_framework.exceptions import ValidationError
             raise ValidationError({"date": "Invalid date format. Use YYYY-MM-DD."})
         slots = get_available_slots(service, date)
         return Response(slots)
+
+    @action(methods=["get"], detail=True, url_path="translations")
+    def translations(self, request, pk=None):
+        service = self.get_object()
+        siblings = Service.objects.filter(
+            workspace=service.workspace, translation_group=service.translation_group,
+        ).values("id", "locale", "name", "slug")
+        return Response(list(siblings))
 
 
 class ServiceBlockViewSet(TenantPermissionMixin, ModelViewSet):

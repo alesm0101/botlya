@@ -36,6 +36,7 @@ export function ServiceCategoriesPage() {
   const [loading, setLoading] = useState(true)
   const [editingCat, setEditingCat] = useState<ServiceCategory | null>(null)
   const [editName, setEditName] = useState('')
+  const [editSlug, setEditSlug] = useState('')
   const [pendingDelete, setPendingDelete] = useState<ServiceCategory | null>(null)
   const [saving, setSaving] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
@@ -71,7 +72,9 @@ export function ServiceCategoriesPage() {
     if (!editingCat || !editName.trim()) return
     setSaving(true)
     try {
-      const updated = await updateServiceCategory(editingCat.id, { name: editName.trim() })
+      const data: { name: string; slug?: string } = { name: editName.trim() }
+      if (editSlug.trim() && editSlug !== editingCat.slug) data.slug = editSlug.trim()
+      const updated = await updateServiceCategory(editingCat.id, data)
       setCategories((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
       setEditingCat(null)
       toast.success(t('services.categories.toasts.saved', { defaultValue: 'Category saved' }))
@@ -102,7 +105,7 @@ export function ServiceCategoriesPage() {
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold text-slate-900">
+          <h1 className="text-2xl font-semibold text-foreground">
             {t('services.categories.title', { defaultValue: 'Service Categories' })}
           </h1>
           {editAllowed && (
@@ -119,7 +122,7 @@ export function ServiceCategoriesPage() {
           </div>
         ) : categories.length === 0 ? (
           <Card className="flex flex-col items-center gap-3 p-12 text-center">
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-muted-foreground">
               {t('services.categories.empty', { defaultValue: 'No categories yet.' })}
             </p>
           </Card>
@@ -128,18 +131,18 @@ export function ServiceCategoriesPage() {
             {categories.map((cat) => (
               <div
                 key={cat.id}
-                className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3"
+                className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3"
               >
                 <div>
-                  <p className="text-sm font-medium text-slate-900">{cat.name}</p>
-                  <p className="text-xs text-slate-500">{cat.slug}</p>
+                  <p className="text-sm font-medium text-foreground">{cat.name}</p>
+                  <p className="text-xs text-muted-foreground">{cat.slug}</p>
                 </div>
                 {editAllowed && (
                   <div className="flex items-center gap-1">
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => { setEditingCat(cat); setEditName(cat.name) }}
+                      onClick={() => { setEditingCat(cat); setEditName(cat.name); setEditSlug(cat.slug) }}
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
@@ -187,11 +190,23 @@ export function ServiceCategoriesPage() {
           <DialogHeader>
             <DialogTitle>{t('services.categories.edit', { defaultValue: 'Edit category' })}</DialogTitle>
           </DialogHeader>
-          <Input
-            value={editName}
-            onChange={(e) => setEditName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleUpdate()}
-          />
+          <div className="flex flex-col gap-3">
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">{t('services.fields.name')}</p>
+              <Input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleUpdate()}
+              />
+            </div>
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">Slug</p>
+              <Input
+                value={editSlug}
+                onChange={(e) => setEditSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+              />
+            </div>
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditingCat(null)} disabled={saving}>
               {t('blocks.cancel', { defaultValue: 'Cancel' })}

@@ -14,7 +14,7 @@ from tenants.models import Workspace
 class WorkspaceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Workspace
-        fields = ["id", "tenant", "name", "slug", "active", "created_at", "updated_at"]
+        fields = ["id", "tenant", "name", "slug", "active", "default_locale", "supported_locales", "created_at", "updated_at"]
         read_only_fields = ["tenant", "slug", "created_at", "updated_at"]
 
 
@@ -61,8 +61,9 @@ class PageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Page
         fields = [
-            "id", "workspace", "title", "slug", "subtitle", "parent", "order",
-            "status", "meta_title", "meta_description", "blocks",
+            "id", "workspace", "title", "slug", "subtitle", "description", "short_description",
+            "parent", "order", "status", "locale", "translation_group",
+            "meta_title", "meta_description", "blocks",
             "created_at", "updated_at", "deleted_at",
         ]
         read_only_fields = ["workspace", "slug", "created_at", "updated_at", "deleted_at"]
@@ -143,7 +144,7 @@ class ServiceCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = ServiceCategory
         fields = ["id", "workspace", "name", "slug", "created_at", "updated_at"]
-        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "created_at", "updated_at"]
 
 
 class ServiceBlockSerializer(serializers.ModelSerializer):
@@ -160,12 +161,14 @@ class ServiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Service
         fields = [
-            "id", "workspace", "category", "name", "slug", "description", "price",
-            "duration_minutes", "buffer_minutes", "capacity", "status", "auto_confirm",
-            "hero_image", "meta_title", "meta_description",
+            "id", "workspace", "category", "name", "slug", "subtitle", "description",
+            "short_description", "price", "price_max", "price_type",
+            "duration_minutes", "buffer_minutes", "capacity", "status",
+            "locale", "translation_group",
+            "auto_confirm", "hero_image", "meta_title", "meta_description",
             "availabilities", "blocks", "created_at", "updated_at",
         ]
-        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "created_at", "updated_at"]
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
@@ -201,7 +204,8 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Service
         fields = [
-            "id", "name", "slug", "description", "price",
+            "id", "name", "slug", "subtitle", "short_description",
+            "price", "price_max", "price_type",
             "duration_minutes", "hero_image", "category", "category_name",
         ]
 
@@ -213,8 +217,9 @@ class PublicServiceDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = Service
         fields = [
-            "id", "name", "slug", "description", "price",
-            "duration_minutes", "buffer_minutes", "capacity",
+            "id", "name", "slug", "subtitle", "description", "short_description",
+            "price", "price_max", "price_type",
+            "duration_minutes", "buffer_minutes", "capacity", "locale",
             "hero_image", "meta_title", "meta_description",
             "category", "category_name", "blocks",
         ]

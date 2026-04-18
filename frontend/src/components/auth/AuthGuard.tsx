@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 function DashboardSkeleton() {
   return (
-    <div className="flex h-screen bg-slate-50">
+    <div className="flex h-screen bg-background">
       {/* Sidebar skeletons (desktop) */}
       <div className="hidden gap-3 p-5 pr-0 lg:flex">
         <Skeleton className="h-full w-14 rounded-2xl" />

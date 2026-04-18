@@ -195,7 +195,7 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
                   onChange={(e) => setImage(e.target.files?.[0] ?? null)}
                 />
                 {block?.image && !image && (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     {t('pages.blocks.fields.currentImage')}:{' '}
                     <span className="font-mono">{block.image}</span>
                   </p>
@@ -248,7 +248,7 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
                   onChange={(e) => setImage(e.target.files?.[0] ?? null)}
                 />
                 {block?.image && !image && (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     {t('pages.blocks.fields.currentImage')}:{' '}
                     <span className="font-mono">{block.image}</span>
                   </p>
@@ -267,13 +267,13 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
                 value={state.gallery_images}
                 onChange={(e) => set('gallery_images', e.target.value)}
               />
-              <p className="text-xs text-slate-500">{t('pages.blocks.fields.galleryHint')}</p>
+              <p className="text-xs text-muted-foreground">{t('pages.blocks.fields.galleryHint')}</p>
             </div>
           )}
 
           {/* Link / CTA section — available for all block types */}
           <div className="grid gap-2">
-            <Label className="text-sm font-medium text-slate-900">
+            <Label className="text-sm font-medium text-foreground">
               {t('pages.blocks.fields.linkSection')}
             </Label>
             <LinkPicker
@@ -286,7 +286,7 @@ export function BlockEditorSheet({ open, block, blockType, saving, onClose, onSa
           </div>
         </div>
 
-        <DialogFooter className="shrink-0 border-t border-slate-100 px-4 pb-4 pt-3">
+        <DialogFooter className="shrink-0 border-t border-border px-4 pb-4 pt-3">
           <Button variant="outline" onClick={handleRequestClose} disabled={saving}>
             {t('pages.editor.cancel')}
           </Button>

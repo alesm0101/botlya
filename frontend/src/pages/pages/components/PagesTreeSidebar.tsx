@@ -185,11 +185,11 @@ export function PagesTreeSidebar() {
 
   return (
     <>
-      <div className="flex h-full flex-col gap-4 rounded-2xl bg-white p-6 ring-1 ring-slate-200">
+      <div className="flex h-full flex-col gap-4 rounded-2xl bg-card p-6 border border-border">
         <div className="flex flex-col gap-3">
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold text-slate-900">{t('pages.title')}</h1>
-            <p className="truncate text-sm text-slate-500">
+            <h1 className="text-xl font-semibold text-foreground">{t('pages.title')}</h1>
+            <p className="truncate text-sm text-muted-foreground">
               {t('pages.subtitle', { workspace: workspace?.name ?? '...' })}
             </p>
           </div>
@@ -202,7 +202,7 @@ export function PagesTreeSidebar() {
         </div>
 
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -225,14 +225,14 @@ export function PagesTreeSidebar() {
               <Skeleton className="h-12 w-full" />
             </div>
           ) : tree.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-slate-200 py-12 text-center">
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border py-12 text-center">
               <FileText className="h-10 w-10 text-slate-300" />
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-muted-foreground">
                 {search ? t('pages.searchEmpty') : t('pages.empty')}
               </p>
             </div>
           ) : (
-            <ul className="overflow-hidden rounded-lg border border-slate-200">
+            <ul className="overflow-hidden rounded-lg border border-border">
               {tree.map((node, idx) => (
                 <PageTreeRow
                   key={node.page.id}

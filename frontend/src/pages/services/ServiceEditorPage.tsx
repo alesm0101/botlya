@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -8,9 +8,11 @@ import { toast } from 'sonner'
 import {
   Calendar,
   FileText,
+  Globe,
   Layers,
   List,
   MessageSquare,
+  Pencil,
   Plus,
   Sparkles,
   Star,
@@ -23,6 +25,7 @@ import { Card } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -47,17 +50,21 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
+import { LocaleSwitcher } from '@/components/LocaleSwitcher'
 import { BlockListEditor } from '@/components/blocks/BlockListEditor'
 import type { Block, BlockTypeConfig } from '@/components/blocks/types'
 import { canEdit } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
+import { useActiveWorkspace } from '@/stores/workspace'
 import {
   createService,
   createServiceBlock,
   createServiceCategory,
   deleteServiceBlock,
   getService,
+  getServiceTranslations,
   listServiceCategories,
+
   updateService,
   updateServiceBlock,
   type Service,
@@ -85,11 +92,16 @@ const STATUS_OPTIONS: { value: ServiceStatus; labelKey: string; variant: 'defaul
 
 const serviceSchema = z.object({
   name: z.string().min(1),
+  slug: z.string().regex(/^[a-z0-9-]*$/, { message: 'Only lowercase letters, numbers and hyphens' }).optional(),
+  subtitle: z.string().optional(),
   description: z.string().optional(),
+  short_description: z.string().max(300).optional(),
   price: z.string().optional(),
-  duration_minutes: z.coerce.number().int().positive(),
-  buffer_minutes: z.coerce.number().int().min(0).optional(),
-  capacity: z.coerce.number().int().positive().optional(),
+  price_max: z.string().optional(),
+  price_type: z.enum(['fixed', 'from', 'free', 'range', '__none__']).optional(),
+  duration_minutes: z.union([z.coerce.number().int().positive(), z.literal('').transform(() => null), z.null()]).optional(),
+  buffer_minutes: z.union([z.coerce.number().int().min(0), z.literal('').transform(() => null), z.null()]).optional(),
+  capacity: z.union([z.coerce.number().int().positive(), z.literal('').transform(() => null), z.null()]).optional(),
   auto_confirm: z.boolean().optional(),
   category: z.coerce.number().nullable().optional(),
   meta_title: z.string().optional(),
@@ -102,14 +114,24 @@ export function ServiceEditorPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
+  const [searchParams] = useSearchParams()
   const isNew = id === undefined || id === 'new'
   const serviceId = isNew ? null : Number(id)
+  const newLocale = searchParams.get('locale')
+  const newTranslationGroup = searchParams.get('translation_group')
 
   const user = useAuthStore((s) => s.user)
   const editAllowed = canEdit(user)
+  const workspace = useActiveWorkspace()
 
   const [service, setService] = useState<Service | null>(null)
   const [blocks, setBlocks] = useState<ServiceBlockType[]>([])
+  const [editing, setEditing] = useState(isNew)
+  const [prevIsNew, setPrevIsNew] = useState(isNew)
+  if (isNew !== prevIsNew) {
+    setPrevIsNew(isNew)
+    if (isNew) setEditing(true)
+  }
   const [categories, setCategories] = useState<ServiceCategory[]>([])
   const [loading, setLoading] = useState(!isNew)
   const [saving, setSaving] = useState(false)
@@ -118,6 +140,7 @@ export function ServiceEditorPage() {
   const [editingBlock, setEditingBlock] = useState<{ block: Block | null; type: string } | null>(null)
   const [blockSaving, setBlockSaving] = useState(false)
 
+  const [pendingSubmit, setPendingSubmit] = useState<ServiceFormValues | null>(null)
   const [newCategoryOpen, setNewCategoryOpen] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState('')
   const [categoryCreating, setCategoryCreating] = useState(false)
@@ -126,11 +149,16 @@ export function ServiceEditorPage() {
     resolver: zodResolver(serviceSchema),
     defaultValues: {
       name: '',
+      slug: '',
+      subtitle: '',
       description: '',
+      short_description: '',
       price: '',
-      duration_minutes: 30,
-      buffer_minutes: 0,
-      capacity: 1,
+      price_max: '',
+      price_type: '__none__',
+      duration_minutes: '' as unknown as number,
+      buffer_minutes: '' as unknown as number,
+      capacity: '' as unknown as number,
       auto_confirm: true,
       category: null,
       meta_title: '',
@@ -153,11 +181,16 @@ export function ServiceEditorPage() {
         setBlocks(data.blocks ?? [])
         form.reset({
           name: data.name,
+          slug: data.slug,
+          subtitle: data.subtitle,
           description: data.description,
+          short_description: data.short_description,
           price: data.price ?? '',
+          price_max: data.price_max ?? '',
+          price_type: data.price_type || '__none__',
           duration_minutes: data.duration_minutes,
-          buffer_minutes: data.buffer_minutes,
-          capacity: data.capacity,
+          buffer_minutes: data.buffer_minutes ?? ('' as unknown as number),
+          capacity: data.capacity ?? ('' as unknown as number),
           auto_confirm: data.auto_confirm,
           category: data.category,
           meta_title: data.meta_title,
@@ -173,18 +206,38 @@ export function ServiceEditorPage() {
     return () => { cancelled = true }
   }, [serviceId, isNew, form, t])
 
-  const onSubmit = async (data: ServiceFormValues) => {
+  const onSubmit = (data: ServiceFormValues) => {
+    if (!isNew && service && data.slug && data.slug !== service.slug) {
+      setPendingSubmit(data)
+      return
+    }
+    doSave(data)
+  }
+
+  const doSave = async (data: ServiceFormValues) => {
+    setPendingSubmit(null)
     setSaving(true)
     setError(null)
     try {
-      const payload = { ...data, price: data.price || null }
+      const payload = {
+        ...data,
+        price: data.price || null,
+        price_max: data.price_max || null,
+        price_type: data.price_type === '__none__' ? '' : data.price_type,
+        duration_minutes: data.duration_minutes || null,
+        buffer_minutes: data.buffer_minutes || null,
+        capacity: data.capacity || null,
+      }
       if (isNew) {
+        if (newLocale) payload.locale = newLocale
+        if (newTranslationGroup) payload.translation_group = newTranslationGroup
         const created = await createService(payload)
         toast.success(t('services.toasts.created'))
         navigate(`/services/${created.id}`, { replace: true })
       } else {
         const updated = await updateService(serviceId!, payload)
         setService(updated)
+        setEditing(false)
         toast.success(t('services.toasts.saved'))
       }
     } catch (err: unknown) {
@@ -268,9 +321,15 @@ export function ServiceEditorPage() {
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold text-slate-900">
-            {isNew ? t('services.editor.newTitle') : service?.name ?? t('services.editor.editTitle')}
-          </h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-semibold text-foreground">
+              {isNew ? t('services.editor.newTitle') : service?.name ?? t('services.editor.editTitle')}
+            </h1>
+            <Badge variant="outline" className="gap-1 text-xs uppercase">
+              <Globe className="h-3 w-3" />
+              {newLocale || service?.locale || workspace?.default_locale || 'es'}
+            </Badge>
+          </div>
           <div className="flex items-center gap-3">
             {!isNew && service && (
               <Select value={service.status} onValueChange={(v) => handleStatusChange(v as ServiceStatus)}>
@@ -288,7 +347,16 @@ export function ServiceEditorPage() {
                 </SelectContent>
               </Select>
             )}
-            <Button variant="outline" onClick={() => navigate('/services')}>
+            {!isNew && service && (
+              <LocaleSwitcher
+                currentLocale={service.locale}
+                translationGroup={service.translation_group}
+                fetchTranslations={() => getServiceTranslations(serviceId!)}
+                buildEditUrl={(id) => `/services/${id}`}
+                buildNewUrl={(locale, tg) => `/services/new?locale=${locale}&translation_group=${tg}`}
+              />
+            )}
+            <Button variant="outline" onClick={() => navigate('/services')} className="hidden sm:inline-flex">
               {t('services.editor.back')}
             </Button>
           </div>
@@ -312,15 +380,91 @@ export function ServiceEditorPage() {
                 <FileText className="mr-1.5 h-4 w-4" />
                 {t('services.editor.tabs.metadata')}
               </TabsTrigger>
-              {!isNew && (
-                <TabsTrigger value="blocks">
-                  <Layers className="mr-1.5 h-4 w-4" />
-                  {t('services.editor.tabs.blocks')}
-                </TabsTrigger>
-              )}
+              <TabsTrigger value="blocks" disabled={isNew}>
+                <Layers className="mr-1.5 h-4 w-4" />
+                {t('services.editor.tabs.blocks')}
+              </TabsTrigger>
             </TabsList>
 
             <TabsContent value="metadata" className="mt-4">
+              {!editing && service ? (
+                <Card className="p-6">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-semibold text-foreground">
+                      {t('services.editor.tabs.metadata')}
+                    </h2>
+                    {editAllowed && (
+                      <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                        <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                        {t('services.edit')}
+                      </Button>
+                    )}
+                  </div>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <p className="text-xs text-muted-foreground">{t('services.fields.name')}</p>
+                      <p className="text-sm font-medium text-foreground">{service.name}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Slug</p>
+                      <p className="text-sm font-medium text-foreground">{service.slug || '—'}</p>
+                    </div>
+                    {service.subtitle && (
+                      <div className="sm:col-span-2">
+                        <p className="text-xs text-muted-foreground">{t('services.fields.subtitle')}</p>
+                        <p className="text-sm text-foreground">{service.subtitle}</p>
+                      </div>
+                    )}
+                    {service.short_description && (
+                      <div className="sm:col-span-2">
+                        <p className="text-xs text-muted-foreground">{t('services.fields.shortDescription')}</p>
+                        <p className="text-sm text-foreground">{service.short_description}</p>
+                      </div>
+                    )}
+                    {service.description && (
+                      <div className="sm:col-span-2">
+                        <p className="text-xs text-muted-foreground">{t('services.fields.description')}</p>
+                        <p className="whitespace-pre-wrap text-sm text-foreground">{service.description}</p>
+                      </div>
+                    )}
+                    {service.price_type && (
+                      <div>
+                        <p className="text-xs text-muted-foreground">{t('services.fields.priceType')}</p>
+                        <p className="text-sm font-medium text-foreground">
+                          {t(`services.priceTypes.${service.price_type}`)}
+                          {service.price && ` — $${service.price}`}
+                          {service.price_type === 'range' && service.price_max && ` – $${service.price_max}`}
+                        </p>
+                      </div>
+                    )}
+                    {service.duration_minutes && (
+                      <div>
+                        <p className="text-xs text-muted-foreground">{t('services.fields.duration')}</p>
+                        <p className="text-sm text-foreground">{service.duration_minutes} min</p>
+                      </div>
+                    )}
+                    {(service.meta_title || service.meta_description) && (
+                      <div className="sm:col-span-2 border-t border-border pt-3">
+                        <p className="mb-2 text-xs font-medium text-muted-foreground">SEO</p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {service.meta_title && (
+                            <div>
+                              <p className="text-xs text-muted-foreground">{t('services.fields.metaTitle')}</p>
+                              <p className="text-sm text-foreground">{service.meta_title}</p>
+                            </div>
+                          )}
+                          {service.meta_description && (
+                            <div>
+                              <p className="text-xs text-muted-foreground">{t('services.fields.metaDescription')}</p>
+                              <p className="text-sm text-foreground">{service.meta_description}</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              ) : (
               <Card className="p-6">
                 <Form {...form}>
                   <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
@@ -340,18 +484,115 @@ export function ServiceEditorPage() {
                       />
                       <FormField
                         control={form.control}
-                        name="price"
+                        name="slug"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>{t('services.fields.price')}</FormLabel>
+                            <FormLabel>Slug</FormLabel>
                             <FormControl>
-                              <Input {...field} type="number" step="0.01" placeholder="0.00" disabled={!editAllowed} />
+                              <Input {...field} disabled={!editAllowed} />
                             </FormControl>
                             <FormMessage />
                           </FormItem>
                         )}
                       />
                     </div>
+                    <div className="flex flex-col gap-4 sm:flex-row">
+                      <FormField
+                        control={form.control}
+                        name="price_type"
+                        render={({ field }) => (
+                          <FormItem className="w-full sm:w-auto">
+                            <FormLabel>{t('services.fields.priceType', { defaultValue: 'Price type' })}</FormLabel>
+                            <Select value={field.value} onValueChange={field.onChange} disabled={!editAllowed}>
+                              <FormControl>
+                                <SelectTrigger>
+                                  <SelectValue placeholder={t('services.priceTypes.none', { defaultValue: 'Not specified' })}>
+                                    {(value) => {
+                                      const labels: Record<string, string> = {
+                                        '__none__': t('services.priceTypes.none', { defaultValue: 'Not specified' }),
+                                        'fixed': t('services.priceTypes.fixed', { defaultValue: 'Fixed' }),
+                                        'from': t('services.priceTypes.from', { defaultValue: 'From' }),
+                                        'free': t('services.priceTypes.free', { defaultValue: 'Free' }),
+                                        'range': t('services.priceTypes.range', { defaultValue: 'Range' }),
+                                      }
+                                      return labels[value as string] ?? value
+                                    }}
+                                  </SelectValue>
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                <SelectItem value="__none__">{t('services.priceTypes.none', { defaultValue: 'Not specified' })}</SelectItem>
+                                <SelectItem value="fixed">{t('services.priceTypes.fixed', { defaultValue: 'Fixed' })}</SelectItem>
+                                <SelectItem value="from">{t('services.priceTypes.from', { defaultValue: 'From' })}</SelectItem>
+                                <SelectItem value="free">{t('services.priceTypes.free', { defaultValue: 'Free' })}</SelectItem>
+                                <SelectItem value="range">{t('services.priceTypes.range', { defaultValue: 'Range' })}</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      {form.watch('price_type') && form.watch('price_type') !== '__none__' && form.watch('price_type') !== 'free' && (
+                        <FormField
+                          control={form.control}
+                          name="price"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>
+                                {form.watch('price_type') === 'range'
+                                  ? t('services.fields.priceMin', { defaultValue: 'Min price' })
+                                  : t('services.fields.price')}
+                              </FormLabel>
+                              <FormControl>
+                                <Input {...field} type="number" step="0.01" placeholder="0.00" disabled={!editAllowed} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      )}
+                      {form.watch('price_type') === 'range' && (
+                        <FormField
+                          control={form.control}
+                          name="price_max"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>{t('services.fields.priceMax', { defaultValue: 'Max price' })}</FormLabel>
+                              <FormControl>
+                                <Input {...field} type="number" step="0.01" placeholder="0.00" disabled={!editAllowed} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      )}
+                    </div>
+                    <FormField
+                      control={form.control}
+                      name="subtitle"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('services.fields.subtitle', { defaultValue: 'Subtitle' })}</FormLabel>
+                          <FormControl>
+                            <Input {...field} disabled={!editAllowed} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="short_description"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('services.fields.shortDescription', { defaultValue: 'Short description' })}</FormLabel>
+                          <FormControl>
+                            <Input {...field} maxLength={300} disabled={!editAllowed} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
                     <FormField
                       control={form.control}
                       name="description"
@@ -392,7 +633,7 @@ export function ServiceEditorPage() {
                                 ))}
                                 <button
                                   type="button"
-                                  className="flex w-full items-center gap-2 px-2 py-1.5 text-sm text-indigo-600 hover:bg-indigo-50"
+                                  className="flex w-full items-center gap-2 whitespace-nowrap px-2 py-1.5 text-sm text-indigo-600 hover:bg-indigo-50"
                                   onClick={(e) => {
                                     e.preventDefault()
                                     setNewCategoryOpen(true)
@@ -408,47 +649,6 @@ export function ServiceEditorPage() {
                         )}
                       />
                       <div /> {/* spacer */}
-                    </div>
-                    <div className="grid gap-4 sm:grid-cols-3">
-                      <FormField
-                        control={form.control}
-                        name="duration_minutes"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{t('services.fields.duration')}</FormLabel>
-                            <FormControl>
-                              <Input {...field} type="number" disabled={!editAllowed} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={form.control}
-                        name="buffer_minutes"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{t('services.fields.buffer')}</FormLabel>
-                            <FormControl>
-                              <Input {...field} type="number" disabled={!editAllowed} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={form.control}
-                        name="capacity"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{t('services.fields.capacity')}</FormLabel>
-                            <FormControl>
-                              <Input {...field} type="number" disabled={!editAllowed} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <FormField
@@ -478,6 +678,54 @@ export function ServiceEditorPage() {
                         )}
                       />
                     </div>
+                    <details className="group">
+                      <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
+                        {t('services.fields.advancedSettings')}
+                      </summary>
+                      <div className="mt-4 flex flex-col gap-4">
+                        <div className="grid gap-4 sm:grid-cols-3">
+                          <FormField
+                            control={form.control}
+                            name="duration_minutes"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>{t('services.fields.duration')}</FormLabel>
+                                <FormControl>
+                                  <Input {...field} type="number" disabled={!editAllowed} />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          <FormField
+                            control={form.control}
+                            name="buffer_minutes"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>{t('services.fields.buffer')}</FormLabel>
+                                <FormControl>
+                                  <Input {...field} type="number" disabled={!editAllowed} />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          <FormField
+                            control={form.control}
+                            name="capacity"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>{t('services.fields.capacity')}</FormLabel>
+                                <FormControl>
+                                  <Input {...field} type="number" disabled={!editAllowed} />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        </div>
+                      </div>
+                    </details>
                     {editAllowed && (
                       <div className="flex justify-end pt-2">
                         <Button type="submit" disabled={saving}>
@@ -492,6 +740,7 @@ export function ServiceEditorPage() {
                   </form>
                 </Form>
               </Card>
+              )}
             </TabsContent>
 
             {!isNew && blockApi && (
@@ -538,6 +787,30 @@ export function ServiceEditorPage() {
             </Button>
             <Button onClick={handleCreateCategory} disabled={categoryCreating || !newCategoryName.trim()}>
               {t('services.editor.create')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!pendingSubmit} onOpenChange={() => setPendingSubmit(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('services.slugWarning.title', { defaultValue: 'Change URL slug?' })}</DialogTitle>
+            <DialogDescription>
+              {t('services.slugWarning.description', {
+                defaultValue: 'Changing the slug will break existing links, shared URLs, and may affect search engine rankings. The old URL will stop working immediately.',
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-lg bg-muted p-3 text-sm">
+            <p className="text-muted-foreground">{service?.slug} → <span className="font-medium text-foreground">{pendingSubmit?.slug}</span></p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingSubmit(null)}>
+              {t('services.slugWarning.cancel', { defaultValue: 'Cancel' })}
+            </Button>
+            <Button variant="destructive" onClick={() => pendingSubmit && doSave(pendingSubmit)}>
+              {t('services.slugWarning.confirm', { defaultValue: 'Change slug' })}
             </Button>
           </DialogFooter>
         </DialogContent>

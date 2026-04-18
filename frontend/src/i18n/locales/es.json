@@ -298,15 +298,53 @@
       "active": "Activo",
       "archived": "Archivado"
     },
+    "priceTypes": {
+      "none": "Sin especificar",
+      "fixed": "Fijo",
+      "from": "Desde",
+      "free": "Gratis",
+      "range": "Rango"
+    },
     "fields": {
       "name": "Nombre",
+      "subtitle": "Subtítulo",
       "price": "Precio",
+      "priceType": "Tipo de precio",
+      "priceMin": "Precio mínimo",
+      "priceMax": "Precio máximo",
       "description": "Descripción",
+      "shortDescription": "Descripción corta",
       "duration": "Duración (min)",
       "buffer": "Buffer (min)",
       "capacity": "Capacidad",
+      "category": "Categoría",
+      "noCategory": "Sin categoría",
+      "newCategory": "Nueva categoría",
+      "categoryName": "Nombre de la categoría",
       "metaTitle": "Título SEO",
-      "metaDescription": "Descripción SEO"
+      "metaDescription": "Descripción SEO",
+      "advancedSettings": "Ajustes avanzados"
+    },
+    "categories": {
+      "title": "Categorías de servicios",
+      "new": "Nueva categoría",
+      "edit": "Editar categoría",
+      "empty": "Aún no hay categorías.",
+      "toasts": {
+        "created": "Categoría creada",
+        "saved": "Categoría guardada",
+        "deleted": "Categoría eliminada"
+      },
+      "errors": {
+        "load": "No se pudieron cargar las categorías",
+        "create": "No se pudo crear la categoría",
+        "save": "No se pudo guardar la categoría",
+        "delete": "No se pudo eliminar la categoría"
+      },
+      "confirmDelete": {
+        "title": "Eliminar categoría",
+        "description": "Los servicios en esta categoría quedarán sin categoría."
+      }
     },
     "editor": {
       "newTitle": "Nuevo servicio",
@@ -319,6 +357,12 @@
         "metadata": "Detalles",
         "blocks": "Bloques"
       }
+    },
+    "slugWarning": {
+      "title": "¿Cambiar slug de URL?",
+      "description": "Cambiar el slug romperá links existentes, URLs compartidas, y puede afectar el posicionamiento en buscadores. La URL anterior dejará de funcionar inmediatamente.",
+      "cancel": "Cancelar",
+      "confirm": "Cambiar slug"
     },
     "confirmDelete": {
       "title": "Eliminar servicio",
@@ -356,7 +400,109 @@
     },
     "bookingCta": {
       "button": "Reservar ahora"
+    },
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "saving": "Guardando...",
+    "editDescription": "Configura el contenido del bloque.",
+    "fields": {
+      "title": "Título",
+      "body": "Cuerpo",
+      "description": "Descripción",
+      "image": "Imagen",
+      "galleryImages": "URLs de imágenes",
+      "galleryHint": "Una URL por línea",
+      "highlights": "Destacados",
+      "highlightsHint": "Un ítem por línea",
+      "bookingUrl": "URL de reserva",
+      "faqItems": "Preguntas y respuestas",
+      "question": "Pregunta",
+      "answer": "Respuesta",
+      "remove": "Eliminar",
+      "addItem": "+ Agregar",
+      "testimonialItems": "Testimonios",
+      "name": "Nombre",
+      "testimonialText": "Lo que dijeron...",
+      "role": "Rol (opcional)"
+    },
+    "confirmDiscard": {
+      "title": "¿Descartar cambios?",
+      "description": "Tenés cambios sin guardar que se perderán.",
+      "keep": "Seguir editando",
+      "discard": "Descartar"
+    },
+    "toasts": {
+      "deleted": "Bloque eliminado",
+      "saved": "Bloque guardado",
+      "created": "Bloque agregado"
+    },
+    "errors": {
+      "reorder": "No se pudo reordenar los bloques",
+      "delete": "No se pudo eliminar el bloque",
+      "save": "No se pudo guardar el bloque"
     }
+  },
+  "settings": {
+    "title": "Configuración",
+    "save": "Guardar cambios",
+    "saving": "Guardando...",
+    "languages": {
+      "title": "Idiomas",
+      "description": "Configurá qué idiomas están disponibles para el contenido en este workspace.",
+      "supported": "Idiomas soportados",
+      "none": "No hay idiomas configurados. Agregá al menos uno.",
+      "add": "Agregar",
+      "default": "Idioma por defecto",
+      "defaultHint": "Los listados de contenido mostrarán este idioma por defecto."
+    },
+    "toasts": {
+      "saved": "Configuración guardada",
+      "error": "No se pudo guardar la configuración"
+    },
+    "preferences": {
+      "title": "Preferencias",
+      "description": "Configuración personal de visualización para tu cuenta.",
+      "uiLanguage": "Idioma de la interfaz",
+      "uiLanguageHint": "Idioma para menús y botones.",
+      "theme": "Tema",
+      "themeHint": "Elegí claro, oscuro o seguir el sistema.",
+      "themeSystem": "Sistema",
+      "themeLight": "Claro",
+      "themeDark": "Oscuro"
+    }
+  },
+  "profile": {
+    "title": "Perfil",
+    "account": "Cuenta",
+    "name": "Nombre",
+    "email": "Email",
+    "role": "Rol",
+    "preferences": "Preferencias",
+    "uiLanguage": "Idioma de la interfaz",
+    "uiLanguageHint": "Idioma para menús y botones.",
+    "theme": "Tema",
+    "themeHint": "Elegí claro, oscuro o seguir el sistema.",
+    "themeSystem": "Sistema",
+    "themeLight": "Claro",
+    "themeDark": "Oscuro"
+  },
+  "locale": {
+    "all": "Todos los idiomas",
+    "current": "Actual",
+    "switchTo": "Cambiar",
+    "createTranslation": "Crear {{locale}}",
+    "translationCreated": "Traducción ({{locale}}) creada",
+    "translationError": "No se pudo crear la traducción"
+  },
+  "linkPicker": {
+    "type": "Tipo de link",
+    "custom": "URL personalizada",
+    "url": "URL",
+    "select": "Seleccionar {{type}}",
+    "none": "Ninguno",
+    "label": "Texto del botón",
+    "labelPlaceholder": "Ver más",
+    "section": "Link / CTA"
   },
   "public": {
     "services": {
@@ -366,5 +512,9 @@
       "serviceNotFound": "Servicio no encontrado.",
       "backToList": "Todos los servicios"
     }
+  },
+  "price": {
+    "free": "Gratis",
+    "from": "Desde"
   }
 }

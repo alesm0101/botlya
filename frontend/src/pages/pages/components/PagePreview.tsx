@@ -13,8 +13,8 @@ interface Props {
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-xs font-medium text-slate-500">{label}</span>
-      <span className="text-sm text-slate-900">{value || '—'}</span>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="text-sm text-foreground">{value || '—'}</span>
     </div>
   )
 }
@@ -23,9 +23,9 @@ export function PagePreview({ page, canEdit, onEdit }: Props) {
   const { t } = useTranslation()
 
   return (
-    <div className="flex flex-col gap-5 rounded-2xl bg-white p-6 ring-1 ring-slate-200">
+    <div className="flex flex-col gap-5 rounded-2xl bg-card p-6 border border-border">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-foreground">
             {t('pages.editor.metadata')}
           </h2>
           {canEdit && (
@@ -59,8 +59,8 @@ export function PagePreview({ page, canEdit, onEdit }: Props) {
         </div>
 
         {(page.meta_title || page.meta_description) && (
-          <div className="flex flex-col gap-3 rounded-xl bg-slate-50 p-4">
-            <h3 className="text-sm font-semibold text-slate-900">{t('pages.editor.seo')}</h3>
+          <div className="flex flex-col gap-3 rounded-xl bg-background p-4">
+            <h3 className="text-sm font-semibold text-foreground">{t('pages.editor.seo')}</h3>
             <div className="grid gap-3">
               {page.meta_title && (
                 <Field label={t('pages.fields.metaTitle')} value={page.meta_title} />
@@ -72,7 +72,7 @@ export function PagePreview({ page, canEdit, onEdit }: Props) {
           </div>
         )}
 
-        <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-400">
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
           <span>{t('pages.fields.createdAt')}: {new Date(page.created_at).toLocaleString()}</span>
           <span>{t('pages.fields.updatedAt')}: {new Date(page.updated_at).toLocaleString()}</span>
         </div>

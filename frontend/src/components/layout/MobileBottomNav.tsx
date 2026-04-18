@@ -17,7 +17,7 @@ export function MobileBottomNav() {
   }
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-20 flex items-center justify-around border-t border-slate-200 bg-white pb-4 pt-2 lg:hidden">
+    <nav className="fixed bottom-0 left-0 right-0 z-20 flex items-center justify-around border-t border-border bg-card pb-4 pt-2 lg:hidden">
       {mobileTabItems.map((item) => {
         const Icon = item.icon
         const active = isActive(item.path)
@@ -27,7 +27,7 @@ export function MobileBottomNav() {
             onClick={() => navigate(item.path)}
             className={cn(
               'flex flex-col items-center gap-1',
-              active ? 'text-indigo-500' : 'text-slate-400',
+              active ? 'text-indigo-500' : 'text-muted-foreground',
             )}
           >
             <Icon className="h-[22px] w-[22px]" />
@@ -39,7 +39,7 @@ export function MobileBottomNav() {
       })}
       <button
         onClick={openMobileMenu}
-        className="flex flex-col items-center gap-1 text-slate-400"
+        className="flex flex-col items-center gap-1 text-muted-foreground"
       >
         <Ellipsis className="h-[22px] w-[22px]" />
         <span className="text-[10px]">{t('nav.more')}</span>

@@ -146,10 +146,10 @@ export function DashboardPage() {
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">
+          <h1 className="text-2xl font-semibold text-foreground">
             {t('dashboard.welcomeBack', { name: user?.first_name ?? '' }).trim()}
           </h1>
-          <p className="text-sm text-slate-500">{t('dashboard.welcomeSubtitle')}</p>
+          <p className="text-sm text-muted-foreground">{t('dashboard.welcomeSubtitle')}</p>
         </div>
 
         <div
@@ -167,13 +167,13 @@ export function DashboardPage() {
                   >
                     <Icon className={`h-5 w-5 ${stat.iconColor}`} />
                   </div>
-                  <span className="text-sm font-medium text-slate-700">{t(stat.labelKey)}</span>
+                  <span className="text-sm font-medium text-foreground">{t(stat.labelKey)}</span>
                 </div>
                 {loading ? (
                   <Skeleton className="mt-2 h-8 w-16" />
                 ) : (
                   <div className="mt-1 flex items-center gap-2">
-                    <span className="text-3xl font-semibold text-slate-900">
+                    <span className="text-3xl font-semibold text-foreground">
                       {entry?.published ?? 0}
                     </span>
                     <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
@@ -181,11 +181,11 @@ export function DashboardPage() {
                     </span>
                   </div>
                 )}
-                <div className="my-1 border-t border-slate-100" />
+                <div className="my-1 border-t border-border" />
                 {loading ? (
                   <Skeleton className="h-3 w-24" />
                 ) : (
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-muted-foreground">
                     {t(stat.draftKey, { count: entry?.draft ?? 0 })}
                   </span>
                 )}
@@ -196,7 +196,7 @@ export function DashboardPage() {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
           <Card className="gap-4 p-6">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-foreground">
               {t('dashboard.recentActivity.title')}
             </h2>
             {loading ? (
@@ -206,19 +206,19 @@ export function DashboardPage() {
                 <Skeleton className="h-4 w-3/4" />
               </div>
             ) : activity.length === 0 ? (
-              <p className="text-sm text-slate-500">{t('dashboard.recentActivity.empty')}</p>
+              <p className="text-sm text-muted-foreground">{t('dashboard.recentActivity.empty')}</p>
             ) : (
               <ul className="flex flex-col gap-3">
                 {activity.map((item, idx) => (
                   <li
                     key={`${item.type}-${idx}-${item.created_at}`}
-                    className="flex items-center gap-3 text-sm text-slate-700"
+                    className="flex items-center gap-3 text-sm text-foreground"
                   >
                     <span className={`h-2 w-2 shrink-0 rounded-full ${ACTIVITY_DOT[item.type]}`} />
                     <span className="flex-1 truncate">
                       {t(`dashboard.recentActivity.lines.${item.type}`, { title: item.title })}
                     </span>
-                    <span className="shrink-0 text-xs text-slate-400">
+                    <span className="shrink-0 text-xs text-muted-foreground">
                       {formatRelative(item.created_at, t)}
                     </span>
                   </li>
@@ -228,7 +228,7 @@ export function DashboardPage() {
           </Card>
 
           <Card className="gap-3 p-6">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-foreground">
               {t('dashboard.quickActions.title')}
             </h2>
             <div className="flex flex-col gap-2">

@@ -5,9 +5,19 @@ import { ArrowLeft, Clock } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { BlockRenderer } from '@/components/blocks'
 import type { Block } from '@/components/blocks'
-import { getPublicService, type PublicServiceDetail } from '@/lib/public-services'
+import { getPublicService, getPublicServiceTranslations, type PublicServiceDetail } from '@/lib/public-services'
 
-function ServiceSeo({ service }: { service: PublicServiceDetail }) {
+interface TranslationLink {
+  locale: string
+  slug: string
+}
+
+function ServiceSeo({ service, translations, tenantSlug, workspaceSlug }: {
+  service: PublicServiceDetail
+  translations: TranslationLink[]
+  tenantSlug: string
+  workspaceSlug: string
+}) {
   useEffect(() => {
     const prevTitle = document.title
     document.title = service.meta_title || service.name
@@ -33,6 +43,7 @@ function ServiceSeo({ service }: { service: PublicServiceDetail }) {
       '@type': 'Service',
       name: service.name,
       description: service.description || undefined,
+      inLanguage: service.locale,
       offers: service.price
         ? {
             '@type': 'Offer',
@@ -42,24 +53,37 @@ function ServiceSeo({ service }: { service: PublicServiceDetail }) {
         : undefined,
     })
 
+    const hreflangLinks: HTMLLinkElement[] = []
+    for (const tr of translations) {
+      const link = document.createElement('link')
+      link.rel = 'alternate'
+      link.hreflang = tr.locale
+      link.href = `/p/${tenantSlug}/${workspaceSlug}/${tr.locale}/services/${tr.slug}`
+      document.head.appendChild(link)
+      hreflangLinks.push(link)
+    }
+
     return () => {
       document.title = prevTitle
       if (metaDesc) metaDesc.content = prevDesc
       ldJson?.remove()
+      hreflangLinks.forEach((l) => l.remove())
     }
-  }, [service])
+  }, [service, translations, tenantSlug, workspaceSlug])
 
   return null
 }
 
 export function PublicServiceDetailPage() {
   const { t } = useTranslation()
-  const { tenantSlug, workspaceSlug, slug } = useParams<{
+  const { tenantSlug, workspaceSlug, locale, slug } = useParams<{
     tenantSlug: string
     workspaceSlug: string
+    locale?: string
     slug: string
   }>()
   const [service, setService] = useState<PublicServiceDetail | null>(null)
+  const [translations, setTranslations] = useState<TranslationLink[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
 
@@ -67,9 +91,13 @@ export function PublicServiceDetailPage() {
     if (!tenantSlug || !workspaceSlug || !slug) return
     let cancelled = false
     setLoading(true)
-    getPublicService(tenantSlug, workspaceSlug, slug)
+    getPublicService(tenantSlug, workspaceSlug, slug, locale)
       .then((data) => {
         if (!cancelled) setService(data)
+        return getPublicServiceTranslations(tenantSlug, workspaceSlug, slug)
+      })
+      .then((trs) => {
+        if (!cancelled) setTranslations(trs)
       })
       .catch(() => {
         if (!cancelled) setError(true)
@@ -78,12 +106,12 @@ export function PublicServiceDetailPage() {
         if (!cancelled) setLoading(false)
       })
     return () => { cancelled = true }
-  }, [tenantSlug, workspaceSlug, slug])
+  }, [tenantSlug, workspaceSlug, locale, slug])
 
   if (error) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <p className="text-slate-500">
+        <p className="text-muted-foreground">
           {t('public.services.serviceNotFound', { defaultValue: 'Service not found.' })}
         </p>
       </div>
@@ -104,32 +132,37 @@ export function PublicServiceDetailPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12">
-      <ServiceSeo service={service} />
+      <ServiceSeo
+        service={service}
+        translations={translations}
+        tenantSlug={tenantSlug!}
+        workspaceSlug={workspaceSlug!}
+      />
 
       <Link
         to={`/p/${tenantSlug}/${workspaceSlug}/services`}
-        className="mb-6 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"
+        className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {t('public.services.backToList', { defaultValue: 'All services' })}
       </Link>
 
       <header className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">{service.name}</h1>
+        <h1 className="text-3xl font-bold text-foreground">{service.name}</h1>
         <div className="mt-2 flex items-center gap-4">
-          <div className="flex items-center gap-1 text-sm text-slate-500">
+          <div className="flex items-center gap-1 text-sm text-muted-foreground">
             <Clock className="h-4 w-4" />
             {service.duration_minutes} min
           </div>
           {service.category_name && (
-            <span className="text-sm text-slate-500">{service.category_name}</span>
+            <span className="text-sm text-muted-foreground">{service.category_name}</span>
           )}
           {service.price && (
-            <span className="text-xl font-bold text-slate-900">${service.price}</span>
+            <span className="text-xl font-bold text-foreground">${service.price}</span>
           )}
         </div>
         {service.description && (
-          <p className="mt-4 text-slate-600">{service.description}</p>
+          <p className="mt-4 text-muted-foreground">{service.description}</p>
         )}
       </header>
 

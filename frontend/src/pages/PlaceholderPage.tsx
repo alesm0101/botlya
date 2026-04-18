@@ -12,8 +12,8 @@ export function PlaceholderPage() {
     <div>
       <MobileBreadcrumbBar />
       <div className="p-6 lg:p-8">
-        <h1 className="text-2xl font-bold capitalize text-slate-900">{sectionName}</h1>
-        <p className="mt-2 text-slate-500">{t('dashboard.emptyMessage')}</p>
+        <h1 className="text-2xl font-bold capitalize text-foreground">{sectionName}</h1>
+        <p className="mt-2 text-muted-foreground">{t('dashboard.emptyMessage')}</p>
       </div>
     </div>
   )

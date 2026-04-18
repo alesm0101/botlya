@@ -95,7 +95,18 @@ urlpatterns = [
     path("bookings/", include(bookings_nested_router.urls)),
     # Workspaces
     path("workspaces/", include(workspaces_router.urls)),
-    # Public
+    # Public (with locale)
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/<slug:locale>/services/",
+        public_views.public_services_list,
+        name="public-services-list-locale",
+    ),
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/<slug:locale>/services/<slug:slug>/",
+        public_views.public_service_detail,
+        name="public-service-detail-locale",
+    ),
+    # Public (without locale — defaults to workspace default_locale)
     path(
         "public/<slug:tenant_slug>/<slug:workspace_slug>/services/",
         public_views.public_services_list,
@@ -106,12 +117,18 @@ urlpatterns = [
         public_views.public_service_detail,
         name="public-service-detail",
     ),
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/services/<slug:slug>/translations/",
+        public_views.public_service_translations,
+        name="public-service-translations",
+    ),
     # Dashboard
     path("dashboard/stats/", dashboard_views.dashboard_stats_view, name="dashboard-stats"),
     # Auth
     path("auth/login/", auth_views.login_view, name="auth-login"),
 path("auth/logout/", auth_views.logout_view, name="auth-logout"),
     path("auth/me/", auth_views.me_view, name="auth-me"),
+    path("auth/locale/", auth_views.update_locale_view, name="auth-update-locale"),
     path("auth/csrf/", auth_views.csrf_view, name="auth-csrf"),
     path("auth/forgot-password/", auth_views.forgot_password_view, name="auth-forgot-password"),
     path("auth/reset-password/", auth_views.reset_password_view, name="auth-reset-password"),

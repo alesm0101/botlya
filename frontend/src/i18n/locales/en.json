@@ -298,15 +298,53 @@
       "active": "Active",
       "archived": "Archived"
     },
+    "priceTypes": {
+      "none": "Not specified",
+      "fixed": "Fixed",
+      "from": "From",
+      "free": "Free",
+      "range": "Range"
+    },
     "fields": {
       "name": "Name",
+      "subtitle": "Subtitle",
       "price": "Price",
+      "priceType": "Price type",
+      "priceMin": "Min price",
+      "priceMax": "Max price",
       "description": "Description",
+      "shortDescription": "Short description",
       "duration": "Duration (min)",
       "buffer": "Buffer (min)",
       "capacity": "Capacity",
+      "category": "Category",
+      "noCategory": "No category",
+      "newCategory": "New category",
+      "categoryName": "Category name",
       "metaTitle": "SEO title",
-      "metaDescription": "SEO description"
+      "metaDescription": "SEO description",
+      "advancedSettings": "Advanced settings"
+    },
+    "categories": {
+      "title": "Service Categories",
+      "new": "New category",
+      "edit": "Edit category",
+      "empty": "No categories yet.",
+      "toasts": {
+        "created": "Category created",
+        "saved": "Category saved",
+        "deleted": "Category deleted"
+      },
+      "errors": {
+        "load": "Could not load categories",
+        "create": "Could not create category",
+        "save": "Could not save category",
+        "delete": "Could not delete category"
+      },
+      "confirmDelete": {
+        "title": "Delete category",
+        "description": "Services in this category will become uncategorized."
+      }
     },
     "editor": {
       "newTitle": "New service",
@@ -356,7 +394,109 @@
     },
     "bookingCta": {
       "button": "Book now"
+    },
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving...",
+    "editDescription": "Configure the block content.",
+    "fields": {
+      "title": "Title",
+      "body": "Body",
+      "description": "Description",
+      "image": "Image",
+      "galleryImages": "Image URLs",
+      "galleryHint": "One URL per line",
+      "highlights": "Highlights",
+      "highlightsHint": "One item per line",
+      "bookingUrl": "Booking URL",
+      "faqItems": "Questions & Answers",
+      "question": "Question",
+      "answer": "Answer",
+      "remove": "Remove",
+      "addItem": "+ Add",
+      "testimonialItems": "Testimonials",
+      "name": "Name",
+      "testimonialText": "What they said...",
+      "role": "Role (optional)"
+    },
+    "confirmDiscard": {
+      "title": "Discard changes?",
+      "description": "You have unsaved changes that will be lost.",
+      "keep": "Keep editing",
+      "discard": "Discard"
+    },
+    "toasts": {
+      "deleted": "Block deleted",
+      "saved": "Block saved",
+      "created": "Block added"
+    },
+    "errors": {
+      "reorder": "Could not reorder blocks",
+      "delete": "Could not delete block",
+      "save": "Could not save block"
     }
+  },
+  "settings": {
+    "title": "Settings",
+    "save": "Save changes",
+    "saving": "Saving...",
+    "languages": {
+      "title": "Languages",
+      "description": "Configure which languages are available for content in this workspace.",
+      "supported": "Supported languages",
+      "none": "No languages configured. Add at least one.",
+      "add": "Add",
+      "default": "Default language",
+      "defaultHint": "Content lists will show this language by default."
+    },
+    "toasts": {
+      "saved": "Settings saved",
+      "error": "Could not save settings"
+    },
+    "preferences": {
+      "title": "Preferences",
+      "description": "Personal display settings for your account.",
+      "uiLanguage": "Interface language",
+      "uiLanguageHint": "Language for menus and buttons.",
+      "theme": "Theme",
+      "themeHint": "Choose light, dark, or follow system.",
+      "themeSystem": "System",
+      "themeLight": "Light",
+      "themeDark": "Dark"
+    }
+  },
+  "profile": {
+    "title": "Profile",
+    "account": "Account",
+    "name": "Name",
+    "email": "Email",
+    "role": "Role",
+    "preferences": "Preferences",
+    "uiLanguage": "Interface language",
+    "uiLanguageHint": "Language for menus and buttons.",
+    "theme": "Theme",
+    "themeHint": "Choose light, dark, or follow system.",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark"
+  },
+  "locale": {
+    "all": "All languages",
+    "current": "Current",
+    "switchTo": "Switch",
+    "createTranslation": "Create {{locale}}",
+    "translationCreated": "Translation ({{locale}}) created",
+    "translationError": "Could not create translation"
+  },
+  "linkPicker": {
+    "type": "Link type",
+    "custom": "Custom URL",
+    "url": "URL",
+    "select": "Select {{type}}",
+    "none": "None",
+    "label": "Button text",
+    "labelPlaceholder": "Learn more",
+    "section": "Link / CTA"
   },
   "public": {
     "services": {
@@ -366,5 +506,9 @@
       "serviceNotFound": "Service not found.",
       "backToList": "All services"
     }
+  },
+  "price": {
+    "free": "Free",
+    "from": "From"
   }
 }

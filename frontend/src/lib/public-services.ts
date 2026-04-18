@@ -1,21 +1,26 @@
 import { apiFetch } from './api'
-import type { ServiceBlock } from './services'
+import type { PriceType, ServiceBlock } from './services'
 
 export interface PublicService {
   id: number
   name: string
   slug: string
-  description: string
+  subtitle: string
+  short_description: string
   price: string | null
-  duration_minutes: number
+  price_max: string | null
+  price_type: PriceType | ''
+  duration_minutes: number | null
   hero_image: string
   category: number | null
   category_name: string | null
 }
 
 export interface PublicServiceDetail extends PublicService {
-  buffer_minutes: number
-  capacity: number
+  description: string
+  buffer_minutes: number | null
+  capacity: number | null
+  locale: string
   meta_title: string
   meta_description: string
   blocks: ServiceBlock[]
@@ -34,8 +39,18 @@ export async function getPublicService(
   tenantSlug: string,
   workspaceSlug: string,
   slug: string,
+  locale?: string,
 ): Promise<PublicServiceDetail> {
+  const localeSegment = locale ? `${locale}/` : ''
   return apiFetch<PublicServiceDetail>(
-    `/public/${tenantSlug}/${workspaceSlug}/services/${slug}/`,
+    `/public/${tenantSlug}/${workspaceSlug}/${localeSegment}services/${slug}/`,
   )
+}
+
+export async function getPublicServiceTranslations(
+  tenantSlug: string,
+  workspaceSlug: string,
+  slug: string,
+): Promise<{ locale: string; slug: string }[]> {
+  return apiFetch(`/public/${tenantSlug}/${workspaceSlug}/services/${slug}/translations/`)
 }

@@ -7,7 +7,7 @@ import { MobileFullscreenMenu } from './MobileFullscreenMenu'
 
 export function DashboardLayout() {
   return (
-    <div className="flex h-screen bg-slate-50">
+    <div className="flex h-screen bg-background">
       {/* Desktop sidebar area (sticky, full height) */}
       <div className="hidden shrink-0 gap-3 p-5 pr-0 lg:flex">
         <WorkspaceRail />

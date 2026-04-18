@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.utils.text import slugify
 
@@ -38,12 +40,25 @@ class Service(WorkspaceMixin, TimeStampedMixin):
     )
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
+    subtitle = models.CharField(max_length=255, blank=True)
     description = models.TextField(blank=True)
+    short_description = models.CharField(max_length=300, blank=True)
+    PRICE_TYPE_CHOICES = [
+        ("fixed", "Fixed"),
+        ("from", "From"),
+        ("free", "Free"),
+        ("range", "Range"),
+    ]
+
     price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
-    duration_minutes = models.PositiveIntegerField()
-    buffer_minutes = models.PositiveIntegerField(default=0)
-    capacity = models.PositiveIntegerField(default=1)
+    price_max = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    price_type = models.CharField(max_length=10, choices=PRICE_TYPE_CHOICES, blank=True)
+    duration_minutes = models.PositiveIntegerField(null=True, blank=True)
+    buffer_minutes = models.PositiveIntegerField(null=True, blank=True)
+    capacity = models.PositiveIntegerField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
+    locale = models.CharField(max_length=10, default="es")
+    translation_group = models.UUIDField(default=uuid.uuid4)
     auto_confirm = models.BooleanField(default=True)
     hero_image = models.ImageField(upload_to="services/", blank=True)
     meta_title = models.CharField(max_length=255, blank=True)
@@ -51,7 +66,10 @@ class Service(WorkspaceMixin, TimeStampedMixin):
 
     class Meta:
         ordering = ["name"]
-        unique_together = ["workspace", "slug"]
+        unique_together = [
+            ["workspace", "slug", "locale"],
+            ["workspace", "locale", "translation_group"],
+        ]
 
     def __str__(self):
         return self.name
