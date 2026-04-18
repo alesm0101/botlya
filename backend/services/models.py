@@ -61,8 +61,6 @@ class Service(WorkspaceMixin, TimeStampedMixin):
     translation_group = models.UUIDField(default=uuid.uuid4)
     auto_confirm = models.BooleanField(default=True)
     hero_image = models.ImageField(upload_to="services/", blank=True)
-    meta_title = models.CharField(max_length=255, blank=True)
-    meta_description = models.TextField(blank=True)
 
     class Meta:
         ordering = ["name"]
@@ -78,29 +76,3 @@ class Service(WorkspaceMixin, TimeStampedMixin):
         if not self.slug:
             self.slug = slugify(self.name)
         super().save(*args, **kwargs)
-
-
-class ServiceBlock(TimeStampedMixin):
-    BLOCK_TYPE_CHOICES = [
-        ("hero", "Hero"),
-        ("text", "Text"),
-        ("gallery", "Gallery"),
-        ("highlights", "Highlights"),
-        ("booking_cta", "Booking CTA"),
-        ("faq", "FAQ"),
-        ("testimonials", "Testimonials"),
-    ]
-
-    service = models.ForeignKey(
-        Service, on_delete=models.CASCADE, related_name="blocks"
-    )
-    block_type = models.CharField(max_length=20, choices=BLOCK_TYPE_CHOICES)
-    content = models.JSONField(default=dict, blank=True)
-    image = models.ImageField(upload_to="services/blocks/", blank=True)
-    order = models.PositiveIntegerField(default=0)
-
-    class Meta:
-        ordering = ["order"]
-
-    def __str__(self):
-        return f"{self.service.name} - {self.get_block_type_display()} ({self.order})"

@@ -1,5 +1,5 @@
 import { apiFetch } from './api'
-import type { PriceType, ServiceBlock } from './services'
+import type { PriceType } from './services'
 
 export interface PublicService {
   id: number
@@ -21,9 +21,7 @@ export interface PublicServiceDetail extends PublicService {
   buffer_minutes: number | null
   capacity: number | null
   locale: string
-  meta_title: string
-  meta_description: string
-  blocks: ServiceBlock[]
+  landing_page_id: number | null
 }
 
 export async function listPublicServices(

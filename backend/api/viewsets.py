@@ -10,15 +10,15 @@ from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory
 from bookings.models import Appointment, Availability, AvailabilityOverride
 from bookings.slots import get_available_slots
-from services.models import Service, ServiceBlock, ServiceCategory
+from services.models import Service, ServiceCategory
 from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
-from core.translator import PAGE_BLOCK_TRANSLATABLE, SERVICE_BLOCK_TRANSLATABLE
+from core.translator import PAGE_BLOCK_TRANSLATABLE
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
 from tenants.models import Workspace
 
-from .translate import perform_entity_translate
+from .translate import perform_page_translate, perform_service_translate
 
 from .serializers import (
     APIKeySerializer,
@@ -32,7 +32,6 @@ from .serializers import (
     PostCategorySerializer,
     PostSerializer,
     PublicBookingSerializer,
-    ServiceBlockSerializer,
     ServiceCategorySerializer,
     ServiceSerializer,
     ProductImageSerializer,
@@ -179,20 +178,7 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         source = Page.objects.filter(workspace=workspace, pk=pk).first()
         if source is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        return perform_entity_translate(
-            request=request,
-            source=source,
-            entity_text_fields=[
-                "title", "subtitle", "description", "short_description",
-                "meta_title", "meta_description",
-            ],
-            entity_cloned_fields=["parent", "order"],
-            block_model=PageBlock,
-            block_parent_field="page",
-            block_key_map=PAGE_BLOCK_TRANSLATABLE,
-            serializer_class=PageSerializer,
-            slug_source_field="title",
-        )
+        return perform_page_translate(request=request, source=source)
 
 
 class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
@@ -211,7 +197,7 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
             return qs
         return qs.none()
 
-    def perform_create(self, serializer):
+    def _get_page(self):
         workspace = getattr(self.request, "workspace", None)
         filters = {"pk": self.kwargs["page_pk"]}
         if workspace is not None:
@@ -220,8 +206,18 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
             workspace_id = self.request.query_params.get("workspace")
             if workspace_id:
                 filters["workspace_id"] = workspace_id
-        page = Page.objects.get(**filters)
-        serializer.save(page=page)
+        return Page.objects.get(**filters)
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        try:
+            context["page_instance"] = self._get_page()
+        except Page.DoesNotExist:
+            pass
+        return context
+
+    def perform_create(self, serializer):
+        serializer.save(page=self._get_page())
 
 
 # Blog
@@ -344,46 +340,7 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         source = Service.objects.filter(workspace=workspace, pk=pk).first()
         if source is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        return perform_entity_translate(
-            request=request,
-            source=source,
-            entity_text_fields=[
-                "name", "subtitle", "description", "short_description",
-                "meta_title", "meta_description",
-            ],
-            entity_cloned_fields=[
-                "category", "price", "price_max", "price_type",
-                "duration_minutes", "buffer_minutes", "capacity",
-                "auto_confirm", "hero_image",
-            ],
-            block_model=ServiceBlock,
-            block_parent_field="service",
-            block_key_map=SERVICE_BLOCK_TRANSLATABLE,
-            serializer_class=ServiceSerializer,
-            slug_source_field="name",
-        )
-
-
-class ServiceBlockViewSet(TenantPermissionMixin, ModelViewSet):
-    serializer_class = ServiceBlockSerializer
-    pagination_class = None
-
-    def get_queryset(self):
-        qs = ServiceBlock.objects.filter(service_id=self.kwargs["service_pk"])
-        workspace = getattr(self.request, "workspace", None)
-        if workspace is not None:
-            return qs.filter(service__workspace=workspace)
-        if self.request.user and self.request.user.is_staff:
-            return qs
-        return qs.none()
-
-    def perform_create(self, serializer):
-        workspace = getattr(self.request, "workspace", None)
-        filters = {"pk": self.kwargs["service_pk"]}
-        if workspace is not None:
-            filters["workspace"] = workspace
-        service = Service.objects.get(**filters)
-        serializer.save(service=service)
+        return perform_service_translate(request=request, source=source)
 
 
 # Bookings

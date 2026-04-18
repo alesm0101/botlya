@@ -16,7 +16,8 @@ const RENDERERS: Record<string, React.ComponentType<{ block: Block }>> = {
   highlights: HighlightsBlock,
   faq: FaqBlock,
   testimonials: TestimonialsBlock,
-  booking_cta: BookingCtaBlock,
+  cta: BookingCtaBlock,
+  booking: BookingCtaBlock,
 }
 
 interface BlockRendererProps {

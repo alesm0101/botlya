@@ -4,7 +4,7 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from services.models import Service, ServiceBlock, ServiceCategory
+from services.models import Service, ServiceCategory
 from tenants.models import Tenant
 
 
@@ -25,16 +25,6 @@ class PublicServicesAPITests(TestCase):
             price=Decimal("25.00"),
             status="active",
             category=self.category,
-            meta_title="Best Haircut",
-            meta_description="Get the best haircut.",
-        )
-        ServiceBlock.objects.create(
-            service=self.active_service, block_type="hero",
-            content={"title": "Welcome"}, order=0,
-        )
-        ServiceBlock.objects.create(
-            service=self.active_service, block_type="text",
-            content={"body": "Description"}, order=1,
         )
         self.draft_service = Service.objects.create(
             workspace=self.workspace, name="Draft Service",
@@ -65,15 +55,16 @@ class PublicServicesAPITests(TestCase):
         self.assertNotIn("status", service)
         self.assertNotIn("auto_confirm", service)
 
-    def test_detail_returns_blocks(self):
+    def test_detail_returns_service_without_blocks(self):
         url = f"{self.base_url}haircut/"
         res = self.client.get(url)
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         body = res.json()
         self.assertEqual(body["name"], "Haircut")
-        self.assertEqual(body["meta_title"], "Best Haircut")
-        self.assertEqual(len(body["blocks"]), 2)
-        self.assertEqual(body["blocks"][0]["block_type"], "hero")
+        self.assertIn("landing_page_id", body)
+        self.assertNotIn("blocks", body)
+        self.assertNotIn("meta_title", body)
+        self.assertNotIn("meta_description", body)
 
     def test_detail_404_for_draft(self):
         url = f"{self.base_url}draft-service/"

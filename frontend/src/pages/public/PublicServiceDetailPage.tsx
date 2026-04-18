@@ -3,8 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { ArrowLeft, Clock } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
-import { BlockRenderer } from '@/components/blocks'
-import type { Block } from '@/components/blocks'
 import { getPublicService, getPublicServiceTranslations, type PublicServiceDetail } from '@/lib/public-services'
 
 interface TranslationLink {
@@ -20,7 +18,7 @@ function ServiceSeo({ service, translations, tenantSlug, workspaceSlug }: {
 }) {
   useEffect(() => {
     const prevTitle = document.title
-    document.title = service.meta_title || service.name
+    document.title = service.name
 
     let metaDesc = document.querySelector('meta[name="description"]') as HTMLMetaElement | null
     const prevDesc = metaDesc?.content ?? ''
@@ -29,7 +27,7 @@ function ServiceSeo({ service, translations, tenantSlug, workspaceSlug }: {
       metaDesc.name = 'description'
       document.head.appendChild(metaDesc)
     }
-    metaDesc.content = service.meta_description || service.description
+    metaDesc.content = service.description
 
     let ldJson = document.querySelector('#service-ld-json') as HTMLScriptElement | null
     if (!ldJson) {
@@ -166,9 +164,6 @@ export function PublicServiceDetailPage() {
         )}
       </header>
 
-      {service.blocks.length > 0 && (
-        <BlockRenderer blocks={service.blocks as Block[]} />
-      )}
     </div>
   )
 }

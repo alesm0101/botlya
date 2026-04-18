@@ -15,19 +15,18 @@ class TranslationError(Exception):
 
 PAGE_BLOCK_TRANSLATABLE = {
     "text": ["body"],
-    "hero": ["title", "body", "cta_label"],
-    "gallery": ["caption"],
     "image": ["caption", "alt"],
-}
-
-SERVICE_BLOCK_TRANSLATABLE = {
     "hero": ["title", "body", "cta_label"],
-    "text": ["body"],
     "gallery": ["caption"],
     "highlights": ["items[].title", "items[].description"],
-    "booking_cta": ["title", "description", "cta_label"],
     "faq": ["items[].question", "items[].answer"],
     "testimonials": ["items[].text", "items[].author"],
+    "cta": ["title", "body", "cta_label"],
+    # Dynamic blocks pull their content from a Service at render time, so they
+    # have no translatable text in their content dict.
+    "booking": [],
+    "service_list": [],
+    "service_detail": [],
 }
 
 

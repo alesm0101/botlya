@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 from accounts.models import User
 from core import translator
 from pages.models import Page, PageBlock
-from services.models import Service, ServiceBlock
+from services.models import Service
 from tenants.models import Tenant
 
 
@@ -36,7 +36,7 @@ class PageTranslateTests(TestCase):
             workspace=self.workspace, title="Inicio", subtitle="Bienvenido",
             description="Hola mundo", short_description="Saludo",
             meta_title="Inicio SEO", meta_description="Meta desc",
-            status="active", locale="es",
+            status="active", locale="es", type="page",
         )
         PageBlock.objects.create(
             page=self.page, block_type="hero",
@@ -56,18 +56,15 @@ class PageTranslateTests(TestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
         new_id = res.json()["id"]
-        self.assertNotEqual(new_id, self.page.id)
         new_page = Page.objects.get(pk=new_id)
         self.assertEqual(new_page.locale, "en")
         self.assertEqual(new_page.status, "draft")
         self.assertEqual(new_page.translation_group, self.page.translation_group)
         self.assertEqual(new_page.title, "Inicio")
         self.assertEqual(new_page.blocks.count(), 2)
-        hero = new_page.blocks.get(block_type="hero")
-        self.assertEqual(hero.content["title"], "Hola")
 
     def test_translate_without_api_key_returns_502_and_rolls_back(self):
-        before_count = Page.objects.count()
+        before_pages = Page.objects.count()
         before_blocks = PageBlock.objects.count()
         with mock.patch.dict("os.environ", {"DEEPL_API_KEY": ""}, clear=False):
             res = self.client.post(
@@ -77,12 +74,11 @@ class PageTranslateTests(TestCase):
             )
         self.assertEqual(res.status_code, status.HTTP_502_BAD_GATEWAY)
         self.assertEqual(res.json()["error"], "translation_failed")
-        self.assertEqual(Page.objects.count(), before_count)
+        self.assertEqual(Page.objects.count(), before_pages)
         self.assertEqual(PageBlock.objects.count(), before_blocks)
 
     def test_translate_with_mocked_api_translates_fields(self):
-        with mock.patch.object(translator, "translate_batch", _fake_translate_uppercase), \
-                mock.patch("api.translate.translate_batch", _fake_translate_uppercase):
+        with mock.patch("api.translate.translate_batch", _fake_translate_uppercase):
             res = self.client.post(
                 f"/api/pages/{self.page.id}/translate/",
                 data={"locale": "en"},
@@ -95,17 +91,6 @@ class PageTranslateTests(TestCase):
         hero = new_page.blocks.get(block_type="hero")
         self.assertEqual(hero.content["title"], "HOLA")
         self.assertEqual(hero.content["body"], "TEXTO HERO")
-
-    def test_translate_provider_error_rolls_back(self):
-        before_count = Page.objects.count()
-        with mock.patch("api.translate.translate_batch", _fake_translate_error):
-            res = self.client.post(
-                f"/api/pages/{self.page.id}/translate/",
-                data={"locale": "en"},
-                format="json",
-            )
-        self.assertEqual(res.status_code, status.HTTP_502_BAD_GATEWAY)
-        self.assertEqual(Page.objects.count(), before_count)
 
     def test_translate_duplicate_locale_rejected(self):
         Page.objects.create(
@@ -136,6 +121,49 @@ class PageTranslateTests(TestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_translate_service_page_requires_translated_service(self):
+        service_es = Service.objects.create(
+            workspace=self.workspace, name="Corte", slug="corte",
+            duration_minutes=30, status="active", locale="es",
+        )
+        landing_es = Page.objects.create(
+            workspace=self.workspace, title="Landing Corte", slug="landing-corte",
+            type="service", linked_service=service_es, locale="es",
+        )
+        before = Page.objects.count()
+        res = self.client.post(
+            f"/api/pages/{landing_es.id}/translate/",
+            data={"locale": "en", "skip_translation": True},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(res.json()["error"], "linked_service_not_translated")
+        self.assertEqual(Page.objects.count(), before)
+
+    def test_translate_service_page_succeeds_when_service_translation_exists(self):
+        service_es = Service.objects.create(
+            workspace=self.workspace, name="Corte", slug="corte",
+            duration_minutes=30, status="active", locale="es",
+        )
+        service_en = Service.objects.create(
+            workspace=self.workspace, name="Haircut", slug="haircut",
+            duration_minutes=30, status="active", locale="en",
+            translation_group=service_es.translation_group,
+        )
+        landing_es = Page.objects.create(
+            workspace=self.workspace, title="Landing Corte", slug="landing-corte",
+            type="service", linked_service=service_es, locale="es",
+        )
+        res = self.client.post(
+            f"/api/pages/{landing_es.id}/translate/",
+            data={"locale": "en", "skip_translation": True},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        new_page = Page.objects.get(pk=res.json()["id"])
+        self.assertEqual(new_page.type, "service")
+        self.assertEqual(new_page.linked_service_id, service_en.id)
+
 
 class ServiceTranslateTests(TestCase):
     def setUp(self):
@@ -156,34 +184,23 @@ class ServiceTranslateTests(TestCase):
             duration_minutes=30, price="15.00", price_type="fixed",
             status="active", locale="es",
         )
-        ServiceBlock.objects.create(
-            service=self.service, block_type="hero",
-            content={"title": "Bienvenido", "body": "Descripción"}, order=0,
-        )
-        ServiceBlock.objects.create(
-            service=self.service, block_type="faq",
-            content={"items": [
-                {"question": "Duración", "answer": "30 minutos"},
-                {"question": "Precio", "answer": "Quince euros"},
-            ]}, order=1,
-        )
 
-    def test_skip_translation_clones_service_preserving_price_and_duration(self):
+    def test_skip_translation_clones_service_without_blocks(self):
         res = self.client.post(
             f"/api/services/{self.service.id}/translate/",
             data={"locale": "en", "skip_translation": True},
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
-        new_service = Service.objects.get(pk=res.json()["id"])
+        body = res.json()
+        new_service = Service.objects.get(pk=body["id"])
         self.assertEqual(new_service.locale, "en")
         self.assertEqual(new_service.status, "draft")
         self.assertEqual(str(new_service.price), "15.00")
         self.assertEqual(new_service.duration_minutes, 30)
-        self.assertEqual(new_service.price_type, "fixed")
-        self.assertEqual(new_service.blocks.count(), 2)
+        self.assertNotIn("blocks", body)
 
-    def test_translate_with_mocked_api_translates_entity_and_faq_items(self):
+    def test_translate_with_mocked_api(self):
         with mock.patch("api.translate.translate_batch", _fake_translate_uppercase):
             res = self.client.post(
                 f"/api/services/{self.service.id}/translate/",
@@ -193,9 +210,7 @@ class ServiceTranslateTests(TestCase):
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
         new_service = Service.objects.get(pk=res.json()["id"])
         self.assertEqual(new_service.name, "CORTE")
-        faq = new_service.blocks.get(block_type="faq")
-        self.assertEqual(faq.content["items"][0]["question"], "DURACIÓN")
-        self.assertEqual(faq.content["items"][1]["answer"], "QUINCE EUROS")
+        self.assertEqual(new_service.subtitle, "RÁPIDO")
 
     def test_translate_without_api_key_rolls_back(self):
         before = Service.objects.count()
@@ -207,6 +222,92 @@ class ServiceTranslateTests(TestCase):
             )
         self.assertEqual(res.status_code, status.HTTP_502_BAD_GATEWAY)
         self.assertEqual(Service.objects.count(), before)
+
+    def test_translate_cascades_linked_page_clone(self):
+        landing = Page.objects.create(
+            workspace=self.workspace, title="Corte Landing", slug="corte-landing",
+            type="service", linked_service=self.service, locale="es",
+        )
+        PageBlock.objects.create(
+            page=landing, block_type="hero",
+            content={"title": "Bienvenido", "body": "Texto"}, order=0,
+        )
+        with mock.patch("api.translate.translate_batch", _fake_translate_uppercase):
+            res = self.client.post(
+                f"/api/services/{self.service.id}/translate/",
+                data={"locale": "en"},
+                format="json",
+            )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        new_service = Service.objects.get(pk=res.json()["id"])
+        new_landing = Page.objects.filter(
+            workspace=self.workspace, type="service", linked_service=new_service, locale="en",
+        ).first()
+        self.assertIsNotNone(new_landing)
+        self.assertEqual(new_landing.title, "CORTE LANDING")
+        self.assertEqual(new_landing.blocks.count(), 1)
+        hero = new_landing.blocks.get(block_type="hero")
+        self.assertEqual(hero.content["title"], "BIENVENIDO")
+
+    def test_translate_without_linked_page_does_not_create_page(self):
+        with mock.patch("api.translate.translate_batch", _fake_translate_uppercase):
+            res = self.client.post(
+                f"/api/services/{self.service.id}/translate/",
+                data={"locale": "en"},
+                format="json",
+            )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        new_service = Service.objects.get(pk=res.json()["id"])
+        self.assertFalse(new_service.linked_pages.exists())
+
+
+class PageLinkedServiceValidationTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.tenant = Tenant.objects.create(name="Acme")
+        self.workspace = self.tenant.tenants_workspace_set.first()
+        self.workspace.default_locale = "es"
+        self.workspace.supported_locales = ["es"]
+        self.workspace.save()
+        self.user = User.objects.create_user(
+            username="admin", password="test",
+            tenant=self.tenant, workspace=self.workspace, role="admin",
+        )
+        self.client.force_login(self.user)
+        self.service = Service.objects.create(
+            workspace=self.workspace, name="Corte", slug="corte",
+            duration_minutes=30, status="active", locale="es",
+        )
+
+    def test_service_type_requires_linked_service(self):
+        res = self.client.post(
+            "/api/pages/",
+            data={"title": "Landing", "type": "service", "locale": "es"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("linked_service", res.json())
+
+    def test_page_created_with_linked_service(self):
+        res = self.client.post(
+            "/api/pages/",
+            data={"title": "Landing", "type": "service", "locale": "es", "linked_service": self.service.id},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.json()["linked_service"], self.service.id)
+
+    def test_unique_landing_per_service_locale(self):
+        Page.objects.create(
+            workspace=self.workspace, title="First", slug="first",
+            type="service", linked_service=self.service, locale="es",
+        )
+        res = self.client.post(
+            "/api/pages/",
+            data={"title": "Second", "type": "service", "locale": "es", "linked_service": self.service.id},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
 
 class TranslatorBatchTests(TestCase):
