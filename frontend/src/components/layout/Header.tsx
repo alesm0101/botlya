@@ -59,7 +59,7 @@ function MobileWorkspaceSwitcher() {
   if (!active) {
     return (
       <button
-        className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm text-muted-foreground ring-1 ring-border lg:hidden"
+        className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm text-muted-foreground border border-border lg:hidden"
         disabled
       >
         <span>—</span>
@@ -71,7 +71,7 @@ function MobileWorkspaceSwitcher() {
     <Popover>
       <PopoverTrigger
         render={
-          <button className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm ring-1 ring-border transition-colors hover:bg-accent lg:hidden">
+          <button className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm border border-border transition-colors hover:bg-accent lg:hidden">
             <div className={cn('flex h-5.5 w-5.5 items-center justify-center rounded', workspaceColor(active))}>
               <span className="text-[10px] font-bold text-white">{workspaceInitial(active)}</span>
             </div>
@@ -251,7 +251,7 @@ function DesktopWorkspaceLabel() {
   if (!active) return null
 
   return (
-    <div className="hidden items-center gap-2 rounded-lg bg-muted px-3 py-1.5 ring-1 ring-border lg:flex">
+    <div className="hidden items-center gap-2 rounded-lg bg-muted px-3 py-1.5 border border-border lg:flex">
       <div className={cn('flex h-5 w-5 items-center justify-center rounded', workspaceColor(active))}>
         <span className="text-[10px] font-bold text-white">{workspaceInitial(active)}</span>
       </div>

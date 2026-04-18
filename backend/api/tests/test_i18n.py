@@ -46,28 +46,11 @@ class PageI18nTests(TestCase):
         res = self.client.get("/api/pages/?locale=all")
         self.assertEqual(len(res.json()["results"]), 2)
 
-    def test_translate_clones_page_with_blocks(self):
-        res = self.client.post(f"/api/pages/{self.page_es.id}/translate/", {"locale": "en"})
-        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
-        data = res.json()
-        self.assertEqual(data["locale"], "en")
-        self.assertEqual(data["title"], "Inicio")
-        self.assertEqual(data["translation_group"], str(self.page_es.translation_group))
-        new_page = Page.objects.get(pk=data["id"])
-        self.assertEqual(new_page.blocks.count(), 1)
-        self.assertEqual(new_page.blocks.first().content, {"body": "Hola"})
-
-    def test_translate_rejects_duplicate_locale(self):
-        self.client.post(f"/api/pages/{self.page_es.id}/translate/", {"locale": "en"})
-        res = self.client.post(f"/api/pages/{self.page_es.id}/translate/", {"locale": "en"})
-        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
-
-    def test_translate_rejects_unsupported_locale(self):
-        res = self.client.post(f"/api/pages/{self.page_es.id}/translate/", {"locale": "fr"})
-        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
-
     def test_translations_endpoint(self):
-        self.client.post(f"/api/pages/{self.page_es.id}/translate/", {"locale": "en"})
+        Page.objects.create(
+            workspace=self.workspace, title="Home", status="active",
+            locale="en", translation_group=self.page_es.translation_group,
+        )
         res = self.client.get(f"/api/pages/{self.page_es.id}/translations/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         locales = {t["locale"] for t in res.json()}
@@ -96,17 +79,11 @@ class ServiceI18nTests(TestCase):
             content={"title": "Bienvenido"}, order=0,
         )
 
-    def test_translate_clones_service_with_blocks(self):
-        res = self.client.post(f"/api/services/{self.service_es.id}/translate/", {"locale": "en"})
-        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
-        data = res.json()
-        self.assertEqual(data["locale"], "en")
-        self.assertEqual(data["name"], "Corte")
-        new_svc = Service.objects.get(pk=data["id"])
-        self.assertEqual(new_svc.blocks.count(), 1)
-
     def test_translations_endpoint(self):
-        self.client.post(f"/api/services/{self.service_es.id}/translate/", {"locale": "en"})
+        Service.objects.create(
+            workspace=self.workspace, name="Haircut", duration_minutes=30,
+            status="active", locale="en", translation_group=self.service_es.translation_group,
+        )
         res = self.client.get(f"/api/services/{self.service_es.id}/translations/")
         locales = {t["locale"] for t in res.json()}
         self.assertEqual(locales, {"es", "en"})

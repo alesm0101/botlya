@@ -59,7 +59,7 @@ class TenantPermissionMixin:
 
 # Workspaces
 
-class WorkspaceViewSet(ReadOnlyModelViewSet):
+class WorkspaceViewSet(ModelViewSet):
     """
     Lists workspaces of the authenticated user's tenant.
     Includes a `switch_active` action to change which workspace is active for the user.
@@ -68,6 +68,7 @@ class WorkspaceViewSet(ReadOnlyModelViewSet):
     serializer_class = WorkspaceSerializer
     permission_classes = [IsAuthenticated]
     pagination_class = None
+    http_method_names = ["get", "patch", "head", "options"]
 
     def get_queryset(self):
         tenant = getattr(self.request, "tenant", None)
@@ -158,43 +159,6 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         page.restore()
         return Response(self.get_serializer(page).data)
-
-    @action(methods=["post"], detail=True, url_path="translate")
-    def translate(self, request, pk=None):
-        page = self.get_object()
-        locale = request.data.get("locale")
-        if not locale:
-            raise ValidationError({"locale": "This field is required."})
-        workspace = getattr(request, "workspace", None)
-        if workspace and locale not in (workspace.supported_locales or []):
-            raise ValidationError({"locale": f"Locale '{locale}' is not enabled for this workspace."})
-        if Page.objects.filter(workspace=page.workspace, translation_group=page.translation_group, locale=locale).exists():
-            raise ValidationError({"locale": f"A translation for '{locale}' already exists."})
-        blocks = list(page.blocks.all())
-        new_page = Page(
-            workspace=page.workspace,
-            title=page.title,
-            subtitle=page.subtitle,
-            description=page.description,
-            short_description=page.short_description,
-            parent=page.parent,
-            order=page.order,
-            status="draft",
-            locale=locale,
-            translation_group=page.translation_group,
-            meta_title=page.meta_title,
-            meta_description=page.meta_description,
-        )
-        new_page.save()
-        for block in blocks:
-            PageBlock.objects.create(
-                page=new_page,
-                block_type=block.block_type,
-                content=block.content,
-                image=block.image,
-                order=block.order,
-            )
-        return Response(self.get_serializer(new_page).data, status=status.HTTP_201_CREATED)
 
     @action(methods=["get"], detail=True, url_path="translations")
     def translations(self, request, pk=None):
@@ -337,48 +301,6 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
             raise ValidationError({"date": "Invalid date format. Use YYYY-MM-DD."})
         slots = get_available_slots(service, date)
         return Response(slots)
-
-    @action(methods=["post"], detail=True, url_path="translate")
-    def translate(self, request, pk=None):
-        service = self.get_object()
-        locale = request.data.get("locale")
-        if not locale:
-            raise ValidationError({"locale": "This field is required."})
-        workspace = getattr(request, "workspace", None)
-        if workspace and locale not in (workspace.supported_locales or []):
-            raise ValidationError({"locale": f"Locale '{locale}' is not enabled for this workspace."})
-        if Service.objects.filter(workspace=service.workspace, translation_group=service.translation_group, locale=locale).exists():
-            raise ValidationError({"locale": f"A translation for '{locale}' already exists."})
-        blocks = list(service.blocks.all())
-        new_service = Service(
-            workspace=service.workspace,
-            category=service.category,
-            name=service.name,
-            subtitle=service.subtitle,
-            description=service.description,
-            short_description=service.short_description,
-            price=service.price,
-            duration_minutes=service.duration_minutes,
-            buffer_minutes=service.buffer_minutes,
-            capacity=service.capacity,
-            status="draft",
-            locale=locale,
-            translation_group=service.translation_group,
-            auto_confirm=service.auto_confirm,
-            hero_image=service.hero_image,
-            meta_title=service.meta_title,
-            meta_description=service.meta_description,
-        )
-        new_service.save()
-        for block in blocks:
-            ServiceBlock.objects.create(
-                service=new_service,
-                block_type=block.block_type,
-                content=block.content,
-                image=block.image,
-                order=block.order,
-            )
-        return Response(self.get_serializer(new_service).data, status=status.HTTP_201_CREATED)
 
     @action(methods=["get"], detail=True, url_path="translations")
     def translations(self, request, pk=None):

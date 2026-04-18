@@ -99,7 +99,7 @@ export function Sidebar() {
   }
 
   return (
-    <nav className="flex flex-1 flex-col gap-1 overflow-y-auto rounded-2xl bg-card p-4 shadow-lg shadow-slate-900/5 ring-1 ring-border">
+    <nav className="flex flex-1 flex-col gap-1 overflow-y-auto rounded-2xl bg-card p-4 shadow-lg shadow-slate-900/5 border border-border">
       <div className="flex flex-1 flex-col gap-0.5">
         {contentItems.map((item) => (
           <NavLink key={item.id} item={item} isActive={isActive(item)} />

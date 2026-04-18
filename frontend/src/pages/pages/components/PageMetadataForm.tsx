@@ -127,7 +127,7 @@ export function PageMetadataForm({
       <form
         id="page-metadata-form"
         onSubmit={form.handleSubmit(handleSubmit)}
-        className={bare ? 'flex flex-col gap-6' : 'flex flex-col gap-6 rounded-2xl bg-card p-6 ring-1 ring-border'}
+        className={bare ? 'flex flex-col gap-6' : 'flex flex-col gap-6 rounded-2xl bg-card p-6 border border-border'}
       >
         {!bare && (
           <h2 className="text-base font-semibold text-foreground">

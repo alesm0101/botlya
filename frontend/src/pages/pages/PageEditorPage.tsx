@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { createPage, getPage, getPageTranslations, translatePage, updatePage, type Page, type PageWritable } from '@/lib/pages'
+import { createPage, getPage, getPageTranslations, updatePage, type Page, type PageWritable } from '@/lib/pages'
 import { canDelete, canEdit } from '@/lib/permissions'
 import { LocaleSwitcher } from '@/components/LocaleSwitcher'
 import { useAuthStore } from '@/stores/auth'
@@ -185,8 +185,8 @@ export function PageEditorPage() {
             currentLocale={page.locale}
             translationGroup={page.translation_group}
             fetchTranslations={() => getPageTranslations(pageId!)}
-            onTranslate={(locale) => translatePage(pageId!, locale)}
             buildEditUrl={(id) => `/pages/${id}`}
+            buildNewUrl={(locale, tg) => `/pages/new?locale=${locale}&translation_group=${tg}`}
           />
         )}
       </div>
@@ -205,7 +205,7 @@ export function PageEditorPage() {
       ) : page ? (
         <div className="flex flex-col gap-4">
           {/* Active toggle (live save) */}
-          <div className="flex items-center justify-between rounded-2xl bg-card p-4 ring-1 ring-border">
+          <div className="flex items-center justify-between rounded-2xl bg-card p-4 border border-border">
             <div>
               <p className="text-sm font-medium text-foreground">
                 {t('pages.fields.active')}

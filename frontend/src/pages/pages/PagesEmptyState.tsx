@@ -59,22 +59,22 @@ export function PagesEmptyState() {
     <div className="flex h-full flex-col gap-4">
       {/* Stats */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 ring-1 ring-border">
+        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 border border-border">
           <span className="text-2xl font-bold text-foreground">{totalPages}</span>
           <span className="text-xs text-muted-foreground">{t('pages.overview.total')}</span>
         </div>
-        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 ring-1 ring-border">
+        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 border border-border">
           <span className="text-2xl font-bold text-indigo-500">{activePages}</span>
           <span className="text-xs text-muted-foreground">{t('pages.overview.active')}</span>
         </div>
-        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 ring-1 ring-border">
+        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 border border-border">
           <span className="text-2xl font-bold text-muted-foreground">{draftPages}</span>
           <span className="text-xs text-muted-foreground">{t('pages.overview.drafts')}</span>
         </div>
       </div>
 
       {/* General options */}
-      <div className="flex flex-col gap-4 rounded-2xl bg-card p-6 ring-1 ring-border">
+      <div className="flex flex-col gap-4 rounded-2xl bg-card p-6 border border-border">
         <h2 className="text-base font-semibold text-foreground">
           {t('pages.overview.settingsTitle')}
         </h2>
@@ -136,7 +136,7 @@ export function PagesEmptyState() {
 
       {/* Empty hint when no pages */}
       {totalPages === 0 && (
-        <div className="flex flex-1 items-center justify-center rounded-2xl bg-card p-6 ring-1 ring-border">
+        <div className="flex flex-1 items-center justify-center rounded-2xl bg-card p-6 border border-border">
           <div className="flex flex-col items-center gap-3 text-center">
             <FileText className="h-12 w-12 text-slate-300" />
             <p className="text-sm text-muted-foreground">{t('pages.editor.selectPrompt')}</p>

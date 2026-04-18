@@ -298,10 +298,20 @@
       "active": "Activo",
       "archived": "Archivado"
     },
+    "priceTypes": {
+      "none": "Sin especificar",
+      "fixed": "Fijo",
+      "from": "Desde",
+      "free": "Gratis",
+      "range": "Rango"
+    },
     "fields": {
       "name": "Nombre",
       "subtitle": "Subtítulo",
       "price": "Precio",
+      "priceType": "Tipo de precio",
+      "priceMin": "Precio mínimo",
+      "priceMax": "Precio máximo",
       "description": "Descripción",
       "shortDescription": "Descripción corta",
       "duration": "Duración (min)",
@@ -312,7 +322,8 @@
       "newCategory": "Nueva categoría",
       "categoryName": "Nombre de la categoría",
       "metaTitle": "Título SEO",
-      "metaDescription": "Descripción SEO"
+      "metaDescription": "Descripción SEO",
+      "advancedSettings": "Ajustes avanzados"
     },
     "categories": {
       "title": "Categorías de servicios",
@@ -346,6 +357,12 @@
         "metadata": "Detalles",
         "blocks": "Bloques"
       }
+    },
+    "slugWarning": {
+      "title": "¿Cambiar slug de URL?",
+      "description": "Cambiar el slug romperá links existentes, URLs compartidas, y puede afectar el posicionamiento en buscadores. La URL anterior dejará de funcionar inmediatamente.",
+      "cancel": "Cancelar",
+      "confirm": "Cambiar slug"
     },
     "confirmDelete": {
       "title": "Eliminar servicio",
@@ -495,5 +512,9 @@
       "serviceNotFound": "Servicio no encontrado.",
       "backToList": "Todos los servicios"
     }
+  },
+  "price": {
+    "free": "Gratis",
+    "from": "Desde"
   }
 }

@@ -185,7 +185,7 @@ export function PagesTreeSidebar() {
 
   return (
     <>
-      <div className="flex h-full flex-col gap-4 rounded-2xl bg-card p-6 ring-1 ring-border">
+      <div className="flex h-full flex-col gap-4 rounded-2xl bg-card p-6 border border-border">
         <div className="flex flex-col gap-3">
           <div className="min-w-0">
             <h1 className="text-xl font-semibold text-foreground">{t('pages.title')}</h1>

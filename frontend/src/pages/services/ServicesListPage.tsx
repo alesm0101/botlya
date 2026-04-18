@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
+import { PriceDisplay } from '@/components/PriceDisplay'
 import { LocaleFilter } from '@/components/LocaleFilter'
 import { canEdit } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
@@ -83,7 +84,7 @@ export function ServicesListPage() {
     <div>
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-semibold text-foreground">
               {t('services.title', { defaultValue: 'Services' })}
@@ -91,7 +92,7 @@ export function ServicesListPage() {
             <LocaleFilter value={locale} onChange={setLocale} />
           </div>
           {editAllowed && (
-            <Button onClick={() => navigate('/services/new')}>
+            <Button onClick={() => navigate('/services/new')} className="w-full sm:w-auto">
               <Plus className="h-4 w-4" />
               {t('services.newService', { defaultValue: 'New service' })}
             </Button>
@@ -121,20 +122,27 @@ export function ServicesListPage() {
             {services.map((service) => (
               <Card
                 key={service.id}
-                className="group relative cursor-pointer gap-2 p-5 transition-shadow hover:shadow-md"
+                className="group relative cursor-pointer gap-2 p-5 pr-10 transition-shadow hover:shadow-md"
                 onClick={() => navigate(`/services/${service.id}`)}
               >
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
                     <h3 className="font-medium text-foreground">{service.name}</h3>
                     <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                      <Clock className="h-3.5 w-3.5" />
-                      {service.duration_minutes} min
-                      {service.price && (
-                        <span className="ml-1 font-medium text-foreground">
-                          ${service.price}
-                        </span>
+                      {service.duration_minutes ? (
+                        <>
+                          <Clock className="h-3.5 w-3.5" />
+                          {service.duration_minutes} min
+                        </>
+                      ) : (
+                        <span>{new Date(service.created_at).toLocaleDateString()}</span>
                       )}
+                      <PriceDisplay
+                        price={service.price}
+                        priceMax={service.price_max}
+                        priceType={service.price_type}
+                        className="ml-1 font-medium text-foreground"
+                      />
                     </div>
                   </div>
                   <Badge variant={STATUS_VARIANT[service.status] ?? 'secondary'}>
@@ -152,10 +160,8 @@ export function ServicesListPage() {
                     onClick={(e) => e.stopPropagation()}
                   >
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon-sm">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
+                      <DropdownMenuTrigger className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+                        <MoreHorizontal className="h-4 w-4" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => navigate(`/services/${service.id}`)}>

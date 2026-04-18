@@ -192,20 +192,20 @@ export function MobileFullscreenMenu() {
             <ArrowRight className="h-5 w-5 text-white" />
           </button>
 
-          <div className="overflow-hidden rounded-xl bg-card ring-1 ring-border">
+          <div className="overflow-hidden rounded-xl bg-card border border-border">
             {contentItems.map((item) => (
               <MenuItem key={item.id} item={item} onNavigate={handleNavigate} />
             ))}
           </div>
 
-          <div className="overflow-hidden rounded-xl bg-card ring-1 ring-border">
+          <div className="overflow-hidden rounded-xl bg-card border border-border">
             {systemItems.map((item) => (
               <MenuItem key={item.id} item={item} onNavigate={handleNavigate} />
             ))}
           </div>
 
           {/* Notifications */}
-          <div className="overflow-hidden rounded-xl bg-card ring-1 ring-border">
+          <div className="overflow-hidden rounded-xl bg-card border border-border">
             <button
               onClick={() => handleNavigate('/notifications')}
               className="flex w-full items-center justify-between px-5 py-4"
@@ -224,7 +224,7 @@ export function MobileFullscreenMenu() {
           </div>
 
           {/* User profile */}
-          <div className="overflow-hidden rounded-xl bg-card ring-1 ring-border">
+          <div className="overflow-hidden rounded-xl bg-card border border-border">
             <div className="flex items-center gap-3 border-b border-border px-5 py-4">
               <Avatar size="lg">
                 <AvatarFallback className="bg-indigo-500 text-sm font-semibold uppercase text-white">

@@ -25,7 +25,7 @@ interface LocaleFilterProps {
 export function LocaleFilter({ value, onChange }: LocaleFilterProps) {
   const { t } = useTranslation()
   const workspace = useActiveWorkspace()
-  const locales = workspace?.supported_locales ?? []
+  const locales = (workspace?.supported_locales ?? []).filter(Boolean) as string[]
 
   if (locales.length < 2) return null
 

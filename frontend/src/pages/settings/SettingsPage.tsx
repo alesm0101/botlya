@@ -31,8 +31,19 @@ export function SettingsPage() {
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
 
   const [saving, setSaving] = useState(false)
-  const [supported, setSupported] = useState<string[]>(workspace?.supported_locales ?? [])
-  const [defaultLocale, setDefaultLocale] = useState(workspace?.default_locale ?? 'es')
+  const [supported, setSupported] = useState<string[]>([])
+  const [defaultLocale, setDefaultLocale] = useState('es')
+  const [initialized, setInitialized] = useState(false)
+
+  if (workspace && !initialized) {
+    const raw = (workspace.supported_locales ?? []).filter(Boolean) as string[]
+    if (workspace.default_locale && !raw.includes(workspace.default_locale)) {
+      raw.unshift(workspace.default_locale)
+    }
+    setSupported(raw)
+    setDefaultLocale(workspace.default_locale ?? 'es')
+    setInitialized(true)
+  }
 
   if (!workspace) return null
 
@@ -103,7 +114,7 @@ export function SettingsPage() {
                 {t('settings.languages.supported', { defaultValue: 'Supported languages' })}
               </p>
               <div className="flex items-center gap-2">
-                {supported.map((code) => {
+                {supported.filter(Boolean).map((code) => {
                   const locale = ALL_LOCALES.find((l) => l.code === code)
                   return (
                     <Badge key={code} variant="secondary" className="gap-1.5 py-1.5 pl-3 pr-1.5">
@@ -150,7 +161,7 @@ export function SettingsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {supported.map((code) => {
+                    {supported.filter(Boolean).map((code) => {
                       const locale = ALL_LOCALES.find((l) => l.code === code)
                       return (
                         <SelectItem key={code} value={code}>

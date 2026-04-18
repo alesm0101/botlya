@@ -71,7 +71,9 @@ export function ProfilePage() {
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <Globe className="h-5 w-5 text-muted-foreground" />
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50">
+                  <Globe className="h-4 w-4 text-indigo-500" />
+                </div>
                 <div>
                   <p className="text-sm font-medium text-foreground">
                     {t('profile.uiLanguage', { defaultValue: 'Interface language' })}
@@ -107,13 +109,15 @@ export function ProfilePage() {
 
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                {theme === 'dark' ? (
-                  <Moon className="h-5 w-5 text-muted-foreground" />
-                ) : theme === 'light' ? (
-                  <Sun className="h-5 w-5 text-muted-foreground" />
-                ) : (
-                  <Monitor className="h-5 w-5 text-muted-foreground" />
-                )}
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50">
+                  {theme === 'dark' ? (
+                    <Moon className="h-4 w-4 text-amber-500" />
+                  ) : theme === 'light' ? (
+                    <Sun className="h-4 w-4 text-amber-500" />
+                  ) : (
+                    <Monitor className="h-4 w-4 text-amber-500" />
+                  )}
+                </div>
                 <div>
                   <p className="text-sm font-medium text-foreground">
                     {t('profile.theme', { defaultValue: 'Theme' })}

@@ -298,10 +298,20 @@
       "active": "Active",
       "archived": "Archived"
     },
+    "priceTypes": {
+      "none": "Not specified",
+      "fixed": "Fixed",
+      "from": "From",
+      "free": "Free",
+      "range": "Range"
+    },
     "fields": {
       "name": "Name",
       "subtitle": "Subtitle",
       "price": "Price",
+      "priceType": "Price type",
+      "priceMin": "Min price",
+      "priceMax": "Max price",
       "description": "Description",
       "shortDescription": "Short description",
       "duration": "Duration (min)",
@@ -312,7 +322,8 @@
       "newCategory": "New category",
       "categoryName": "Category name",
       "metaTitle": "SEO title",
-      "metaDescription": "SEO description"
+      "metaDescription": "SEO description",
+      "advancedSettings": "Advanced settings"
     },
     "categories": {
       "title": "Service Categories",
@@ -495,5 +506,9 @@
       "serviceNotFound": "Service not found.",
       "backToList": "All services"
     }
+  },
+  "price": {
+    "free": "Free",
+    "from": "From"
   }
 }

@@ -175,3 +175,11 @@
 ### Custom UI cuando shadcn lo ofrece
 
 - Ya cubierto arriba pero vale repetir: si shadcn tiene el componente, instalarlo y usarlo. No reinventar tooltips, dropdowns, sheets, popovers, alerts, badges, avatars, etc. con divs + `useState` + transitions manuales.
+
+## API Types Contract
+
+- Cada entidad de la API DEBE tener interfaces TypeScript en `frontend/src/lib/` que coincidan exactamente con los campos del serializer del backend.
+- Dos interfaces por entidad: **response** (lo que devuelve la API, ej: `Service`) y **writable** (lo que envía el frontend, ej: `ServiceWritable`).
+- Al agregar, eliminar o modificar un campo en un modelo Django o serializer DRF, la interfaz TypeScript correspondiente DEBE actualizarse en el mismo commit. Esto incluye: interfaces de response, writable, interfaces públicas y cualquier schema zod que valide el formulario.
+- Campos nullable en Django (`null=True`) deben ser `| null` en TypeScript. Campos opcionales en el serializer deben ser `?` en la interfaz writable.
+- Campos con `blank=True` sin `null=True` (ej: `CharField(blank=True)`) son `string` en TS (vacío = `""`), NO `| null`.

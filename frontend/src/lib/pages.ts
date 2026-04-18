@@ -71,12 +71,6 @@ export async function getPageTranslations(id: number): Promise<{ id: number; loc
   return apiFetch(`/pages/${id}/translations/`)
 }
 
-export async function translatePage(id: number, locale: string): Promise<Page> {
-  return apiFetch<Page>(`/pages/${id}/translate/`, {
-    method: 'POST',
-    body: JSON.stringify({ locale }),
-  })
-}
 
 export async function getPage(id: number): Promise<Page> {
   return apiFetch<Page>(`/pages/${id}/`)

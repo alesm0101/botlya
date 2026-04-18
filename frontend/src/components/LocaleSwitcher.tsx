@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import { Globe, Plus } from 'lucide-react'
+import { ChevronDown, Globe, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -33,21 +33,21 @@ interface LocaleSwitcherProps {
   currentLocale: string
   translationGroup: string
   fetchTranslations: () => Promise<Translation[]>
-  onTranslate: (locale: string) => Promise<{ id: number }>
   buildEditUrl: (id: number) => string
+  buildNewUrl: (locale: string, translationGroup: string) => string
 }
 
 export function LocaleSwitcher({
   currentLocale,
   translationGroup,
   fetchTranslations,
-  onTranslate,
   buildEditUrl,
+  buildNewUrl,
 }: LocaleSwitcherProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const workspace = useActiveWorkspace()
-  const supportedLocales = workspace?.supported_locales ?? []
+  const supportedLocales = (workspace?.supported_locales ?? []).filter(Boolean) as string[]
 
   const [translations, setTranslations] = useState<Translation[]>([])
   const [creating, setCreating] = useState(false)
@@ -62,27 +62,18 @@ export function LocaleSwitcher({
   const existingLocales = new Set(translations.map((t) => t.locale))
   const missingLocales = supportedLocales.filter((l) => !existingLocales.has(l))
 
-  const handleCreate = async (locale: string) => {
-    setCreating(true)
-    try {
-      const created = await onTranslate(locale)
-      toast.success(t('locale.translationCreated', { defaultValue: `Translation (${locale.toUpperCase()}) created` }))
-      navigate(buildEditUrl(created.id))
-    } catch (err: unknown) {
-      const apiError = err as { locale?: string[] }
-      toast.error(apiError.locale?.[0] ?? t('locale.translationError', { defaultValue: 'Could not create translation' }))
-    } finally {
-      setCreating(false)
-    }
+  const handleCreate = (locale: string) => {
+    navigate(buildNewUrl(locale, translationGroup))
   }
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1.5">
-          <Globe className="h-3.5 w-3.5" />
-          {LOCALE_LABELS[currentLocale] ?? currentLocale.toUpperCase()}
-        </Button>
+      <DropdownMenuTrigger
+        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+      >
+        <Globe className="h-3.5 w-3.5" />
+        {LOCALE_LABELS[currentLocale] ?? currentLocale.toUpperCase()}
+        <ChevronDown className="h-3 w-3 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         {translations.map((tr) => (

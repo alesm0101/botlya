@@ -23,7 +23,7 @@ export function PagePreview({ page, canEdit, onEdit }: Props) {
   const { t } = useTranslation()
 
   return (
-    <div className="flex flex-col gap-5 rounded-2xl bg-card p-6 ring-1 ring-border">
+    <div className="flex flex-col gap-5 rounded-2xl bg-card p-6 border border-border">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-foreground">
             {t('pages.editor.metadata')}

@@ -1,6 +1,7 @@
 import { apiFetch } from './api'
 
 export type ServiceStatus = 'draft' | 'active' | 'archived'
+export type PriceType = 'fixed' | 'from' | 'free' | 'range'
 
 export interface ServiceCategory {
   id: number
@@ -31,9 +32,11 @@ export interface Service {
   description: string
   short_description: string
   price: string | null
-  duration_minutes: number
-  buffer_minutes: number
-  capacity: number
+  price_max: string | null
+  price_type: PriceType | ''
+  duration_minutes: number | null
+  buffer_minutes: number | null
+  capacity: number | null
   status: ServiceStatus
   locale: string
   translation_group: string
@@ -49,16 +52,21 @@ export interface Service {
 
 export interface ServiceWritable {
   name: string
+  slug?: string
   subtitle?: string
   description?: string
   short_description?: string
   price?: string | null
-  duration_minutes: number
-  buffer_minutes?: number
-  capacity?: number
+  price_max?: string | null
+  price_type?: PriceType | ''
+  duration_minutes?: number | null
+  buffer_minutes?: number | null
+  capacity?: number | null
   status?: ServiceStatus
   auto_confirm?: boolean
   category?: number | null
+  locale?: string
+  translation_group?: string
   meta_title?: string
   meta_description?: string
 }
@@ -95,7 +103,7 @@ export async function deleteServiceCategory(id: number): Promise<void> {
 
 export async function updateServiceCategory(
   id: number,
-  data: { name: string },
+  data: { name: string; slug?: string },
 ): Promise<ServiceCategory> {
   return apiFetch<ServiceCategory>(`/services/categories/${id}/`, {
     method: 'PATCH',
@@ -119,12 +127,7 @@ export async function getServiceTranslations(id: number): Promise<{ id: number; 
   return apiFetch(`/services/${id}/translations/`)
 }
 
-export async function translateService(id: number, locale: string): Promise<Service> {
-  return apiFetch<Service>(`/services/${id}/translate/`, {
-    method: 'POST',
-    body: JSON.stringify({ locale }),
-  })
-}
+
 
 export async function createService(data: ServiceWritable): Promise<Service> {
   return apiFetch<Service>('/services/', {

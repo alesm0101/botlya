@@ -80,9 +80,6 @@ export function PagesLayout() {
   return (
     <PagesContext.Provider value={contextValue}>
       <MobileBreadcrumbBar />
-      <div className="flex items-center justify-end px-4 pt-4 lg:px-6 lg:pt-6">
-        <LocaleFilter value={locale} onChange={setLocale} />
-      </div>
       <div className="flex h-full min-h-0 flex-col gap-4 p-4 lg:flex-row lg:p-6">
         {/* Tree sidebar */}
         <aside
