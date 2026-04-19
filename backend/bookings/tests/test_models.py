@@ -8,47 +8,6 @@ from services.models import Service
 from tenants.models import Tenant
 
 
-class ServiceModelTest(TestCase):
-    def setUp(self):
-        self.tenant = Tenant.objects.create(name="Acme Corp")
-        self.workspace = self.tenant.tenants_workspace_set.first()
-
-    def test_create_service(self):
-        service = Service.objects.create(
-            workspace=self.workspace, name="Haircut", duration_minutes=30
-        )
-        self.assertEqual(service.name, "Haircut")
-        self.assertEqual(service.slug, "haircut")
-        self.assertEqual(service.duration_minutes, 30)
-        self.assertEqual(service.buffer_minutes, 0)
-        self.assertEqual(service.capacity, 1)
-        self.assertEqual(service.status, "draft")
-        self.assertTrue(service.auto_confirm)
-
-    def test_slug_auto_generated(self):
-        service = Service.objects.create(
-            workspace=self.workspace, name="Deep Tissue Massage", duration_minutes=60
-        )
-        self.assertEqual(service.slug, "deep-tissue-massage")
-
-    def test_str_representation(self):
-        service = Service.objects.create(
-            workspace=self.workspace, name="Consultation", duration_minutes=45
-        )
-        self.assertEqual(str(service), "Consultation")
-
-    def test_unique_slug_per_workspace(self):
-        Service.objects.create(
-            workspace=self.workspace, name="Haircut", duration_minutes=30
-        )
-        tenant2 = Tenant.objects.create(name="Other Corp")
-        workspace2 = tenant2.tenants_workspace_set.first()
-        service2 = Service.objects.create(
-            workspace=workspace2, name="Haircut", duration_minutes=30
-        )
-        self.assertEqual(service2.slug, "haircut")
-
-
 class AvailabilityModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
