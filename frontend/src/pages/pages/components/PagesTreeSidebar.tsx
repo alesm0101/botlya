@@ -195,19 +195,11 @@ export function PagesTreeSidebar() {
   return (
     <>
       <div className="flex h-full flex-col gap-4 rounded-2xl bg-card p-6 border border-border">
-        <div className="flex flex-col gap-3">
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold text-foreground">{t('pages.title')}</h1>
-            <p className="truncate text-sm text-muted-foreground">
-              {t('pages.subtitle', { workspace: workspace?.name ?? '...' })}
-            </p>
-          </div>
-          {editAllowed && (
-            <Button onClick={() => navigate('/pages/new')} className="w-full">
-              <Plus className="h-4 w-4" />
-              {t('pages.newPage')}
-            </Button>
-          )}
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold text-foreground">{t('pages.title')}</h1>
+          <p className="truncate text-sm text-muted-foreground">
+            {t('pages.subtitle', { workspace: workspace?.name ?? '...' })}
+          </p>
         </div>
 
         {supportedLocales.length > 1 && (
@@ -237,6 +229,21 @@ export function PagesTreeSidebar() {
               )
             })}
           </div>
+        )}
+
+        {editAllowed && (
+          <Button
+            onClick={() => navigate(`/pages/new?locale=${locale}`)}
+            className="w-full"
+          >
+            <Plus className="h-4 w-4" />
+            {supportedLocales.length > 1
+              ? t('pages.newPageInLocale', {
+                  locale: LOCALE_LABELS[locale] ?? locale.toUpperCase(),
+                  defaultValue: 'New page ({{locale}})',
+                })
+              : t('pages.newPage')}
+          </Button>
         )}
 
         <div className="relative">

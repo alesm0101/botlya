@@ -32,6 +32,7 @@ export function PageEditorPage() {
   const isNew = !id
   const pageId = id ? Number(id) : null
   const initialParentId = isNew ? Number(searchParams.get('parent')) || null : null
+  const newLocale = isNew ? searchParams.get('locale') : null
   const editParam = searchParams.get('edit') === '1'
 
   const user = useAuthStore((s) => s.user)
@@ -136,7 +137,8 @@ export function PageEditorPage() {
     setError(null)
     try {
       if (isNew) {
-        const created = await createPage(data)
+        const payload = newLocale ? { ...data, locale: newLocale } : data
+        const created = await createPage(payload)
         upsertPage(created)
         toast.success(t('pages.toasts.created'))
         navigate(`/pages/${created.id}`, { replace: true })

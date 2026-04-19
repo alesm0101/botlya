@@ -156,6 +156,7 @@
     "title": "Pages",
     "subtitle": "Manage the pages of {{workspace}}",
     "newPage": "New page",
+    "newPageInLocale": "New page ({{locale}})",
     "search": "Search pages by title or slug...",
     "empty": "No pages yet",
     "searchEmpty": "No pages match your search",
