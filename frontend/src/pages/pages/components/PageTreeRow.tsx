@@ -41,6 +41,8 @@ import { cn } from '@/lib/utils'
 interface Props {
   node: PageTreeNode
   expanded: Set<number>
+  /** Id of the page currently open in the editor (from URL); used to highlight it. */
+  currentPageId: number | null
   onToggleExpand: (id: number) => void
   onToggleActive: (page: Page) => void
   onMoveUp: (page: Page) => void
@@ -57,6 +59,7 @@ interface Props {
 export function PageTreeRow({
   node,
   expanded,
+  currentPageId,
   onToggleExpand,
   onToggleActive,
   onMoveUp,
@@ -74,6 +77,7 @@ export function PageTreeRow({
   const hasChildren = children.length > 0
   const isExpanded = expanded.has(page.id)
   const saving = isSaving(page.id)
+  const isCurrent = currentPageId === page.id
   const [pendingToggle, setPendingToggle] = useState(false)
 
   const handleConfirmToggle = () => {
@@ -84,8 +88,14 @@ export function PageTreeRow({
   return (
     <li className="border-b border-border last:border-b-0">
       <div
-        className="flex items-center gap-2 py-2.5 pr-3 hover:bg-background"
+        className={cn(
+          'flex items-center gap-2 py-2.5 pr-3',
+          isCurrent
+            ? 'bg-accent/60 border-l-2 border-l-indigo-500'
+            : 'hover:bg-background',
+        )}
         style={{ paddingLeft: `${depth * 20 + 12}px` }}
+        aria-current={isCurrent ? 'page' : undefined}
       >
         <button
           type="button"
@@ -105,11 +115,22 @@ export function PageTreeRow({
 
         <button
           type="button"
-          onClick={() => navigate(`/pages/${page.id}`)}
-          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+          onClick={() => !isCurrent && navigate(`/pages/${page.id}`)}
+          disabled={isCurrent}
+          className={cn(
+            'flex min-w-0 flex-1 items-center gap-3 text-left',
+            isCurrent && 'cursor-default',
+          )}
         >
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-foreground">{page.title}</p>
+            <p
+              className={cn(
+                'truncate text-sm font-medium',
+                isCurrent ? 'text-indigo-600' : 'text-foreground',
+              )}
+            >
+              {page.title}
+            </p>
             <p className="truncate text-xs text-muted-foreground">/{page.slug}</p>
           </div>
         </button>
@@ -201,6 +222,7 @@ export function PageTreeRow({
               key={child.page.id}
               node={child}
               expanded={expanded}
+              currentPageId={currentPageId}
               onToggleExpand={onToggleExpand}
               onToggleActive={onToggleActive}
               onMoveUp={onMoveUp}

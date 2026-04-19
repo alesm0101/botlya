@@ -172,6 +172,13 @@
 - **NUNCA** confiar en `h-auto` por defecto cuando se necesita scroll interno. Si el contenedor debe tener altura fija y scrollear su contenido, usar `!h-[XX]` (importante) o garantizar que el padre tenga layout flex con `min-h-0` en los hijos scrollables.
 - Para scroll interno dentro de un flex container, los hijos scrollables necesitan `flex-1 min-h-0 overflow-y-auto`. Sin `min-h-0` el flex item no puede ser más chico que su contenido y el scroll no funciona.
 
+### Cursor en elementos clickeables
+
+- TODO elemento clickeable DEBE mostrar `cursor: pointer` al hacer hover — botones, links, items de menú/dropdown, switches, checkboxes, tabs, breadcrumbs, cards que navegan, filas de tablas clickeables, etc.
+- Hay una regla global en `src/index.css` (dentro de `@layer base`) que ya lo aplica a `<button>`, `<a>` con href, `role="button"`, `<summary>`, `<label for>`, inputs de tipo submit/reset/button/checkbox/radio, excluyendo automáticamente los deshabilitados (`:disabled`, `aria-disabled="true"`).
+- Si un `<div>` u otro elemento no-semántico actúa como clickeable, agregar explícitamente `cursor-pointer` en la className Y también agregar `role="button"` + `tabIndex={0}` + handler de teclado para a11y.
+- Elementos deshabilitados (botón del current item en un menú, form en submit, etc.) NO deben mostrar pointer — la regla global ya los excluye; preservar ese comportamiento usando `disabled`/`aria-disabled` en vez de solo esconder el click visualmente.
+
 ### Custom UI cuando shadcn lo ofrece
 
 - Ya cubierto arriba pero vale repetir: si shadcn tiene el componente, instalarlo y usarlo. No reinventar tooltips, dropdowns, sheets, popovers, alerts, badges, avatars, etc. con divs + `useState` + transitions manuales.

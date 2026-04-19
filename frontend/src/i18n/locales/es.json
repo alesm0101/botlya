@@ -188,6 +188,7 @@
       "titleRequired": "El título es requerido",
       "serviceRequired": "Hay que seleccionar un servicio para páginas de tipo servicio"
     },
+    "localeTabs": "Filtrar por idioma",
     "overview": {
       "total": "Total",
       "active": "Publicadas",
@@ -196,8 +197,12 @@
       "defaultLanguage": "Idioma predeterminado",
       "defaultLanguageHint": "Idioma para páginas nuevas",
       "deactivateAll": "Desactivar todas las páginas",
-      "deactivateAllHint": "Ocultar todas las páginas del sitio público de una vez",
+      "deactivateAllHint": "Ocultar todas las páginas activas en este idioma. No afecta a los otros idiomas.",
       "deactivateAllBtn": "Desactivar todas",
+      "deactivateAllLocale": "Desactivar todas ({{locale}})",
+      "deactivateAllLocaleBtn": "Desactivar todas ({{locale}})",
+      "confirmDeactivateLocaleTitle": "Desactivar todas las páginas en {{locale}}",
+      "confirmDeactivateLocaleDescription": "Esto ocultará las {{count}} página(s) activa(s) en {{locale}} del sitio público. Las páginas en otros idiomas no se ven afectadas.",
       "deactivatedAll": "{{count}} página(s) desactivada(s)",
       "confirmDeactivateTitle": "Desactivar todas las páginas",
       "confirmDeactivateDescription": "Esto ocultará las {{count}} página(s) activa(s) del sitio público. Podrás reactivarlas individualmente después."

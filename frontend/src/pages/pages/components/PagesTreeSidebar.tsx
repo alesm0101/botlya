@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 import { canDelete, canEdit } from '@/lib/permissions'
 import { buildTree } from '@/lib/page-tree'
 import { deletePage, updatePage, type Page } from '@/lib/pages'
@@ -22,6 +23,10 @@ import { useActiveWorkspace } from '@/stores/workspace'
 import { useAuthStore } from '@/stores/auth'
 import { usePagesContext } from '../pages-context'
 import { PageTreeRow } from './PageTreeRow'
+
+const LOCALE_LABELS: Record<string, string> = {
+  es: 'ES', en: 'EN', pt: 'PT', fr: 'FR', de: 'DE', it: 'IT',
+}
 
 function filterPages(pages: Page[], query: string): Page[] {
   if (!query.trim()) return pages
@@ -50,7 +55,7 @@ export function PagesTreeSidebar() {
   const deleteAllowed = canDelete(user)
   const workspace = useActiveWorkspace()
 
-  const { pages, loading, error: contextError, upsertPage, removePage } = usePagesContext()
+  const { pages, loading, error: contextError, upsertPage, removePage, locale, supportedLocales, setLocale } = usePagesContext()
 
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
@@ -69,6 +74,10 @@ export function PagesTreeSidebar() {
   const filtered = useMemo(() => filterPages(pages, search), [pages, search])
   const tree = useMemo(() => buildTree(filtered), [filtered])
   const error = actionError ?? contextError
+  const currentPageId = (() => {
+    const match = location.pathname.match(/^\/pages\/(\d+)/)
+    return match ? Number(match[1]) : null
+  })()
   const hasChildrenCount = (pageId: number) =>
     pages.filter((p) => p.parent === pageId).length
 
@@ -201,6 +210,35 @@ export function PagesTreeSidebar() {
           )}
         </div>
 
+        {supportedLocales.length > 1 && (
+          <div
+            role="tablist"
+            aria-label={t('pages.localeTabs', { defaultValue: 'Filter by language' })}
+            className="flex gap-1 rounded-lg bg-muted p-1"
+          >
+            {supportedLocales.map((l) => {
+              const isActive = l === locale
+              return (
+                <button
+                  key={l}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setLocale(l)}
+                  className={cn(
+                    'flex-1 rounded-md px-3 py-1.5 text-xs font-semibold uppercase transition-colors',
+                    isActive
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {LOCALE_LABELS[l] ?? l.toUpperCase()}
+                </button>
+              )
+            })}
+          </div>
+        )}
+
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -238,6 +276,7 @@ export function PagesTreeSidebar() {
                   key={node.page.id}
                   node={node}
                   expanded={expanded}
+                  currentPageId={currentPageId}
                   onToggleExpand={handleToggleExpand}
                   onToggleActive={handleToggleActive}
                   onMoveUp={handleMoveUp}

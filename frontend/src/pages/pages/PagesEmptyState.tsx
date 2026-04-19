@@ -23,17 +23,22 @@ import { canEdit } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { usePagesContext } from './pages-context'
 
+const LOCALE_LABELS: Record<string, string> = {
+  es: 'ES', en: 'EN', pt: 'PT', fr: 'FR', de: 'DE', it: 'IT',
+}
+
 export function PagesEmptyState() {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
   const editAllowed = canEdit(user)
-  const { pages, upsertPage } = usePagesContext()
+  const { pages, upsertPage, locale } = usePagesContext()
   const [confirmDeactivateAll, setConfirmDeactivateAll] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const totalPages = pages.length
   const activePages = pages.filter((p) => p.status === 'active').length
   const draftPages = totalPages - activePages
+  const localeLabel = LOCALE_LABELS[locale] ?? locale.toUpperCase()
 
   const handleDeactivateAll = async () => {
     setSaving(true)
@@ -105,7 +110,7 @@ export function PagesEmptyState() {
           </Select>
         </div>
 
-        {/* Deactivate all */}
+        {/* Deactivate all (scoped to the current locale tab) */}
         {editAllowed && activePages > 0 && (
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -114,7 +119,10 @@ export function PagesEmptyState() {
               </div>
               <div>
                 <p className="text-sm font-medium text-foreground">
-                  {t('pages.overview.deactivateAll')}
+                  {t('pages.overview.deactivateAllLocale', {
+                    locale: localeLabel,
+                    defaultValue: 'Deactivate all ({{locale}})',
+                  })}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {t('pages.overview.deactivateAllHint')}
@@ -128,7 +136,10 @@ export function PagesEmptyState() {
               className="text-rose-500 hover:text-rose-600"
             >
               <EyeOff className="h-4 w-4" />
-              {t('pages.overview.deactivateAllBtn')}
+              {t('pages.overview.deactivateAllLocaleBtn', {
+                locale: localeLabel,
+                defaultValue: 'Deactivate all ({{locale}})',
+              })}
             </Button>
           </div>
         )}
@@ -144,13 +155,22 @@ export function PagesEmptyState() {
         </div>
       )}
 
-      {/* Confirm deactivate all */}
+      {/* Confirm deactivate all (locale-scoped) */}
       <Dialog open={confirmDeactivateAll} onOpenChange={setConfirmDeactivateAll}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t('pages.overview.confirmDeactivateTitle')}</DialogTitle>
+            <DialogTitle>
+              {t('pages.overview.confirmDeactivateLocaleTitle', {
+                locale: localeLabel,
+                defaultValue: 'Deactivate all {{locale}} pages',
+              })}
+            </DialogTitle>
             <DialogDescription>
-              {t('pages.overview.confirmDeactivateDescription', { count: activePages })}
+              {t('pages.overview.confirmDeactivateLocaleDescription', {
+                count: activePages,
+                locale: localeLabel,
+                defaultValue: 'This will hide all {{count}} active {{locale}} page(s) from the public site. Pages in other languages are not affected.',
+              })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -158,7 +178,7 @@ export function PagesEmptyState() {
               {t('pages.editor.cancel')}
             </Button>
             <Button variant="destructive" onClick={handleDeactivateAll} disabled={saving}>
-              {saving ? t('pages.editor.saving') : t('pages.overview.deactivateAllBtn')}
+              {saving ? t('pages.editor.saving') : t('pages.overview.deactivateAllLocaleBtn', { locale: localeLabel, defaultValue: 'Deactivate all ({{locale}})' })}
             </Button>
           </DialogFooter>
         </DialogContent>
