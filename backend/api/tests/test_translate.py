@@ -309,6 +309,80 @@ class PageLinkedServiceValidationTests(TestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_service_landing_inherits_sibling_translation_group(self):
+        """Creating a landing for a service whose sibling already has a landing
+        must inherit the sibling's translation_group so they're linked as
+        translations of each other."""
+        self.workspace.supported_locales = ["es", "en"]
+        self.workspace.save()
+        service_en = Service.objects.create(
+            workspace=self.workspace, name="Haircut", slug="haircut",
+            duration_minutes=30, status="active", locale="en",
+            translation_group=self.service.translation_group,
+        )
+        existing_landing_es = Page.objects.create(
+            workspace=self.workspace, title="Corte Landing", slug="corte-landing",
+            type="service", linked_service=self.service, locale="es",
+        )
+        res = self.client.post(
+            "/api/pages/",
+            data={
+                "title": "Haircut Landing",
+                "type": "service",
+                "locale": "en",
+                "linked_service": service_en.id,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        new_landing = Page.objects.get(pk=res.json()["id"])
+        self.assertEqual(new_landing.translation_group, existing_landing_es.translation_group)
+
+    def test_service_landing_without_sibling_gets_new_translation_group(self):
+        """A standalone service's landing just gets a fresh translation_group."""
+        res = self.client.post(
+            "/api/pages/",
+            data={
+                "title": "Corte Landing",
+                "type": "service",
+                "locale": "es",
+                "linked_service": self.service.id,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        new_landing = Page.objects.get(pk=res.json()["id"])
+        self.assertIsNotNone(new_landing.translation_group)
+
+    def test_service_landing_explicit_translation_group_not_overridden(self):
+        """If the client explicitly passes translation_group, we don't override."""
+        self.workspace.supported_locales = ["es", "en"]
+        self.workspace.save()
+        service_en = Service.objects.create(
+            workspace=self.workspace, name="Haircut", slug="haircut",
+            duration_minutes=30, status="active", locale="en",
+            translation_group=self.service.translation_group,
+        )
+        Page.objects.create(
+            workspace=self.workspace, title="Corte Landing", slug="corte-landing",
+            type="service", linked_service=self.service, locale="es",
+        )
+        custom_tg = "00000000-0000-0000-0000-000000000abc"
+        res = self.client.post(
+            "/api/pages/",
+            data={
+                "title": "Haircut Landing",
+                "type": "service",
+                "locale": "en",
+                "linked_service": service_en.id,
+                "translation_group": custom_tg,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        new_landing = Page.objects.get(pk=res.json()["id"])
+        self.assertEqual(str(new_landing.translation_group), custom_tg)
+
 
 class TranslatorBatchTests(TestCase):
     def test_empty_strings_short_circuit_without_api_call(self):

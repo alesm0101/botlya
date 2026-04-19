@@ -137,6 +137,10 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        # Locale filter only applies to list — detail/update/delete/custom actions
+        # target a specific row by id and must work across locales.
+        if self.action != "list":
+            return qs
         locale = self.request.query_params.get("locale")
         if locale and locale != "all":
             qs = qs.filter(locale=locale)
@@ -145,6 +149,42 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             if workspace and workspace.default_locale:
                 qs = qs.filter(locale=workspace.default_locale)
         return qs
+
+    def perform_create(self, serializer):
+        from core.viewsets import _resolve_workspace
+
+        workspace, is_staff = _resolve_workspace(self.request)
+        if workspace is None and is_staff:
+            raise ValidationError({"workspace": "Staff users must provide ?workspace=<id> to create pages."})
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace to create resources.")
+
+        kwargs = {"workspace": workspace}
+        linked_service = serializer.validated_data.get("linked_service")
+        page_type = serializer.validated_data.get("type", "page")
+        # When creating a type=service landing whose linked_service has sibling
+        # services with an existing landing, inherit that landing's
+        # translation_group so LocaleSwitcher sees them as translations.
+        if (
+            page_type == "service"
+            and linked_service is not None
+            and "translation_group" not in self.request.data
+        ):
+            sibling_landing = (
+                Page.objects.filter(
+                    workspace=workspace,
+                    type="service",
+                    linked_service__workspace=workspace,
+                    linked_service__translation_group=linked_service.translation_group,
+                )
+                .exclude(linked_service=linked_service)
+                .order_by("created_at")
+                .first()
+            )
+            if sibling_landing is not None:
+                kwargs["translation_group"] = sibling_landing.translation_group
+
+        serializer.save(**kwargs)
 
     def perform_destroy(self, instance):
         instance.soft_delete()
@@ -301,6 +341,10 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
 
     def get_queryset(self):
         qs = super().get_queryset()
+        # Locale filter only applies to list — detail/update/delete/custom actions
+        # target a specific row by id and must work across locales.
+        if self.action != "list":
+            return qs
         locale = self.request.query_params.get("locale")
         if locale and locale != "all":
             qs = qs.filter(locale=locale)

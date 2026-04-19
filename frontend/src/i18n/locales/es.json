@@ -175,10 +175,18 @@
       "metaTitle": "Meta título",
       "metaDescription": "Meta descripción",
       "createdAt": "Creada",
-      "updatedAt": "Actualizada"
+      "updatedAt": "Actualizada",
+      "type": "Tipo de página",
+      "linkedService": "Servicio vinculado",
+      "selectService": "Seleccioná un servicio…"
+    },
+    "types": {
+      "page": "Página",
+      "service": "Página de servicio"
     },
     "validation": {
-      "titleRequired": "El título es requerido"
+      "titleRequired": "El título es requerido",
+      "serviceRequired": "Hay que seleccionar un servicio para páginas de tipo servicio"
     },
     "overview": {
       "total": "Total",
@@ -353,6 +361,11 @@
       "saving": "Guardando...",
       "create": "Crear servicio",
       "save": "Guardar cambios",
+      "landingPage": "Página de presentación",
+      "landingPageHelp": "La presentación vive en la página vinculada. Editá la página para cambiar los bloques (hero, texto, FAQ, reservas, etc.).",
+      "editLanding": "Editar página de presentación",
+      "createLanding": "Crear página de presentación",
+      "noLanding": "No hay página de presentación vinculada.",
       "tabs": {
         "metadata": "Detalles",
         "blocks": "Bloques"
@@ -374,12 +387,14 @@
       "created": "Servicio creado",
       "saved": "Servicio guardado",
       "deleted": "Servicio eliminado",
-      "blockEditSoon": "Editor de bloques próximamente"
+      "blockEditSoon": "Editor de bloques próximamente",
+      "landingCreated": "Página de presentación creada"
     },
     "errors": {
       "load": "No se pudieron cargar los servicios",
       "save": "No se pudo guardar el servicio",
-      "delete": "No se pudo eliminar el servicio"
+      "delete": "No se pudo eliminar el servicio",
+      "landingCreate": "No se pudo crear la página de presentación"
     }
   },
   "blocks": {

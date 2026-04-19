@@ -75,7 +75,6 @@ const serviceSchema = z.object({
   capacity: z.union([z.coerce.number().int().positive(), z.literal('').transform(() => null), z.null()]).optional(),
   auto_confirm: z.boolean().optional(),
   category: z.coerce.number().nullable().optional(),
-  create_landing_page: z.boolean().optional(),
 })
 
 type ServiceFormValues = z.infer<typeof serviceSchema>
@@ -127,7 +126,6 @@ export function ServiceEditorPage() {
       capacity: '' as unknown as number,
       auto_confirm: true,
       category: null,
-      create_landing_page: true,
     },
   })
 
@@ -139,6 +137,8 @@ export function ServiceEditorPage() {
     if (isNew || serviceId == null) return
     let cancelled = false
     setLoading(true)
+    setService(null)
+    setError(null)
     getService(serviceId)
       .then((data) => {
         if (cancelled) return
@@ -152,12 +152,11 @@ export function ServiceEditorPage() {
           price: data.price ?? '',
           price_max: data.price_max ?? '',
           price_type: data.price_type || '__none__',
-          duration_minutes: data.duration_minutes,
+          duration_minutes: data.duration_minutes ?? ('' as unknown as number),
           buffer_minutes: data.buffer_minutes ?? ('' as unknown as number),
           capacity: data.capacity ?? ('' as unknown as number),
           auto_confirm: data.auto_confirm,
           category: data.category,
-          create_landing_page: false,
         })
       })
       .catch(() => {
@@ -182,9 +181,8 @@ export function ServiceEditorPage() {
     setSaving(true)
     setError(null)
     try {
-      const { create_landing_page, ...rest } = data
       const payload: Record<string, unknown> = {
-        ...rest,
+        ...data,
         price: data.price || null,
         price_max: data.price_max || null,
         price_type: data.price_type === '__none__' ? '' : data.price_type,
@@ -196,24 +194,7 @@ export function ServiceEditorPage() {
         if (newLocale) payload.locale = newLocale
         if (newTranslationGroup) payload.translation_group = newTranslationGroup
         const created = await createService(payload as never)
-        if (create_landing_page) {
-          try {
-            const page = await createPage({
-              title: created.name,
-              type: 'service',
-              linked_service: created.id,
-              locale: created.locale,
-              status: 'draft',
-            })
-            toast.success(t('services.toasts.createdWithLanding', { defaultValue: 'Service created with landing page' }))
-            navigate(`/pages/${page.id}`)
-            return
-          } catch {
-            toast.warning(t('services.toasts.createdLandingFailed', { defaultValue: 'Service created but landing page failed — create it manually.' }))
-          }
-        } else {
-          toast.success(t('services.toasts.created'))
-        }
+        toast.success(t('services.toasts.created'))
         navigate(`/services/${created.id}`, { replace: true })
       } else {
         const updated = await updateService(serviceId!, payload)
@@ -467,26 +448,37 @@ export function ServiceEditorPage() {
                       <FormField
                         control={form.control}
                         name="price_type"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{t('services.fields.priceType', { defaultValue: 'Price type' })}</FormLabel>
-                            <Select value={field.value} onValueChange={field.onChange} disabled={!editAllowed}>
-                              <FormControl>
-                                <SelectTrigger>
-                                  <SelectValue />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                <SelectItem value="__none__">{t('services.priceTypes.none', { defaultValue: 'Not specified' })}</SelectItem>
-                                <SelectItem value="fixed">{t('services.priceTypes.fixed', { defaultValue: 'Fixed' })}</SelectItem>
-                                <SelectItem value="from">{t('services.priceTypes.from', { defaultValue: 'From' })}</SelectItem>
-                                <SelectItem value="free">{t('services.priceTypes.free', { defaultValue: 'Free' })}</SelectItem>
-                                <SelectItem value="range">{t('services.priceTypes.range', { defaultValue: 'Range' })}</SelectItem>
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
+                        render={({ field }) => {
+                          const labels: Record<string, string> = {
+                            '__none__': t('services.priceTypes.none', { defaultValue: 'Not specified' }),
+                            fixed: t('services.priceTypes.fixed', { defaultValue: 'Fixed' }),
+                            from: t('services.priceTypes.from', { defaultValue: 'From' }),
+                            free: t('services.priceTypes.free', { defaultValue: 'Free' }),
+                            range: t('services.priceTypes.range', { defaultValue: 'Range' }),
+                          }
+                          return (
+                            <FormItem>
+                              <FormLabel>{t('services.fields.priceType', { defaultValue: 'Price type' })}</FormLabel>
+                              <Select value={field.value} onValueChange={field.onChange} disabled={!editAllowed}>
+                                <FormControl>
+                                  <SelectTrigger>
+                                    <SelectValue placeholder={labels.__none__}>
+                                      {(value) => labels[value as string] ?? value}
+                                    </SelectValue>
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  <SelectItem value="__none__">{labels.__none__}</SelectItem>
+                                  <SelectItem value="fixed">{labels.fixed}</SelectItem>
+                                  <SelectItem value="from">{labels.from}</SelectItem>
+                                  <SelectItem value="free">{labels.free}</SelectItem>
+                                  <SelectItem value="range">{labels.range}</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )
+                        }}
                       />
                       {form.watch('price_type') && form.watch('price_type') !== '__none__' && form.watch('price_type') !== 'free' && (
                         <FormField
@@ -597,27 +589,6 @@ export function ServiceEditorPage() {
                         />
                       </div>
                     </details>
-
-                    {isNew && (
-                      <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/50 p-3">
-                        <input
-                          id="create_landing_page"
-                          type="checkbox"
-                          className="mt-0.5 h-4 w-4 rounded border-border"
-                          {...form.register('create_landing_page')}
-                        />
-                        <div className="flex-1">
-                          <label htmlFor="create_landing_page" className="text-sm font-medium text-foreground">
-                            {t('services.fields.createLandingPage', { defaultValue: 'Create landing page' })}
-                          </label>
-                          <p className="text-xs text-muted-foreground">
-                            {t('services.fields.createLandingPageHelp', {
-                              defaultValue: 'Automatically create a service-type page linked to this service. You can always create it later.',
-                            })}
-                          </p>
-                        </div>
-                      </div>
-                    )}
 
                     {editAllowed && (
                       <div className="flex justify-end pt-2">

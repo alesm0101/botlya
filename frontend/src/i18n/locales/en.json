@@ -175,10 +175,18 @@
       "metaTitle": "Meta title",
       "metaDescription": "Meta description",
       "createdAt": "Created",
-      "updatedAt": "Updated"
+      "updatedAt": "Updated",
+      "type": "Page type",
+      "linkedService": "Linked service",
+      "selectService": "Select a service…"
+    },
+    "types": {
+      "page": "Page",
+      "service": "Service page"
     },
     "validation": {
-      "titleRequired": "Title is required"
+      "titleRequired": "Title is required",
+      "serviceRequired": "A service must be selected for service-type pages"
     },
     "overview": {
       "total": "Total",
@@ -353,6 +361,11 @@
       "saving": "Saving...",
       "create": "Create service",
       "save": "Save changes",
+      "landingPage": "Landing page",
+      "landingPageHelp": "Presentation lives on the linked Page. Edit the landing to change blocks (hero, text, FAQ, booking, etc.).",
+      "editLanding": "Edit landing page",
+      "createLanding": "Create landing page",
+      "noLanding": "No landing page linked.",
       "tabs": {
         "metadata": "Details",
         "blocks": "Blocks"
@@ -368,12 +381,14 @@
       "created": "Service created",
       "saved": "Service saved",
       "deleted": "Service deleted",
-      "blockEditSoon": "Block editor coming soon"
+      "blockEditSoon": "Block editor coming soon",
+      "landingCreated": "Landing page created"
     },
     "errors": {
       "load": "Could not load services",
       "save": "Could not save service",
-      "delete": "Could not delete service"
+      "delete": "Could not delete service",
+      "landingCreate": "Could not create landing page"
     }
   },
   "blocks": {
