@@ -304,6 +304,8 @@
   "services": {
     "title": "Services",
     "newService": "New service",
+    "newServiceInLocale": "New service ({{locale}})",
+    "localeTabs": "Filter by language",
     "empty": "No services yet. Create your first one.",
     "edit": "Edit",
     "delete": "Delete",
