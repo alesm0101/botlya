@@ -56,7 +56,7 @@ export function ProfilePage() {
 
   const [uiLocale, setUiLocale] = useState(user?.ui_locale || i18n.language)
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'system')
-  const [editOpen, setEditOpen] = useState(false)
+  const editNameModal = useUrlModal('edit-profile-name')
   const passwordModal = useUrlModal('change-password')
 
   const initial = userInitials(user)
@@ -87,7 +87,7 @@ export function ProfilePage() {
               </div>
               <p className="truncate text-sm text-muted-foreground">{user?.email}</p>
             </div>
-            <Button variant="outline" onClick={() => setEditOpen(true)}>
+            <Button variant="outline" onClick={() => editNameModal.openModal()}>
               <Pencil className="h-4 w-4" />
               {t('profile.edit', { defaultValue: 'Edit' })}
             </Button>
@@ -233,15 +233,15 @@ export function ProfilePage() {
         </Card>
       </div>
 
-      {editOpen && user && (
+      {editNameModal.open && user && (
         <EditNameDialog
-          open={editOpen}
-          onClose={() => setEditOpen(false)}
+          open={editNameModal.open}
+          onClose={editNameModal.closeModal}
           firstName={user.first_name}
           lastName={user.last_name}
           onSaved={(updated) => {
             setUser(updated)
-            setEditOpen(false)
+            editNameModal.closeModal()
           }}
         />
       )}

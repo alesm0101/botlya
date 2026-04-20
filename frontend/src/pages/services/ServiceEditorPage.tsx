@@ -54,6 +54,7 @@ import {
   type ServiceCategory,
   type ServiceStatus,
 } from '@/lib/services'
+import { useUrlModal } from '@/hooks/useUrlModal'
 
 const STATUS_OPTIONS: { value: ServiceStatus; labelKey: string; variant: 'default' | 'secondary' | 'outline' }[] = [
   { value: 'draft', labelKey: 'services.status.draft', variant: 'secondary' },
@@ -106,7 +107,7 @@ export function ServiceEditorPage() {
   const [error, setError] = useState<string | null>(null)
 
   const [pendingSubmit, setPendingSubmit] = useState<ServiceFormValues | null>(null)
-  const [newCategoryOpen, setNewCategoryOpen] = useState(false)
+  const newCategoryModal = useUrlModal('new-service-category')
   const [newCategoryName, setNewCategoryName] = useState('')
   const [categoryCreating, setCategoryCreating] = useState(false)
 
@@ -229,7 +230,7 @@ export function ServiceEditorPage() {
       const cat = await createServiceCategory(newCategoryName.trim())
       setCategories((prev) => [...prev, cat])
       form.setValue('category', cat.id)
-      setNewCategoryOpen(false)
+      newCategoryModal.closeModal()
       setNewCategoryName('')
       toast.success(t('services.toasts.categoryCreated', { defaultValue: 'Category created' }))
     } catch {
@@ -530,7 +531,7 @@ export function ServiceEditorPage() {
                                   className="flex w-full items-center gap-2 whitespace-nowrap px-2 py-1.5 text-sm text-indigo-600 hover:bg-indigo-50"
                                   onClick={(e) => {
                                     e.preventDefault()
-                                    setNewCategoryOpen(true)
+                                    newCategoryModal.openModal()
                                   }}
                                 >
                                   <Plus className="h-3.5 w-3.5" />
@@ -641,7 +642,7 @@ export function ServiceEditorPage() {
         )}
       </div>
 
-      <Dialog open={newCategoryOpen} onOpenChange={setNewCategoryOpen}>
+      <Dialog open={newCategoryModal.open} onOpenChange={(v) => !v && newCategoryModal.closeModal()}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>{t('services.fields.newCategory', { defaultValue: 'New category' })}</DialogTitle>
@@ -653,7 +654,7 @@ export function ServiceEditorPage() {
             onKeyDown={(e) => e.key === 'Enter' && handleCreateCategory()}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setNewCategoryOpen(false)} disabled={categoryCreating}>
+            <Button variant="outline" onClick={newCategoryModal.closeModal} disabled={categoryCreating}>
               {t('blocks.cancel', { defaultValue: 'Cancel' })}
             </Button>
             <Button onClick={handleCreateCategory} disabled={categoryCreating || !newCategoryName.trim()}>

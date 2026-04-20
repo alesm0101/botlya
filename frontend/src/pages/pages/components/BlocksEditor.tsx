@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Image as ImageIcon, Layers, Type } from 'lucide-react'
 import { BlockListEditor } from '@/components/blocks/BlockListEditor'
 import type { Block, BlockTypeConfig } from '@/components/blocks/types'
+import { useUrlModal } from '@/hooks/useUrlModal'
 import {
   createBlock,
   deleteBlock,
@@ -31,8 +32,22 @@ const PAGE_BLOCK_TYPES: BlockTypeConfig[] = [
 
 export function BlocksEditor({ pageId, blocks, canEdit, canDelete, onChange }: Props) {
   const { t } = useTranslation()
-  const [editing, setEditing] = useState<{ block: PageBlock | null; type: BlockType } | null>(null)
+  const editBlockModal = useUrlModal('edit-block')
   const [saving, setSaving] = useState(false)
+
+  // Derive the block being edited from the URL.
+  //   modal_id=<number>   → editing an existing block.
+  //   modal_id=new:<type> → creating a new block of that type.
+  const editing: { block: PageBlock | null; type: BlockType } | null = (() => {
+    if (!editBlockModal.open || !editBlockModal.modalId) return null
+    const id = editBlockModal.modalId
+    if (id.startsWith('new:')) {
+      return { block: null, type: id.slice(4) as BlockType }
+    }
+    const block = blocks.find((b) => String(b.id) === id)
+    if (!block) return null
+    return { block, type: block.block_type as BlockType }
+  })()
 
   const blockApi = {
     create: (data: { block_type: string; content?: Record<string, unknown>; order?: number }, image?: File | null) =>
@@ -43,7 +58,8 @@ export function BlocksEditor({ pageId, blocks, canEdit, canDelete, onChange }: P
   }
 
   const handleEditBlock = (block: Block | null, blockType: string) => {
-    setEditing({ block: block as PageBlock | null, type: blockType as BlockType })
+    const modalId = block ? block.id : `new:${blockType}`
+    editBlockModal.openModal({ modalId })
   }
 
   const handleSave = async (data: BlockWritable, image: File | null) => {
@@ -59,7 +75,7 @@ export function BlocksEditor({ pageId, blocks, canEdit, canDelete, onChange }: P
         onChange([...blocks, created])
         toast.success(t('pages.toasts.blockCreated'))
       }
-      setEditing(null)
+      editBlockModal.closeModal()
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
       toast.error(apiError.detail ?? t('pages.errors.save'))
@@ -86,7 +102,7 @@ export function BlocksEditor({ pageId, blocks, canEdit, canDelete, onChange }: P
         block={editing?.block ?? null}
         blockType={editing?.type ?? null}
         saving={saving}
-        onClose={() => setEditing(null)}
+        onClose={editBlockModal.closeModal}
         onSave={handleSave}
       />
     </div>

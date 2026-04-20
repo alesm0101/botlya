@@ -70,10 +70,11 @@ export async function listServiceCategories(): Promise<ServiceCategory[]> {
   return apiFetch<ServiceCategory[]>('/services/categories/')
 }
 
-export async function createServiceCategory(name: string): Promise<ServiceCategory> {
+export async function createServiceCategory(data: { name: string; slug?: string } | string): Promise<ServiceCategory> {
+  const body = typeof data === 'string' ? { name: data } : data
   return apiFetch<ServiceCategory>('/services/categories/', {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(body),
   })
 }
 
