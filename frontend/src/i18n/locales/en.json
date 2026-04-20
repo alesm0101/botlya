@@ -156,6 +156,7 @@
     "title": "Pages",
     "subtitle": "Manage the pages of {{workspace}}",
     "newPage": "New page",
+    "newPageInLocale": "New page ({{locale}})",
     "search": "Search pages by title or slug...",
     "empty": "No pages yet",
     "searchEmpty": "No pages match your search",
@@ -175,11 +176,20 @@
       "metaTitle": "Meta title",
       "metaDescription": "Meta description",
       "createdAt": "Created",
-      "updatedAt": "Updated"
+      "updatedAt": "Updated",
+      "type": "Page type",
+      "linkedService": "Linked service",
+      "selectService": "Select a service…"
+    },
+    "types": {
+      "page": "Page",
+      "service": "Service page"
     },
     "validation": {
-      "titleRequired": "Title is required"
+      "titleRequired": "Title is required",
+      "serviceRequired": "A service must be selected for service-type pages"
     },
+    "localeTabs": "Filter by language",
     "overview": {
       "total": "Total",
       "active": "Published",
@@ -188,8 +198,12 @@
       "defaultLanguage": "Default language",
       "defaultLanguageHint": "Language for new pages",
       "deactivateAll": "Deactivate all pages",
-      "deactivateAllHint": "Hide all pages from the public site at once",
+      "deactivateAllHint": "Hide all active pages in this language. Other languages are not affected.",
       "deactivateAllBtn": "Deactivate all",
+      "deactivateAllLocale": "Deactivate all ({{locale}})",
+      "deactivateAllLocaleBtn": "Deactivate all ({{locale}})",
+      "confirmDeactivateLocaleTitle": "Deactivate all {{locale}} pages",
+      "confirmDeactivateLocaleDescription": "This will hide all {{count}} active {{locale}} page(s) from the public site. Pages in other languages are not affected.",
       "deactivatedAll": "{{count}} page(s) deactivated",
       "confirmDeactivateTitle": "Deactivate all pages",
       "confirmDeactivateDescription": "This will hide all {{count}} active page(s) from the public site. You can reactivate them individually later."
@@ -290,6 +304,8 @@
   "services": {
     "title": "Services",
     "newService": "New service",
+    "newServiceInLocale": "New service ({{locale}})",
+    "localeTabs": "Filter by language",
     "empty": "No services yet. Create your first one.",
     "edit": "Edit",
     "delete": "Delete",
@@ -353,6 +369,11 @@
       "saving": "Saving...",
       "create": "Create service",
       "save": "Save changes",
+      "landingPage": "Landing page",
+      "landingPageHelp": "Presentation lives on the linked Page. Edit the landing to change blocks (hero, text, FAQ, booking, etc.).",
+      "editLanding": "Edit landing page",
+      "createLanding": "Create landing page",
+      "noLanding": "No landing page linked.",
       "tabs": {
         "metadata": "Details",
         "blocks": "Blocks"
@@ -368,12 +389,14 @@
       "created": "Service created",
       "saved": "Service saved",
       "deleted": "Service deleted",
-      "blockEditSoon": "Block editor coming soon"
+      "blockEditSoon": "Block editor coming soon",
+      "landingCreated": "Landing page created"
     },
     "errors": {
       "load": "Could not load services",
       "save": "Could not save service",
-      "delete": "Could not delete service"
+      "delete": "Could not delete service",
+      "landingCreate": "Could not create landing page"
     }
   },
   "blocks": {
@@ -485,8 +508,14 @@
     "current": "Current",
     "switchTo": "Switch",
     "createTranslation": "Create {{locale}}",
+    "creating": "Creating translation…",
     "translationCreated": "Translation ({{locale}}) created",
-    "translationError": "Could not create translation"
+    "translationError": "Could not create translation",
+    "translateError": "Could not create translation",
+    "translateFailedTitle": "Translation service unavailable",
+    "translateFailedDescription": "We couldn't reach the translation service. Nothing was saved yet — you can clone the content as a copy and translate manually, or cancel.",
+    "cloneWithoutTranslating": "Clone without translating",
+    "cancel": "Cancel"
   },
   "linkPicker": {
     "type": "Link type",

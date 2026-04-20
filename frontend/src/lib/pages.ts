@@ -1,7 +1,19 @@
 import { apiFetch } from './api'
 
-export type BlockType = 'text' | 'image' | 'hero' | 'gallery'
+export type BlockType =
+  | 'text'
+  | 'image'
+  | 'hero'
+  | 'gallery'
+  | 'highlights'
+  | 'faq'
+  | 'testimonials'
+  | 'cta'
+  | 'booking'
+  | 'service_list'
+  | 'service_detail'
 export type Status = 'draft' | 'active' | 'archived'
+export type PageType = 'page' | 'service'
 
 export interface PageBlock {
   id: number
@@ -16,6 +28,8 @@ export interface PageBlock {
 export interface Page {
   id: number
   workspace: number
+  type: PageType
+  linked_service: number | null
   title: string
   slug: string
   subtitle: string
@@ -36,12 +50,15 @@ export interface Page {
 
 export interface PageWritable {
   title: string
+  type?: PageType
+  linked_service?: number | null
   subtitle?: string
   description?: string
   short_description?: string
   parent?: number | null
   order?: number
   status?: Status
+  locale?: string
   meta_title?: string
   meta_description?: string
 }
@@ -69,6 +86,17 @@ export async function listPages(locale?: string): Promise<Page[]> {
 
 export async function getPageTranslations(id: number): Promise<{ id: number; locale: string; title: string; slug: string }[]> {
   return apiFetch(`/pages/${id}/translations/`)
+}
+
+export async function translatePage(
+  id: number,
+  locale: string,
+  skipTranslation = false,
+): Promise<Page> {
+  return apiFetch<Page>(`/pages/${id}/translate/`, {
+    method: 'POST',
+    body: JSON.stringify({ locale, skip_translation: skipTranslation }),
+  })
 }
 
 

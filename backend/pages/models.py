@@ -1,6 +1,7 @@
 import uuid
 
 from django.db import models
+from django.db.models import Q, UniqueConstraint
 from django.utils.text import slugify
 
 from core.mixins import (
@@ -17,8 +18,21 @@ STATUS_CHOICES = [
     ("archived", "Archived"),
 ]
 
+PAGE_TYPE_CHOICES = [
+    ("page", "Page"),
+    ("service", "Service"),
+]
+
 
 class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
+    type = models.CharField(max_length=20, choices=PAGE_TYPE_CHOICES, default="page")
+    linked_service = models.ForeignKey(
+        "services.Service",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="linked_pages",
+    )
     title = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
     subtitle = models.CharField(max_length=255, blank=True)
@@ -43,6 +57,13 @@ class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
             ["workspace", "parent", "slug", "locale"],
             ["workspace", "locale", "translation_group"],
         ]
+        constraints = [
+            UniqueConstraint(
+                fields=["linked_service", "locale"],
+                condition=Q(linked_service__isnull=False),
+                name="unique_landing_per_service_locale",
+            ),
+        ]
 
     def __str__(self):
         return self.title
@@ -59,6 +80,13 @@ class PageBlock(TimeStampedMixin):
         ("image", "Image"),
         ("hero", "Hero"),
         ("gallery", "Gallery"),
+        ("highlights", "Highlights"),
+        ("faq", "FAQ"),
+        ("testimonials", "Testimonials"),
+        ("cta", "CTA"),
+        ("booking", "Booking"),
+        ("service_list", "Service list"),
+        ("service_detail", "Service detail"),
     ]
 
     page = models.ForeignKey(

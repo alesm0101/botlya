@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router'
+import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { listPages, type Page } from '@/lib/pages'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
-import { LocaleFilter } from '@/components/LocaleFilter'
 import { cn } from '@/lib/utils'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import { PagesContext, type PagesContextValue } from './pages-context'
@@ -17,14 +16,27 @@ import { PagesTreeSidebar } from './components/PagesTreeSidebar'
 export function PagesLayout() {
   const location = useLocation()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const isAtRoot = location.pathname === '/pages' || location.pathname === '/pages/'
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
   const workspace = useActiveWorkspace()
+  const supportedLocales = (workspace?.supported_locales ?? []).filter(Boolean) as string[]
+  const defaultLocale = workspace?.default_locale ?? 'es'
+  const urlLocale = searchParams.get('locale')
+  const locale = urlLocale && supportedLocales.includes(urlLocale) ? urlLocale : defaultLocale
+
+  const setLocale = useCallback((next: string) => {
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev)
+      if (next === defaultLocale) params.delete('locale')
+      else params.set('locale', next)
+      return params
+    }, { replace: true })
+  }, [setSearchParams, defaultLocale])
 
   const [pages, setPages] = useState<Page[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [locale, setLocale] = useState(workspace?.default_locale ?? 'es')
 
   const refetch = useCallback(async () => {
     setLoading(true)
@@ -73,8 +85,11 @@ export function PagesLayout() {
   }, [])
 
   const contextValue: PagesContextValue = useMemo(
-    () => ({ pages, loading, error, refetch, upsertPage, removePage }),
-    [pages, loading, error, refetch, upsertPage, removePage],
+    () => ({
+      pages, loading, error, refetch, upsertPage, removePage,
+      locale, supportedLocales, setLocale,
+    }),
+    [pages, loading, error, refetch, upsertPage, removePage, locale, supportedLocales, setLocale],
   )
 
   return (

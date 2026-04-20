@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { createPage, getPage, getPageTranslations, updatePage, type Page, type PageWritable } from '@/lib/pages'
+import { createPage, getPage, getPageTranslations, translatePage, updatePage, type Page, type PageWritable } from '@/lib/pages'
 import { canDelete, canEdit } from '@/lib/permissions'
 import { LocaleSwitcher } from '@/components/LocaleSwitcher'
 import { useAuthStore } from '@/stores/auth'
@@ -32,6 +32,7 @@ export function PageEditorPage() {
   const isNew = !id
   const pageId = id ? Number(id) : null
   const initialParentId = isNew ? Number(searchParams.get('parent')) || null : null
+  const newLocale = isNew ? searchParams.get('locale') : null
   const editParam = searchParams.get('edit') === '1'
 
   const user = useAuthStore((s) => s.user)
@@ -136,7 +137,8 @@ export function PageEditorPage() {
     setError(null)
     try {
       if (isNew) {
-        const created = await createPage(data)
+        const payload = newLocale ? { ...data, locale: newLocale } : data
+        const created = await createPage(payload)
         upsertPage(created)
         toast.success(t('pages.toasts.created'))
         navigate(`/pages/${created.id}`, { replace: true })
@@ -186,7 +188,7 @@ export function PageEditorPage() {
             translationGroup={page.translation_group}
             fetchTranslations={() => getPageTranslations(pageId!)}
             buildEditUrl={(id) => `/pages/${id}`}
-            buildNewUrl={(locale, tg) => `/pages/new?locale=${locale}&translation_group=${tg}`}
+            translate={(locale, skip) => translatePage(pageId!, locale, skip)}
           />
         )}
       </div>

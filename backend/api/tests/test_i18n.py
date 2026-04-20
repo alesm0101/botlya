@@ -4,7 +4,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import User
 from pages.models import Page, PageBlock
-from services.models import Service, ServiceBlock
+from services.models import Service
 from tenants.models import Tenant
 
 
@@ -73,10 +73,6 @@ class ServiceI18nTests(TestCase):
         self.service_es = Service.objects.create(
             workspace=self.workspace, name="Corte", duration_minutes=30,
             status="active", locale="es",
-        )
-        ServiceBlock.objects.create(
-            service=self.service_es, block_type="hero",
-            content={"title": "Bienvenido"}, order=0,
         )
 
     def test_translations_endpoint(self):

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -23,6 +23,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import type { Page, PageWritable } from '@/lib/pages'
+import { listServices, type Service } from '@/lib/services'
 import { getAvailableParents, slugifyPreview } from '@/lib/page-tree'
 
 interface Props {
@@ -55,13 +56,18 @@ export function PageMetadataForm({
   const { t } = useTranslation()
 
   const schema = z.object({
+    type: z.enum(['page', 'service']),
+    linked_service: z.string(),
     title: z.string().min(1, t('pages.validation.titleRequired')).max(255),
     subtitle: z.string().max(255),
     parent: z.string(),
     order: z.string(),
     meta_title: z.string().max(255),
     meta_description: z.string(),
-  })
+  }).refine(
+    (data) => data.type !== 'service' || data.linked_service !== 'none',
+    { message: t('pages.validation.serviceRequired', { defaultValue: 'Service required for type=service' }), path: ['linked_service'] },
+  )
 
   type FormValues = z.infer<typeof schema>
 
@@ -74,6 +80,8 @@ export function PageMetadataForm({
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
+      type: page?.type ?? 'page',
+      linked_service: page?.linked_service != null ? String(page.linked_service) : 'none',
       title: page?.title ?? '',
       subtitle: page?.subtitle ?? '',
       parent: initialParent,
@@ -83,10 +91,17 @@ export function PageMetadataForm({
     },
   })
 
+  const [services, setServices] = useState<Service[]>([])
+  useEffect(() => {
+    listServices(page?.locale).then(setServices).catch(() => {})
+  }, [page?.locale])
+
   // Reset the form when the loaded page changes (e.g. after first save) or when
   // the initial parent (from URL query string) changes.
   useEffect(() => {
     form.reset({
+      type: page?.type ?? 'page',
+      linked_service: page?.linked_service != null ? String(page.linked_service) : 'none',
       title: page?.title ?? '',
       subtitle: page?.subtitle ?? '',
       parent: initialParent,
@@ -111,6 +126,8 @@ export function PageMetadataForm({
   const handleSubmit = (values: FormValues) => {
     const order = Number(values.order) || 0
     onSubmit({
+      type: values.type,
+      linked_service: values.linked_service === 'none' ? null : Number(values.linked_service),
       title: values.title,
       subtitle: values.subtitle,
       parent: values.parent === 'none' ? null : Number(values.parent),
@@ -136,6 +153,54 @@ export function PageMetadataForm({
         )}
 
         <div className="grid gap-4 md:grid-cols-2">
+          <FormField
+            control={form.control}
+            name="type"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('pages.fields.type', { defaultValue: 'Page type' })}</FormLabel>
+                <Select value={field.value} onValueChange={field.onChange} disabled={!canEdit}>
+                  <FormControl>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="page">{t('pages.types.page', { defaultValue: 'Page' })}</SelectItem>
+                    <SelectItem value="service">{t('pages.types.service', { defaultValue: 'Service page' })}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          {form.watch('type') === 'service' && (
+            <FormField
+              control={form.control}
+              name="linked_service"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('pages.fields.linkedService', { defaultValue: 'Linked service' })}</FormLabel>
+                  <Select value={field.value} onValueChange={field.onChange} disabled={!canEdit}>
+                    <FormControl>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder={t('pages.fields.selectService', { defaultValue: 'Select a service…' })} />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="none">—</SelectItem>
+                      {services.map((s) => (
+                        <SelectItem key={s.id} value={String(s.id)}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
           <FormField
             control={form.control}
             name="title"

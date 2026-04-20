@@ -10,12 +10,15 @@ from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory
 from bookings.models import Appointment, Availability, AvailabilityOverride
 from bookings.slots import get_available_slots
-from services.models import Service, ServiceBlock, ServiceCategory
+from services.models import Service, ServiceCategory
 from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
+from core.translator import PAGE_BLOCK_TRANSLATABLE
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from pages.models import Page, PageBlock
 from products.models import Category, Product, ProductImage
 from tenants.models import Workspace
+
+from .translate import perform_page_translate, perform_service_translate
 
 from .serializers import (
     APIKeySerializer,
@@ -29,7 +32,6 @@ from .serializers import (
     PostCategorySerializer,
     PostSerializer,
     PublicBookingSerializer,
-    ServiceBlockSerializer,
     ServiceCategorySerializer,
     ServiceSerializer,
     ProductImageSerializer,
@@ -68,7 +70,7 @@ class WorkspaceViewSet(ModelViewSet):
     serializer_class = WorkspaceSerializer
     permission_classes = [IsAuthenticated]
     pagination_class = None
-    http_method_names = ["get", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
         tenant = getattr(self.request, "tenant", None)
@@ -135,6 +137,10 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        # Locale filter only applies to list — detail/update/delete/custom actions
+        # target a specific row by id and must work across locales.
+        if self.action != "list":
+            return qs
         locale = self.request.query_params.get("locale")
         if locale and locale != "all":
             qs = qs.filter(locale=locale)
@@ -143,6 +149,42 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             if workspace and workspace.default_locale:
                 qs = qs.filter(locale=workspace.default_locale)
         return qs
+
+    def perform_create(self, serializer):
+        from core.viewsets import _resolve_workspace
+
+        workspace, is_staff = _resolve_workspace(self.request)
+        if workspace is None and is_staff:
+            raise ValidationError({"workspace": "Staff users must provide ?workspace=<id> to create pages."})
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace to create resources.")
+
+        kwargs = {"workspace": workspace}
+        linked_service = serializer.validated_data.get("linked_service")
+        page_type = serializer.validated_data.get("type", "page")
+        # When creating a type=service landing whose linked_service has sibling
+        # services with an existing landing, inherit that landing's
+        # translation_group so LocaleSwitcher sees them as translations.
+        if (
+            page_type == "service"
+            and linked_service is not None
+            and "translation_group" not in self.request.data
+        ):
+            sibling_landing = (
+                Page.objects.filter(
+                    workspace=workspace,
+                    type="service",
+                    linked_service__workspace=workspace,
+                    linked_service__translation_group=linked_service.translation_group,
+                )
+                .exclude(linked_service=linked_service)
+                .order_by("created_at")
+                .first()
+            )
+            if sibling_landing is not None:
+                kwargs["translation_group"] = sibling_landing.translation_group
+
+        serializer.save(**kwargs)
 
     def perform_destroy(self, instance):
         instance.soft_delete()
@@ -168,6 +210,16 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         ).values("id", "locale", "title", "slug")
         return Response(list(siblings))
 
+    @action(methods=["post"], detail=True, url_path="translate")
+    def translate(self, request, pk=None):
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        source = Page.objects.filter(workspace=workspace, pk=pk).first()
+        if source is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return perform_page_translate(request=request, source=source)
+
 
 class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = PageBlockSerializer
@@ -185,7 +237,7 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
             return qs
         return qs.none()
 
-    def perform_create(self, serializer):
+    def _get_page(self):
         workspace = getattr(self.request, "workspace", None)
         filters = {"pk": self.kwargs["page_pk"]}
         if workspace is not None:
@@ -194,8 +246,18 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
             workspace_id = self.request.query_params.get("workspace")
             if workspace_id:
                 filters["workspace_id"] = workspace_id
-        page = Page.objects.get(**filters)
-        serializer.save(page=page)
+        return Page.objects.get(**filters)
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        try:
+            context["page_instance"] = self._get_page()
+        except Page.DoesNotExist:
+            pass
+        return context
+
+    def perform_create(self, serializer):
+        serializer.save(page=self._get_page())
 
 
 # Blog
@@ -279,6 +341,10 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
 
     def get_queryset(self):
         qs = super().get_queryset()
+        # Locale filter only applies to list — detail/update/delete/custom actions
+        # target a specific row by id and must work across locales.
+        if self.action != "list":
+            return qs
         locale = self.request.query_params.get("locale")
         if locale and locale != "all":
             qs = qs.filter(locale=locale)
@@ -310,27 +376,15 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         ).values("id", "locale", "name", "slug")
         return Response(list(siblings))
 
-
-class ServiceBlockViewSet(TenantPermissionMixin, ModelViewSet):
-    serializer_class = ServiceBlockSerializer
-    pagination_class = None
-
-    def get_queryset(self):
-        qs = ServiceBlock.objects.filter(service_id=self.kwargs["service_pk"])
-        workspace = getattr(self.request, "workspace", None)
-        if workspace is not None:
-            return qs.filter(service__workspace=workspace)
-        if self.request.user and self.request.user.is_staff:
-            return qs
-        return qs.none()
-
-    def perform_create(self, serializer):
-        workspace = getattr(self.request, "workspace", None)
-        filters = {"pk": self.kwargs["service_pk"]}
-        if workspace is not None:
-            filters["workspace"] = workspace
-        service = Service.objects.get(**filters)
-        serializer.save(service=service)
+    @action(methods=["post"], detail=True, url_path="translate")
+    def translate(self, request, pk=None):
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        source = Service.objects.filter(workspace=workspace, pk=pk).first()
+        if source is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return perform_service_translate(request=request, source=source)
 
 
 # Bookings

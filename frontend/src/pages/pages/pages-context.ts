@@ -10,6 +10,12 @@ export interface PagesContextValue {
   upsertPage: (page: Page) => void
   /** Remove a page from the local list (after delete). */
   removePage: (id: number) => void
+  /** Currently selected locale — all pages in `pages` are filtered by it. */
+  locale: string
+  /** Supported locales for the active workspace. */
+  supportedLocales: string[]
+  /** Change the selected locale (updates URL + refetches). */
+  setLocale: (locale: string) => void
 }
 
 export const PagesContext = createContext<PagesContextValue | null>(null)

@@ -62,7 +62,7 @@ def public_service_detail(request, tenant_slug, workspace_slug, slug, locale=Non
     workspace = _get_workspace(tenant_slug, workspace_slug)
     effective_locale = locale or workspace.default_locale
     service = get_object_or_404(
-        Service.objects.select_related("category").prefetch_related("blocks"),
+        Service.objects.select_related("category"),
         workspace=workspace,
         slug=slug,
         status="active",

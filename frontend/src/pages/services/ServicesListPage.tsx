@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Clock, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -23,11 +23,15 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { PriceDisplay } from '@/components/PriceDisplay'
-import { LocaleFilter } from '@/components/LocaleFilter'
+import { cn } from '@/lib/utils'
 import { canEdit } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import { deleteService, listServices, type Service } from '@/lib/services'
+
+const LOCALE_LABELS: Record<string, string> = {
+  es: 'ES', en: 'EN', pt: 'PT', fr: 'FR', de: 'DE', it: 'IT',
+}
 
 const STATUS_VARIANT: Record<string, 'default' | 'secondary' | 'outline'> = {
   active: 'default',
@@ -38,16 +42,30 @@ const STATUS_VARIANT: Record<string, 'default' | 'secondary' | 'outline'> = {
 export function ServicesListPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const user = useAuthStore((s) => s.user)
   const editAllowed = canEdit(user)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
   const workspace = useActiveWorkspace()
+  const supportedLocales = (workspace?.supported_locales ?? []).filter(Boolean) as string[]
+  const defaultLocale = workspace?.default_locale ?? 'es'
+  const urlLocale = searchParams.get('locale')
+  const locale = urlLocale && supportedLocales.includes(urlLocale) ? urlLocale : defaultLocale
+
+  const setLocale = (next: string) => {
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev)
+      if (next === defaultLocale) params.delete('locale')
+      else params.set('locale', next)
+      return params
+    }, { replace: true })
+  }
 
   const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(true)
-  const [locale, setLocale] = useState(workspace?.default_locale ?? 'es')
   const [pendingDelete, setPendingDelete] = useState<Service | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const localeLabel = LOCALE_LABELS[locale] ?? locale.toUpperCase()
 
   useEffect(() => {
     let cancelled = false
@@ -84,19 +102,57 @@ export function ServicesListPage() {
     <div>
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
             <h1 className="text-2xl font-semibold text-foreground">
               {t('services.title', { defaultValue: 'Services' })}
             </h1>
-            <LocaleFilter value={locale} onChange={setLocale} />
           </div>
-          {editAllowed && (
-            <Button onClick={() => navigate('/services/new')} className="w-full sm:w-auto">
-              <Plus className="h-4 w-4" />
-              {t('services.newService', { defaultValue: 'New service' })}
-            </Button>
-          )}
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {supportedLocales.length > 1 && (
+              <div
+                role="tablist"
+                aria-label={t('services.localeTabs', { defaultValue: 'Filter by language' })}
+                className="flex gap-1 rounded-lg bg-muted p-1 w-fit"
+              >
+                {supportedLocales.map((l) => {
+                  const isActive = l === locale
+                  return (
+                    <button
+                      key={l}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setLocale(l)}
+                      className={cn(
+                        'rounded-md px-4 py-1.5 text-xs font-semibold uppercase transition-colors',
+                        isActive
+                          ? 'bg-card text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {LOCALE_LABELS[l] ?? l.toUpperCase()}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {editAllowed && (
+              <Button
+                onClick={() => navigate(`/services/new?locale=${locale}`)}
+                className="w-full sm:w-auto"
+              >
+                <Plus className="h-4 w-4" />
+                {supportedLocales.length > 1
+                  ? t('services.newServiceInLocale', {
+                      locale: localeLabel,
+                      defaultValue: 'New service ({{locale}})',
+                    })
+                  : t('services.newService', { defaultValue: 'New service' })}
+              </Button>
+            )}
+          </div>
         </div>
 
         {loading ? (
@@ -111,9 +167,14 @@ export function ServicesListPage() {
               {t('services.empty', { defaultValue: 'No services yet. Create your first one.' })}
             </p>
             {editAllowed && (
-              <Button onClick={() => navigate('/services/new')}>
+              <Button onClick={() => navigate(`/services/new?locale=${locale}`)}>
                 <Plus className="h-4 w-4" />
-                {t('services.newService', { defaultValue: 'New service' })}
+                {supportedLocales.length > 1
+                  ? t('services.newServiceInLocale', {
+                      locale: localeLabel,
+                      defaultValue: 'New service ({{locale}})',
+                    })
+                  : t('services.newService', { defaultValue: 'New service' })}
               </Button>
             )}
           </Card>

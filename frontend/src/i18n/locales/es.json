@@ -156,6 +156,7 @@
     "title": "Páginas",
     "subtitle": "Gestiona las páginas de {{workspace}}",
     "newPage": "Nueva página",
+    "newPageInLocale": "Nueva página ({{locale}})",
     "search": "Buscar páginas por título o slug...",
     "empty": "Aún no hay páginas",
     "searchEmpty": "No hay páginas que coincidan con la búsqueda",
@@ -175,11 +176,20 @@
       "metaTitle": "Meta título",
       "metaDescription": "Meta descripción",
       "createdAt": "Creada",
-      "updatedAt": "Actualizada"
+      "updatedAt": "Actualizada",
+      "type": "Tipo de página",
+      "linkedService": "Servicio vinculado",
+      "selectService": "Seleccioná un servicio…"
+    },
+    "types": {
+      "page": "Página",
+      "service": "Página de servicio"
     },
     "validation": {
-      "titleRequired": "El título es requerido"
+      "titleRequired": "El título es requerido",
+      "serviceRequired": "Hay que seleccionar un servicio para páginas de tipo servicio"
     },
+    "localeTabs": "Filtrar por idioma",
     "overview": {
       "total": "Total",
       "active": "Publicadas",
@@ -188,8 +198,12 @@
       "defaultLanguage": "Idioma predeterminado",
       "defaultLanguageHint": "Idioma para páginas nuevas",
       "deactivateAll": "Desactivar todas las páginas",
-      "deactivateAllHint": "Ocultar todas las páginas del sitio público de una vez",
+      "deactivateAllHint": "Ocultar todas las páginas activas en este idioma. No afecta a los otros idiomas.",
       "deactivateAllBtn": "Desactivar todas",
+      "deactivateAllLocale": "Desactivar todas ({{locale}})",
+      "deactivateAllLocaleBtn": "Desactivar todas ({{locale}})",
+      "confirmDeactivateLocaleTitle": "Desactivar todas las páginas en {{locale}}",
+      "confirmDeactivateLocaleDescription": "Esto ocultará las {{count}} página(s) activa(s) en {{locale}} del sitio público. Las páginas en otros idiomas no se ven afectadas.",
       "deactivatedAll": "{{count}} página(s) desactivada(s)",
       "confirmDeactivateTitle": "Desactivar todas las páginas",
       "confirmDeactivateDescription": "Esto ocultará las {{count}} página(s) activa(s) del sitio público. Podrás reactivarlas individualmente después."
@@ -290,6 +304,8 @@
   "services": {
     "title": "Servicios",
     "newService": "Nuevo servicio",
+    "newServiceInLocale": "Nuevo servicio ({{locale}})",
+    "localeTabs": "Filtrar por idioma",
     "empty": "Aún no hay servicios. Crea el primero.",
     "edit": "Editar",
     "delete": "Eliminar",
@@ -353,6 +369,11 @@
       "saving": "Guardando...",
       "create": "Crear servicio",
       "save": "Guardar cambios",
+      "landingPage": "Página de presentación",
+      "landingPageHelp": "La presentación vive en la página vinculada. Editá la página para cambiar los bloques (hero, texto, FAQ, reservas, etc.).",
+      "editLanding": "Editar página de presentación",
+      "createLanding": "Crear página de presentación",
+      "noLanding": "No hay página de presentación vinculada.",
       "tabs": {
         "metadata": "Detalles",
         "blocks": "Bloques"
@@ -374,12 +395,14 @@
       "created": "Servicio creado",
       "saved": "Servicio guardado",
       "deleted": "Servicio eliminado",
-      "blockEditSoon": "Editor de bloques próximamente"
+      "blockEditSoon": "Editor de bloques próximamente",
+      "landingCreated": "Página de presentación creada"
     },
     "errors": {
       "load": "No se pudieron cargar los servicios",
       "save": "No se pudo guardar el servicio",
-      "delete": "No se pudo eliminar el servicio"
+      "delete": "No se pudo eliminar el servicio",
+      "landingCreate": "No se pudo crear la página de presentación"
     }
   },
   "blocks": {
@@ -491,8 +514,14 @@
     "current": "Actual",
     "switchTo": "Cambiar",
     "createTranslation": "Crear {{locale}}",
+    "creating": "Creando traducción…",
     "translationCreated": "Traducción ({{locale}}) creada",
-    "translationError": "No se pudo crear la traducción"
+    "translationError": "No se pudo crear la traducción",
+    "translateError": "No se pudo crear la traducción",
+    "translateFailedTitle": "Servicio de traducción no disponible",
+    "translateFailedDescription": "No pudimos conectar con el servicio de traducción. No se guardó nada — podés clonar el contenido como copia y traducirlo manualmente, o cancelar.",
+    "cloneWithoutTranslating": "Clonar sin traducir",
+    "cancel": "Cancelar"
   },
   "linkPicker": {
     "type": "Tipo de link",

@@ -12,8 +12,9 @@ class PageBlockInline(admin.TabularInline):
 
 @admin.register(Page)
 class PageAdmin(WorkspaceAdminMixin, admin.ModelAdmin):
-    list_display = ("title", "slug", "parent", "order", "status", "workspace")
-    list_filter = ("status", "workspace", "parent")
+    list_display = ("title", "slug", "type", "linked_service", "parent", "order", "status", "locale", "workspace")
+    list_filter = ("type", "status", "workspace", "parent", "locale")
     search_fields = ("title", "slug", "subtitle")
     prepopulated_fields = {"slug": ("title",)}
     inlines = [PageBlockInline]
+    autocomplete_fields = ["linked_service"]

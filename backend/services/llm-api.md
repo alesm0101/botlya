@@ -24,18 +24,21 @@
 
 ### Services
 
+Services are pure bookable data: no blocks, no SEO fields. Presentation lives on a Page of `type="service"` linked to the service via `Page.linked_service`.
+
 #### GET /api/services/
 - Auth: session (IsTenantViewer+)
-- Response 200: paginated `{count, next, previous, results: [{id, workspace, category, name, slug, description, price, duration_minutes, buffer_minutes, capacity, status, auto_confirm, hero_image, meta_title, meta_description, availabilities, blocks, created_at, updated_at}]}`
+- Response 200: paginated `{count, next, previous, results: [{id, workspace, category, name, slug, subtitle, description, short_description, price, price_max, price_type, duration_minutes, buffer_minutes, capacity, status, locale, translation_group, auto_confirm, hero_image, availabilities, landing_page_id, created_at, updated_at}]}`
+- `landing_page_id` is the id of the linked `type="service"` Page in the same locale (or null).
 
 #### POST /api/services/
 - Auth: session (IsTenantEditor+)
-- Body: `{name, description?, price?, duration_minutes, buffer_minutes?, capacity?, status?, auto_confirm?, category?, meta_title?, meta_description?}`
+- Body: `{name, description?, short_description?, subtitle?, price?, price_max?, price_type?, duration_minutes?, buffer_minutes?, capacity?, status?, auto_confirm?, category?, locale?, translation_group?}`
 - Response 201: service object
 
 #### GET /api/services/:id/
 - Auth: session (IsTenantViewer+)
-- Response 200: service object (includes nested availabilities and blocks)
+- Response 200: service object (includes nested availabilities and landing_page_id)
 
 #### PATCH /api/services/:id/
 - Auth: session (IsTenantEditor+)
@@ -50,38 +53,38 @@
 - Auth: AllowAny
 - Response 200: array of available time slots
 
-### Service Blocks
-
-#### GET /api/services/:id/blocks/
+#### GET /api/services/:id/translations/
 - Auth: session (IsTenantViewer+)
-- Response 200: `[{id, block_type, content, image, order, created_at, updated_at}]`
+- Response 200: `[{id, locale, name, slug}]` — all locale siblings sharing the same translation_group
 
-#### POST /api/services/:id/blocks/
+#### POST /api/services/:id/translate/
 - Auth: session (IsTenantEditor+)
-- Body: `{block_type, content?, order?}` (JSON) or FormData with image
-- Block types: hero, text, gallery, highlights, booking_cta, faq, testimonials
-- Response 201: block object
-
-#### PATCH /api/services/:id/blocks/:block_id/
-- Auth: session (IsTenantEditor+)
-- Body: partial block fields (JSON or FormData)
-- Response 200: block object
-
-#### DELETE /api/services/:id/blocks/:block_id/
-- Auth: session (IsTenantAdmin+)
-- Response 204
+- Body: `{locale, skip_translation?}` — target locale (must be in workspace.supported_locales); `skip_translation` clones without calling the translation provider
+- Clones the service into a new record with the target locale, `status="draft"`, same `translation_group`, auto-generated slug from the (translated) name.
+- Translates entity text fields: `name`, `subtitle`, `description`, `short_description`.
+- Does NOT translate: `price`, `price_max`, `price_type`, `duration_minutes`, `buffer_minutes`, `capacity`, `category`, `auto_confirm`, `hero_image`.
+- **Cascade clone landing Page**: if the source Service has a linked Page (`Page.linked_service=source AND locale=source.locale`), the Page is cloned too (translating its manual blocks) and linked to the new Service.
+- Response 201: new service object
+- Response 400: `{locale: "..."}` — missing, same as source, or not in supported_locales
+- Response 409: `{error: "translation_exists", id: <existing_id>}` — target locale already has a service translation
+- Response 502: `{error: "translation_failed", message: "..."}` — provider error; no DB writes happen
 
 ### Public Endpoints
 
 #### GET /api/public/:tenant_slug/:workspace_slug/services/
 - Auth: none (AllowAny)
 - Returns only services with status=active
-- Response 200: `[{id, name, slug, description, price, duration_minutes, hero_image, category, category_name}]`
+- Response 200: `[{id, name, slug, subtitle, short_description, price, price_max, price_type, duration_minutes, hero_image, category, category_name}]`
 
 #### GET /api/public/:tenant_slug/:workspace_slug/services/:slug/
 - Auth: none (AllowAny)
 - Returns only services with status=active
-- Response 200: `{id, name, slug, description, price, duration_minutes, buffer_minutes, capacity, hero_image, meta_title, meta_description, category, category_name, blocks}`
+- Response 200: `{id, name, slug, subtitle, description, short_description, price, price_max, price_type, duration_minutes, buffer_minutes, capacity, locale, hero_image, category, category_name, landing_page_id}`
+- `landing_page_id` points to the active landing Page (type="service") in the same locale, if any. Consumers wanting the full landing fetch the Page endpoint.
+
+#### GET /api/public/:tenant_slug/:workspace_slug/services/:slug/translations/
+- Auth: none (AllowAny)
+- Response 200: `[{locale, slug}]` — all locale siblings for hreflang.
 
 ## Models
 
@@ -93,18 +96,15 @@
 ### Service
 - workspace (FK Workspace)
 - category (FK ServiceCategory, nullable)
-- name, slug, description
-- price (Decimal, nullable)
-- duration_minutes, buffer_minutes, capacity
+- name, slug, subtitle, description, short_description
+- price, price_max (Decimal, nullable)
+- price_type: fixed | from | free | range (optional)
+- duration_minutes, buffer_minutes, capacity (nullable)
 - status: draft | active | archived
+- locale (default "es")
+- translation_group (UUID)
 - auto_confirm (bool)
 - hero_image (ImageField)
-- meta_title, meta_description
-- unique_together: [workspace, slug]
+- unique_together: [workspace, slug, locale] and [workspace, locale, translation_group]
 
-### ServiceBlock
-- service (FK Service, cascade)
-- block_type: hero | text | gallery | highlights | booking_cta | faq | testimonials
-- content (JSONField)
-- image (ImageField)
-- order (int)
+**Removed in task 86c9d78n3**: `meta_title`, `meta_description`, `blocks` (ServiceBlock model dropped). SEO + presentation now live on the linked landing Page.

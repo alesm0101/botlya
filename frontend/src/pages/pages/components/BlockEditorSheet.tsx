@@ -98,6 +98,8 @@ function buildContent(type: BlockType, state: FormState): Record<string, unknown
           .filter(Boolean),
         ...linkFields,
       }
+    default:
+      return { ...linkFields }
   }
 }
 
