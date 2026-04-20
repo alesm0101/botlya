@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/popover'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
+import { userDisplayName, userInitials } from '@/lib/user'
 
 const WORKSPACE_COLORS = [
   'bg-indigo-500',
@@ -199,11 +200,8 @@ function UserMenu() {
     }
   }
 
-  const initial = (user?.first_name?.[0] || user?.username?.[0] || 'A').toUpperCase()
-  const displayName =
-    [user?.first_name, user?.last_name].filter(Boolean).join(' ') ||
-    user?.username ||
-    ''
+  const initial = userInitials(user)
+  const displayName = userDisplayName(user)
 
   return (
     <DropdownMenu>

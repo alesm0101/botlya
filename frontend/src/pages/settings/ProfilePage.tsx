@@ -5,7 +5,8 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { Globe, KeyRound, Monitor, Moon, Pencil, Sun } from 'lucide-react'
+import { Eye, EyeOff, Globe, KeyRound, Monitor, Moon, Pencil, Sun } from 'lucide-react'
+import { useUrlModal } from '@/hooks/useUrlModal'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -37,6 +38,7 @@ import {
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { useAuthStore } from '@/stores/auth'
 import { changePassword, updateMe, updateUiLocale } from '@/lib/auth'
+import { userDisplayName, userInitials } from '@/lib/user'
 
 const ALL_LOCALES = [
   { code: 'es', label: 'Español' },
@@ -55,11 +57,10 @@ export function ProfilePage() {
   const [uiLocale, setUiLocale] = useState(user?.ui_locale || i18n.language)
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'system')
   const [editOpen, setEditOpen] = useState(false)
-  const [passwordOpen, setPasswordOpen] = useState(false)
+  const passwordModal = useUrlModal('change-password')
 
-  const initial = (user?.first_name?.[0] || user?.username?.[0] || 'A').toUpperCase()
-  const displayName =
-    [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username || ''
+  const initial = userInitials(user)
+  const displayName = userDisplayName(user)
 
   return (
     <div>
@@ -93,8 +94,6 @@ export function ProfilePage() {
           </div>
         </Card>
 
-        <hr className="border-border" />
-
         {/* Security */}
         <Card className="gap-4 p-6">
           <h2 className="text-base font-semibold text-foreground">
@@ -116,7 +115,7 @@ export function ProfilePage() {
                 </p>
               </div>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setPasswordOpen(true)}>
+            <Button variant="outline" size="sm" onClick={passwordModal.openModal}>
               {t('profile.changePasswordBtn', { defaultValue: 'Change password' })}
             </Button>
           </div>
@@ -241,10 +240,10 @@ export function ProfilePage() {
         />
       )}
 
-      {passwordOpen && (
+      {passwordModal.open && (
         <ChangePasswordDialog
-          open={passwordOpen}
-          onClose={() => setPasswordOpen(false)}
+          open={passwordModal.open}
+          onClose={passwordModal.closeModal}
         />
       )}
     </div>
@@ -361,6 +360,9 @@ interface ChangePasswordDialogProps {
 function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
   const { t } = useTranslation()
   const [saving, setSaving] = useState(false)
+  const [showCurrent, setShowCurrent] = useState(false)
+  const [showNew, setShowNew] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
 
   const passwordSchema = z
     .object({
@@ -433,9 +435,26 @@ function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('profile.currentPassword', { defaultValue: 'Current password' })}</FormLabel>
-                  <FormControl>
-                    <Input {...field} type="password" autoComplete="current-password" />
-                  </FormControl>
+                  <div className="relative">
+                    <FormControl>
+                      <Input
+                        {...field}
+                        type={showCurrent ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        className="pr-10"
+                      />
+                    </FormControl>
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrent((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      aria-label={showCurrent
+                        ? t('profile.hidePassword', { defaultValue: 'Hide password' })
+                        : t('profile.showPassword', { defaultValue: 'Show password' })}
+                    >
+                      {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}
@@ -446,9 +465,26 @@ function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('profile.newPassword', { defaultValue: 'New password' })}</FormLabel>
-                  <FormControl>
-                    <Input {...field} type="password" autoComplete="new-password" />
-                  </FormControl>
+                  <div className="relative">
+                    <FormControl>
+                      <Input
+                        {...field}
+                        type={showNew ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        className="pr-10"
+                      />
+                    </FormControl>
+                    <button
+                      type="button"
+                      onClick={() => setShowNew((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      aria-label={showNew
+                        ? t('profile.hidePassword', { defaultValue: 'Hide password' })
+                        : t('profile.showPassword', { defaultValue: 'Show password' })}
+                    >
+                      {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}
@@ -459,9 +495,26 @@ function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('profile.confirmPassword', { defaultValue: 'Confirm password' })}</FormLabel>
-                  <FormControl>
-                    <Input {...field} type="password" autoComplete="new-password" />
-                  </FormControl>
+                  <div className="relative">
+                    <FormControl>
+                      <Input
+                        {...field}
+                        type={showConfirm ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        className="pr-10"
+                      />
+                    </FormControl>
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirm((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      aria-label={showConfirm
+                        ? t('profile.hidePassword', { defaultValue: 'Hide password' })
+                        : t('profile.showPassword', { defaultValue: 'Show password' })}
+                    >
+                      {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}

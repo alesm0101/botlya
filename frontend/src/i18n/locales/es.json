@@ -521,6 +521,8 @@
     "passwordChangeError": "No se pudo cambiar la contraseña",
     "passwordMismatch": "Las contraseñas no coinciden",
     "passwordTooShort": "Mínimo 8 caracteres",
+    "showPassword": "Mostrar contraseña",
+    "hidePassword": "Ocultar contraseña",
     "fieldRequired": "Requerido",
     "preferences": "Preferencias",
     "uiLanguage": "Idioma de la interfaz",

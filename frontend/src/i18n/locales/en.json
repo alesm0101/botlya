@@ -515,6 +515,8 @@
     "passwordChangeError": "Could not change password",
     "passwordMismatch": "Passwords do not match",
     "passwordTooShort": "Minimum 8 characters",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "fieldRequired": "Required",
     "preferences": "Preferences",
     "uiLanguage": "Interface language",
