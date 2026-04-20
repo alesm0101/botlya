@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { userDisplayName, userInitials } from '@/lib/user'
 import {
   Collapsible,
   CollapsibleContent,
@@ -164,11 +165,8 @@ export function MobileFullscreenMenu() {
     }
   }
 
-  const initial = (user?.first_name?.[0] || user?.username?.[0] || 'A').toUpperCase()
-  const displayName =
-    [user?.first_name, user?.last_name].filter(Boolean).join(' ') ||
-    user?.username ||
-    ''
+  const initial = userInitials(user)
+  const displayName = userDisplayName(user)
 
   return (
     <Sheet

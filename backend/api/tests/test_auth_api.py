@@ -143,6 +143,209 @@ class AuthAPITest(TestCase):
             self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
+class MePatchAPITest(TestCase):
+    def setUp(self):
+        axes_reset()
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="alice@example.com",
+            email="alice@example.com",
+            password="testpass123",
+            first_name="Alice",
+            last_name="Smith",
+        )
+
+    def _login(self):
+        self.client.force_login(self.user)
+
+    def test_me_patch_updates_first_and_last_name(self):
+        self._login()
+        res = self.client.patch(
+            "/api/auth/me/",
+            {"first_name": "Alicia", "last_name": "Jones"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Alicia")
+        self.assertEqual(self.user.last_name, "Jones")
+        self.assertEqual(res.json()["first_name"], "Alicia")
+        self.assertEqual(res.json()["last_name"], "Jones")
+
+    def test_me_patch_trims_whitespace(self):
+        self._login()
+        res = self.client.patch(
+            "/api/auth/me/",
+            {"first_name": "  Bob  "},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Bob")
+
+    def test_me_patch_ignores_unknown_fields(self):
+        self._login()
+        res = self.client.patch(
+            "/api/auth/me/",
+            {"first_name": "Kept", "role": "superadmin", "is_staff": True, "email": "new@x.com"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Kept")
+        self.assertEqual(self.user.email, "alice@example.com")
+        self.assertFalse(self.user.is_staff)
+
+    def test_me_patch_rejects_too_long(self):
+        self._login()
+        res = self.client.patch(
+            "/api/auth/me/",
+            {"first_name": "a" * 151},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("first_name", res.json())
+
+    def test_me_patch_rejects_anonymous(self):
+        res = self.client.patch(
+            "/api/auth/me/",
+            {"first_name": "Nobody"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_me_get_still_works(self):
+        self._login()
+        res = self.client.get("/api/auth/me/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.json()["first_name"], "Alice")
+
+
+class ChangePasswordAPITest(TestCase):
+    def setUp(self):
+        axes_reset()
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="bob@example.com",
+            email="bob@example.com",
+            password="CorrectHorseBatteryStaple1",
+        )
+
+    def _login(self):
+        self.client.force_login(self.user)
+
+    def test_change_password_success(self):
+        self._login()
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "CorrectHorseBatteryStaple1",
+                "new_password": "NewStrongPass-42!",
+                "confirm_password": "NewStrongPass-42!",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NewStrongPass-42!"))
+        self.assertFalse(self.user.check_password("CorrectHorseBatteryStaple1"))
+
+    def test_change_password_session_stays_valid(self):
+        self._login()
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "CorrectHorseBatteryStaple1",
+                "new_password": "NewStrongPass-42!",
+                "confirm_password": "NewStrongPass-42!",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        # Session should still be valid for authenticated endpoints.
+        me = self.client.get("/api/auth/me/")
+        self.assertEqual(me.status_code, status.HTTP_200_OK)
+
+    def test_change_password_wrong_current(self):
+        self._login()
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "WrongPassword9",
+                "new_password": "NewStrongPass-42!",
+                "confirm_password": "NewStrongPass-42!",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("current_password", res.json())
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("CorrectHorseBatteryStaple1"))
+
+    def test_change_password_mismatch_confirm(self):
+        self._login()
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "CorrectHorseBatteryStaple1",
+                "new_password": "NewStrongPass-42!",
+                "confirm_password": "Different-42!",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("confirm_password", res.json())
+
+    def test_change_password_too_short(self):
+        self._login()
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "CorrectHorseBatteryStaple1",
+                "new_password": "short",
+                "confirm_password": "short",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("new_password", res.json())
+
+    def test_change_password_same_as_current(self):
+        self._login()
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "CorrectHorseBatteryStaple1",
+                "new_password": "CorrectHorseBatteryStaple1",
+                "confirm_password": "CorrectHorseBatteryStaple1",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("new_password", res.json())
+
+    def test_change_password_missing_fields(self):
+        self._login()
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {"current_password": "CorrectHorseBatteryStaple1"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_change_password_rejects_anonymous(self):
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "x",
+                "new_password": "y",
+                "confirm_password": "y",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+
 class ForgotPasswordAPITest(TestCase):
     def setUp(self):
         self.client = APIClient()
