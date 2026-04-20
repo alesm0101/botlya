@@ -33,6 +33,17 @@ export interface ResetPasswordPayload {
   new_password: string
 }
 
+export interface UpdateMePayload {
+  first_name?: string
+  last_name?: string
+}
+
+export interface ChangePasswordPayload {
+  current_password: string
+  new_password: string
+  confirm_password: string
+}
+
 interface DetailResponse {
   detail: string
 }
@@ -70,6 +81,20 @@ export async function updateUiLocale(ui_locale: string): Promise<{ ui_locale: st
 
 export async function resetPassword(payload: ResetPasswordPayload): Promise<DetailResponse> {
   return apiFetch<DetailResponse>('/auth/reset-password/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function updateMe(payload: UpdateMePayload): Promise<AuthUser> {
+  return apiFetch<AuthUser>('/auth/me/', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function changePassword(payload: ChangePasswordPayload): Promise<DetailResponse> {
+  return apiFetch<DetailResponse>('/auth/change-password/', {
     method: 'POST',
     body: JSON.stringify(payload),
   })

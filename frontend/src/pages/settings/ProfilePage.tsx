@@ -1,8 +1,32 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/i18n'
-import { Globe, Moon, Sun, Monitor } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { toast } from 'sonner'
+import { Globe, KeyRound, Monitor, Moon, Pencil, Sun } from 'lucide-react'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -12,7 +36,7 @@ import {
 } from '@/components/ui/select'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { useAuthStore } from '@/stores/auth'
-import { updateUiLocale } from '@/lib/auth'
+import { changePassword, updateMe, updateUiLocale } from '@/lib/auth'
 
 const ALL_LOCALES = [
   { code: 'es', label: 'Español' },
@@ -26,10 +50,14 @@ const ALL_LOCALES = [
 export function ProfilePage() {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
+  const setUser = useAuthStore((s) => s.setUser)
 
   const [uiLocale, setUiLocale] = useState(user?.ui_locale || i18n.language)
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'system')
+  const [editOpen, setEditOpen] = useState(false)
+  const [passwordOpen, setPasswordOpen] = useState(false)
 
+  const initial = (user?.first_name?.[0] || user?.username?.[0] || 'A').toUpperCase()
   const displayName =
     [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username || ''
 
@@ -41,24 +69,56 @@ export function ProfilePage() {
           {t('profile.title', { defaultValue: 'Profile' })}
         </h1>
 
-        {/* User info */}
+        {/* Header band: avatar + name + email + role + Edit */}
+        <Card className="p-6">
+          <div className="flex items-center gap-4">
+            <Avatar className="h-16 w-16">
+              <AvatarFallback className="bg-indigo-500 text-xl font-semibold uppercase text-white">
+                {initial}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate text-lg font-semibold text-foreground">{displayName || '—'}</p>
+                {user?.role && (
+                  <Badge variant="outline" className="capitalize">{user.role}</Badge>
+                )}
+              </div>
+              <p className="truncate text-sm text-muted-foreground">{user?.email}</p>
+            </div>
+            <Button variant="outline" onClick={() => setEditOpen(true)}>
+              <Pencil className="h-4 w-4" />
+              {t('profile.edit', { defaultValue: 'Edit' })}
+            </Button>
+          </div>
+        </Card>
+
+        <hr className="border-border" />
+
+        {/* Security */}
         <Card className="gap-4 p-6">
           <h2 className="text-base font-semibold text-foreground">
-            {t('profile.account', { defaultValue: 'Account' })}
+            {t('profile.security', { defaultValue: 'Security' })}
           </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <p className="text-xs text-muted-foreground">{t('profile.name', { defaultValue: 'Name' })}</p>
-              <p className="text-sm font-medium text-foreground">{displayName}</p>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-500">
+                <KeyRound className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  {t('profile.changePassword', { defaultValue: 'Password' })}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t('profile.changePasswordHint', {
+                    defaultValue: 'Change your password without leaving the dashboard.',
+                  })}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs text-muted-foreground">{t('profile.email', { defaultValue: 'Email' })}</p>
-              <p className="text-sm font-medium text-foreground">{user?.email}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">{t('profile.role', { defaultValue: 'Role' })}</p>
-              <p className="text-sm font-medium text-foreground capitalize">{user?.role}</p>
-            </div>
+            <Button variant="outline" size="sm" onClick={() => setPasswordOpen(true)}>
+              {t('profile.changePasswordBtn', { defaultValue: 'Change password' })}
+            </Button>
           </div>
         </Card>
 
@@ -86,6 +146,7 @@ export function ProfilePage() {
               <Select
                 value={uiLocale}
                 onValueChange={async (val) => {
+                  if (!val) return
                   setUiLocale(val)
                   i18n.changeLanguage(val)
                   localStorage.setItem('ui_locale', val)
@@ -130,6 +191,7 @@ export function ProfilePage() {
               <Select
                 value={theme}
                 onValueChange={(val) => {
+                  if (!val) return
                   setTheme(val)
                   localStorage.setItem('theme', val)
                   const root = document.documentElement
@@ -165,6 +227,258 @@ export function ProfilePage() {
           </div>
         </Card>
       </div>
+
+      {editOpen && user && (
+        <EditNameDialog
+          open={editOpen}
+          onClose={() => setEditOpen(false)}
+          firstName={user.first_name}
+          lastName={user.last_name}
+          onSaved={(updated) => {
+            setUser(updated)
+            setEditOpen(false)
+          }}
+        />
+      )}
+
+      {passwordOpen && (
+        <ChangePasswordDialog
+          open={passwordOpen}
+          onClose={() => setPasswordOpen(false)}
+        />
+      )}
     </div>
+  )
+}
+
+// ----- Edit name dialog -----
+
+const nameSchema = z.object({
+  first_name: z.string().max(150),
+  last_name: z.string().max(150),
+})
+
+type NameFormValues = z.infer<typeof nameSchema>
+
+interface EditNameDialogProps {
+  open: boolean
+  onClose: () => void
+  firstName: string
+  lastName: string
+  onSaved: (user: import('@/lib/auth').AuthUser) => void
+}
+
+function EditNameDialog({ open, onClose, firstName, lastName, onSaved }: EditNameDialogProps) {
+  const { t } = useTranslation()
+  const [saving, setSaving] = useState(false)
+
+  const form = useForm<NameFormValues>({
+    resolver: zodResolver(nameSchema),
+    defaultValues: { first_name: firstName, last_name: lastName },
+  })
+
+  const onSubmit = async (data: NameFormValues) => {
+    setSaving(true)
+    try {
+      const updated = await updateMe(data)
+      toast.success(t('profile.accountSaved', { defaultValue: 'Profile saved' }))
+      onSaved(updated)
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string; first_name?: string; last_name?: string }
+      if (apiError.first_name) {
+        form.setError('first_name', { message: apiError.first_name })
+      }
+      if (apiError.last_name) {
+        form.setError('last_name', { message: apiError.last_name })
+      }
+      toast.error(apiError.detail ?? t('profile.accountSaveError', { defaultValue: 'Could not save profile' }))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t('profile.accountInfo', { defaultValue: 'Account info' })}</DialogTitle>
+          <DialogDescription>
+            {t('profile.accountInfoHint', { defaultValue: 'Edit your first and last name.' })}
+          </DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+            <FormField
+              control={form.control}
+              name="first_name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('profile.firstName', { defaultValue: 'First name' })}</FormLabel>
+                  <FormControl>
+                    <Input {...field} maxLength={150} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="last_name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('profile.lastName', { defaultValue: 'Last name' })}</FormLabel>
+                  <FormControl>
+                    <Input {...field} maxLength={150} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+                {t('profile.accountCancel', { defaultValue: 'Cancel' })}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving
+                  ? t('profile.accountSaving', { defaultValue: 'Saving…' })
+                  : t('profile.accountSave', { defaultValue: 'Save' })}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ----- Change password dialog -----
+
+interface ChangePasswordDialogProps {
+  open: boolean
+  onClose: () => void
+}
+
+function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
+  const { t } = useTranslation()
+  const [saving, setSaving] = useState(false)
+
+  const passwordSchema = z
+    .object({
+      current_password: z.string().min(1, t('profile.fieldRequired', { defaultValue: 'Required' })),
+      new_password: z.string().min(8, t('profile.passwordTooShort', { defaultValue: 'Minimum 8 characters' })),
+      confirm_password: z.string().min(1, t('profile.fieldRequired', { defaultValue: 'Required' })),
+    })
+    .refine((data) => data.new_password === data.confirm_password, {
+      message: t('profile.passwordMismatch', { defaultValue: 'Passwords do not match' }),
+      path: ['confirm_password'],
+    })
+
+  type PasswordFormValues = z.infer<typeof passwordSchema>
+
+  const form = useForm<PasswordFormValues>({
+    resolver: zodResolver(passwordSchema),
+    defaultValues: { current_password: '', new_password: '', confirm_password: '' },
+  })
+
+  const onSubmit = async (data: PasswordFormValues) => {
+    setSaving(true)
+    try {
+      await changePassword(data)
+      toast.success(t('profile.passwordChanged', { defaultValue: 'Password changed' }))
+      form.reset()
+      onClose()
+    } catch (err: unknown) {
+      const apiError = err as {
+        detail?: string
+        current_password?: string
+        new_password?: string | string[]
+        confirm_password?: string
+      }
+      if (apiError.current_password) {
+        form.setError('current_password', { message: apiError.current_password })
+      }
+      if (apiError.new_password) {
+        const msg = Array.isArray(apiError.new_password)
+          ? apiError.new_password.join(' ')
+          : apiError.new_password
+        form.setError('new_password', { message: msg })
+      }
+      if (apiError.confirm_password) {
+        form.setError('confirm_password', { message: apiError.confirm_password })
+      }
+      if (!apiError.current_password && !apiError.new_password && !apiError.confirm_password) {
+        toast.error(apiError.detail ?? t('profile.passwordChangeError', { defaultValue: 'Could not change password' }))
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t('profile.changePassword', { defaultValue: 'Change password' })}</DialogTitle>
+          <DialogDescription>
+            {t('profile.changePasswordHint', {
+              defaultValue: 'Change your password without leaving the dashboard.',
+            })}
+          </DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+            <FormField
+              control={form.control}
+              name="current_password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('profile.currentPassword', { defaultValue: 'Current password' })}</FormLabel>
+                  <FormControl>
+                    <Input {...field} type="password" autoComplete="current-password" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="new_password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('profile.newPassword', { defaultValue: 'New password' })}</FormLabel>
+                  <FormControl>
+                    <Input {...field} type="password" autoComplete="new-password" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="confirm_password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('profile.confirmPassword', { defaultValue: 'Confirm password' })}</FormLabel>
+                  <FormControl>
+                    <Input {...field} type="password" autoComplete="new-password" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+                {t('profile.accountCancel', { defaultValue: 'Cancel' })}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving
+                  ? t('profile.accountSaving', { defaultValue: 'Saving…' })
+                  : t('profile.changePasswordBtn', { defaultValue: 'Change password' })}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
   )
 }

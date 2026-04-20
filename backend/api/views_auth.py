@@ -1,7 +1,7 @@
 import logging
 
 from axes.handlers.proxy import AxesProxyHandler
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -18,6 +18,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from accounts.models import User
+
+ME_EDITABLE_FIELDS = ("first_name", "last_name")
+ME_MAX_NAME_LENGTH = 150
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +142,10 @@ def logout_view(request):
 
 @extend_schema(
     tags=["Auth"],
+    request=inline_serializer("MePatchRequest", fields={
+        "first_name": serializers.CharField(required=False, max_length=ME_MAX_NAME_LENGTH, allow_blank=True),
+        "last_name": serializers.CharField(required=False, max_length=ME_MAX_NAME_LENGTH, allow_blank=True),
+    }),
     responses={
         200: inline_serializer("MeResponse", fields={
             "id": serializers.IntegerField(),
@@ -154,12 +161,36 @@ def logout_view(request):
             "workspace_slug": serializers.CharField(allow_null=True),
             "ui_locale": serializers.CharField(allow_null=True),
         }),
+        400: OpenApiResponse(description="Validation error"),
         403: OpenApiResponse(description="Not authenticated"),
     },
 )
-@api_view(["GET"])
+@api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated])
 def me_view(request):
+    if request.method == "PATCH":
+        errors = {}
+        updates = {}
+        for field in ME_EDITABLE_FIELDS:
+            if field not in request.data:
+                continue
+            value = request.data.get(field)
+            if value is None:
+                value = ""
+            if not isinstance(value, str):
+                errors[field] = "This field must be a string."
+                continue
+            value = value.strip()
+            if len(value) > ME_MAX_NAME_LENGTH:
+                errors[field] = f"Max length is {ME_MAX_NAME_LENGTH} characters."
+                continue
+            updates[field] = value
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+        if updates:
+            for field, value in updates.items():
+                setattr(request.user, field, value)
+            request.user.save(update_fields=list(updates.keys()))
     return Response(_user_payload(request.user))
 
 
@@ -245,6 +276,70 @@ def forgot_password_view(request):
         pass
 
     return Response({"detail": "If an account with that email exists, a reset link has been sent."})
+
+
+@extend_schema(
+    tags=["Auth"],
+    request=inline_serializer("ChangePasswordRequest", fields={
+        "current_password": serializers.CharField(),
+        "new_password": serializers.CharField(),
+        "confirm_password": serializers.CharField(),
+    }),
+    responses={
+        200: inline_serializer("ChangePasswordResponse", fields={
+            "detail": serializers.CharField(),
+        }),
+        400: OpenApiResponse(description="Validation error"),
+        403: OpenApiResponse(description="Not authenticated"),
+    },
+)
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def change_password_view(request):
+    current = request.data.get("current_password", "")
+    new = request.data.get("new_password", "")
+    confirm = request.data.get("confirm_password", "")
+
+    errors = {}
+    if not current:
+        errors["current_password"] = "This field is required."
+    if not new:
+        errors["new_password"] = "This field is required."
+    if not confirm:
+        errors["confirm_password"] = "This field is required."
+    if errors:
+        return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
+    if new != confirm:
+        return Response(
+            {"confirm_password": "Passwords do not match."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not request.user.check_password(current):
+        return Response(
+            {"current_password": "Current password is incorrect."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if new == current:
+        return Response(
+            {"new_password": "New password must differ from current password."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        validate_password(new, request.user)
+    except DjangoValidationError as e:
+        return Response(
+            {"new_password": list(e.messages)},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    request.user.set_password(new)
+    request.user.save()
+    update_session_auth_hash(request, request.user)
+    return Response({"detail": "Password changed."})
 
 
 @extend_schema(

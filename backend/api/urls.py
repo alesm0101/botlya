@@ -127,6 +127,7 @@ path("auth/logout/", auth_views.logout_view, name="auth-logout"),
     path("auth/csrf/", auth_views.csrf_view, name="auth-csrf"),
     path("auth/forgot-password/", auth_views.forgot_password_view, name="auth-forgot-password"),
     path("auth/reset-password/", auth_views.reset_password_view, name="auth-reset-password"),
+    path("auth/change-password/", auth_views.change_password_view, name="auth-change-password"),
     # Schema & Docs
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
