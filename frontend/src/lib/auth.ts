@@ -15,6 +15,7 @@ export interface AuthUser {
   workspace_name: string | null
   workspace_slug: string | null
   ui_locale: string | null
+  has_password: boolean
 }
 
 export interface LoginPayload {
@@ -39,7 +40,8 @@ export interface UpdateMePayload {
 }
 
 export interface ChangePasswordPayload {
-  current_password: string
+  /** Required when the user already has a password. Omitted for social-only users setting one for the first time. */
+  current_password?: string
   new_password: string
   confirm_password: string
 }

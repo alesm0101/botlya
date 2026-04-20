@@ -346,6 +346,115 @@ class ChangePasswordAPITest(TestCase):
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
 
+class SetPasswordForSocialUserAPITest(TestCase):
+    """Users who signed up via social login (Google, etc.) have no usable
+    password — they can SET one without providing a current_password."""
+
+    def setUp(self):
+        axes_reset()
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="social@example.com",
+            email="social@example.com",
+        )
+        self.user.set_unusable_password()
+        self.user.save()
+
+    def _login(self):
+        self.client.force_login(self.user)
+
+    def test_me_reports_has_password_false_for_social_user(self):
+        self._login()
+        res = self.client.get("/api/auth/me/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertFalse(res.json()["has_password"])
+
+    def test_me_reports_has_password_true_for_normal_user(self):
+        other = User.objects.create_user(
+            username="normal@example.com",
+            email="normal@example.com",
+            password="SomeValidPass-1",
+        )
+        self.client.force_login(other)
+        res = self.client.get("/api/auth/me/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(res.json()["has_password"])
+
+    def test_social_user_can_set_password_without_current(self):
+        self._login()
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "new_password": "NewStrongPass-42!",
+                "confirm_password": "NewStrongPass-42!",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.has_usable_password())
+        self.assertTrue(self.user.check_password("NewStrongPass-42!"))
+
+    def test_social_user_set_password_ignores_current_if_sent(self):
+        """If the client mistakenly sends current_password for a social user,
+        it's ignored and the password is set without verification."""
+        self._login()
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "whatever",
+                "new_password": "NewStrongPass-42!",
+                "confirm_password": "NewStrongPass-42!",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_social_user_still_needs_matching_confirm(self):
+        self._login()
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "new_password": "NewStrongPass-42!",
+                "confirm_password": "Different-42!",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("confirm_password", res.json())
+
+    def test_social_user_still_needs_strong_password(self):
+        self._login()
+        res = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "new_password": "short",
+                "confirm_password": "short",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("new_password", res.json())
+
+    def test_after_setting_password_user_can_login_with_it(self):
+        self._login()
+        self.client.post(
+            "/api/auth/change-password/",
+            {
+                "new_password": "NewStrongPass-42!",
+                "confirm_password": "NewStrongPass-42!",
+            },
+            format="json",
+        )
+        self.client.logout()
+        res = self.client.post(
+            "/api/auth/login/",
+            {"email": "social@example.com", "password": "NewStrongPass-42!"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+
 class ForgotPasswordAPITest(TestCase):
     def setUp(self):
         self.client = APIClient()

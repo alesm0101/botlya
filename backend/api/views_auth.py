@@ -54,6 +54,7 @@ def _user_payload(user):
         "workspace_name": workspace.name if workspace else None,
         "workspace_slug": workspace.slug if workspace else None,
         "ui_locale": user.ui_locale or None,
+        "has_password": user.has_usable_password(),
     }
 
 
@@ -86,6 +87,7 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "workspace_name": serializers.CharField(allow_null=True),
             "workspace_slug": serializers.CharField(allow_null=True),
             "ui_locale": serializers.CharField(allow_null=True),
+            "has_password": serializers.BooleanField(),
         }),
         400: OpenApiResponse(description="Missing fields"),
         401: OpenApiResponse(description="Invalid credentials"),
@@ -160,6 +162,7 @@ def logout_view(request):
             "workspace_name": serializers.CharField(allow_null=True),
             "workspace_slug": serializers.CharField(allow_null=True),
             "ui_locale": serializers.CharField(allow_null=True),
+            "has_password": serializers.BooleanField(),
         }),
         400: OpenApiResponse(description="Validation error"),
         403: OpenApiResponse(description="Not authenticated"),
@@ -296,12 +299,13 @@ def forgot_password_view(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def change_password_view(request):
+    has_password = request.user.has_usable_password()
     current = request.data.get("current_password", "")
     new = request.data.get("new_password", "")
     confirm = request.data.get("confirm_password", "")
 
     errors = {}
-    if not current:
+    if has_password and not current:
         errors["current_password"] = "This field is required."
     if not new:
         errors["new_password"] = "This field is required."
@@ -316,17 +320,17 @@ def change_password_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if not request.user.check_password(current):
-        return Response(
-            {"current_password": "Current password is incorrect."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    if new == current:
-        return Response(
-            {"new_password": "New password must differ from current password."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+    if has_password:
+        if not request.user.check_password(current):
+            return Response(
+                {"current_password": "Current password is incorrect."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if new == current:
+            return Response(
+                {"new_password": "New password must differ from current password."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
     try:
         validate_password(new, request.user)
@@ -339,7 +343,7 @@ def change_password_view(request):
     request.user.set_password(new)
     request.user.save()
     update_session_auth_hash(request, request.user)
-    return Response({"detail": "Password changed."})
+    return Response({"detail": "Password set." if not has_password else "Password changed."})
 
 
 @extend_schema(

@@ -109,14 +109,20 @@ export function ProfilePage() {
                   {t('profile.changePassword', { defaultValue: 'Password' })}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {t('profile.changePasswordHint', {
-                    defaultValue: 'Change your password without leaving the dashboard.',
-                  })}
+                  {user?.has_password === false
+                    ? t('profile.setPasswordHint', {
+                        defaultValue: 'Set a password so you can log in with email + password (in addition to Google).',
+                      })
+                    : t('profile.changePasswordHint', {
+                        defaultValue: 'Change your password without leaving the dashboard.',
+                      })}
                 </p>
               </div>
             </div>
             <Button variant="outline" size="sm" onClick={passwordModal.openModal}>
-              {t('profile.changePasswordBtn', { defaultValue: 'Change password' })}
+              {user?.has_password === false
+                ? t('profile.setPasswordBtn', { defaultValue: 'Set password' })
+                : t('profile.changePasswordBtn', { defaultValue: 'Change password' })}
             </Button>
           </div>
         </Card>
@@ -244,6 +250,7 @@ export function ProfilePage() {
         <ChangePasswordDialog
           open={passwordModal.open}
           onClose={passwordModal.closeModal}
+          hasPassword={user?.has_password !== false}
         />
       )}
     </div>
@@ -355,9 +362,11 @@ function EditNameDialog({ open, onClose, firstName, lastName, onSaved }: EditNam
 interface ChangePasswordDialogProps {
   open: boolean
   onClose: () => void
+  /** True when the user already has a usable password (needs current). False for social-only users setting one for the first time. */
+  hasPassword: boolean
 }
 
-function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
+function ChangePasswordDialog({ open, onClose, hasPassword }: ChangePasswordDialogProps) {
   const { t } = useTranslation()
   const [saving, setSaving] = useState(false)
   const [showCurrent, setShowCurrent] = useState(false)
@@ -366,7 +375,9 @@ function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
 
   const passwordSchema = z
     .object({
-      current_password: z.string().min(1, t('profile.fieldRequired', { defaultValue: 'Required' })),
+      current_password: hasPassword
+        ? z.string().min(1, t('profile.fieldRequired', { defaultValue: 'Required' }))
+        : z.string().optional(),
       new_password: z.string().min(8, t('profile.passwordTooShort', { defaultValue: 'Minimum 8 characters' })),
       confirm_password: z.string().min(1, t('profile.fieldRequired', { defaultValue: 'Required' })),
     })
@@ -385,8 +396,15 @@ function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
   const onSubmit = async (data: PasswordFormValues) => {
     setSaving(true)
     try {
-      await changePassword(data)
-      toast.success(t('profile.passwordChanged', { defaultValue: 'Password changed' }))
+      const payload = hasPassword
+        ? data
+        : { new_password: data.new_password, confirm_password: data.confirm_password }
+      await changePassword(payload)
+      toast.success(
+        hasPassword
+          ? t('profile.passwordChanged', { defaultValue: 'Password changed' })
+          : t('profile.passwordSet', { defaultValue: 'Password set' }),
+      )
       form.reset()
       onClose()
     } catch (err: unknown) {
@@ -420,45 +438,55 @@ function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t('profile.changePassword', { defaultValue: 'Change password' })}</DialogTitle>
+          <DialogTitle>
+            {hasPassword
+              ? t('profile.changePassword', { defaultValue: 'Change password' })
+              : t('profile.setPassword', { defaultValue: 'Set password' })}
+          </DialogTitle>
           <DialogDescription>
-            {t('profile.changePasswordHint', {
-              defaultValue: 'Change your password without leaving the dashboard.',
-            })}
+            {hasPassword
+              ? t('profile.changePasswordHint', {
+                  defaultValue: 'Change your password without leaving the dashboard.',
+                })
+              : t('profile.setPasswordHint', {
+                  defaultValue: 'Set a password so you can log in with email + password (in addition to Google).',
+                })}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
-            <FormField
-              control={form.control}
-              name="current_password"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('profile.currentPassword', { defaultValue: 'Current password' })}</FormLabel>
-                  <div className="relative">
-                    <FormControl>
-                      <Input
-                        {...field}
-                        type={showCurrent ? 'text' : 'password'}
-                        autoComplete="current-password"
-                        className="pr-10"
-                      />
-                    </FormControl>
-                    <button
-                      type="button"
-                      onClick={() => setShowCurrent((v) => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                      aria-label={showCurrent
-                        ? t('profile.hidePassword', { defaultValue: 'Hide password' })
-                        : t('profile.showPassword', { defaultValue: 'Show password' })}
-                    >
-                      {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            {hasPassword && (
+              <FormField
+                control={form.control}
+                name="current_password"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('profile.currentPassword', { defaultValue: 'Current password' })}</FormLabel>
+                    <div className="relative">
+                      <FormControl>
+                        <Input
+                          {...field}
+                          type={showCurrent ? 'text' : 'password'}
+                          autoComplete="current-password"
+                          className="pr-10"
+                        />
+                      </FormControl>
+                      <button
+                        type="button"
+                        onClick={() => setShowCurrent((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        aria-label={showCurrent
+                          ? t('profile.hidePassword', { defaultValue: 'Hide password' })
+                          : t('profile.showPassword', { defaultValue: 'Show password' })}
+                      >
+                        {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
             <FormField
               control={form.control}
               name="new_password"
@@ -526,7 +554,9 @@ function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
               <Button type="submit" disabled={saving}>
                 {saving
                   ? t('profile.accountSaving', { defaultValue: 'Saving…' })
-                  : t('profile.changePasswordBtn', { defaultValue: 'Change password' })}
+                  : hasPassword
+                    ? t('profile.changePasswordBtn', { defaultValue: 'Change password' })
+                    : t('profile.setPasswordBtn', { defaultValue: 'Set password' })}
               </Button>
             </DialogFooter>
           </form>
