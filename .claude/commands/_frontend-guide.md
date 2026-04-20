@@ -172,6 +172,21 @@
 - **NUNCA** confiar en `h-auto` por defecto cuando se necesita scroll interno. Si el contenedor debe tener altura fija y scrollear su contenido, usar `!h-[XX]` (importante) o garantizar que el padre tenga layout flex con `min-h-0` en los hijos scrollables.
 - Para scroll interno dentro de un flex container, los hijos scrollables necesitan `flex-1 min-h-0 overflow-y-auto`. Sin `min-h-0` el flex item no puede ser más chico que su contenido y el scroll no funciona.
 
+### URL-driven modals
+
+- **Form/edit modals** (el contenido importa, puede ser deep-linkable o bookmarkable) DEBEN usar `useUrlModal(key)` de `frontend/src/hooks/useUrlModal.ts`. La clave `modal=<key>` y opcionalmente `modal_id=<id>` controlan el abierto/cerrado.
+  ```tsx
+  const modal = useUrlModal('edit-profile-name')
+  <Button onClick={() => modal.openModal()}>Edit</Button>
+  <Dialog open={modal.open} onOpenChange={(v) => !v && modal.closeModal()}>...</Dialog>
+  // Para modales por entidad:
+  modal.openModal({ modalId: item.id })
+  const id = modal.modalId  // string | null
+  ```
+- **Confirm-style modals** (delete, discard-edit, toggle-status, translate-failed, slug-warning) se quedan en `useState` local. Los confirms son decisiones transitorias, no vale la pena URL-drivearlos y abrirlos via URL directa sería sorpresa/confuso para el usuario.
+- Convención: solo UN modal abierto a la vez (el hook pisa la key previa).
+- Si hay que cambiar el URL-key de una modal ya migrada, revisar callers externos que hagan navegación directa (ej: el lápiz de PagesTreeRow que navega a `/pages/:id?modal=edit-page-metadata`).
+
 ### Cursor en elementos clickeables
 
 - TODO elemento clickeable DEBE mostrar `cursor: pointer` al hacer hover — botones, links, items de menú/dropdown, switches, checkboxes, tabs, breadcrumbs, cards que navegan, filas de tablas clickeables, etc.

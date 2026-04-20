@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useUrlModal } from '@/hooks/useUrlModal'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -28,12 +29,11 @@ export function PageEditorPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { id } = useParams<{ id?: string }>()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
   const isNew = !id
   const pageId = id ? Number(id) : null
   const initialParentId = isNew ? Number(searchParams.get('parent')) || null : null
   const newLocale = isNew ? searchParams.get('locale') : null
-  const editParam = searchParams.get('edit') === '1'
 
   const user = useAuthStore((s) => s.user)
   const editAllowed = canEdit(user)
@@ -46,22 +46,12 @@ export function PageEditorPage() {
   const [loading, setLoading] = useState(!isNew)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [editDialogOpen, setEditDialogOpen] = useState(isNew || editParam)
+  const editMetadataModal = useUrlModal('edit-page-metadata')
+  // The metadata dialog is always open for new pages (it IS the creation form),
+  // or when ?modal=edit-page-metadata is present on an existing page.
+  const editDialogOpen = isNew || editMetadataModal.open
   const [formDirty, setFormDirty] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
-
-  // Open edit dialog when ?edit=1 appears (e.g. pencil click in tree).
-  // Clear the param immediately so a refresh doesn't re-open.
-  useEffect(() => {
-    if (editParam) {
-      setEditDialogOpen(true)
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev)
-        next.delete('edit')
-        return next
-      }, { replace: true })
-    }
-  }, [editParam, setSearchParams])
 
   useEffect(() => {
     if (isNew) {
@@ -147,7 +137,7 @@ export function PageEditorPage() {
         setPage(updated)
         upsertPage(updated)
         toast.success(t('pages.toasts.saved'))
-        setEditDialogOpen(false)
+        editMetadataModal.closeModal()
         setFormDirty(false)
       }
     } catch (err: unknown) {
@@ -164,14 +154,14 @@ export function PageEditorPage() {
     if (formDirty) {
       setConfirmDiscard(true)
     } else {
-      setEditDialogOpen(false)
+      editMetadataModal.closeModal()
       if (isNew) navigate('/pages')
     }
   }
 
   const handleConfirmDiscard = () => {
     setConfirmDiscard(false)
-    setEditDialogOpen(false)
+    editMetadataModal.closeModal()
     setFormDirty(false)
     if (isNew) navigate('/pages')
   }
@@ -226,7 +216,7 @@ export function PageEditorPage() {
           <PagePreview
             page={page}
             canEdit={editAllowed}
-            onEdit={() => setEditDialogOpen(true)}
+            onEdit={() => editMetadataModal.openModal()}
           />
 
           {/* Blocks editor (each block opens its own modal) */}

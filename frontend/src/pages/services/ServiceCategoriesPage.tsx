@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -18,6 +18,8 @@ import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { canEdit } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { useUrlModal } from '@/hooks/useUrlModal'
+import { slugifyPreview } from '@/lib/page-tree'
 import {
   createServiceCategory,
   deleteServiceCategory,
@@ -34,13 +36,19 @@ export function ServiceCategoriesPage() {
 
   const [categories, setCategories] = useState<ServiceCategory[]>([])
   const [loading, setLoading] = useState(true)
-  const [editingCat, setEditingCat] = useState<ServiceCategory | null>(null)
   const [editName, setEditName] = useState('')
   const [editSlug, setEditSlug] = useState('')
   const [pendingDelete, setPendingDelete] = useState<ServiceCategory | null>(null)
   const [saving, setSaving] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState('')
+  const [newSlug, setNewSlug] = useState('')
+
+  const createModal = useUrlModal('new-service-category')
+  const editModal = useUrlModal('edit-service-category')
+  const editingCat =
+    editModal.open && editModal.modalId
+      ? categories.find((c) => String(c.id) === editModal.modalId) ?? null
+      : null
 
   useEffect(() => {
     let cancelled = false
@@ -52,14 +60,25 @@ export function ServiceCategoriesPage() {
     return () => { cancelled = true }
   }, [activeWorkspaceId, t])
 
+  // Seed edit inputs when the edit modal opens targeting a specific category.
+  useEffect(() => {
+    if (editingCat) {
+      setEditName(editingCat.name)
+      setEditSlug(editingCat.slug)
+    }
+  }, [editingCat?.id])
+
   const handleCreate = async () => {
     if (!newName.trim()) return
     setSaving(true)
     try {
-      const cat = await createServiceCategory(newName.trim())
+      const payload: { name: string; slug?: string } = { name: newName.trim() }
+      if (newSlug.trim()) payload.slug = newSlug.trim()
+      const cat = await createServiceCategory(payload)
       setCategories((prev) => [...prev, cat])
-      setCreateOpen(false)
+      createModal.closeModal()
       setNewName('')
+      setNewSlug('')
       toast.success(t('services.categories.toasts.created', { defaultValue: 'Category created' }))
     } catch {
       toast.error(t('services.categories.errors.create', { defaultValue: 'Could not create category' }))
@@ -76,7 +95,7 @@ export function ServiceCategoriesPage() {
       if (editSlug.trim() && editSlug !== editingCat.slug) data.slug = editSlug.trim()
       const updated = await updateServiceCategory(editingCat.id, data)
       setCategories((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
-      setEditingCat(null)
+      editModal.closeModal()
       toast.success(t('services.categories.toasts.saved', { defaultValue: 'Category saved' }))
     } catch {
       toast.error(t('services.categories.errors.save', { defaultValue: 'Could not save category' }))
@@ -109,7 +128,7 @@ export function ServiceCategoriesPage() {
             {t('services.categories.title', { defaultValue: 'Service Categories' })}
           </h1>
           {editAllowed && (
-            <Button onClick={() => setCreateOpen(true)}>
+            <Button onClick={() => createModal.openModal()}>
               <Plus className="h-4 w-4" />
               {t('services.categories.new', { defaultValue: 'New category' })}
             </Button>
@@ -142,7 +161,7 @@ export function ServiceCategoriesPage() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => { setEditingCat(cat); setEditName(cat.name); setEditSlug(cat.slug) }}
+                      onClick={() => editModal.openModal({ modalId: cat.id })}
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
@@ -162,19 +181,44 @@ export function ServiceCategoriesPage() {
       </div>
 
       {/* Create dialog */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog open={createModal.open} onOpenChange={(v) => !v && createModal.closeModal()}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>{t('services.categories.new', { defaultValue: 'New category' })}</DialogTitle>
           </DialogHeader>
-          <Input
-            placeholder={t('services.fields.categoryName', { defaultValue: 'Category name' })}
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
-          />
+          <div className="flex flex-col gap-3">
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">{t('services.fields.name')}</p>
+              <Input
+                placeholder={t('services.fields.categoryName', { defaultValue: 'Category name' })}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+              />
+            </div>
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">Slug</p>
+              <div className="flex gap-2">
+                <Input
+                  value={newSlug}
+                  onChange={(e) => setNewSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                  placeholder={slugifyPreview(newName) || 'auto'}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setNewSlug(slugifyPreview(newName))}
+                  disabled={!newName.trim()}
+                  aria-label={t('services.categories.generateSlug', { defaultValue: 'Generate slug from name' })}
+                >
+                  <Wand2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={saving}>
+            <Button variant="outline" onClick={createModal.closeModal} disabled={saving}>
               {t('blocks.cancel', { defaultValue: 'Cancel' })}
             </Button>
             <Button onClick={handleCreate} disabled={saving || !newName.trim()}>
@@ -185,7 +229,7 @@ export function ServiceCategoriesPage() {
       </Dialog>
 
       {/* Edit dialog */}
-      <Dialog open={!!editingCat} onOpenChange={() => setEditingCat(null)}>
+      <Dialog open={editModal.open && !!editingCat} onOpenChange={(v) => !v && editModal.closeModal()}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>{t('services.categories.edit', { defaultValue: 'Edit category' })}</DialogTitle>
@@ -201,14 +245,26 @@ export function ServiceCategoriesPage() {
             </div>
             <div>
               <p className="mb-1 text-xs font-medium text-muted-foreground">Slug</p>
-              <Input
-                value={editSlug}
-                onChange={(e) => setEditSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-              />
+              <div className="flex gap-2">
+                <Input
+                  value={editSlug}
+                  onChange={(e) => setEditSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setEditSlug(slugifyPreview(editName))}
+                  disabled={!editName.trim()}
+                  aria-label={t('services.categories.generateSlug', { defaultValue: 'Generate slug from name' })}
+                >
+                  <Wand2 className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingCat(null)} disabled={saving}>
+            <Button variant="outline" onClick={editModal.closeModal} disabled={saving}>
               {t('blocks.cancel', { defaultValue: 'Cancel' })}
             </Button>
             <Button onClick={handleUpdate} disabled={saving || !editName.trim()}>

@@ -156,7 +156,7 @@ export function PageTreeRow({
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={() => navigate(`/pages/${page.id}?edit=1`)}
+          onClick={() => navigate(`/pages/${page.id}?modal=edit-page-metadata`)}
           aria-label={t('pages.tree.edit')}
         >
           <Pencil className="h-4 w-4 text-muted-foreground" />
