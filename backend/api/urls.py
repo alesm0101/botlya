@@ -117,6 +117,33 @@ urlpatterns = [
         public_views.public_service_translations,
         name="public-service-translations",
     ),
+    # Public Pages (with locale)
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/<slug:locale>/pages/",
+        public_views.public_pages_list,
+        name="public-pages-list-locale",
+    ),
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/<slug:locale>/pages/<slug:slug>/",
+        public_views.public_page_detail,
+        name="public-page-detail-locale",
+    ),
+    # Public Pages (without locale — defaults to workspace default_locale)
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/pages/",
+        public_views.public_pages_list,
+        name="public-pages-list",
+    ),
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/pages/<slug:slug>/",
+        public_views.public_page_detail,
+        name="public-page-detail",
+    ),
+    path(
+        "public/<slug:tenant_slug>/<slug:workspace_slug>/pages/<slug:slug>/translations/",
+        public_views.public_page_translations,
+        name="public-page-translations",
+    ),
     # Dashboard
     path("dashboard/stats/", dashboard_views.dashboard_stats_view, name="dashboard-stats"),
     # Auth

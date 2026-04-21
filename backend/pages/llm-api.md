@@ -1,6 +1,6 @@
 # Pages API Reference
 
-> Last updated: 2026-04-17
+> Last updated: 2026-04-21
 
 ## Pages
 
@@ -103,3 +103,29 @@
 - Response 204: No content
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
 - Response 404: `{"detail": "Not found."}`
+
+---
+
+## Public Endpoints
+
+Public responses never expose internal ids. Navigation is by slug only. FK references are emitted as `*_slug`. Service-type pages are NOT returned — fetch the service via `/services/<slug>/` instead; its `service_detail` blocks materialize the linked service inline.
+
+### GET /api/public/:tenant_slug/:workspace_slug/[:locale/]pages/
+- Auth: none (AllowAny)
+- Returns only active pages with `type="page"` (service-type landings are excluded).
+- Response 200: `[{type, title, slug, subtitle, short_description, locale, parent_slug}]`
+- If `:locale` is omitted, falls back to workspace `default_locale`.
+
+### GET /api/public/:tenant_slug/:workspace_slug/[:locale/]pages/:slug/
+- Auth: none (AllowAny)
+- Returns only active pages with `type="page"`.
+- Response 200: `{type, title, slug, subtitle, description, short_description, locale, meta_title, meta_description, parent_slug, linked_service_slug, blocks: [{block_type, content, image, order}], translations: [{locale, slug}]}`
+- 404 for `type="service"` slugs.
+- Dynamic-block content is rewritten id→slug at serialization time:
+  - `service_list.content.category_id` → `category_slug` (null if missing).
+  - `booking.content.service_id` → `service_slug` (null if missing).
+  - `service_detail.content.service` is materialized inline: `{slug, name, subtitle, short_description, price, price_max, price_type, duration_minutes, hero_image}`.
+
+### GET /api/public/:tenant_slug/:workspace_slug/pages/:slug/translations/
+- Auth: none (AllowAny)
+- Response 200: `[{locale, slug}]` — all locale siblings (including the current) for hreflang.

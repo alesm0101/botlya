@@ -82,7 +82,12 @@
       "Bash(git -C /Users/alex/dev-projects/botlya add backend/api/viewsets.py backend/api/translate.py backend/api/tests/test_translate.py backend/config/settings.py backend/core/translator.py backend/pages/llm-api.md backend/services/llm-api.md docs/ARCHITECTURE.md docs/plans/86c9d3rh4.md frontend/src/components/LocaleSwitcher.tsx frontend/src/components/ui/alert-dialog.tsx frontend/src/i18n/locales/en.json frontend/src/i18n/locales/es.json frontend/src/lib/pages.ts frontend/src/lib/services.ts frontend/src/pages/pages/PageEditorPage.tsx frontend/src/pages/services/ServiceEditorPage.tsx .env.example)",
       "Bash(git -C /Users/alex/dev-projects/botlya status --short)",
       "Bash(docker rm *)",
-      "Bash(docker network *)"
+      "Bash(docker network *)",
+      "Bash(docker volume *)",
+      "Bash(sudo ls *)",
+      "Bash(pnpm vite *)",
+      "Bash(git -C /Users/alex/dev-projects/botlya diff .claude/settings.local.json)",
+      "Bash(git -C /Users/alex/dev-projects/botlya add backend/api/serializers.py backend/api/urls.py backend/api/views_public.py backend/api/tests/test_public_api.py backend/pages/llm-api.md backend/services/llm-api.md docs/ARCHITECTURE.md docs/plans/86c9e56q1.md .claude/commands/_backend-guide.md .claude/settings.local.json frontend/src/lib/public-services.ts frontend/src/lib/public-pages.ts frontend/src/pages/public/PublicServicesListPage.tsx)"
     ]
   },
   "enableAllProjectMcpServers": true,

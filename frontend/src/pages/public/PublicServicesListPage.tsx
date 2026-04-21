@@ -63,7 +63,7 @@ export function PublicServicesListPage() {
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {services.map((service) => (
             <Link
-              key={service.id}
+              key={service.slug}
               to={`/p/${tenantSlug}/${workspaceSlug}/services/${service.slug}`}
               className="group"
             >
@@ -88,9 +88,9 @@ export function PublicServicesListPage() {
                   {service.category_name && (
                     <span className="text-xs text-muted-foreground">{service.category_name}</span>
                   )}
-                  {service.description && (
+                  {service.short_description && (
                     <p className="line-clamp-2 text-sm text-muted-foreground">
-                      {service.description}
+                      {service.short_description}
                     </p>
                   )}
                   <div className="mt-auto flex items-center justify-between pt-2">

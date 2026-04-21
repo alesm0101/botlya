@@ -71,20 +71,23 @@ Services are pure bookable data: no blocks, no SEO fields. Presentation lives on
 
 ### Public Endpoints
 
+Public responses never expose internal ids. Navigation is by slug only. FK references are emitted as `*_slug` (and `*_name` for display where applicable).
+
 #### GET /api/public/:tenant_slug/:workspace_slug/services/
 - Auth: none (AllowAny)
 - Returns only services with status=active
-- Response 200: `[{id, name, slug, subtitle, short_description, price, price_max, price_type, duration_minutes, hero_image, category, category_name}]`
+- Response 200: `[{name, slug, subtitle, short_description, price, price_max, price_type, duration_minutes, hero_image, category_slug, category_name}]`
 
 #### GET /api/public/:tenant_slug/:workspace_slug/services/:slug/
 - Auth: none (AllowAny)
 - Returns only services with status=active
-- Response 200: `{id, name, slug, subtitle, description, short_description, price, price_max, price_type, duration_minutes, buffer_minutes, capacity, locale, hero_image, category, category_name, landing_page_id}`
-- `landing_page_id` points to the active landing Page (type="service") in the same locale, if any. Consumers wanting the full landing fetch the Page endpoint.
+- Response 200: `{name, slug, subtitle, description, short_description, price, price_max, price_type, duration_minutes, buffer_minutes, capacity, locale, hero_image, category_slug, category_name, landing_page_slug, translations: [{locale, slug}]}`
+- `landing_page_slug` points to the active landing Page (type="service") in the same locale, if any. The service-type landing is excluded from the public pages endpoint — consumers render it from the service detail response plus any `service_detail` block (which materializes the service inline).
+- `translations` contains sibling locale versions (excluding the current) for hreflang / locale switcher.
 
 #### GET /api/public/:tenant_slug/:workspace_slug/services/:slug/translations/
 - Auth: none (AllowAny)
-- Response 200: `[{locale, slug}]` — all locale siblings for hreflang.
+- Response 200: `[{locale, slug}]` — all locale siblings (including the current) for hreflang.
 
 ## Models
 
