@@ -1,16 +1,375 @@
-import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
+import { useEffect, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import * as z from 'zod'
+import { useTranslation } from 'react-i18next'
+import { useParams } from 'react-router'
+import { toast } from 'sonner'
+import { Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import {
+  Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
+} from '@/components/ui/form'
+import {
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import {
+  getPage, updatePage, createPageTranslation, updatePageTranslation,
+  type Page, type PageTranslation,
+} from '@/lib/pages'
+import { usePagesContext } from './pages-context'
+
+const translationSchema = z.object({
+  title: z.string().min(1).max(255),
+  subtitle: z.string().max(255).optional().or(z.literal('')),
+  description: z.string().optional().or(z.literal('')),
+  short_description: z.string().max(300).optional().or(z.literal('')),
+  meta_title: z.string().max(255).optional().or(z.literal('')),
+  meta_description: z.string().optional().or(z.literal('')),
+})
+type TranslationValues = z.infer<typeof translationSchema>
 
 export function PageEditorPage() {
+  const { t } = useTranslation()
+  const { id } = useParams<{ id: string }>()
+  const { defaultLocale, supportedLocales, upsertPage } = usePagesContext()
+  const [page, setPage] = useState<Page | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [activeLocale, setActiveLocale] = useState<string>(defaultLocale)
+  const [addLocaleOpen, setAddLocaleOpen] = useState(false)
+
+  useEffect(() => {
+    if (!id) return
+    setLoading(true)
+    getPage(id)
+      .then((p) => {
+        setPage(p)
+        const first = p.translations[0]?.locale ?? defaultLocale
+        setActiveLocale(first)
+      })
+      .finally(() => setLoading(false))
+  }, [id, defaultLocale])
+
+  if (loading || !page) {
+    return (
+      <div className="space-y-3 p-6">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-80 w-full" />
+      </div>
+    )
+  }
+
+  const translatedLocales = page.translations.map((tr) => tr.locale)
+  const availableToAdd = supportedLocales.filter((l) => !translatedLocales.includes(l))
+  const currentTr = page.translations.find((tr) => tr.locale === activeLocale)
+
+  const onPageUpdate = async (updates: Partial<Page>) => {
+    try {
+      const updated = await updatePage(page.id, updates)
+      setPage(updated)
+      upsertPage(updated)
+      toast.success(t('common.saved', { defaultValue: 'Saved' }))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    }
+  }
+
   return (
-    <div>
-      <MobileBreadcrumbBar />
-      <div className="p-6 lg:p-8">
-        <h1 className="text-2xl font-bold text-foreground">Page editor</h1>
-        <p className="mt-2 text-muted-foreground">
-          The page editor is being rebuilt to support the canonical-entity + translations-table model.
-          Admin users can manage pages and translations via the Django admin in the meantime.
+    <div className="space-y-6 p-4 lg:p-6">
+      <div>
+        <h1 className="text-xl font-bold text-foreground">
+          {currentTr?.title || t('pages.editorTitle', { defaultValue: 'Edit page' })}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          /{currentTr?.slug ?? '—'}
         </p>
       </div>
+
+      <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 gap-3">
+          <div className="flex flex-col gap-1 flex-1">
+            <Label>{t('pages.fields.status', { defaultValue: 'Status' })}</Label>
+            <Select value={page.status} onValueChange={(v) => v && onPageUpdate({ status: v as Page['status'] })}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="archived">Archived</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1 w-24">
+            <Label>{t('pages.fields.order', { defaultValue: 'Order' })}</Label>
+            <Input
+              type="number"
+              defaultValue={page.order}
+              onBlur={(e) => {
+                const next = Number(e.target.value || 0)
+                if (next !== page.order) onPageUpdate({ order: next })
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      <Tabs value={activeLocale} onValueChange={setActiveLocale}>
+        <div className="flex flex-wrap items-center gap-2">
+          <TabsList>
+            {translatedLocales.map((loc) => (
+              <TabsTrigger key={loc} value={loc}>
+                {loc.toUpperCase()}
+                {loc === defaultLocale && (
+                  <span className="ml-1 text-xs text-muted-foreground">★</span>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {availableToAdd.length > 0 && (
+            <Button variant="outline" size="sm" onClick={() => setAddLocaleOpen(true)}>
+              <Plus className="mr-1 h-4 w-4" />
+              {t('pages.addLanguage', { defaultValue: 'Add language' })}
+            </Button>
+          )}
+        </div>
+        {page.translations.map((tr) => (
+          <TabsContent key={tr.locale} value={tr.locale}>
+            <TranslationForm
+              page={page}
+              translation={tr}
+              onSaved={(next) => {
+                const updated = {
+                  ...page,
+                  translations: page.translations.map((t2) =>
+                    t2.id === next.id ? next : t2,
+                  ),
+                }
+                setPage(updated)
+                upsertPage(updated)
+              }}
+            />
+          </TabsContent>
+        ))}
+      </Tabs>
+
+      <AddTranslationDialog
+        open={addLocaleOpen}
+        onOpenChange={setAddLocaleOpen}
+        availableLocales={availableToAdd}
+        onCreated={(newTr) => {
+          const updated = { ...page, translations: [...page.translations, newTr] }
+          setPage(updated)
+          upsertPage(updated)
+          setActiveLocale(newTr.locale)
+        }}
+        pageId={page.id}
+      />
     </div>
+  )
+}
+
+function TranslationForm({
+  page, translation, onSaved,
+}: {
+  page: Page
+  translation: PageTranslation
+  onSaved: (tr: PageTranslation) => void
+}) {
+  const { t } = useTranslation()
+  const form = useForm<TranslationValues>({
+    resolver: zodResolver(translationSchema),
+    defaultValues: {
+      title: translation.title,
+      subtitle: translation.subtitle,
+      description: translation.description,
+      short_description: translation.short_description,
+      meta_title: translation.meta_title,
+      meta_description: translation.meta_description,
+    },
+  })
+
+  useEffect(() => {
+    form.reset({
+      title: translation.title,
+      subtitle: translation.subtitle,
+      description: translation.description,
+      short_description: translation.short_description,
+      meta_title: translation.meta_title,
+      meta_description: translation.meta_description,
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [translation.id])
+
+  const onSubmit = async (values: TranslationValues) => {
+    try {
+      const next = await updatePageTranslation(page.id, translation.locale, values)
+      onSaved(next)
+      toast.success(t('common.saved', { defaultValue: 'Saved' }))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    }
+  }
+
+  return (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 rounded-lg border border-border bg-card p-4">
+        <FormField
+          control={form.control} name="title"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('pages.fields.title', { defaultValue: 'Title' })}</FormLabel>
+              <FormControl><Input {...field} /></FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <div>
+          <Label>Slug</Label>
+          <p className="font-mono text-xs text-muted-foreground">/{translation.slug}</p>
+        </div>
+        <FormField
+          control={form.control} name="subtitle"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('pages.fields.subtitle', { defaultValue: 'Subtitle' })}</FormLabel>
+              <FormControl><Input {...field} /></FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control} name="short_description"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>
+                {t('pages.fields.shortDescription', { defaultValue: 'Short description' })}
+              </FormLabel>
+              <FormControl><Textarea rows={2} {...field} /></FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control} name="description"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('pages.fields.description', { defaultValue: 'Description' })}</FormLabel>
+              <FormControl><Textarea rows={5} {...field} /></FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control} name="meta_title"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('pages.fields.metaTitle', { defaultValue: 'Meta title' })}</FormLabel>
+              <FormControl><Input {...field} /></FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control} name="meta_description"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>
+                {t('pages.fields.metaDescription', { defaultValue: 'Meta description' })}
+              </FormLabel>
+              <FormControl><Textarea rows={2} {...field} /></FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <div className="flex justify-end">
+          <Button type="submit" disabled={!form.formState.isDirty || form.formState.isSubmitting}>
+            {form.formState.isSubmitting
+              ? t('common.saving', { defaultValue: 'Saving…' })
+              : t('common.save', { defaultValue: 'Save' })}
+          </Button>
+        </div>
+      </form>
+    </Form>
+  )
+}
+
+function AddTranslationDialog({
+  open, onOpenChange, availableLocales, onCreated, pageId,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  availableLocales: string[]
+  onCreated: (tr: PageTranslation) => void
+  pageId: string
+}) {
+  const { t } = useTranslation()
+  const [locale, setLocale] = useState<string>(availableLocales[0] ?? '')
+  const [title, setTitle] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    setLocale(availableLocales[0] ?? '')
+  }, [availableLocales, open])
+
+  const submit = async () => {
+    if (!locale || !title.trim()) return
+    setSubmitting(true)
+    try {
+      const tr = await createPageTranslation(pageId, { locale, title: title.trim() })
+      onCreated(tr)
+      toast.success(t('pages.translationCreated', { defaultValue: 'Translation added' }))
+      setTitle('')
+      onOpenChange(false)
+    } catch {
+      toast.error(t('pages.translationCreateError', { defaultValue: 'Could not add translation' }))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('pages.addLanguage', { defaultValue: 'Add language' })}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>Locale</Label>
+            <Select value={locale} onValueChange={(v) => v && setLocale(v)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {availableLocales.map((l) => (
+                  <SelectItem key={l} value={l}>{l.toUpperCase()}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button onClick={submit} disabled={submitting || !locale || !title.trim()}>
+            {submitting
+              ? t('common.saving', { defaultValue: 'Saving…' })
+              : t('common.add', { defaultValue: 'Add' })}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
