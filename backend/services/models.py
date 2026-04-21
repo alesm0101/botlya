@@ -1,6 +1,7 @@
 import uuid
 
 from django.db import models
+from django.utils.text import slugify
 
 from core.mixins import TimeStampedMixin, WorkspaceMixin
 
@@ -35,7 +36,7 @@ class ServiceCategoryTranslation(TimeStampedMixin):
     )
     locale = models.CharField(max_length=10)
     name = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
 
     class Meta:
         unique_together = [
@@ -43,6 +44,11 @@ class ServiceCategoryTranslation(TimeStampedMixin):
             ["workspace", "locale", "slug"],
         ]
         ordering = ["locale"]
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name) or "category"
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} [{self.locale}]"
@@ -96,7 +102,7 @@ class ServiceTranslation(TimeStampedMixin):
         related_name="service_translations",
     )
     locale = models.CharField(max_length=10)
-    slug = models.SlugField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
     name = models.CharField(max_length=255)
     subtitle = models.CharField(max_length=255, blank=True)
     description = models.TextField(blank=True)
@@ -108,6 +114,11 @@ class ServiceTranslation(TimeStampedMixin):
             ["workspace", "locale", "slug"],
         ]
         ordering = ["locale"]
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name) or "service"
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} [{self.locale}]"

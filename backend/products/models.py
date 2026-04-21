@@ -1,6 +1,7 @@
 import uuid
 
 from django.db import models
+from django.utils.text import slugify
 
 from core.mixins import TimeStampedMixin, WorkspaceMixin
 
@@ -35,7 +36,7 @@ class CategoryTranslation(TimeStampedMixin):
     )
     locale = models.CharField(max_length=10)
     name = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
 
     class Meta:
         unique_together = [
@@ -43,6 +44,11 @@ class CategoryTranslation(TimeStampedMixin):
             ["workspace", "locale", "slug"],
         ]
         ordering = ["locale"]
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name) or "category"
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} [{self.locale}]"
@@ -78,7 +84,7 @@ class ProductTranslation(TimeStampedMixin):
         related_name="product_translations",
     )
     locale = models.CharField(max_length=10)
-    slug = models.SlugField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
 
@@ -88,6 +94,11 @@ class ProductTranslation(TimeStampedMixin):
             ["workspace", "locale", "slug"],
         ]
         ordering = ["locale"]
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name) or "product"
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} [{self.locale}]"

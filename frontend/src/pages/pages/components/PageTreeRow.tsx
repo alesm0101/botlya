@@ -7,8 +7,6 @@ import {
   ChevronDown,
   ChevronRight,
   MoreHorizontal,
-  Pencil,
-  Plus,
   Trash2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -29,20 +27,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
 import type { Page } from '@/lib/pages'
 import type { PageTreeNode } from '@/lib/page-tree'
+import { displaySlug, displayTitle } from '@/lib/page-tree'
 import { cn } from '@/lib/utils'
 
 interface Props {
   node: PageTreeNode
   expanded: Set<string>
-  /** Id of the page currently open in the editor (from URL); used to highlight it. */
   currentPageId: string | null
+  defaultLocale: string
   onToggleExpand: (id: string) => void
   onToggleActive: (page: Page) => void
   onMoveUp: (page: Page) => void
@@ -52,7 +46,6 @@ interface Props {
   canDelete: boolean
   isFirstSibling: boolean
   isLastSibling: boolean
-  /** Returns true if the given page id is currently being saved. */
   isSaving: (id: string) => boolean
 }
 
@@ -60,6 +53,7 @@ export function PageTreeRow({
   node,
   expanded,
   currentPageId,
+  defaultLocale,
   onToggleExpand,
   onToggleActive,
   onMoveUp,
@@ -79,6 +73,10 @@ export function PageTreeRow({
   const saving = isSaving(page.id)
   const isCurrent = currentPageId === page.id
   const [pendingToggle, setPendingToggle] = useState(false)
+
+  const title = displayTitle(page, defaultLocale) || '(untitled)'
+  const slug = displaySlug(page, defaultLocale)
+  const locales = page.translations.map((tr) => tr.locale).join(' · ') || '—'
 
   const handleConfirmToggle = () => {
     setPendingToggle(false)
@@ -104,7 +102,7 @@ export function PageTreeRow({
             'flex h-6 w-6 items-center justify-center rounded text-muted-foreground',
             !hasChildren && 'invisible',
           )}
-          aria-label={isExpanded ? t('pages.tree.collapse') : t('pages.tree.expand')}
+          aria-label={isExpanded ? t('pages.tree.collapse', { defaultValue: 'Collapse' }) : t('pages.tree.expand', { defaultValue: 'Expand' })}
         >
           {isExpanded ? (
             <ChevronDown className="h-4 w-4" />
@@ -129,43 +127,25 @@ export function PageTreeRow({
                 isCurrent ? 'text-indigo-600' : 'text-foreground',
               )}
             >
-              {page.title}
+              {title}
             </p>
-            <p className="truncate text-xs text-muted-foreground">/{page.slug}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              /{slug} · {locales}
+            </p>
           </div>
         </button>
 
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Switch
-                checked={page.status === 'active'}
-                onCheckedChange={() => setPendingToggle(true)}
-                disabled={!canEdit || saving}
-                aria-label={t('pages.fields.active')}
-              />
-            }
-          />
-          <TooltipContent side="top">
-            {page.status === 'active'
-              ? t('pages.tree.toggleTooltipActive')
-              : t('pages.tree.toggleTooltipInactive')}
-          </TooltipContent>
-        </Tooltip>
-
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => navigate(`/pages/${page.id}?modal=edit-page-metadata`)}
-          aria-label={t('pages.tree.edit')}
-        >
-          <Pencil className="h-4 w-4 text-muted-foreground" />
-        </Button>
+        <Switch
+          checked={page.status === 'active'}
+          onCheckedChange={() => setPendingToggle(true)}
+          disabled={!canEdit || saving}
+          aria-label={t('pages.fields.active', { defaultValue: 'Active' })}
+        />
 
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button variant="ghost" size="icon-sm" aria-label={t('pages.tree.actions')}>
+              <Button variant="ghost" size="icon-sm" aria-label={t('pages.tree.actions', { defaultValue: 'Actions' })}>
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             }
@@ -173,32 +153,21 @@ export function PageTreeRow({
           <DropdownMenuContent align="end" sideOffset={6} className="w-44">
             {canEdit && (
               <DropdownMenuGroup>
-                <DropdownMenuItem onClick={() => navigate(`/pages/new?parent=${page.id}`)}>
-                  <Plus />
-                  {t('pages.tree.addChild')}
+                <DropdownMenuItem
+                  onClick={() => onMoveUp(page)}
+                  disabled={isFirstSibling || saving}
+                >
+                  <ArrowUp />
+                  {t('pages.editor.moveUp', { defaultValue: 'Move up' })}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => onMoveDown(page)}
+                  disabled={isLastSibling || saving}
+                >
+                  <ArrowDown />
+                  {t('pages.editor.moveDown', { defaultValue: 'Move down' })}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
-            )}
-            {canEdit && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuItem
-                    onClick={() => onMoveUp(page)}
-                    disabled={isFirstSibling || saving}
-                  >
-                    <ArrowUp />
-                    {t('pages.editor.moveUp')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => onMoveDown(page)}
-                    disabled={isLastSibling || saving}
-                  >
-                    <ArrowDown />
-                    {t('pages.editor.moveDown')}
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </>
             )}
             {canDelete && (
               <>
@@ -206,7 +175,7 @@ export function PageTreeRow({
                 <DropdownMenuGroup>
                   <DropdownMenuItem variant="destructive" onClick={() => onDelete(page)}>
                     <Trash2 />
-                    {t('pages.editor.delete')}
+                    {t('pages.editor.delete', { defaultValue: 'Delete' })}
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </>
@@ -223,6 +192,7 @@ export function PageTreeRow({
               node={child}
               expanded={expanded}
               currentPageId={currentPageId}
+              defaultLocale={defaultLocale}
               onToggleExpand={onToggleExpand}
               onToggleActive={onToggleActive}
               onMoveUp={onMoveUp}
@@ -243,20 +213,20 @@ export function PageTreeRow({
           <DialogHeader>
             <DialogTitle>
               {page.status === 'active'
-                ? t('pages.tree.confirmDeactivateTitle')
-                : t('pages.tree.confirmActivateTitle')}
+                ? t('pages.tree.confirmDeactivateTitle', { defaultValue: 'Deactivate page?' })
+                : t('pages.tree.confirmActivateTitle', { defaultValue: 'Activate page?' })}
             </DialogTitle>
             <DialogDescription>
               {page.status === 'active'
-                ? t('pages.tree.confirmDeactivateDescription', { title: page.title })
-                : t('pages.tree.confirmActivateDescription', { title: page.title })}
+                ? t('pages.tree.confirmDeactivateDescription', { title, defaultValue: 'Deactivate "{{title}}"?' })
+                : t('pages.tree.confirmActivateDescription', { title, defaultValue: 'Activate "{{title}}"?' })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPendingToggle(false)}>
-              {t('pages.editor.cancel')}
+              {t('pages.editor.cancel', { defaultValue: 'Cancel' })}
             </Button>
-            <Button onClick={handleConfirmToggle}>{t('pages.editor.confirm')}</Button>
+            <Button onClick={handleConfirmToggle}>{t('pages.editor.confirm', { defaultValue: 'Confirm' })}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

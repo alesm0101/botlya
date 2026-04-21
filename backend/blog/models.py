@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils.text import slugify
 
 from core.mixins import TimeStampedMixin, WorkspaceMixin
 
@@ -30,7 +31,7 @@ class PostCategoryTranslation(TimeStampedMixin):
     )
     locale = models.CharField(max_length=10)
     name = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
 
     class Meta:
         unique_together = [
@@ -38,6 +39,11 @@ class PostCategoryTranslation(TimeStampedMixin):
             ["workspace", "locale", "slug"],
         ]
         ordering = ["locale"]
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name) or "category"
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} [{self.locale}]"
@@ -79,7 +85,7 @@ class PostTranslation(TimeStampedMixin):
         "tenants.Workspace", on_delete=models.CASCADE, related_name="post_translations"
     )
     locale = models.CharField(max_length=10)
-    slug = models.SlugField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
     title = models.CharField(max_length=255)
     content = models.TextField()
     excerpt = models.TextField(blank=True)
@@ -90,6 +96,11 @@ class PostTranslation(TimeStampedMixin):
             ["workspace", "locale", "slug"],
         ]
         ordering = ["locale"]
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.title) or "post"
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.title} [{self.locale}]"

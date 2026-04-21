@@ -3,6 +3,7 @@ import uuid
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import Q, UniqueConstraint
+from django.utils.text import slugify
 
 from core.mixins import (
     AllObjectsManager,
@@ -77,7 +78,7 @@ class PageTranslation(TimeStampedMixin):
         "tenants.Workspace", on_delete=models.CASCADE, related_name="page_translations"
     )
     locale = models.CharField(max_length=10)
-    slug = models.SlugField(max_length=255)
+    slug = models.SlugField(max_length=255, blank=True)
     title = models.CharField(max_length=255)
     subtitle = models.CharField(max_length=255, blank=True)
     description = models.TextField(blank=True)
@@ -94,6 +95,11 @@ class PageTranslation(TimeStampedMixin):
             ["workspace", "locale", "slug"],
         ]
         ordering = ["locale"]
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.title) or "page"
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.title} [{self.locale}]"

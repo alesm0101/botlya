@@ -29,6 +29,8 @@ class WorkspaceSerializer(serializers.ModelSerializer):
 # -------------------- Generic translation serializers --------------------
 
 class CategoryTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
     class Meta:
         model = CategoryTranslation
         fields = ["id", "locale", "slug", "name", "created_at", "updated_at"]
@@ -36,6 +38,8 @@ class CategoryTranslationSerializer(serializers.ModelSerializer):
 
 
 class ServiceCategoryTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
     class Meta:
         model = ServiceCategoryTranslation
         fields = ["id", "locale", "slug", "name", "created_at", "updated_at"]
@@ -43,6 +47,8 @@ class ServiceCategoryTranslationSerializer(serializers.ModelSerializer):
 
 
 class PostCategoryTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
     class Meta:
         model = PostCategoryTranslation
         fields = ["id", "locale", "slug", "name", "created_at", "updated_at"]
@@ -50,6 +56,8 @@ class PostCategoryTranslationSerializer(serializers.ModelSerializer):
 
 
 class ProductTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
     class Meta:
         model = ProductTranslation
         fields = ["id", "locale", "slug", "name", "description", "created_at", "updated_at"]
@@ -57,6 +65,8 @@ class ProductTranslationSerializer(serializers.ModelSerializer):
 
 
 class ServiceTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
     class Meta:
         model = ServiceTranslation
         fields = [
@@ -68,6 +78,8 @@ class ServiceTranslationSerializer(serializers.ModelSerializer):
 
 
 class PageTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
     class Meta:
         model = PageTranslation
         fields = [
@@ -80,6 +92,8 @@ class PageTranslationSerializer(serializers.ModelSerializer):
 
 
 class PostTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
     class Meta:
         model = PostTranslation
         fields = ["id", "locale", "slug", "title", "content", "excerpt", "created_at", "updated_at"]

@@ -6,8 +6,18 @@ export interface PageTreeNode {
   children: PageTreeNode[]
 }
 
-/** Build a hierarchical tree from a flat list of pages. */
-export function buildTree(pages: Page[]): PageTreeNode[] {
+export function displayTitle(page: Page, defaultLocale: string): string {
+  const preferred = page.translations.find((t) => t.locale === defaultLocale)
+  return preferred?.title ?? page.translations[0]?.title ?? ''
+}
+
+export function displaySlug(page: Page, defaultLocale: string): string {
+  const preferred = page.translations.find((t) => t.locale === defaultLocale)
+  return preferred?.slug ?? page.translations[0]?.slug ?? ''
+}
+
+/** Build a hierarchical tree from a flat list of pages. Sorted by canonical order. */
+export function buildTree(pages: Page[], defaultLocale = 'es'): PageTreeNode[] {
   const byParent = new Map<string | null, Page[]>()
   for (const page of pages) {
     const list = byParent.get(page.parent) ?? []
@@ -16,7 +26,11 @@ export function buildTree(pages: Page[]): PageTreeNode[] {
   }
 
   const sortChildren = (list: Page[]) =>
-    [...list].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title))
+    [...list].sort(
+      (a, b) =>
+        a.order - b.order ||
+        displayTitle(a, defaultLocale).localeCompare(displayTitle(b, defaultLocale)),
+    )
 
   const buildLevel = (parent: string | null, depth: number): PageTreeNode[] =>
     sortChildren(byParent.get(parent) ?? []).map((page) => ({
@@ -28,7 +42,6 @@ export function buildTree(pages: Page[]): PageTreeNode[] {
   return buildLevel(null, 0)
 }
 
-/** Flatten a tree to a linear list, preserving depth for indentation. */
 export function flattenTree(nodes: PageTreeNode[]): PageTreeNode[] {
   const out: PageTreeNode[] = []
   const walk = (list: PageTreeNode[]) => {
@@ -41,7 +54,6 @@ export function flattenTree(nodes: PageTreeNode[]): PageTreeNode[] {
   return out
 }
 
-/** Returns the ids of all descendants of `pageId` (recursive). */
 export function getDescendantIds(pages: Page[], pageId: string): Set<string> {
   const result = new Set<string>()
   const walk = (parentId: string) => {
@@ -56,7 +68,6 @@ export function getDescendantIds(pages: Page[], pageId: string): Set<string> {
   return result
 }
 
-/** Returns the pages eligible to be a parent of `currentId`. Excludes the page itself and any of its descendants. */
 export function getAvailableParents(pages: Page[], currentId?: string): Page[] {
   if (!currentId) return pages
   const excluded = getDescendantIds(pages, currentId)
@@ -64,16 +75,20 @@ export function getAvailableParents(pages: Page[], currentId?: string): Page[] {
   return pages.filter((p) => !excluded.has(p.id))
 }
 
-/** Returns the siblings of `pageId` (pages with the same parent), sorted by order then title. */
-export function getSiblings(pages: Page[], pageId: string): Page[] {
+export function getSiblings(
+  pages: Page[], pageId: string, defaultLocale = 'es',
+): Page[] {
   const target = pages.find((p) => p.id === pageId)
   if (!target) return []
   return pages
     .filter((p) => p.parent === target.parent)
-    .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title))
+    .sort(
+      (a, b) =>
+        a.order - b.order ||
+        displayTitle(a, defaultLocale).localeCompare(displayTitle(b, defaultLocale)),
+    )
 }
 
-/** Local slugify approximation matching Django's slugify for preview purposes. */
 export function slugifyPreview(input: string): string {
   return input
     .toLowerCase()

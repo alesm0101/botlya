@@ -13,7 +13,7 @@ import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { createPage, createPageTranslation } from '@/lib/pages'
+import { createPage, createPageTranslation, deletePage } from '@/lib/pages'
 import { usePagesContext } from '../pages-context'
 
 const schema = z.object({
@@ -38,8 +38,10 @@ export function NewPageDialog({ open, onOpenChange }: Props) {
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true)
+    let createdPageId: string | null = null
     try {
       const page = await createPage({ type: 'page', status: 'draft' })
+      createdPageId = page.id
       await createPageTranslation(page.id, {
         locale: defaultLocale,
         title: values.title,
@@ -50,6 +52,10 @@ export function NewPageDialog({ open, onOpenChange }: Props) {
       form.reset()
       navigate(`/pages/${page.id}`)
     } catch {
+      // Translation failed after canonical was created → rollback to avoid orphans.
+      if (createdPageId) {
+        try { await deletePage(createdPageId) } catch { /* ignore */ }
+      }
       toast.error(t('pages.createError', { defaultValue: 'Could not create page' }))
     } finally {
       setSubmitting(false)

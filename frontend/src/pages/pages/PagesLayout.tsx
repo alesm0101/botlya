@@ -5,7 +5,7 @@ import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { cn } from '@/lib/utils'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import { PagesContext, type PagesContextValue } from './pages-context'
-import { PagesListSidebar } from './components/PagesListSidebar'
+import { PagesTreeSidebar } from './components/PagesTreeSidebar'
 
 export function PagesLayout() {
   const location = useLocation()
@@ -78,7 +78,7 @@ export function PagesLayout() {
             !isAtRoot && 'hidden lg:block',
           )}
         >
-          <PagesListSidebar />
+          <PagesTreeSidebar />
         </aside>
         <main
           className={cn(
