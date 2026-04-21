@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 
 export interface Block {
-  id: number
+  id: string
   block_type: string
   content: Record<string, unknown>
   image: string
@@ -24,6 +24,6 @@ export interface BlockTypeConfig {
 
 export interface BlockApi {
   create: (data: BlockWritable, image?: File | null) => Promise<Block>
-  update: (blockId: number, data: Partial<BlockWritable>, image?: File | null) => Promise<Block>
-  remove: (blockId: number) => Promise<void>
+  update: (blockId: string, data: Partial<BlockWritable>, image?: File | null) => Promise<Block>
+  remove: (blockId: string) => Promise<void>
 }

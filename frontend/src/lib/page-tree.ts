@@ -8,7 +8,7 @@ export interface PageTreeNode {
 
 /** Build a hierarchical tree from a flat list of pages. */
 export function buildTree(pages: Page[]): PageTreeNode[] {
-  const byParent = new Map<number | null, Page[]>()
+  const byParent = new Map<string | null, Page[]>()
   for (const page of pages) {
     const list = byParent.get(page.parent) ?? []
     list.push(page)
@@ -18,7 +18,7 @@ export function buildTree(pages: Page[]): PageTreeNode[] {
   const sortChildren = (list: Page[]) =>
     [...list].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title))
 
-  const buildLevel = (parent: number | null, depth: number): PageTreeNode[] =>
+  const buildLevel = (parent: string | null, depth: number): PageTreeNode[] =>
     sortChildren(byParent.get(parent) ?? []).map((page) => ({
       page,
       depth,
@@ -42,9 +42,9 @@ export function flattenTree(nodes: PageTreeNode[]): PageTreeNode[] {
 }
 
 /** Returns the ids of all descendants of `pageId` (recursive). */
-export function getDescendantIds(pages: Page[], pageId: number): Set<number> {
-  const result = new Set<number>()
-  const walk = (parentId: number) => {
+export function getDescendantIds(pages: Page[], pageId: string): Set<string> {
+  const result = new Set<string>()
+  const walk = (parentId: string) => {
     for (const page of pages) {
       if (page.parent === parentId) {
         result.add(page.id)
@@ -57,7 +57,7 @@ export function getDescendantIds(pages: Page[], pageId: number): Set<number> {
 }
 
 /** Returns the pages eligible to be a parent of `currentId`. Excludes the page itself and any of its descendants. */
-export function getAvailableParents(pages: Page[], currentId?: number): Page[] {
+export function getAvailableParents(pages: Page[], currentId?: string): Page[] {
   if (!currentId) return pages
   const excluded = getDescendantIds(pages, currentId)
   excluded.add(currentId)
@@ -65,7 +65,7 @@ export function getAvailableParents(pages: Page[], currentId?: number): Page[] {
 }
 
 /** Returns the siblings of `pageId` (pages with the same parent), sorted by order then title. */
-export function getSiblings(pages: Page[], pageId: number): Page[] {
+export function getSiblings(pages: Page[], pageId: string): Page[] {
   const target = pages.find((p) => p.id === pageId)
   if (!target) return []
   return pages

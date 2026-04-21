@@ -17,6 +17,8 @@ description: Guía de desarrollo backend para Django
 - Usar vistas basadas en clases de Django y ViewSets de DRF.
 - Todos los modelos que pertenezcan a un tenant DEBEN heredar de `TenantMixin` (de `core.mixins`).
 - Todos los modelos DEBERÍAN heredar de `TimeStampedMixin` salvo que haya una razón específica para no hacerlo.
+- Todo model DEBE declarar `id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)` como primer field (importar `uuid`). No depender del `BigAutoField` default de Django — usamos UUIDs por defecto para que las URLs admin no sean enumerables y para eliminar leakage de counts vía ids secuenciales. FKs a otros modelos locales se auto-resuelven a UUID sin declarar nada extra.
+- Si un model necesita un identificador humano legible, agregar un `slug = models.SlugField(...)` aparte. El slug es el identificador navegable en la API pública; el UUID solo aparece en admin.
 - Registrar todos los modelos en `admin.py`.
 
 ## API / Swagger

@@ -6,12 +6,12 @@ export type { Workspace }
 
 interface WorkspaceState {
   workspaces: Workspace[]
-  activeId: number | null
+  activeId: string | null
   loading: boolean
   error: string | null
   fetchWorkspaces: () => Promise<void>
-  setActiveId: (id: number | null) => void
-  switchWorkspace: (id: number) => Promise<void>
+  setActiveId: (id: string | null) => void
+  switchWorkspace: (id: string) => Promise<void>
 }
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({

@@ -13,6 +13,7 @@ STATUS_CHOICES = [
 
 
 class ServiceCategory(WorkspaceMixin, TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
 
@@ -31,6 +32,7 @@ class ServiceCategory(WorkspaceMixin, TimeStampedMixin):
 
 
 class Service(WorkspaceMixin, TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     category = models.ForeignKey(
         ServiceCategory,
         on_delete=models.SET_NULL,

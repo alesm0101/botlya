@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.utils.text import slugify
 
@@ -11,6 +13,7 @@ STATUS_CHOICES = [
 
 
 class Category(WorkspaceMixin, TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
 
@@ -29,6 +32,7 @@ class Category(WorkspaceMixin, TimeStampedMixin):
 
 
 class Product(WorkspaceMixin, TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     category = models.ForeignKey(
         Category, on_delete=models.SET_NULL, null=True, blank=True, related_name="products"
     )
@@ -53,6 +57,7 @@ class Product(WorkspaceMixin, TimeStampedMixin):
 
 
 class ProductImage(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     product = models.ForeignKey(
         Product, on_delete=models.CASCADE, related_name="images"
     )

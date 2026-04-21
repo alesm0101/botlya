@@ -50,13 +50,13 @@ class WorkspaceListTests(WorkspaceAPITestBase):
         res = self.client.get("/api/workspaces/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         ids = {w["id"] for w in res.json()}
-        self.assertEqual(ids, {self.workspace_a1.id, self.workspace_a2.id})
+        self.assertEqual(ids, {str(self.workspace_a1.id), str(self.workspace_a2.id)})
 
     def test_other_tenant_workspaces_excluded(self):
         self.login(self.user_a)
         res = self.client.get("/api/workspaces/")
         ids = {w["id"] for w in res.json()}
-        self.assertNotIn(self.workspace_b.id, ids)
+        self.assertNotIn(str(self.workspace_b.id), ids)
 
     def test_user_without_tenant_gets_empty(self):
         self.login(self.user_no_tenant)
@@ -70,7 +70,7 @@ class WorkspaceListTests(WorkspaceAPITestBase):
         self.login(self.user_a)
         res = self.client.get("/api/workspaces/")
         ids = {w["id"] for w in res.json()}
-        self.assertEqual(ids, {self.workspace_a1.id})
+        self.assertEqual(ids, {str(self.workspace_a1.id)})
 
 
 class WorkspaceActivateTests(WorkspaceAPITestBase):
@@ -100,7 +100,7 @@ class MeIncludesWorkspaceTests(WorkspaceAPITestBase):
         res = self.client.get("/api/auth/me/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         body = res.json()
-        self.assertEqual(body["workspace_id"], self.workspace_a1.id)
+        self.assertEqual(body["workspace_id"], str(self.workspace_a1.id))
         self.assertEqual(body["workspace_name"], self.workspace_a1.name)
         self.assertEqual(body["workspace_slug"], self.workspace_a1.slug)
 
@@ -113,7 +113,7 @@ class MeIncludesWorkspaceTests(WorkspaceAPITestBase):
         body = res.json()
         self.assertIsNotNone(body["workspace_id"])
         self.user_a.refresh_from_db()
-        self.assertEqual(self.user_a.workspace_id, body["workspace_id"])
+        self.assertEqual(str(self.user_a.workspace_id), body["workspace_id"])
 
     def test_me_workspace_null_for_user_without_tenant(self):
         self.login(self.user_no_tenant)

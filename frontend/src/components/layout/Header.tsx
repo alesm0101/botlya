@@ -33,8 +33,17 @@ const WORKSPACE_COLORS = [
   'bg-slate-500',
 ]
 
+function hashStringToIndex(s: string, len: number): number {
+  let h = 0
+  for (let i = 0; i < s.length; i++) {
+    h = ((h << 5) - h) + s.charCodeAt(i)
+    h |= 0
+  }
+  return Math.abs(h) % len
+}
+
 function workspaceColor(workspace: Workspace): string {
-  return WORKSPACE_COLORS[workspace.id % WORKSPACE_COLORS.length]
+  return WORKSPACE_COLORS[hashStringToIndex(workspace.id, WORKSPACE_COLORS.length)]
 }
 
 function workspaceInitial(workspace: Workspace): string {
@@ -47,7 +56,7 @@ function MobileWorkspaceSwitcher() {
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
   const active = useActiveWorkspace()
 
-  const handleSwitch = async (ws: { id: number; name: string }) => {
+  const handleSwitch = async (ws: { id: string; name: string }) => {
     try {
       await switchWorkspace(ws.id)
       toast.success(t('workspace.toasts.switched', { name: ws.name }))

@@ -40,10 +40,10 @@ import { cn } from '@/lib/utils'
 
 interface Props {
   node: PageTreeNode
-  expanded: Set<number>
+  expanded: Set<string>
   /** Id of the page currently open in the editor (from URL); used to highlight it. */
-  currentPageId: number | null
-  onToggleExpand: (id: number) => void
+  currentPageId: string | null
+  onToggleExpand: (id: string) => void
   onToggleActive: (page: Page) => void
   onMoveUp: (page: Page) => void
   onMoveDown: (page: Page) => void
@@ -53,7 +53,7 @@ interface Props {
   isFirstSibling: boolean
   isLastSibling: boolean
   /** Returns true if the given page id is currently being saved. */
-  isSaving: (id: number) => boolean
+  isSaving: (id: string) => boolean
 }
 
 export function PageTreeRow({

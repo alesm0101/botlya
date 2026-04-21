@@ -16,7 +16,7 @@ export type Status = 'draft' | 'active' | 'archived'
 export type PageType = 'page' | 'service'
 
 export interface PageBlock {
-  id: number
+  id: string
   block_type: BlockType
   content: Record<string, unknown>
   image: string
@@ -26,16 +26,16 @@ export interface PageBlock {
 }
 
 export interface Page {
-  id: number
-  workspace: number
+  id: string
+  workspace: string
   type: PageType
-  linked_service: number | null
+  linked_service: string | null
   title: string
   slug: string
   subtitle: string
   description: string
   short_description: string
-  parent: number | null
+  parent: string | null
   order: number
   status: Status
   locale: string
@@ -51,11 +51,11 @@ export interface Page {
 export interface PageWritable {
   title: string
   type?: PageType
-  linked_service?: number | null
+  linked_service?: string | null
   subtitle?: string
   description?: string
   short_description?: string
-  parent?: number | null
+  parent?: string | null
   order?: number
   status?: Status
   locale?: string
@@ -84,12 +84,12 @@ export async function listPages(locale?: string): Promise<Page[]> {
   return res.results
 }
 
-export async function getPageTranslations(id: number): Promise<{ id: number; locale: string; title: string; slug: string }[]> {
+export async function getPageTranslations(id: string): Promise<{ id: string; locale: string; title: string; slug: string }[]> {
   return apiFetch(`/pages/${id}/translations/`)
 }
 
 export async function translatePage(
-  id: number,
+  id: string,
   locale: string,
   skipTranslation = false,
 ): Promise<Page> {
@@ -100,7 +100,7 @@ export async function translatePage(
 }
 
 
-export async function getPage(id: number): Promise<Page> {
+export async function getPage(id: string): Promise<Page> {
   return apiFetch<Page>(`/pages/${id}/`)
 }
 
@@ -111,24 +111,24 @@ export async function createPage(data: PageWritable): Promise<Page> {
   })
 }
 
-export async function updatePage(id: number, data: Partial<PageWritable>): Promise<Page> {
+export async function updatePage(id: string, data: Partial<PageWritable>): Promise<Page> {
   return apiFetch<Page>(`/pages/${id}/`, {
     method: 'PATCH',
     body: JSON.stringify(data),
   })
 }
 
-export async function deletePage(id: number): Promise<void> {
+export async function deletePage(id: string): Promise<void> {
   await apiFetch<void>(`/pages/${id}/`, { method: 'DELETE' })
 }
 
-export async function restorePage(id: number): Promise<Page> {
+export async function restorePage(id: string): Promise<Page> {
   return apiFetch<Page>(`/pages/${id}/restore/`, { method: 'POST' })
 }
 
 // ----- Blocks -----
 
-export async function listBlocks(pageId: number): Promise<PageBlock[]> {
+export async function listBlocks(pageId: string): Promise<PageBlock[]> {
   // Nested viewset returns an unpaginated array.
   return apiFetch<PageBlock[]>(`/pages/${pageId}/blocks/`)
 }
@@ -150,7 +150,7 @@ function buildBlockBody(data: BlockWritable, image?: File | null): BodyInit {
 }
 
 export async function createBlock(
-  pageId: number,
+  pageId: string,
   data: BlockWritable,
   image?: File | null,
 ): Promise<PageBlock> {
@@ -161,8 +161,8 @@ export async function createBlock(
 }
 
 export async function updateBlock(
-  pageId: number,
-  blockId: number,
+  pageId: string,
+  blockId: string,
   data: Partial<BlockWritable>,
   image?: File | null,
 ): Promise<PageBlock> {
@@ -183,6 +183,6 @@ export async function updateBlock(
   })
 }
 
-export async function deleteBlock(pageId: number, blockId: number): Promise<void> {
+export async function deleteBlock(pageId: string, blockId: string): Promise<void> {
   await apiFetch<void>(`/pages/${pageId}/blocks/${blockId}/`, { method: 'DELETE' })
 }

@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 
 from core.mixins import TimeStampedMixin, WorkspaceMixin
@@ -15,6 +17,7 @@ DAY_CHOICES = [
 
 
 class Availability(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     service = models.ForeignKey(
         "services.Service", on_delete=models.CASCADE, related_name="availabilities"
     )
@@ -31,6 +34,7 @@ class Availability(TimeStampedMixin):
 
 
 class AvailabilityOverride(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     service = models.ForeignKey(
         "services.Service", on_delete=models.CASCADE, related_name="overrides"
     )
@@ -56,6 +60,7 @@ class Appointment(WorkspaceMixin, TimeStampedMixin):
         ("cancelled", "Cancelled"),
     ]
 
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     service = models.ForeignKey(
         "services.Service", on_delete=models.CASCADE, related_name="appointments"
     )
@@ -74,7 +79,7 @@ class Appointment(WorkspaceMixin, TimeStampedMixin):
         return f"{self.customer_name} - {self.service.name} ({self.starts_at})"
 
     def save(self, *args, **kwargs):
-        if not self.pk and not self.ends_at:
+        if self._state.adding and not self.ends_at:
             from datetime import timedelta
             self.ends_at = self.starts_at + timedelta(minutes=self.service.duration_minutes)
         super().save(*args, **kwargs)

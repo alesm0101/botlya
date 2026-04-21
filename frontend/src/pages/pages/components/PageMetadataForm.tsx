@@ -32,7 +32,7 @@ interface Props {
   saving: boolean
   canEdit: boolean
   /** When creating a new page, preselect this id as the parent. */
-  initialParentId?: number | null
+  initialParentId?: string | null
   onSubmit: (data: PageWritable) => void
   /** Called when the form's dirty state changes. */
   onDirtyChange?: (dirty: boolean) => void
@@ -127,10 +127,10 @@ export function PageMetadataForm({
     const order = Number(values.order) || 0
     onSubmit({
       type: values.type,
-      linked_service: values.linked_service === 'none' ? null : Number(values.linked_service),
+      linked_service: values.linked_service === 'none' ? null : values.linked_service,
       title: values.title,
       subtitle: values.subtitle,
-      parent: values.parent === 'none' ? null : Number(values.parent),
+      parent: values.parent === 'none' ? null : values.parent,
       order: order < 0 ? 0 : order,
       meta_title: values.meta_title,
       meta_description: values.meta_description,

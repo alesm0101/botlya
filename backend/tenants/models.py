@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.utils.text import slugify
 
@@ -5,6 +7,7 @@ from core.mixins import TenantMixin, TimeStampedMixin
 
 
 class Tenant(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True, blank=True)
     active = models.BooleanField(default=True)
@@ -22,6 +25,7 @@ class Tenant(TimeStampedMixin):
 
 
 class TenantProfile(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.OneToOneField(
         Tenant, on_delete=models.CASCADE, related_name="profile"
     )
@@ -38,6 +42,7 @@ def default_supported_locales():
 
 
 class Workspace(TenantMixin, TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
     active = models.BooleanField(default=True)
@@ -63,6 +68,7 @@ class TenantBranch(TenantMixin, TimeStampedMixin):
         ("department", "Department"),
     ]
 
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     type = models.CharField(max_length=20, choices=BRANCH_TYPE_CHOICES, default="branch")
     address = models.TextField(blank=True)

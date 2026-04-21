@@ -295,7 +295,7 @@ class PageLinkedServiceValidationTests(TestCase):
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(res.json()["linked_service"], self.service.id)
+        self.assertEqual(res.json()["linked_service"], str(self.service.id))
 
     def test_unique_landing_per_service_locale(self):
         Page.objects.create(

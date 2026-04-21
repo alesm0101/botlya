@@ -3,15 +3,15 @@ import { apiFetch } from './api'
 // ----- Types -----
 
 export interface AuthUser {
-  id: number
+  id: string
   username: string
   email: string
   first_name: string
   last_name: string
   role: string
-  tenant_id: number | null
+  tenant_id: string | null
   tenant_slug: string | null
-  workspace_id: number | null
+  workspace_id: string | null
   workspace_name: string | null
   workspace_slug: string | null
   ui_locale: string | null

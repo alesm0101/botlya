@@ -4,8 +4,8 @@ export type ServiceStatus = 'draft' | 'active' | 'archived'
 export type PriceType = 'fixed' | 'from' | 'free' | 'range'
 
 export interface ServiceCategory {
-  id: number
-  workspace: number
+  id: string
+  workspace: string
   name: string
   slug: string
   created_at: string
@@ -13,9 +13,9 @@ export interface ServiceCategory {
 }
 
 export interface Service {
-  id: number
-  workspace: number
-  category: number | null
+  id: string
+  workspace: string
+  category: string | null
   name: string
   slug: string
   subtitle: string
@@ -33,7 +33,7 @@ export interface Service {
   auto_confirm: boolean
   hero_image: string
   availabilities: unknown[]
-  landing_page_id: number | null
+  landing_page_id: string | null
   created_at: string
   updated_at: string
 }
@@ -52,7 +52,7 @@ export interface ServiceWritable {
   capacity?: number | null
   status?: ServiceStatus
   auto_confirm?: boolean
-  category?: number | null
+  category?: string | null
   locale?: string
   translation_group?: string
 }
@@ -78,12 +78,12 @@ export async function createServiceCategory(data: { name: string; slug?: string 
   })
 }
 
-export async function deleteServiceCategory(id: number): Promise<void> {
+export async function deleteServiceCategory(id: string): Promise<void> {
   await apiFetch<void>(`/services/categories/${id}/`, { method: 'DELETE' })
 }
 
 export async function updateServiceCategory(
-  id: number,
+  id: string,
   data: { name: string; slug?: string },
 ): Promise<ServiceCategory> {
   return apiFetch<ServiceCategory>(`/services/categories/${id}/`, {
@@ -100,16 +100,16 @@ export async function listServices(locale?: string): Promise<Service[]> {
   return res.results
 }
 
-export async function getService(id: number): Promise<Service> {
+export async function getService(id: string): Promise<Service> {
   return apiFetch<Service>(`/services/${id}/`)
 }
 
-export async function getServiceTranslations(id: number): Promise<{ id: number; locale: string; name: string; slug: string }[]> {
+export async function getServiceTranslations(id: string): Promise<{ id: string; locale: string; name: string; slug: string }[]> {
   return apiFetch(`/services/${id}/translations/`)
 }
 
 export async function translateService(
-  id: number,
+  id: string,
   locale: string,
   skipTranslation = false,
 ): Promise<Service> {
@@ -127,7 +127,7 @@ export async function createService(data: ServiceWritable): Promise<Service> {
 }
 
 export async function updateService(
-  id: number,
+  id: string,
   data: Partial<ServiceWritable>,
 ): Promise<Service> {
   return apiFetch<Service>(`/services/${id}/`, {
@@ -136,6 +136,6 @@ export async function updateService(
   })
 }
 
-export async function deleteService(id: number): Promise<void> {
+export async function deleteService(id: string): Promise<void> {
   await apiFetch<void>(`/services/${id}/`, { method: 'DELETE' })
 }

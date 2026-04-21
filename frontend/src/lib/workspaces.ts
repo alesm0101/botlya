@@ -1,8 +1,8 @@
 import { apiFetch } from './api'
 
 export interface Workspace {
-  id: number
-  tenant: number
+  id: string
+  tenant: string
   name: string
   slug: string
   active: boolean
@@ -16,12 +16,12 @@ export async function listWorkspaces(): Promise<Workspace[]> {
   return apiFetch<Workspace[]>('/workspaces/')
 }
 
-export async function activateWorkspace(id: number): Promise<Workspace> {
+export async function activateWorkspace(id: string): Promise<Workspace> {
   return apiFetch<Workspace>(`/workspaces/${id}/activate/`, { method: 'POST' })
 }
 
 export async function updateWorkspace(
-  id: number,
+  id: string,
   data: Partial<Pick<Workspace, 'default_locale' | 'supported_locales'>>,
 ): Promise<Workspace> {
   return apiFetch<Workspace>(`/workspaces/${id}/`, {
