@@ -1,7 +1,6 @@
 import uuid
 
 from django.db import models
-from django.utils.text import slugify
 
 from core.mixins import TimeStampedMixin, WorkspaceMixin
 
@@ -13,25 +12,47 @@ STATUS_CHOICES = [
 
 
 class ServiceCategory(WorkspaceMixin, TimeStampedMixin):
+    """Canonical, locale-agnostic ServiceCategory. Name + slug live in translations."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=255, blank=True)
 
     class Meta:
         verbose_name_plural = "service categories"
-        ordering = ["name"]
-        unique_together = ["workspace", "slug"]
+        ordering = ["created_at"]
 
     def __str__(self):
-        return self.name
+        tr = self.translations.first()
+        return tr.name if tr else f"<ServiceCategory {self.pk}>"
 
-    def save(self, *args, **kwargs):
-        if not self.slug:
-            self.slug = slugify(self.name)
-        super().save(*args, **kwargs)
+
+class ServiceCategoryTranslation(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.ForeignKey(
+        ServiceCategory, on_delete=models.CASCADE, related_name="translations"
+    )
+    workspace = models.ForeignKey(
+        "tenants.Workspace", on_delete=models.CASCADE,
+        related_name="service_category_translations",
+    )
+    locale = models.CharField(max_length=10)
+    name = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=255)
+
+    class Meta:
+        unique_together = [
+            ["category", "locale"],
+            ["workspace", "locale", "slug"],
+        ]
+        ordering = ["locale"]
+
+    def __str__(self):
+        return f"{self.name} [{self.locale}]"
 
 
 class Service(WorkspaceMixin, TimeStampedMixin):
+    """Canonical, locale-agnostic Service. Physical fields (price, duration,
+    capacity, category, hero_image) are shared across locales. Text + slug
+    fields live in ServiceTranslation.
+    """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     category = models.ForeignKey(
         ServiceCategory,
@@ -40,11 +61,6 @@ class Service(WorkspaceMixin, TimeStampedMixin):
         blank=True,
         related_name="services",
     )
-    name = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=255, blank=True)
-    subtitle = models.CharField(max_length=255, blank=True)
-    description = models.TextField(blank=True)
-    short_description = models.CharField(max_length=300, blank=True)
     PRICE_TYPE_CHOICES = [
         ("fixed", "Fixed"),
         ("from", "From"),
@@ -59,22 +75,39 @@ class Service(WorkspaceMixin, TimeStampedMixin):
     buffer_minutes = models.PositiveIntegerField(null=True, blank=True)
     capacity = models.PositiveIntegerField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
-    locale = models.CharField(max_length=10, default="es")
-    translation_group = models.UUIDField(default=uuid.uuid4)
     auto_confirm = models.BooleanField(default=True)
     hero_image = models.ImageField(upload_to="services/", blank=True)
 
     class Meta:
-        ordering = ["name"]
-        unique_together = [
-            ["workspace", "slug", "locale"],
-            ["workspace", "locale", "translation_group"],
-        ]
+        ordering = ["created_at"]
 
     def __str__(self):
-        return self.name
+        tr = self.translations.first()
+        return tr.name if tr else f"<Service {self.pk}>"
 
-    def save(self, *args, **kwargs):
-        if not self.slug:
-            self.slug = slugify(self.name)
-        super().save(*args, **kwargs)
+
+class ServiceTranslation(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    service = models.ForeignKey(
+        Service, on_delete=models.CASCADE, related_name="translations"
+    )
+    workspace = models.ForeignKey(
+        "tenants.Workspace", on_delete=models.CASCADE,
+        related_name="service_translations",
+    )
+    locale = models.CharField(max_length=10)
+    slug = models.SlugField(max_length=255)
+    name = models.CharField(max_length=255)
+    subtitle = models.CharField(max_length=255, blank=True)
+    description = models.TextField(blank=True)
+    short_description = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        unique_together = [
+            ["service", "locale"],
+            ["workspace", "locale", "slug"],
+        ]
+        ordering = ["locale"]
+
+    def __str__(self):
+        return f"{self.name} [{self.locale}]"

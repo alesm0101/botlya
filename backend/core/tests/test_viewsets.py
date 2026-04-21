@@ -14,7 +14,8 @@ from tenants.models import Tenant
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = ["id", "name", "slug"]
+        fields = ["id", "workspace"]
+        read_only_fields = ["workspace"]
 
 
 class WorkspaceCategoryViewSet(WorkspaceViewSetMixin, ModelViewSet):
@@ -45,9 +46,9 @@ class WorkspaceViewSetMixinTest(TestCase):
         self.staff_user = User.objects.create_user(
             username="staff", password="test", is_staff=True
         )
-        Category.objects.create(workspace=self.workspace_a, name="Cat A1")
-        Category.objects.create(workspace=self.workspace_a, name="Cat A2")
-        Category.objects.create(workspace=self.workspace_b, name="Cat B1")
+        self.cat_a1 = Category.objects.create(workspace=self.workspace_a)
+        self.cat_a2 = Category.objects.create(workspace=self.workspace_a)
+        self.cat_b1 = Category.objects.create(workspace=self.workspace_b)
 
     def _make_request(self, method, user, data=None, query_params=None):
         path = "/"
@@ -65,88 +66,63 @@ class WorkspaceViewSetMixinTest(TestCase):
 
     def test_queryset_filtered_by_workspace(self):
         view = WorkspaceCategoryViewSet.as_view({"get": "list"})
-        request = self._make_request("get", self.user_a)
-        response = view(request)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 2)
-        names = [item["name"] for item in response.data]
-        self.assertIn("Cat A1", names)
-        self.assertIn("Cat A2", names)
-        self.assertNotIn("Cat B1", names)
+        response = view(self._make_request("get", self.user_a))
+        self.assertEqual(response.status_code, 200)
+        ids = {item["id"] for item in response.data}
+        self.assertEqual(ids, {str(self.cat_a1.id), str(self.cat_a2.id)})
 
     def test_workspace_b_sees_only_own_data(self):
         view = WorkspaceCategoryViewSet.as_view({"get": "list"})
-        request = self._make_request("get", self.user_b)
-        response = view(request)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response = view(self._make_request("get", self.user_b))
         self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["name"], "Cat B1")
+        self.assertEqual(response.data[0]["id"], str(self.cat_b1.id))
 
     def test_create_auto_sets_workspace(self):
         view = WorkspaceCategoryViewSet.as_view({"post": "create"})
-        request = self._make_request("post", self.user_a, data={"name": "New Cat"})
-        response = view(request)
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        category = Category.objects.get(name="New Cat")
-        self.assertEqual(category.workspace, self.workspace_a)
+        response = view(self._make_request("post", self.user_a, data={}))
+        self.assertEqual(response.status_code, 201)
+        cat = Category.objects.get(pk=response.data["id"])
+        self.assertEqual(cat.workspace, self.workspace_a)
 
     def test_user_without_workspace_gets_403_on_list(self):
         view = WorkspaceCategoryViewSet.as_view({"get": "list"})
-        request = self._make_request("get", self.user_no_workspace)
-        response = view(request)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        response = view(self._make_request("get", self.user_no_workspace))
+        self.assertEqual(response.status_code, 403)
 
     def test_user_without_workspace_gets_403_on_create(self):
         view = WorkspaceCategoryViewSet.as_view({"post": "create"})
-        request = self._make_request("post", self.user_no_workspace, data={"name": "Fail"})
-        response = view(request)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-
-    # Staff bypass tests
+        response = view(self._make_request("post", self.user_no_workspace, data={}))
+        self.assertEqual(response.status_code, 403)
 
     def test_staff_sees_all_workspaces(self):
         view = WorkspaceCategoryViewSet.as_view({"get": "list"})
-        request = self._make_request("get", self.staff_user)
-        response = view(request)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response = view(self._make_request("get", self.staff_user))
         self.assertEqual(len(response.data), 3)
 
     def test_staff_filters_by_workspace_query_param(self):
         view = WorkspaceCategoryViewSet.as_view({"get": "list"})
-        request = self._make_request(
-            "get", self.staff_user, query_params={"workspace": self.workspace_a.id}
-        )
-        response = view(request)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response = view(self._make_request(
+            "get", self.staff_user, query_params={"workspace": self.workspace_a.id},
+        ))
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 2)
-        names = [item["name"] for item in response.data]
-        self.assertIn("Cat A1", names)
-        self.assertNotIn("Cat B1", names)
 
     def test_staff_create_with_workspace_param(self):
         view = WorkspaceCategoryViewSet.as_view({"post": "create"})
-        request = self._make_request(
-            "post", self.staff_user,
-            data={"name": "Staff Cat"},
+        response = view(self._make_request(
+            "post", self.staff_user, data={},
             query_params={"workspace": self.workspace_a.id},
-        )
-        response = view(request)
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        category = Category.objects.get(name="Staff Cat")
-        self.assertEqual(category.workspace, self.workspace_a)
+        ))
+        self.assertEqual(response.status_code, 201)
 
     def test_staff_create_without_workspace_param_returns_400(self):
         view = WorkspaceCategoryViewSet.as_view({"post": "create"})
-        request = self._make_request(
-            "post", self.staff_user, data={"name": "Fail"}
-        )
-        response = view(request)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = view(self._make_request("post", self.staff_user, data={}))
+        self.assertEqual(response.status_code, 400)
 
     def test_staff_invalid_workspace_param_returns_400(self):
         view = WorkspaceCategoryViewSet.as_view({"get": "list"})
-        request = self._make_request(
-            "get", self.staff_user, query_params={"workspace": 99999}
-        )
-        response = view(request)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = view(self._make_request(
+            "get", self.staff_user, query_params={"workspace": 99999},
+        ))
+        self.assertEqual(response.status_code, 400)

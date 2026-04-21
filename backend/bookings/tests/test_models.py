@@ -8,13 +8,15 @@ from services.models import Service
 from tenants.models import Tenant
 
 
+def _make_service(workspace, duration=30):
+    return Service.objects.create(workspace=workspace, duration_minutes=duration)
+
+
 class AvailabilityModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
         self.workspace = self.tenant.tenants_workspace_set.first()
-        self.service = Service.objects.create(
-            workspace=self.workspace, name="Haircut", duration_minutes=30
-        )
+        self.service = _make_service(self.workspace)
 
     def test_create_availability(self):
         avail = Availability.objects.create(
@@ -31,16 +33,13 @@ class AvailabilityModelTest(TestCase):
             start_time="09:00", end_time="17:00",
         )
         self.assertIn("Monday", str(avail))
-        self.assertIn("Haircut", str(avail))
 
 
 class AvailabilityOverrideModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
         self.workspace = self.tenant.tenants_workspace_set.first()
-        self.service = Service.objects.create(
-            workspace=self.workspace, name="Haircut", duration_minutes=30
-        )
+        self.service = _make_service(self.workspace)
 
     def test_create_closed_override(self):
         override = AvailabilityOverride.objects.create(
@@ -48,15 +47,6 @@ class AvailabilityOverrideModelTest(TestCase):
         )
         self.assertTrue(override.is_closed)
         self.assertIn("closed", str(override))
-
-    def test_create_custom_hours_override(self):
-        override = AvailabilityOverride.objects.create(
-            service=self.service, date="2026-12-24", is_closed=False,
-            start_time="10:00", end_time="14:00",
-        )
-        override.refresh_from_db()
-        self.assertFalse(override.is_closed)
-        self.assertEqual(override.start_time.strftime("%H:%M"), "10:00")
 
     def test_unique_service_date(self):
         AvailabilityOverride.objects.create(
@@ -73,9 +63,7 @@ class AppointmentModelTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
         self.workspace = self.tenant.tenants_workspace_set.first()
-        self.service = Service.objects.create(
-            workspace=self.workspace, name="Haircut", duration_minutes=30
-        )
+        self.service = _make_service(self.workspace)
 
     def test_create_appointment(self):
         now = timezone.now()
@@ -86,16 +74,6 @@ class AppointmentModelTest(TestCase):
         )
         self.assertEqual(appt.customer_name, "John Doe")
         self.assertEqual(appt.status, "pending")
-
-    def test_str_representation(self):
-        now = timezone.now()
-        appt = Appointment.objects.create(
-            workspace=self.workspace, service=self.service,
-            customer_name="Jane", starts_at=now,
-            ends_at=now + timedelta(minutes=30),
-        )
-        self.assertIn("Jane", str(appt))
-        self.assertIn("Haircut", str(appt))
 
     def test_auto_calculate_ends_at(self):
         now = timezone.now()

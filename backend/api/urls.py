@@ -12,16 +12,24 @@ from .viewsets import (
     AppointmentViewSet,
     AvailabilityOverrideViewSet,
     AvailabilityViewSet,
+    CategoryTranslationViewSet,
     CategoryViewSet,
+    PageBlockTranslationViewSet,
     PageBlockViewSet,
+    PageTranslationViewSet,
     PageViewSet,
     PlanViewSet,
+    PostCategoryTranslationViewSet,
     PostCategoryViewSet,
+    PostTranslationViewSet,
     PostViewSet,
     ProductImageViewSet,
+    ProductTranslationViewSet,
     ProductViewSet,
     PublicBookingViewSet,
+    ServiceCategoryTranslationViewSet,
     ServiceCategoryViewSet,
+    ServiceTranslationViewSet,
     ServiceViewSet,
     SubscriptionViewSet,
     WorkspaceViewSet,
@@ -32,8 +40,16 @@ products_router = DefaultRouter()
 products_router.register("categories", CategoryViewSet, basename="product-category")
 products_router.register("", ProductViewSet, basename="product")
 
+products_categories_nested = NestedDefaultRouter(products_router, "categories", lookup="category")
+products_categories_nested.register(
+    "translations", CategoryTranslationViewSet, basename="product-category-translation",
+)
+
 products_nested_router = NestedDefaultRouter(products_router, "", lookup="product")
 products_nested_router.register("images", ProductImageViewSet, basename="product-image")
+products_nested_router.register(
+    "translations", ProductTranslationViewSet, basename="product-translation",
+)
 
 # Pages
 pages_router = DefaultRouter()
@@ -41,11 +57,25 @@ pages_router.register("", PageViewSet, basename="page")
 
 pages_nested_router = NestedDefaultRouter(pages_router, "", lookup="page")
 pages_nested_router.register("blocks", PageBlockViewSet, basename="page-block")
+pages_nested_router.register("translations", PageTranslationViewSet, basename="page-translation")
+
+pages_blocks_nested = NestedDefaultRouter(pages_nested_router, "blocks", lookup="block")
+pages_blocks_nested.register(
+    "translations", PageBlockTranslationViewSet, basename="page-block-translation",
+)
 
 # Blog
 blog_router = DefaultRouter()
 blog_router.register("categories", PostCategoryViewSet, basename="post-category")
 blog_router.register("posts", PostViewSet, basename="post")
+
+blog_categories_nested = NestedDefaultRouter(blog_router, "categories", lookup="category")
+blog_categories_nested.register(
+    "translations", PostCategoryTranslationViewSet, basename="post-category-translation",
+)
+
+blog_posts_nested = NestedDefaultRouter(blog_router, "posts", lookup="post")
+blog_posts_nested.register("translations", PostTranslationViewSet, basename="post-translation")
 
 # Billing
 billing_router = DefaultRouter()
@@ -62,6 +92,16 @@ services_router = DefaultRouter()
 services_router.register("categories", ServiceCategoryViewSet, basename="service-category")
 services_router.register("", ServiceViewSet, basename="service")
 
+services_categories_nested = NestedDefaultRouter(services_router, "categories", lookup="category")
+services_categories_nested.register(
+    "translations", ServiceCategoryTranslationViewSet, basename="service-category-translation",
+)
+
+services_nested_router = NestedDefaultRouter(services_router, "", lookup="service")
+services_nested_router.register(
+    "translations", ServiceTranslationViewSet, basename="service-translation",
+)
+
 # Bookings
 bookings_router = DefaultRouter()
 bookings_router.register("services", ServiceViewSet, basename="booking-service")
@@ -76,15 +116,21 @@ urlpatterns = [
     # Products
     path("products/", include(products_router.urls)),
     path("products/", include(products_nested_router.urls)),
+    path("products/", include(products_categories_nested.urls)),
     # Pages
     path("pages/", include(pages_router.urls)),
     path("pages/", include(pages_nested_router.urls)),
+    path("pages/", include(pages_blocks_nested.urls)),
     # Blog
     path("blog/", include(blog_router.urls)),
+    path("blog/", include(blog_categories_nested.urls)),
+    path("blog/", include(blog_posts_nested.urls)),
     # Billing
     path("billing/", include(billing_router.urls)),
     # Services
     path("services/", include(services_router.urls)),
+    path("services/", include(services_categories_nested.urls)),
+    path("services/", include(services_nested_router.urls)),
     # Bookings
     path("bookings/", include(bookings_router.urls)),
     path("bookings/", include(bookings_nested_router.urls)),
@@ -128,7 +174,7 @@ urlpatterns = [
         public_views.public_page_detail,
         name="public-page-detail-locale",
     ),
-    # Public Pages (without locale — defaults to workspace default_locale)
+    # Public Pages (without locale)
     path(
         "public/<slug:tenant_slug>/<slug:workspace_slug>/pages/",
         public_views.public_pages_list,
@@ -148,7 +194,7 @@ urlpatterns = [
     path("dashboard/stats/", dashboard_views.dashboard_stats_view, name="dashboard-stats"),
     # Auth
     path("auth/login/", auth_views.login_view, name="auth-login"),
-path("auth/logout/", auth_views.logout_view, name="auth-logout"),
+    path("auth/logout/", auth_views.logout_view, name="auth-logout"),
     path("auth/me/", auth_views.me_view, name="auth-me"),
     path("auth/locale/", auth_views.update_locale_view, name="auth-update-locale"),
     path("auth/csrf/", auth_views.csrf_view, name="auth-csrf"),

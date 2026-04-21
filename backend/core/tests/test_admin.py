@@ -4,9 +4,8 @@ from django.contrib.admin.sites import AdminSite
 from django.test import TestCase, RequestFactory
 
 from accounts.models import User
-from core.admin import TenantAdminMixin
 from products.admin import CategoryAdmin, ProductAdmin
-from products.models import Category, Product
+from products.models import Category, CategoryTranslation, Product
 from tenants.models import Tenant
 
 
@@ -26,8 +25,16 @@ class TenantAdminMixinTest(TestCase):
             tenant=self.tenant_a, workspace=self.workspace_a,
             role="admin", is_staff=True,
         )
-        Category.objects.create(workspace=self.workspace_a, name="Cat A")
-        Category.objects.create(workspace=self.workspace_b, name="Cat B")
+        self.cat_a = Category.objects.create(workspace=self.workspace_a)
+        CategoryTranslation.objects.create(
+            category=self.cat_a, workspace=self.workspace_a, locale="es",
+            slug="cat-a", name="Cat A",
+        )
+        self.cat_b = Category.objects.create(workspace=self.workspace_b)
+        CategoryTranslation.objects.create(
+            category=self.cat_b, workspace=self.workspace_b, locale="es",
+            slug="cat-b", name="Cat B",
+        )
 
     def _make_request(self, user):
         request = self.factory.get("/admin/")
@@ -45,12 +52,12 @@ class TenantAdminMixinTest(TestCase):
         request = self._make_request(self.tenant_admin)
         qs = ma.get_queryset(request)
         self.assertEqual(qs.count(), 1)
-        self.assertEqual(qs.first().name, "Cat A")
+        self.assertEqual(qs.first().workspace, self.workspace_a)
 
     def test_save_model_auto_sets_tenant(self):
         ma = CategoryAdmin(Category, self.site)
         request = self._make_request(self.tenant_admin)
-        obj = Category(name="New Cat")
+        obj = Category()
         ma.save_model(request, obj, form=None, change=False)
         obj.refresh_from_db()
         self.assertEqual(obj.workspace, self.workspace_a)
@@ -58,7 +65,7 @@ class TenantAdminMixinTest(TestCase):
     def test_save_model_does_not_override_existing_tenant(self):
         ma = CategoryAdmin(Category, self.site)
         request = self._make_request(self.tenant_admin)
-        obj = Category(name="Existing Cat", workspace=self.workspace_b)
+        obj = Category(workspace=self.workspace_b)
         ma.save_model(request, obj, form=None, change=False)
         obj.refresh_from_db()
         self.assertEqual(obj.workspace, self.workspace_b)
@@ -66,21 +73,18 @@ class TenantAdminMixinTest(TestCase):
     def test_staff_save_model_without_tenant_does_not_set(self):
         ma = CategoryAdmin(Category, self.site)
         request = self._make_request(self.staff_user)
-        obj = Category(name="Staff Cat", workspace=self.workspace_a)
+        obj = Category(workspace=self.workspace_a)
         ma.save_model(request, obj, form=None, change=False)
         obj.refresh_from_db()
         self.assertEqual(obj.workspace, self.workspace_a)
 
     def test_formfield_for_foreignkey_filters_by_tenant(self):
-        Product.objects.create(
-            workspace=self.workspace_a, name="P1", price=Decimal("10.00")
-        )
+        Product.objects.create(workspace=self.workspace_a, price=Decimal("10.00"))
         ma = ProductAdmin(Product, self.site)
         request = self._make_request(self.tenant_admin)
         db_field = Product._meta.get_field("category")
         formfield = ma.formfield_for_foreignkey(db_field, request)
         self.assertEqual(formfield.queryset.count(), 1)
-        self.assertEqual(formfield.queryset.first().name, "Cat A")
 
     def test_formfield_staff_sees_all_fk_options(self):
         ma = ProductAdmin(Product, self.site)

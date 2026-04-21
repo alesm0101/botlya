@@ -3,6 +3,7 @@ from django.utils.text import slugify
 from rest_framework import status
 from rest_framework.response import Response
 
+from blog.models import Post, PostTranslation
 from core.translator import (
     PAGE_BLOCK_TRANSLATABLE,
     TranslationError,
@@ -10,62 +11,11 @@ from core.translator import (
     collect_translatable_block_strings,
     translate_batch,
 )
-from pages.models import Page, PageBlock
-from services.models import Service
+from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
+from products.models import Product, ProductTranslation
+from services.models import Service, ServiceTranslation
 
 MAX_SLUG_RETRIES = 10
-
-SERVICE_TEXT_FIELDS = [
-    "name", "subtitle", "description", "short_description",
-]
-SERVICE_CLONED_FIELDS = [
-    "category", "price", "price_max", "price_type",
-    "duration_minutes", "buffer_minutes", "capacity",
-    "auto_confirm", "hero_image",
-]
-
-PAGE_TEXT_FIELDS = [
-    "title", "subtitle", "description", "short_description",
-    "meta_title", "meta_description",
-]
-PAGE_CLONED_FIELDS = ["parent", "order", "type"]
-
-
-def _validate_target_locale(workspace, source, locale):
-    if not locale:
-        return Response({"locale": "This field is required."}, status=status.HTTP_400_BAD_REQUEST)
-    if locale == source.locale:
-        return Response({"locale": "Target locale must differ from source locale."}, status=status.HTTP_400_BAD_REQUEST)
-    supported = workspace.supported_locales or []
-    if locale not in supported:
-        return Response(
-            {"locale": f"Locale '{locale}' is not in workspace supported_locales."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    return None
-
-
-def _check_duplicate(model_cls, workspace, source, locale):
-    existing = model_cls.objects.filter(
-        workspace=workspace,
-        translation_group=source.translation_group,
-        locale=locale,
-    ).first()
-    if existing is not None:
-        return Response(
-            {"error": "translation_exists", "id": existing.id},
-            status=status.HTTP_409_CONFLICT,
-        )
-    return None
-
-
-def _translate_strings(strings, source_locale, target_locale, skip):
-    if skip:
-        return list(strings)
-    try:
-        return translate_batch(strings, source_locale, target_locale)
-    except TranslationError as e:
-        raise _TranslationFailed(str(e)) from e
 
 
 class _TranslationFailed(Exception):
@@ -79,192 +29,376 @@ def _failed_response(message):
     )
 
 
-def _save_with_slug_retry(model_cls, values, slug_source_field):
-    base_slug = slugify(values.get(slug_source_field, "")) or "item"
+def _translate_strings(strings, source_locale, target_locale, skip):
+    if skip or not strings:
+        return list(strings)
+    try:
+        return translate_batch(strings, source_locale, target_locale)
+    except TranslationError as e:
+        raise _TranslationFailed(str(e)) from e
+
+
+def _validate_target_locale(workspace, source_locale, target_locale):
+    if not target_locale:
+        return Response({"locale": "This field is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if target_locale == source_locale:
+        return Response(
+            {"locale": "Target locale must differ from source locale."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    supported = workspace.supported_locales or []
+    if target_locale not in supported:
+        return Response(
+            {"locale": f"Locale '{target_locale}' is not in workspace supported_locales."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return None
+
+
+def _resolve_source_translation(canonical, workspace, default_locale):
+    """Pick the source translation to base the new one on.
+
+    Prefer workspace.default_locale; fall back to the first translation.
+    Returns (translation, locale) or (None, None) if no translations exist.
+    """
+    translations = canonical.translations.all()
+    if default_locale:
+        src = next((t for t in translations if t.locale == default_locale), None)
+        if src is not None:
+            return src, src.locale
+    src = next(iter(translations), None)
+    return (src, src.locale) if src else (None, None)
+
+
+def _save_translation_with_slug_retry(model_cls, values):
+    base_slug = values.get("slug") or slugify(values.get("name", "") or values.get("title", "")) or "item"
     values = dict(values)
     for attempt in range(MAX_SLUG_RETRIES):
         values["slug"] = base_slug if attempt == 0 else f"{base_slug}-{attempt + 1}"
         try:
             with transaction.atomic():
-                instance = model_cls(**values)
-                instance.save()
-                return instance
+                return model_cls.objects.create(**values)
         except IntegrityError:
             continue
     raise IntegrityError(f"Could not generate a unique slug for {model_cls.__name__}.")
 
 
-def perform_service_translate(*, request, source):
-    """Translate a Service into a new locale.
+# -------------------- Pages --------------------
 
-    Clones the Service (entity fields only — Services no longer have blocks).
-    If the source has a linked Page for the source locale, cascades: clones
-    and translates the Page too, linking it to the new Service.
+PAGE_TEXT_FIELDS = [
+    "title", "subtitle", "description", "short_description",
+    "meta_title", "meta_description",
+]
+
+
+def perform_page_translate(*, request, page):
+    """Create a PageTranslation (and PageBlockTranslations) for a target locale.
+
+    Returns 409 translation_exists if a translation for (page, locale) exists.
+    Cascades to each PageBlock: creates a PageBlockTranslation for enabled
+    locales that don't yet have one.
     """
-    workspace = source.workspace
+    workspace = page.workspace
     locale = request.data.get("locale")
     skip = bool(request.data.get("skip_translation", False))
 
-    error = _validate_target_locale(workspace, source, locale)
-    if error:
-        return error
-    error = _check_duplicate(Service, workspace, source, locale)
-    if error:
-        return error
-
-    linked_page = source.linked_pages.filter(locale=source.locale).first()
-
-    entity_strings = [getattr(source, f) or "" for f in SERVICE_TEXT_FIELDS]
-
-    page_block_strings_per_block = []
-    page_entity_strings = []
-    if linked_page is not None:
-        page_entity_strings = [getattr(linked_page, f) or "" for f in PAGE_TEXT_FIELDS]
-        page_blocks = list(linked_page.blocks.all().order_by("order"))
-        page_block_strings_per_block = [
-            collect_translatable_block_strings(b.block_type, b.content or {}, PAGE_BLOCK_TRANSLATABLE)
-            for b in page_blocks
-        ]
-
-    flat = list(entity_strings) + list(page_entity_strings)
-    for chunk in page_block_strings_per_block:
-        flat.extend(chunk)
-
-    try:
-        translated_flat = _translate_strings(flat, source.locale, locale, skip)
-    except _TranslationFailed as e:
-        return _failed_response(str(e))
-
-    translated_entity = translated_flat[:len(entity_strings)]
-    cursor = len(entity_strings)
-    translated_page_entity = translated_flat[cursor:cursor + len(page_entity_strings)]
-    cursor += len(page_entity_strings)
-    translated_page_blocks = []
-    for chunk in page_block_strings_per_block:
-        translated_page_blocks.append(translated_flat[cursor:cursor + len(chunk)])
-        cursor += len(chunk)
-
-    new_service_values = {f: v for f, v in zip(SERVICE_TEXT_FIELDS, translated_entity)}
-    for f in SERVICE_CLONED_FIELDS:
-        new_service_values[f] = getattr(source, f)
-    new_service_values["workspace"] = workspace
-    new_service_values["locale"] = locale
-    new_service_values["translation_group"] = source.translation_group
-    new_service_values["status"] = "draft"
-
-    with transaction.atomic():
-        new_service = _save_with_slug_retry(Service, new_service_values, "name")
-        if linked_page is not None:
-            _clone_page_in_transaction(
-                source_page=linked_page,
-                workspace=workspace,
-                locale=locale,
-                linked_service=new_service,
-                translated_entity=translated_page_entity,
-                translated_blocks=translated_page_blocks,
-            )
-
-    from .serializers import ServiceSerializer
-    return Response(
-        ServiceSerializer(new_service, context={"request": request}).data,
-        status=status.HTTP_201_CREATED,
-    )
-
-
-def _clone_page_in_transaction(*, source_page, workspace, locale, linked_service, translated_entity, translated_blocks):
-    """Create a cloned Page + its blocks. Assumes we're already inside transaction.atomic."""
-    source_blocks = list(source_page.blocks.all().order_by("order"))
-    new_values = {f: v for f, v in zip(PAGE_TEXT_FIELDS, translated_entity)}
-    for f in PAGE_CLONED_FIELDS:
-        new_values[f] = getattr(source_page, f)
-    new_values["workspace"] = workspace
-    new_values["locale"] = locale
-    new_values["translation_group"] = source_page.translation_group
-    new_values["status"] = "draft"
-    new_values["linked_service"] = linked_service
-    new_page = _save_with_slug_retry(Page, new_values, "title")
-
-    for src_block, translated_chunk in zip(source_blocks, translated_blocks):
-        new_content, _ = apply_translated_block_strings(
-            src_block.block_type, src_block.content or {}, PAGE_BLOCK_TRANSLATABLE, translated_chunk,
+    source, source_locale = _resolve_source_translation(page, workspace, workspace.default_locale)
+    if source is None:
+        return Response(
+            {"error": "no_source_translation",
+             "message": "The page has no translations to use as source."},
+            status=status.HTTP_409_CONFLICT,
         )
-        PageBlock.objects.create(
-            page=new_page,
-            block_type=src_block.block_type,
-            content=new_content,
-            image=src_block.image,
-            order=src_block.order,
+
+    error = _validate_target_locale(workspace, source_locale, locale)
+    if error:
+        return error
+
+    existing = PageTranslation.objects.filter(page=page, locale=locale).first()
+    if existing is not None:
+        return Response(
+            {"error": "translation_exists", "id": str(existing.id)},
+            status=status.HTTP_409_CONFLICT,
         )
-    return new_page
 
-
-def perform_page_translate(*, request, source):
-    """Translate a Page into a new locale.
-
-    If the Page has type='service' with linked_service, the target-locale
-    service must already exist (lookup by translation_group + locale). If
-    missing → 409 linked_service_not_translated.
-    """
-    workspace = source.workspace
-    locale = request.data.get("locale")
-    skip = bool(request.data.get("skip_translation", False))
-
-    error = _validate_target_locale(workspace, source, locale)
-    if error:
-        return error
-    error = _check_duplicate(Page, workspace, source, locale)
-    if error:
-        return error
-
-    new_linked_service = None
-    if source.type == "service" and source.linked_service_id is not None:
-        new_linked_service = Service.objects.filter(
-            workspace=workspace,
-            translation_group=source.linked_service.translation_group,
-            locale=locale,
-        ).first()
-        if new_linked_service is None:
-            return Response(
-                {"error": "linked_service_not_translated",
-                 "message": f"Translate the linked service to locale '{locale}' first."},
-                status=status.HTTP_409_CONFLICT,
-            )
-
-    source_blocks = list(source.blocks.all().order_by("order"))
     entity_strings = [getattr(source, f) or "" for f in PAGE_TEXT_FIELDS]
-    block_strings_per_block = [
-        collect_translatable_block_strings(b.block_type, b.content or {}, PAGE_BLOCK_TRANSLATABLE)
-        for b in source_blocks
+
+    blocks_to_translate = [
+        b for b in page.blocks.prefetch_related("translations").all()
+        if b.is_enabled_for_locale(locale)
+        and not any(t.locale == locale for t in b.translations.all())
     ]
+    block_source_contents = []
+    block_strings_per_block = []
+    for block in blocks_to_translate:
+        source_block_tr = next(
+            (t for t in block.translations.all() if t.locale == source_locale),
+            None,
+        )
+        source_content = (source_block_tr.content if source_block_tr else {}) or {}
+        block_source_contents.append(source_content)
+        block_strings_per_block.append(
+            collect_translatable_block_strings(block.block_type, source_content, PAGE_BLOCK_TRANSLATABLE)
+        )
 
     flat = list(entity_strings)
     for chunk in block_strings_per_block:
         flat.extend(chunk)
 
     try:
-        translated_flat = _translate_strings(flat, source.locale, locale, skip)
+        translated_flat = _translate_strings(flat, source_locale, locale, skip)
     except _TranslationFailed as e:
         return _failed_response(str(e))
 
     translated_entity = translated_flat[:len(entity_strings)]
     cursor = len(entity_strings)
-    translated_blocks = []
+    translated_per_block = []
     for chunk in block_strings_per_block:
-        translated_blocks.append(translated_flat[cursor:cursor + len(chunk)])
+        translated_per_block.append(translated_flat[cursor:cursor + len(chunk)])
         cursor += len(chunk)
 
-    with transaction.atomic():
-        new_page = _clone_page_in_transaction(
-            source_page=source,
-            workspace=workspace,
-            locale=locale,
-            linked_service=new_linked_service,
-            translated_entity=translated_entity,
-            translated_blocks=translated_blocks,
-        )
+    entity_values = {f: v for f, v in zip(PAGE_TEXT_FIELDS, translated_entity)}
+    entity_values["page"] = page
+    entity_values["workspace"] = workspace
+    entity_values["locale"] = locale
+    entity_values["translation_status"] = "draft"
+    entity_values["slug"] = slugify(entity_values.get("title", "")) or slugify(source.slug)
 
-    from .serializers import PageSerializer
+    with transaction.atomic():
+        new_tr = _save_translation_with_slug_retry(PageTranslation, entity_values)
+        for block, source_content, chunk in zip(
+            blocks_to_translate, block_source_contents, translated_per_block,
+        ):
+            new_content, _ = apply_translated_block_strings(
+                block.block_type, source_content, PAGE_BLOCK_TRANSLATABLE, chunk,
+            )
+            PageBlockTranslation.objects.create(
+                block=block, locale=locale, content=new_content,
+            )
+
+    from .serializers import PageTranslationSerializer
     return Response(
-        PageSerializer(new_page, context={"request": request}).data,
+        PageTranslationSerializer(new_tr, context={"request": request}).data,
         status=status.HTTP_201_CREATED,
     )
+
+
+def perform_page_block_translate(*, request, block):
+    """Create a PageBlockTranslation for a single block in a target locale."""
+    workspace = block.page.workspace
+    locale = request.data.get("locale")
+    skip = bool(request.data.get("skip_translation", False))
+
+    source_tr, source_locale = _resolve_source_translation(
+        block, workspace, workspace.default_locale,
+    )
+    if source_tr is None:
+        return Response(
+            {"error": "no_source_translation",
+             "message": "The block has no source translation."},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    error = _validate_target_locale(workspace, source_locale, locale)
+    if error:
+        return error
+
+    existing = PageBlockTranslation.objects.filter(block=block, locale=locale).first()
+    if existing is not None:
+        return Response(
+            {"error": "translation_exists", "id": str(existing.id)},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    source_content = source_tr.content or {}
+    strings = collect_translatable_block_strings(
+        block.block_type, source_content, PAGE_BLOCK_TRANSLATABLE,
+    )
+    try:
+        translated = _translate_strings(strings, source_locale, locale, skip)
+    except _TranslationFailed as e:
+        return _failed_response(str(e))
+    new_content, _ = apply_translated_block_strings(
+        block.block_type, source_content, PAGE_BLOCK_TRANSLATABLE, translated,
+    )
+    tr = PageBlockTranslation.objects.create(block=block, locale=locale, content=new_content)
+
+    from .serializers import PageBlockTranslationSerializer
+    return Response(
+        PageBlockTranslationSerializer(tr, context={"request": request}).data,
+        status=status.HTTP_201_CREATED,
+    )
+
+
+# -------------------- Services --------------------
+
+SERVICE_TEXT_FIELDS = ["name", "subtitle", "description", "short_description"]
+
+
+def perform_service_translate(*, request, service):
+    workspace = service.workspace
+    locale = request.data.get("locale")
+    skip = bool(request.data.get("skip_translation", False))
+
+    source, source_locale = _resolve_source_translation(service, workspace, workspace.default_locale)
+    if source is None:
+        return Response(
+            {"error": "no_source_translation"},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    error = _validate_target_locale(workspace, source_locale, locale)
+    if error:
+        return error
+
+    existing = ServiceTranslation.objects.filter(service=service, locale=locale).first()
+    if existing is not None:
+        return Response(
+            {"error": "translation_exists", "id": str(existing.id)},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    strings = [getattr(source, f) or "" for f in SERVICE_TEXT_FIELDS]
+    try:
+        translated = _translate_strings(strings, source_locale, locale, skip)
+    except _TranslationFailed as e:
+        return _failed_response(str(e))
+
+    values = {f: v for f, v in zip(SERVICE_TEXT_FIELDS, translated)}
+    values["service"] = service
+    values["workspace"] = workspace
+    values["locale"] = locale
+    values["slug"] = slugify(values.get("name", "")) or slugify(source.slug)
+    tr = _save_translation_with_slug_retry(ServiceTranslation, values)
+
+    from .serializers import ServiceTranslationSerializer
+    return Response(
+        ServiceTranslationSerializer(tr, context={"request": request}).data,
+        status=status.HTTP_201_CREATED,
+    )
+
+
+# -------------------- Products --------------------
+
+PRODUCT_TEXT_FIELDS = ["name", "description"]
+
+
+def perform_product_translate(*, request, product):
+    workspace = product.workspace
+    locale = request.data.get("locale")
+    skip = bool(request.data.get("skip_translation", False))
+
+    source, source_locale = _resolve_source_translation(product, workspace, workspace.default_locale)
+    if source is None:
+        return Response({"error": "no_source_translation"}, status=status.HTTP_409_CONFLICT)
+
+    error = _validate_target_locale(workspace, source_locale, locale)
+    if error:
+        return error
+
+    existing = ProductTranslation.objects.filter(product=product, locale=locale).first()
+    if existing is not None:
+        return Response(
+            {"error": "translation_exists", "id": str(existing.id)},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    strings = [getattr(source, f) or "" for f in PRODUCT_TEXT_FIELDS]
+    try:
+        translated = _translate_strings(strings, source_locale, locale, skip)
+    except _TranslationFailed as e:
+        return _failed_response(str(e))
+    values = {f: v for f, v in zip(PRODUCT_TEXT_FIELDS, translated)}
+    values["product"] = product
+    values["workspace"] = workspace
+    values["locale"] = locale
+    values["slug"] = slugify(values.get("name", "")) or slugify(source.slug)
+    tr = _save_translation_with_slug_retry(ProductTranslation, values)
+
+    from .serializers import ProductTranslationSerializer
+    return Response(
+        ProductTranslationSerializer(tr, context={"request": request}).data,
+        status=status.HTTP_201_CREATED,
+    )
+
+
+# -------------------- Posts --------------------
+
+POST_TEXT_FIELDS = ["title", "content", "excerpt"]
+
+
+def perform_post_translate(*, request, post):
+    workspace = post.workspace
+    locale = request.data.get("locale")
+    skip = bool(request.data.get("skip_translation", False))
+
+    source, source_locale = _resolve_source_translation(post, workspace, workspace.default_locale)
+    if source is None:
+        return Response({"error": "no_source_translation"}, status=status.HTTP_409_CONFLICT)
+
+    error = _validate_target_locale(workspace, source_locale, locale)
+    if error:
+        return error
+
+    existing = PostTranslation.objects.filter(post=post, locale=locale).first()
+    if existing is not None:
+        return Response(
+            {"error": "translation_exists", "id": str(existing.id)},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    strings = [getattr(source, f) or "" for f in POST_TEXT_FIELDS]
+    try:
+        translated = _translate_strings(strings, source_locale, locale, skip)
+    except _TranslationFailed as e:
+        return _failed_response(str(e))
+    values = {f: v for f, v in zip(POST_TEXT_FIELDS, translated)}
+    values["post"] = post
+    values["workspace"] = workspace
+    values["locale"] = locale
+    values["slug"] = slugify(values.get("title", "")) or slugify(source.slug)
+    tr = _save_translation_with_slug_retry(PostTranslation, values)
+
+    from .serializers import PostTranslationSerializer
+    return Response(
+        PostTranslationSerializer(tr, context={"request": request}).data,
+        status=status.HTTP_201_CREATED,
+    )
+
+
+# -------------------- Categories (generic) --------------------
+
+def perform_category_translate(*, request, category, translation_model, parent_fk):
+    """Generic translator for Category/ServiceCategory/PostCategory. Text: name only."""
+    workspace = category.workspace
+    locale = request.data.get("locale")
+    skip = bool(request.data.get("skip_translation", False))
+
+    source, source_locale = _resolve_source_translation(category, workspace, workspace.default_locale)
+    if source is None:
+        return Response({"error": "no_source_translation"}, status=status.HTTP_409_CONFLICT)
+
+    error = _validate_target_locale(workspace, source_locale, locale)
+    if error:
+        return error
+
+    existing = translation_model.objects.filter(**{parent_fk: category, "locale": locale}).first()
+    if existing is not None:
+        return Response(
+            {"error": "translation_exists", "id": str(existing.id)},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    try:
+        translated = _translate_strings([source.name or ""], source_locale, locale, skip)
+    except _TranslationFailed as e:
+        return _failed_response(str(e))
+
+    values = {
+        "name": translated[0],
+        parent_fk: category,
+        "workspace": workspace,
+        "locale": locale,
+        "slug": slugify(translated[0]) or slugify(source.slug),
+    }
+    return _save_translation_with_slug_retry(translation_model, values)

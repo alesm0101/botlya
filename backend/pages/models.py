@@ -1,8 +1,8 @@
 import uuid
 
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import Q, UniqueConstraint
-from django.utils.text import slugify
 
 from core.mixins import (
     AllObjectsManager,
@@ -18,6 +18,12 @@ STATUS_CHOICES = [
     ("archived", "Archived"),
 ]
 
+TRANSLATION_STATUS_CHOICES = [
+    ("draft", "Draft"),
+    ("published", "Published"),
+    ("stale", "Stale"),
+]
+
 PAGE_TYPE_CHOICES = [
     ("page", "Page"),
     ("service", "Service"),
@@ -25,6 +31,12 @@ PAGE_TYPE_CHOICES = [
 
 
 class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
+    """Canonical, locale-agnostic Page.
+
+    Text + slug fields live in PageTranslation. One Page row groups all
+    its locale variants. A page of type='service' is the landing for a
+    Service (1-to-1 at the canonical level).
+    """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     type = models.CharField(max_length=20, choices=PAGE_TYPE_CHOICES, default="page")
     linked_service = models.ForeignKey(
@@ -34,49 +46,69 @@ class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
         blank=True,
         related_name="linked_pages",
     )
-    title = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=255, blank=True)
-    subtitle = models.CharField(max_length=255, blank=True)
-    description = models.TextField(blank=True)
-    short_description = models.CharField(max_length=300, blank=True)
     parent = models.ForeignKey(
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="children"
     )
     order = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
-    locale = models.CharField(max_length=10, default="es")
-    translation_group = models.UUIDField(default=uuid.uuid4)
-    meta_title = models.CharField(max_length=255, blank=True)
-    meta_description = models.TextField(blank=True)
 
     objects = SoftDeleteManager()
     all_objects = AllObjectsManager()
 
     class Meta:
-        ordering = ["order", "title"]
-        unique_together = [
-            ["workspace", "parent", "slug", "locale"],
-            ["workspace", "locale", "translation_group"],
-        ]
+        ordering = ["order"]
         constraints = [
             UniqueConstraint(
-                fields=["linked_service", "locale"],
+                fields=["linked_service"],
                 condition=Q(linked_service__isnull=False),
-                name="unique_landing_per_service_locale",
+                name="unique_landing_per_service",
             ),
         ]
 
     def __str__(self):
-        return self.title
+        tr = self.translations.first()
+        return tr.title if tr else f"<Page {self.pk}>"
 
-    def save(self, *args, **kwargs):
-        if not self.slug:
-            self.slug = slugify(self.title)
-        super().save(*args, **kwargs)
+
+class PageTranslation(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="translations")
+    workspace = models.ForeignKey(
+        "tenants.Workspace", on_delete=models.CASCADE, related_name="page_translations"
+    )
+    locale = models.CharField(max_length=10)
+    slug = models.SlugField(max_length=255)
+    title = models.CharField(max_length=255)
+    subtitle = models.CharField(max_length=255, blank=True)
+    description = models.TextField(blank=True)
+    short_description = models.CharField(max_length=300, blank=True)
+    meta_title = models.CharField(max_length=255, blank=True)
+    meta_description = models.TextField(blank=True)
+    translation_status = models.CharField(
+        max_length=20, choices=TRANSLATION_STATUS_CHOICES, default="draft"
+    )
+
+    class Meta:
+        unique_together = [
+            ["page", "locale"],
+            ["workspace", "locale", "slug"],
+        ]
+        ordering = ["locale"]
+
+    def __str__(self):
+        return f"{self.title} [{self.locale}]"
 
 
 class PageBlock(TimeStampedMixin):
+    """Shared block structure across locales.
+
+    Layout (order, block_type, image) is canonical. Translatable content
+    lives in PageBlockTranslation. `enabled_locales` controls visibility:
+    empty list = visible in all workspace locales; a non-empty list
+    restricts visibility to the listed locales.
+    """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+
     BLOCK_TYPE_CHOICES = [
         ("text", "Text"),
         ("image", "Image"),
@@ -91,16 +123,35 @@ class PageBlock(TimeStampedMixin):
         ("service_detail", "Service detail"),
     ]
 
-    page = models.ForeignKey(
-        Page, on_delete=models.CASCADE, related_name="blocks"
-    )
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="blocks")
     block_type = models.CharField(max_length=20, choices=BLOCK_TYPE_CHOICES)
-    content = models.JSONField(default=dict, blank=True)
     image = models.ImageField(upload_to="pages/blocks/", blank=True)
     order = models.PositiveIntegerField(default=0)
+    enabled_locales = ArrayField(
+        models.CharField(max_length=10), default=list, blank=True,
+    )
 
     class Meta:
         ordering = ["order"]
 
     def __str__(self):
-        return f"{self.page.title} - {self.get_block_type_display()} ({self.order})"
+        return f"{self.page} - {self.get_block_type_display()} ({self.order})"
+
+    def is_enabled_for_locale(self, locale: str) -> bool:
+        return not self.enabled_locales or locale in self.enabled_locales
+
+
+class PageBlockTranslation(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    block = models.ForeignKey(
+        PageBlock, on_delete=models.CASCADE, related_name="translations"
+    )
+    locale = models.CharField(max_length=10)
+    content = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        unique_together = [["block", "locale"]]
+        ordering = ["locale"]
+
+    def __str__(self):
+        return f"{self.block} [{self.locale}]"

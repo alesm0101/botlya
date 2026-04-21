@@ -30,7 +30,7 @@ class Availability(TimeStampedMixin):
         ordering = ["day_of_week", "start_time"]
 
     def __str__(self):
-        return f"{self.service.name} - {self.get_day_of_week_display()} {self.start_time}-{self.end_time}"
+        return f"{self.service_id} - {self.get_day_of_week_display()} {self.start_time}-{self.end_time}"
 
 
 class AvailabilityOverride(TimeStampedMixin):
@@ -49,8 +49,8 @@ class AvailabilityOverride(TimeStampedMixin):
 
     def __str__(self):
         if self.is_closed:
-            return f"{self.service.name} - {self.date} (closed)"
-        return f"{self.service.name} - {self.date} {self.start_time}-{self.end_time}"
+            return f"{self.service_id} - {self.date} (closed)"
+        return f"{self.service_id} - {self.date} {self.start_time}-{self.end_time}"
 
 
 class Appointment(WorkspaceMixin, TimeStampedMixin):
@@ -76,7 +76,7 @@ class Appointment(WorkspaceMixin, TimeStampedMixin):
         ordering = ["starts_at"]
 
     def __str__(self):
-        return f"{self.customer_name} - {self.service.name} ({self.starts_at})"
+        return f"{self.customer_name} - {self.service_id} ({self.starts_at})"
 
     def save(self, *args, **kwargs):
         if self._state.adding and not self.ends_at:

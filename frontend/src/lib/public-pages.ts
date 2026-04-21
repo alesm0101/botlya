@@ -37,6 +37,7 @@ export interface PublicPageDetail extends PublicPage {
   linked_service_slug: string | null
   blocks: PublicBlock[]
   translations: { locale: string; slug: string }[]
+  fallback_locales: Record<string, string>
 }
 
 export async function listPublicPages(

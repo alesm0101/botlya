@@ -29,6 +29,16 @@ description: Guía de desarrollo backend para Django
 - Para contenido JSON que referencia otras entidades por id (dynamic blocks: `service_list.category_id`, `booking.service_id`, etc.), reescribir id→slug en `SerializerMethodField.get_content()` al momento de serializar. La DB guarda ids (fuente de verdad); solo la respuesta pública se traduce.
 - Traducciones entre locales: incluir `translations: [{locale, slug}]` inline en el detalle (ahorra round-trip) además del endpoint dedicado `/translations/` para hreflang.
 
+## Contenido multilingual (Option B)
+
+- Campos traducibles (name/title/slug/description/etc.) viven en tablas `<Entity>Translation`, NUNCA en la entidad canónica.
+- La entidad canónica guarda sólo datos compartidos entre idiomas: FKs (category, parent, linked_service), campos físicos (price, stock, duration, capacity, hero_image), estado global (status, featured, auto_confirm).
+- Unique constraint en translations: `(workspace, locale, slug)` + `(parent_fk, locale)`. Slug indexable por locale para URLs SEO-friendly.
+- Endpoints nested: `<parent>/<id>/translations/` para CRUD de traducciones, `lookup_field="locale"` (e.g. `/api/pages/abc/translations/es/`).
+- NO se puede borrar la traducción del `workspace.default_locale` (400 validation error).
+- Blocks en `PageBlock` (canonical) + `PageBlockTranslation` (content por locale). Campo `enabled_locales = ArrayField` en el canonical: vacío = todos los locales soportados del workspace; lista específica = solo esos locales.
+- Public API devuelve payload flattened para el locale solicitado. Fallback al `workspace.default_locale` cuando falta traducción de un bloque → se expone en `fallback_locales: {block_id: fallback_locale}` del response.
+
 ## API / Swagger
 
 - Los endpoints con `@api_view` (function-based views) NO aparecen automáticamente en Swagger.
