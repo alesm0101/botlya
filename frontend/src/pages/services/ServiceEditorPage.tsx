@@ -75,7 +75,7 @@ const serviceSchema = z.object({
   buffer_minutes: z.union([z.coerce.number().int().min(0), z.literal('').transform(() => null), z.null()]).optional(),
   capacity: z.union([z.coerce.number().int().positive(), z.literal('').transform(() => null), z.null()]).optional(),
   auto_confirm: z.boolean().optional(),
-  category: z.coerce.number().nullable().optional(),
+  category: z.string().nullable().optional(),
 })
 
 type ServiceFormValues = z.infer<typeof serviceSchema>
@@ -86,7 +86,7 @@ export function ServiceEditorPage() {
   const { id } = useParams<{ id: string }>()
   const [searchParams] = useSearchParams()
   const isNew = id === undefined || id === 'new'
-  const serviceId = isNew ? null : Number(id)
+  const serviceId = isNew ? null : (id ?? null)
   const newLocale = searchParams.get('locale')
   const newTranslationGroup = searchParams.get('translation_group')
 
@@ -510,7 +510,7 @@ export function ServiceEditorPage() {
                             <FormLabel>{t('services.fields.category', { defaultValue: 'Category' })}</FormLabel>
                             <Select
                               value={field.value != null ? String(field.value) : ''}
-                              onValueChange={(v) => field.onChange(v === '__none__' ? null : Number(v))}
+                              onValueChange={(v) => field.onChange(v === '__none__' ? null : v)}
                             >
                               <FormControl>
                                 <SelectTrigger>

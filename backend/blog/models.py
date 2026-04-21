@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 from django.utils.text import slugify
@@ -6,6 +8,7 @@ from core.mixins import TimeStampedMixin, WorkspaceMixin
 
 
 class PostCategory(WorkspaceMixin, TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
 
@@ -30,6 +33,7 @@ class Post(WorkspaceMixin, TimeStampedMixin):
         ("scheduled", "Scheduled"),
     ]
 
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     category = models.ForeignKey(
         PostCategory, on_delete=models.SET_NULL, null=True, blank=True, related_name="posts"
     )

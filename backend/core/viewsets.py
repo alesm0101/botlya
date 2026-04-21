@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from tenants.models import Tenant, Workspace
@@ -18,7 +19,7 @@ def _resolve_tenant(request):
         if tenant_id:
             try:
                 return Tenant.objects.get(pk=tenant_id), True
-            except Tenant.DoesNotExist:
+            except (Tenant.DoesNotExist, ValueError, DjangoValidationError):
                 raise ValidationError({"tenant": f"Tenant with id '{tenant_id}' not found."})
         return None, True
 
@@ -40,7 +41,7 @@ def _resolve_workspace(request):
         if workspace_id:
             try:
                 return Workspace.objects.get(pk=workspace_id), True
-            except Workspace.DoesNotExist:
+            except (Workspace.DoesNotExist, ValueError, DjangoValidationError):
                 raise ValidationError({"workspace": f"Workspace with id '{workspace_id}' not found."})
         return None, True
 

@@ -33,7 +33,7 @@ const LOCALE_LABELS: Record<string, string> = {
 }
 
 interface Translation {
-  id: number
+  id: string
   locale: string
   slug: string
 }
@@ -42,8 +42,8 @@ interface LocaleSwitcherProps {
   currentLocale: string
   translationGroup: string
   fetchTranslations: () => Promise<Translation[]>
-  buildEditUrl: (id: number) => string
-  translate: (locale: string, skipTranslation: boolean) => Promise<{ id: number }>
+  buildEditUrl: (id: string) => string
+  translate: (locale: string, skipTranslation: boolean) => Promise<{ id: string }>
 }
 
 interface ApiError {

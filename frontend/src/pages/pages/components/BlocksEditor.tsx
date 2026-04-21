@@ -16,7 +16,7 @@ import {
 import { BlockEditorSheet } from './BlockEditorSheet'
 
 interface Props {
-  pageId: number
+  pageId: string
   blocks: PageBlock[]
   canEdit: boolean
   canDelete: boolean
@@ -52,9 +52,9 @@ export function BlocksEditor({ pageId, blocks, canEdit, canDelete, onChange }: P
   const blockApi = {
     create: (data: { block_type: string; content?: Record<string, unknown>; order?: number }, image?: File | null) =>
       createBlock(pageId, data as { block_type: BlockType; content?: Record<string, unknown>; order?: number }, image),
-    update: (blockId: number, data: { block_type?: string; content?: Record<string, unknown>; order?: number }, image?: File | null) =>
+    update: (blockId: string, data: { block_type?: string; content?: Record<string, unknown>; order?: number }, image?: File | null) =>
       updateBlock(pageId, blockId, data as Partial<{ block_type: BlockType; content?: Record<string, unknown>; order?: number }>, image),
-    remove: (blockId: number) => deleteBlock(pageId, blockId),
+    remove: (blockId: string) => deleteBlock(pageId, blockId),
   }
 
   const handleEditBlock = (block: Block | null, blockType: string) => {

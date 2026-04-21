@@ -53,7 +53,7 @@ export function PagesLayout() {
   }, [locale])
 
   // Track previous workspace id to distinguish initial mount from actual switch.
-  const [prevWorkspaceId, setPrevWorkspaceId] = useState<number | null>(activeWorkspaceId)
+  const [prevWorkspaceId, setPrevWorkspaceId] = useState<string | null>(activeWorkspaceId)
   const workspaceChanged = activeWorkspaceId !== prevWorkspaceId
 
   if (workspaceChanged) {
@@ -80,7 +80,7 @@ export function PagesLayout() {
     })
   }, [])
 
-  const removePage = useCallback((id: number) => {
+  const removePage = useCallback((id: string) => {
     setPages((prev) => prev.filter((p) => p.id !== id))
   }, [])
 

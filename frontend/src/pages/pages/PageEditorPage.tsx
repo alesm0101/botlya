@@ -31,8 +31,8 @@ export function PageEditorPage() {
   const { id } = useParams<{ id?: string }>()
   const [searchParams] = useSearchParams()
   const isNew = !id
-  const pageId = id ? Number(id) : null
-  const initialParentId = isNew ? Number(searchParams.get('parent')) || null : null
+  const pageId = id ?? null
+  const initialParentId = isNew ? searchParams.get('parent') || null : null
   const newLocale = isNew ? searchParams.get('locale') : null
 
   const user = useAuthStore((s) => s.user)

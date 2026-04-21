@@ -19,9 +19,17 @@ const COLOR_PALETTE = [
   'bg-background0',
 ]
 
+function hashStringToIndex(s: string, len: number): number {
+  let h = 0
+  for (let i = 0; i < s.length; i++) {
+    h = ((h << 5) - h) + s.charCodeAt(i)
+    h |= 0
+  }
+  return Math.abs(h) % len
+}
+
 function colorFor(workspace: Workspace): string {
-  const idx = workspace.id % COLOR_PALETTE.length
-  return COLOR_PALETTE[idx]
+  return COLOR_PALETTE[hashStringToIndex(workspace.id, COLOR_PALETTE.length)]
 }
 
 function initialFor(workspace: Workspace): string {

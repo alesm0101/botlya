@@ -13,8 +13,8 @@ import {
 export interface LinkDestination {
   type: string
   label: string
-  items: { id: number; title: string; slug: string }[]
-  buildUrl: (item: { id: number; slug: string }) => string
+  items: { id: string; title: string; slug: string }[]
+  buildUrl: (item: { id: string; slug: string }) => string
   detectUrl: (url: string) => string | null
 }
 

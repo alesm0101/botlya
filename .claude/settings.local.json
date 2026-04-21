@@ -66,7 +66,27 @@
       "Bash(grep -v \"imported\\\\|^$\")",
       "Bash(pnpm tsc:*)",
       "Bash(grep -E \"\\\\.\\(ts|js\\)$\")",
-      "Bash(pnpm exec:*)"
+      "Bash(pnpm exec:*)",
+      "Bash(grep:*)",
+      "Bash(git branch:*)",
+      "Bash(pnpm typecheck:*)",
+      "Bash(mv /Users/alex/dev-projects/botlya/.claude/commands/_clickup-populate-task.md /Users/alex/dev-projects/botlya/.claude/commands/_cu-populate-task.md)",
+      "Bash(mv /Users/alex/dev-projects/botlya/.claude/commands/_clickup-fix-task.md /Users/alex/dev-projects/botlya/.claude/commands/_cu-fix-task.md)",
+      "Bash(xargs sed:*)",
+      "Bash(sed -n '/^export interface Service {/,/^}/p' /Users/alex/dev-projects/botlya/frontend/src/lib/services.ts)",
+      "Bash(sed -n '/^export interface ServiceWritable {/,/^}/p' /Users/alex/dev-projects/botlya/frontend/src/lib/services.ts)",
+      "Bash(sed -n '/^export interface PublicService {/,/^}/p' /Users/alex/dev-projects/botlya/frontend/src/lib/public-services.ts)",
+      "Bash(sed -n '/^export interface PublicServiceDetail/,/^}/p' /Users/alex/dev-projects/botlya/frontend/src/lib/public-services.ts)",
+      "Bash(pkill -f \"shadcn@latest add\")",
+      "Bash(curl *)",
+      "Bash(git -C /Users/alex/dev-projects/botlya add backend/api/viewsets.py backend/api/translate.py backend/api/tests/test_translate.py backend/config/settings.py backend/core/translator.py backend/pages/llm-api.md backend/services/llm-api.md docs/ARCHITECTURE.md docs/plans/86c9d3rh4.md frontend/src/components/LocaleSwitcher.tsx frontend/src/components/ui/alert-dialog.tsx frontend/src/i18n/locales/en.json frontend/src/i18n/locales/es.json frontend/src/lib/pages.ts frontend/src/lib/services.ts frontend/src/pages/pages/PageEditorPage.tsx frontend/src/pages/services/ServiceEditorPage.tsx .env.example)",
+      "Bash(git -C /Users/alex/dev-projects/botlya status --short)",
+      "Bash(docker rm *)",
+      "Bash(docker network *)"
     ]
-  }
+  },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "context7"
+  ]
 }

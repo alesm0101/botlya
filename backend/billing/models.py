@@ -1,4 +1,5 @@
 import secrets
+import uuid
 
 from django.db import models
 from django.utils import timezone
@@ -7,6 +8,7 @@ from core.mixins import TimeStampedMixin, WorkspaceMixin
 
 
 class Plan(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=50, unique=True)
     stripe_price_id = models.CharField(max_length=255, blank=True)
     price_monthly = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -33,6 +35,7 @@ class Subscription(TimeStampedMixin):
         ("trialing", "Trialing"),
     ]
 
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.OneToOneField(
         "tenants.Tenant", on_delete=models.CASCADE, related_name="subscription"
     )
@@ -53,6 +56,7 @@ class Subscription(TimeStampedMixin):
 
 
 class APIKey(WorkspaceMixin, TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     key = models.CharField(max_length=64, unique=True, editable=False)
     active = models.BooleanField(default=True)

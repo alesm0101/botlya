@@ -25,6 +25,7 @@ PAGE_TYPE_CHOICES = [
 
 
 class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     type = models.CharField(max_length=20, choices=PAGE_TYPE_CHOICES, default="page")
     linked_service = models.ForeignKey(
         "services.Service",
@@ -75,6 +76,7 @@ class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
 
 
 class PageBlock(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     BLOCK_TYPE_CHOICES = [
         ("text", "Text"),
         ("image", "Image"),

@@ -24,7 +24,7 @@ export function useLinkDestinations(): LinkDestination[] {
       items: pages.map((p) => ({ id: p.id, title: p.title, slug: p.slug })),
       buildUrl: (item) => `/pages/${item.id}`,
       detectUrl: (url) => {
-        const match = url.match(/^\/pages\/(\d+)/)
+        const match = url.match(/^\/pages\/([0-9a-f-]+)/)
         return match ? match[1] : null
       },
     },
@@ -37,7 +37,7 @@ export function useLinkDestinations(): LinkDestination[] {
         const match = url.match(/^\/p\/[^/]+\/[^/]+\/services\/([^/]+)/)
         if (!match) return null
         const svc = services.find((s) => s.slug === match[1])
-        return svc ? String(svc.id) : null
+        return svc ? svc.id : null
       },
     },
   ]

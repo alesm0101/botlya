@@ -32,7 +32,7 @@ function filterPages(pages: Page[], query: string): Page[] {
   if (!query.trim()) return pages
   const q = query.toLowerCase()
   const byId = new Map(pages.map((p) => [p.id, p]))
-  const matches = new Set<number>()
+  const matches = new Set<string>()
   for (const page of pages) {
     if (page.title.toLowerCase().includes(q) || page.slug.toLowerCase().includes(q)) {
       matches.add(page.id)
@@ -58,12 +58,12 @@ export function PagesTreeSidebar() {
   const { pages, loading, error: contextError, upsertPage, removePage, locale, supportedLocales, setLocale } = usePagesContext()
 
   const [search, setSearch] = useState('')
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [pendingDelete, setPendingDelete] = useState<Page | null>(null)
-  const [savingIds, setSavingIds] = useState<Set<number>>(new Set())
+  const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
   const [actionError, setActionError] = useState<string | null>(null)
-  const isSaving = (id: number) => savingIds.has(id)
-  const markSaving = (id: number, on: boolean) =>
+  const isSaving = (id: string) => savingIds.has(id)
+  const markSaving = (id: string, on: boolean) =>
     setSavingIds((prev) => {
       const next = new Set(prev)
       if (on) next.add(id)
@@ -75,17 +75,17 @@ export function PagesTreeSidebar() {
   const tree = useMemo(() => buildTree(filtered), [filtered])
   const error = actionError ?? contextError
   const currentPageId = (() => {
-    const match = location.pathname.match(/^\/pages\/(\d+)/)
-    return match ? Number(match[1]) : null
+    const match = location.pathname.match(/^\/pages\/([0-9a-f-]+)/)
+    return match ? match[1] : null
   })()
-  const hasChildrenCount = (pageId: number) =>
+  const hasChildrenCount = (pageId: string) =>
     pages.filter((p) => p.parent === pageId).length
 
   // Auto-expand parents of the page in the URL.
   useMemo(() => {
-    const match = location.pathname.match(/^\/pages\/(\d+)/)
+    const match = location.pathname.match(/^\/pages\/([0-9a-f-]+)/)
     if (!match) return
-    const id = Number(match[1])
+    const id = match[1]
     const target = pages.find((p) => p.id === id)
     if (!target) return
     let parentId = target.parent
@@ -100,7 +100,7 @@ export function PagesTreeSidebar() {
     })
   }, [location.pathname, pages])
 
-  const handleToggleExpand = (id: number) => {
+  const handleToggleExpand = (id: string) => {
     setExpanded((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)

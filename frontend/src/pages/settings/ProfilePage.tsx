@@ -119,7 +119,7 @@ export function ProfilePage() {
                 </p>
               </div>
             </div>
-            <Button variant="outline" size="sm" onClick={passwordModal.openModal}>
+            <Button variant="outline" size="sm" onClick={() => passwordModal.openModal()}>
               {user?.has_password === false
                 ? t('profile.setPasswordBtn', { defaultValue: 'Set password' })
                 : t('profile.changePasswordBtn', { defaultValue: 'Change password' })}
