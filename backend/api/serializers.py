@@ -235,33 +235,140 @@ class PublicBookingSerializer(serializers.ModelSerializer):
         read_only_fields = ["ends_at", "status"]
 
 
-# Public Services
+# Public API — strip internal ids, use slugs for navigable FKs.
+#
+# Design: public responses never expose primary keys or internal FKs.
+# Dynamic block content (service_list, booking, service_detail) gets
+# rewritten at serialization time — DB storage keeps ids, only the
+# public payload is translated to slugs.
+
+
+def _service_translations(service):
+    siblings = Service.objects.filter(
+        workspace=service.workspace,
+        translation_group=service.translation_group,
+        status="active",
+    ).exclude(pk=service.pk).values("locale", "slug")
+    return list(siblings)
+
+
+def _page_translations(page):
+    siblings = Page.objects.filter(
+        workspace=page.workspace,
+        translation_group=page.translation_group,
+        status="active",
+    ).exclude(pk=page.pk).values("locale", "slug")
+    return list(siblings)
+
 
 class PublicServiceListSerializer(serializers.ModelSerializer):
+    category_slug = serializers.CharField(source="category.slug", read_only=True, default=None)
     category_name = serializers.CharField(source="category.name", read_only=True, default=None)
 
     class Meta:
         model = Service
         fields = [
-            "id", "name", "slug", "subtitle", "short_description",
+            "name", "slug", "subtitle", "short_description",
             "price", "price_max", "price_type",
-            "duration_minutes", "hero_image", "category", "category_name",
+            "duration_minutes", "hero_image",
+            "category_slug", "category_name",
         ]
 
 
 class PublicServiceDetailSerializer(serializers.ModelSerializer):
+    category_slug = serializers.CharField(source="category.slug", read_only=True, default=None)
     category_name = serializers.CharField(source="category.name", read_only=True, default=None)
-    landing_page_id = serializers.SerializerMethodField()
+    landing_page_slug = serializers.SerializerMethodField()
+    translations = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
         fields = [
-            "id", "name", "slug", "subtitle", "description", "short_description",
+            "name", "slug", "subtitle", "description", "short_description",
             "price", "price_max", "price_type",
             "duration_minutes", "buffer_minutes", "capacity", "locale",
-            "hero_image", "category", "category_name", "landing_page_id",
+            "hero_image",
+            "category_slug", "category_name",
+            "landing_page_slug", "translations",
         ]
 
-    def get_landing_page_id(self, obj):
+    def get_landing_page_slug(self, obj):
         page = obj.linked_pages.filter(locale=obj.locale, status="active").first()
-        return page.id if page else None
+        return page.slug if page else None
+
+    def get_translations(self, obj):
+        return _service_translations(obj)
+
+
+class PublicBlockSerializer(serializers.ModelSerializer):
+    """Public block payload — no id. Dynamic-block content is rewritten
+    so FK ids (service_id, category_id) become slugs at serialization time.
+    """
+    content = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PageBlock
+        fields = ["block_type", "content", "image", "order"]
+
+    def get_content(self, obj):
+        raw = dict(obj.content or {})
+        if obj.block_type == "service_list":
+            category_id = raw.pop("category_id", None)
+            if category_id is not None:
+                cat = ServiceCategory.objects.filter(pk=category_id).only("slug").first()
+                raw["category_slug"] = cat.slug if cat else None
+        elif obj.block_type == "booking":
+            service_id = raw.pop("service_id", None)
+            if service_id is not None:
+                svc = Service.objects.filter(pk=service_id).only("slug").first()
+                raw["service_slug"] = svc.slug if svc else None
+        elif obj.block_type == "service_detail":
+            # Materialize the page's linked service inline so the consumer
+            # has everything to render the card in one round-trip.
+            page = obj.page
+            svc = page.linked_service
+            if svc is not None:
+                raw["service"] = {
+                    "slug": svc.slug,
+                    "name": svc.name,
+                    "subtitle": svc.subtitle,
+                    "short_description": svc.short_description,
+                    "price": str(svc.price) if svc.price is not None else None,
+                    "price_max": str(svc.price_max) if svc.price_max is not None else None,
+                    "price_type": svc.price_type,
+                    "duration_minutes": svc.duration_minutes,
+                    "hero_image": svc.hero_image.url if svc.hero_image else "",
+                }
+            else:
+                raw["service"] = None
+        return raw
+
+
+class PublicPageSerializer(serializers.ModelSerializer):
+    parent_slug = serializers.CharField(source="parent.slug", read_only=True, default=None)
+    linked_service_slug = serializers.CharField(source="linked_service.slug", read_only=True, default=None)
+    blocks = PublicBlockSerializer(many=True, read_only=True)
+    translations = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Page
+        fields = [
+            "type", "title", "slug", "subtitle", "description", "short_description",
+            "locale", "meta_title", "meta_description",
+            "parent_slug", "linked_service_slug",
+            "blocks", "translations",
+        ]
+
+    def get_translations(self, obj):
+        return _page_translations(obj)
+
+
+class PublicPageListSerializer(serializers.ModelSerializer):
+    parent_slug = serializers.CharField(source="parent.slug", read_only=True, default=None)
+
+    class Meta:
+        model = Page
+        fields = [
+            "type", "title", "slug", "subtitle", "short_description",
+            "locale", "parent_slug",
+        ]

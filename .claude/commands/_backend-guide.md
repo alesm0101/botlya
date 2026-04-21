@@ -21,6 +21,14 @@ description: Guía de desarrollo backend para Django
 - Si un model necesita un identificador humano legible, agregar un `slug = models.SlugField(...)` aparte. El slug es el identificador navegable en la API pública; el UUID solo aparece en admin.
 - Registrar todos los modelos en `admin.py`.
 
+## Public API (unauthenticated endpoints)
+
+- **Nunca exponer ids internos** en respuestas públicas. Stripear `id` a nivel de recurso y de bloques/nested.
+- FKs navegables se emiten como `*_slug` (y opcionalmente `*_name` para display): e.g. `category_slug`, `linked_service_slug`, `parent_slug`, `landing_page_slug`.
+- Campos tenant/workspace internos (`workspace`, `tenant_id`, `translation_group`) NO van en payloads públicos.
+- Para contenido JSON que referencia otras entidades por id (dynamic blocks: `service_list.category_id`, `booking.service_id`, etc.), reescribir id→slug en `SerializerMethodField.get_content()` al momento de serializar. La DB guarda ids (fuente de verdad); solo la respuesta pública se traduce.
+- Traducciones entre locales: incluir `translations: [{locale, slug}]` inline en el detalle (ahorra round-trip) además del endpoint dedicado `/translations/` para hreflang.
+
 ## API / Swagger
 
 - Los endpoints con `@api_view` (function-based views) NO aparecen automáticamente en Swagger.

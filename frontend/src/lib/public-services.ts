@@ -2,7 +2,6 @@ import { apiFetch } from './api'
 import type { PriceType } from './services'
 
 export interface PublicService {
-  id: string
   name: string
   slug: string
   subtitle: string
@@ -12,7 +11,7 @@ export interface PublicService {
   price_type: PriceType | ''
   duration_minutes: number | null
   hero_image: string
-  category: string | null
+  category_slug: string | null
   category_name: string | null
 }
 
@@ -21,7 +20,8 @@ export interface PublicServiceDetail extends PublicService {
   buffer_minutes: number | null
   capacity: number | null
   locale: string
-  landing_page_id: string | null
+  landing_page_slug: string | null
+  translations: { locale: string; slug: string }[]
 }
 
 export async function listPublicServices(
