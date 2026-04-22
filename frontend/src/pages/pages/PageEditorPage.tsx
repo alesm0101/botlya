@@ -34,6 +34,7 @@ import {
 import { slugify } from '@/lib/utils'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { usePagesContext } from './pages-context'
+import { BlocksSection } from './components/BlocksSection'
 
 const translationSchema = z.object({
   title: z.string().min(1).max(255),
@@ -193,6 +194,17 @@ export function PageEditorPage() {
           onEdit={() => editModal.openModal({ modalId: activeLocale })}
         />
       )}
+
+      <BlocksSection
+        pageId={page.id}
+        locale={activeLocale}
+        blocks={page.blocks}
+        onBlocksChange={(nextBlocks) => {
+          const updated = { ...page, blocks: nextBlocks }
+          setPage(updated)
+          upsertPage(updated)
+        }}
+      />
 
       {editModal.open && currentTr && editModal.modalId === currentTr.locale && (
         <EditTranslationDialog
