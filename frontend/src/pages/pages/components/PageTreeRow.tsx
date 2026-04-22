@@ -86,13 +86,15 @@ export function PageTreeRow({
         !isNested && 'border-b border-border last:border-b-0',
         isNested &&
           'before:absolute before:left-0 before:top-[22px] before:h-px before:w-4 before:bg-border/60',
-        isBlockRoot && 'border-l-2 border-l-indigo-500 bg-indigo-500/10',
+        isBlockRoot && 'border-l-2 border-l-indigo-500',
       )}
     >
       <div
         className={cn(
           'flex items-center gap-2 py-2 pl-5 pr-2',
-          !isBlockRoot && 'hover:bg-background',
+          isBlockRoot
+            ? 'bg-indigo-500/10'
+            : 'hover:bg-background',
         )}
         aria-current={isCurrent ? 'page' : undefined}
       >
