@@ -27,8 +27,7 @@ interface Props {
   pageId: string
   locale: string
   onClose: () => void
-  onBlockSaved: (block: PageBlock) => void
-  onTranslationSaved: (blockId: string, translation: PageBlockTranslation) => void
+  onSaved: (block: PageBlock) => void
 }
 
 interface ContentState {
@@ -113,7 +112,7 @@ function contentFromState(type: BlockType, s: ContentState): Record<string, unkn
 }
 
 export function BlockEditDialog({
-  target, pageId, locale, onClose, onBlockSaved, onTranslationSaved,
+  target, pageId, locale, onClose, onSaved,
 }: Props) {
   const { t } = useTranslation()
   const blockType = target.kind === 'edit' ? target.block.block_type : target.type
@@ -147,19 +146,18 @@ export function BlockEditDialog({
       const content = contentFromState(blockType, state)
       if (target.kind === 'new') {
         const created = await createBlock(pageId, { block_type: blockType, order: 9999 })
-        onBlockSaved(created)
         const tr = await createBlockTranslation(pageId, created.id, { locale, content })
-        onTranslationSaved(created.id, tr)
+        onSaved({ ...created, translations: [...(created.translations ?? []), tr] })
         toast.success(t('pages.blocks.created', { defaultValue: 'Block created' }))
       } else {
         const block = target.block
-        if (existingTranslation) {
-          const tr = await updateBlockTranslation(pageId, block.id, locale, { content })
-          onTranslationSaved(block.id, tr)
-        } else {
-          const tr = await createBlockTranslation(pageId, block.id, { locale, content })
-          onTranslationSaved(block.id, tr)
-        }
+        const tr = existingTranslation
+          ? await updateBlockTranslation(pageId, block.id, locale, { content })
+          : await createBlockTranslation(pageId, block.id, { locale, content })
+        const nextTranslations = existingTranslation
+          ? block.translations.map((x) => (x.locale === tr.locale ? tr : x))
+          : [...block.translations, tr]
+        onSaved({ ...block, translations: nextTranslations })
         toast.success(t('common.saved', { defaultValue: 'Saved' }))
       }
       onClose()

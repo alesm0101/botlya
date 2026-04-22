@@ -199,22 +199,11 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
           pageId={pageId}
           locale={locale}
           onClose={editModal.closeModal}
-          onBlockSaved={(block) => {
+          onSaved={(block) => {
             onBlocksChange(
               blocks.some((b) => b.id === block.id)
                 ? blocks.map((b) => (b.id === block.id ? block : b))
                 : [...blocks, block],
-            )
-          }}
-          onTranslationSaved={(blockId, translation) => {
-            onBlocksChange(
-              blocks.map((b) => {
-                if (b.id !== blockId) return b
-                const next = b.translations.some((tr) => tr.locale === translation.locale)
-                  ? b.translations.map((tr) => (tr.locale === translation.locale ? translation : tr))
-                  : [...b.translations, translation]
-                return { ...b, translations: next }
-              }),
             )
           }}
         />
