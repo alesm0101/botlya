@@ -112,6 +112,14 @@ export function PageTreeRow({
             isCurrent && 'cursor-default',
           )}
         >
+          <p
+            className={cn(
+              'truncate text-sm font-medium',
+              isCurrent ? 'text-indigo-600' : 'text-foreground',
+            )}
+          >
+            {title}
+          </p>
           <div className="flex shrink-0 items-center gap-1">
             {sortedLocales.length === 0 ? (
               <span className="text-xs text-muted-foreground">—</span>
@@ -127,14 +135,6 @@ export function PageTreeRow({
               ))
             )}
           </div>
-          <p
-            className={cn(
-              'truncate text-sm font-medium',
-              isCurrent ? 'text-indigo-600' : 'text-foreground',
-            )}
-          >
-            {title}
-          </p>
         </button>
 
         <Switch
