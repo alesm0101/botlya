@@ -198,6 +198,10 @@
     "translateFromDescription": "Crea una nueva traducción desde la versión {{source}} — título, subtítulo, descripciones y contenido de bloques se auto-traducen vía DeepL.",
     "autoTranslateLabel": "Auto-traducir con IA",
     "autoTranslateHint": "Usa DeepL para traducir desde {{source}} automáticamente. Podrás revisar y editar después.",
+    "discardChangesTitle": "¿Descartar cambios sin guardar?",
+    "discardChangesDescription": "Tienes cambios sin guardar. Si cierras ahora se perderán.",
+    "discardChangesKeep": "Seguir editando",
+    "discardChangesLeave": "Descartar",
     "fields": {
       "title": "Título",
       "titlePlaceholder": "Ej: Sobre nosotros",
@@ -268,6 +272,7 @@
       "delete": "Eliminar",
       "moveUp": "Mover arriba",
       "moveDown": "Mover abajo",
+      "editTranslation": "Editar traducción",
       "editBlock": "Editar bloque",
       "deleteBlock": "Eliminar bloque"
     },

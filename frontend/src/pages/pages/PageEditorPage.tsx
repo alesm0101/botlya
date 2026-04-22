@@ -5,20 +5,24 @@ import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
-import { AlertTriangle, Plus, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Pencil, Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
 } from '@/components/ui/form'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -28,6 +32,7 @@ import {
   type Page, type PageTranslation,
 } from '@/lib/pages'
 import { slugify } from '@/lib/utils'
+import { useUrlModal } from '@/hooks/useUrlModal'
 import { usePagesContext } from './pages-context'
 
 const translationSchema = z.object({
@@ -49,6 +54,8 @@ export function PageEditorPage() {
   const [loading, setLoading] = useState(true)
   const [activeLocale, setActiveLocale] = useState<string>(defaultLocale)
   const [addLocaleOpen, setAddLocaleOpen] = useState(false)
+
+  const editModal = useUrlModal('edit-page-translation')
 
   useEffect(() => {
     if (!id) return
@@ -92,13 +99,21 @@ export function PageEditorPage() {
 
   return (
     <div className="space-y-6 p-4 lg:p-6">
-      <div>
-        <h1 className="text-xl font-bold text-foreground">
-          {currentTr?.title || t('pages.editorTitle', { defaultValue: 'Edit page' })}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          /{currentTr?.slug ?? '—'}
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-foreground">
+            {currentTr?.title || t('pages.editorTitle', { defaultValue: 'Edit page' })}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            /{currentTr?.slug ?? '—'}
+          </p>
+        </div>
+        {currentTr && (
+          <Button onClick={() => editModal.openModal({ modalId: activeLocale })}>
+            <Pencil className="mr-1 h-4 w-4" />
+            {t('pages.editor.editTranslation', { defaultValue: 'Edit translation' })}
+          </Button>
+        )}
       </div>
 
       <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
@@ -152,25 +167,25 @@ export function PageEditorPage() {
             </Button>
           )}
         </div>
-        {page.translations.map((tr) => (
-          <TabsContent key={tr.locale} value={tr.locale}>
-            <TranslationForm
-              page={page}
-              translation={tr}
-              onSaved={(next) => {
-                const updated = {
-                  ...page,
-                  translations: page.translations.map((t2) =>
-                    t2.id === next.id ? next : t2,
-                  ),
-                }
-                setPage(updated)
-                upsertPage(updated)
-              }}
-            />
-          </TabsContent>
-        ))}
       </Tabs>
+
+      {currentTr && <TranslationPreview translation={currentTr} />}
+
+      {editModal.open && currentTr && editModal.modalId === currentTr.locale && (
+        <EditTranslationDialog
+          onClose={editModal.closeModal}
+          page={page}
+          translation={currentTr}
+          onSaved={(next) => {
+            const updated = {
+              ...page,
+              translations: page.translations.map((t2) => (t2.id === next.id ? next : t2)),
+            }
+            setPage(updated)
+            upsertPage(updated)
+          }}
+        />
+      )}
 
       <AddTranslationDialog
         open={addLocaleOpen}
@@ -196,15 +211,64 @@ export function PageEditorPage() {
   )
 }
 
-function TranslationForm({
-  page, translation, onSaved,
+function TranslationPreview({ translation }: { translation: PageTranslation }) {
+  const { t } = useTranslation()
+  return (
+    <div className="rounded-lg border border-border bg-card p-6 space-y-4">
+      <div>
+        <h2 className="text-2xl font-bold text-foreground">{translation.title}</h2>
+        {translation.subtitle && (
+          <p className="mt-1 text-muted-foreground">{translation.subtitle}</p>
+        )}
+      </div>
+      {translation.short_description && (
+        <div className="rounded-md bg-muted/40 p-3 text-sm italic text-muted-foreground">
+          {translation.short_description}
+        </div>
+      )}
+      {translation.description && (
+        <div className="whitespace-pre-wrap text-sm text-foreground">
+          {translation.description}
+        </div>
+      )}
+      {(translation.meta_title || translation.meta_description) && (
+        <div className="border-t border-border pt-4">
+          <p className="text-xs font-semibold uppercase text-muted-foreground">
+            {t('pages.editor.seo', { defaultValue: 'SEO' })}
+          </p>
+          {translation.meta_title && (
+            <p className="mt-1 text-sm text-foreground">
+              <span className="text-muted-foreground">
+                {t('pages.fields.metaTitle', { defaultValue: 'Meta title' })}:
+              </span>{' '}
+              {translation.meta_title}
+            </p>
+          )}
+          {translation.meta_description && (
+            <p className="mt-1 text-sm text-foreground">
+              <span className="text-muted-foreground">
+                {t('pages.fields.metaDescription', { defaultValue: 'Meta description' })}:
+              </span>{' '}
+              {translation.meta_description}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EditTranslationDialog({
+  onClose, page, translation, onSaved,
 }: {
+  onClose: () => void
   page: Page
   translation: PageTranslation
   onSaved: (tr: PageTranslation) => void
 }) {
   const { t } = useTranslation()
   const [pendingValues, setPendingValues] = useState<TranslationValues | null>(null)
+  const [discardOpen, setDiscardOpen] = useState(false)
   const form = useForm<TranslationValues>({
     resolver: zodResolver(translationSchema),
     defaultValues: {
@@ -218,19 +282,6 @@ function TranslationForm({
     },
   })
 
-  useEffect(() => {
-    form.reset({
-      title: translation.title,
-      slug: translation.slug,
-      subtitle: translation.subtitle,
-      description: translation.description,
-      short_description: translation.short_description,
-      meta_title: translation.meta_title,
-      meta_description: translation.meta_description,
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [translation.id])
-
   const watchedSlug = form.watch('slug')
   const slugChanged = watchedSlug !== translation.slug
 
@@ -239,6 +290,7 @@ function TranslationForm({
       const next = await updatePageTranslation(page.id, translation.locale, values)
       onSaved(next)
       toast.success(t('common.saved', { defaultValue: 'Saved' }))
+      onClose()
     } catch {
       toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
     }
@@ -259,140 +311,161 @@ function TranslationForm({
     await persist(values)
   }
 
+  const handleDialogOpenChange = (open: boolean) => {
+    if (!open) {
+      if (form.formState.isDirty) {
+        setDiscardOpen(true)
+      } else {
+        onClose()
+      }
+    }
+  }
+
   return (
-    <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 rounded-lg border border-border bg-card p-4">
-        <FormField
-          control={form.control} name="title"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('pages.fields.title', { defaultValue: 'Title' })}</FormLabel>
-              <FormControl><Input {...field} /></FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control} name="slug"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Slug</FormLabel>
-              <div className="flex gap-2">
-                <FormControl>
-                  <Input className="font-mono text-sm" placeholder="auto-from-title" {...field} />
-                </FormControl>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={() => {
-                    const currentTitle = form.getValues('title')
-                    form.setValue('slug', slugify(currentTitle), {
-                      shouldDirty: true, shouldValidate: true,
-                    })
-                  }}
-                  aria-label={t('pages.regenerateSlug', { defaultValue: 'Regenerate slug from title' })}
-                >
-                  <RefreshCw className="h-4 w-4" />
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {t('pages.slugHint', {
-                  defaultValue: 'URL path segment. Click the refresh button to regenerate from the title.',
-                })}
-              </p>
-              <FormMessage />
-              {slugChanged && (
-                <Alert variant="destructive" className="mt-2">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertTitle>
-                    {t('pages.slugChangeWarningTitle', {
-                      defaultValue: 'Changing the slug will change the public URL',
-                    })}
-                  </AlertTitle>
-                  <AlertDescription>
-                    {t('pages.slugChangeWarningDescription', {
-                      old: translation.slug,
-                      new: watchedSlug,
-                      defaultValue:
-                        'The URL will change from /{{old}} to /{{new}}. Any shared link, bookmark, or integration using the old URL will stop working.',
-                    })}
-                  </AlertDescription>
-                </Alert>
+    <Dialog open onOpenChange={handleDialogOpenChange}>
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>
+            {t('pages.editor.editTranslation', { defaultValue: 'Edit translation' })}
+            {' — '}{translation.locale.toUpperCase()}
+          </DialogTitle>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control} name="title"
+              render={({ field }) => (
+                <FormItem className="space-y-1.5">
+                  <FormLabel>{t('pages.fields.title', { defaultValue: 'Title' })}</FormLabel>
+                  <FormControl><Input {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
               )}
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control} name="subtitle"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('pages.fields.subtitle', { defaultValue: 'Subtitle' })}</FormLabel>
-              <FormControl><Input {...field} /></FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control} name="short_description"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>
-                {t('pages.fields.shortDescription', { defaultValue: 'Short description' })}
-              </FormLabel>
-              <FormControl><Textarea rows={2} {...field} /></FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control} name="description"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('pages.fields.description', { defaultValue: 'Description' })}</FormLabel>
-              <FormControl><Textarea rows={5} {...field} /></FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control} name="meta_title"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('pages.fields.metaTitle', { defaultValue: 'Meta title' })}</FormLabel>
-              <FormControl><Input {...field} /></FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control} name="meta_description"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>
-                {t('pages.fields.metaDescription', { defaultValue: 'Meta description' })}
-              </FormLabel>
-              <FormControl><Textarea rows={2} {...field} /></FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <div className="flex justify-end">
-          <Button type="submit" disabled={!form.formState.isDirty || form.formState.isSubmitting}>
-            {form.formState.isSubmitting
-              ? t('common.saving', { defaultValue: 'Saving…' })
-              : t('common.save', { defaultValue: 'Save' })}
-          </Button>
-        </div>
-      </form>
+            />
+            <FormField
+              control={form.control} name="slug"
+              render={({ field }) => (
+                <FormItem className="space-y-1.5">
+                  <FormLabel>Slug</FormLabel>
+                  <div className="flex gap-2">
+                    <FormControl>
+                      <Input className="font-mono text-sm" placeholder="auto-from-title" {...field} />
+                    </FormControl>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      onClick={() => {
+                        const currentTitle = form.getValues('title')
+                        form.setValue('slug', slugify(currentTitle), {
+                          shouldDirty: true, shouldValidate: true,
+                        })
+                      }}
+                      aria-label={t('pages.regenerateSlug', { defaultValue: 'Regenerate slug from title' })}
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {t('pages.slugHint', {
+                      defaultValue: 'URL path segment. Click the refresh button to regenerate from the title.',
+                    })}
+                  </p>
+                  <FormMessage />
+                  {slugChanged && (
+                    <Alert variant="destructive" className="mt-2">
+                      <AlertTriangle className="h-4 w-4" />
+                      <AlertTitle>
+                        {t('pages.slugChangeWarningTitle', {
+                          defaultValue: 'Changing the slug will change the public URL',
+                        })}
+                      </AlertTitle>
+                      <AlertDescription>
+                        {t('pages.slugChangeWarningDescription', {
+                          old: translation.slug,
+                          new: watchedSlug,
+                          defaultValue:
+                            'The URL will change from /{{old}} to /{{new}}. Any shared link, bookmark, or integration using the old URL will stop working.',
+                        })}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control} name="subtitle"
+              render={({ field }) => (
+                <FormItem className="space-y-1.5">
+                  <FormLabel>{t('pages.fields.subtitle', { defaultValue: 'Subtitle' })}</FormLabel>
+                  <FormControl><Input {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control} name="short_description"
+              render={({ field }) => (
+                <FormItem className="space-y-1.5">
+                  <FormLabel>
+                    {t('pages.fields.shortDescription', { defaultValue: 'Short description' })}
+                  </FormLabel>
+                  <FormControl><Textarea rows={2} {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control} name="description"
+              render={({ field }) => (
+                <FormItem className="space-y-1.5">
+                  <FormLabel>{t('pages.fields.description', { defaultValue: 'Description' })}</FormLabel>
+                  <FormControl><Textarea rows={5} {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control} name="meta_title"
+              render={({ field }) => (
+                <FormItem className="space-y-1.5">
+                  <FormLabel>{t('pages.fields.metaTitle', { defaultValue: 'Meta title' })}</FormLabel>
+                  <FormControl><Input {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control} name="meta_description"
+              render={({ field }) => (
+                <FormItem className="space-y-1.5">
+                  <FormLabel>
+                    {t('pages.fields.metaDescription', { defaultValue: 'Meta description' })}
+                  </FormLabel>
+                  <FormControl><Textarea rows={2} {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => handleDialogOpenChange(false)}>
+                {t('common.cancel', { defaultValue: 'Cancel' })}
+              </Button>
+              <Button type="submit" disabled={!form.formState.isDirty || form.formState.isSubmitting}>
+                {form.formState.isSubmitting
+                  ? t('common.saving', { defaultValue: 'Saving…' })
+                  : t('common.save', { defaultValue: 'Save' })}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
 
       <Dialog open={pendingValues !== null} onOpenChange={(o) => !o && setPendingValues(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {t('pages.slugChangeConfirmTitle', {
-                defaultValue: 'Confirm URL change',
-              })}
+              {t('pages.slugChangeConfirmTitle', { defaultValue: 'Confirm URL change' })}
             </DialogTitle>
             <DialogDescription asChild>
               <div className="space-y-2">
@@ -415,14 +488,33 @@ function TranslationForm({
               {t('common.cancel', { defaultValue: 'Cancel' })}
             </Button>
             <Button variant="destructive" onClick={confirmSlugChange}>
-              {t('pages.slugChangeConfirmAction', {
-                defaultValue: 'Change URL and save',
-              })}
+              {t('pages.slugChangeConfirmAction', { defaultValue: 'Change URL and save' })}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Form>
+
+      <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('pages.discardChangesTitle', { defaultValue: 'Discard unsaved changes?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('pages.discardChangesDescription', {
+                defaultValue: 'You have unsaved changes. If you close now, they will be lost.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('pages.discardChangesKeep', { defaultValue: 'Keep editing' })}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { setDiscardOpen(false); onClose() }}>
+              {t('pages.discardChangesLeave', { defaultValue: 'Discard' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Dialog>
   )
 }
 
