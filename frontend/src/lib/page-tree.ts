@@ -89,13 +89,5 @@ export function getSiblings(
     )
 }
 
-export function slugifyPreview(input: string): string {
-  return input
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s-]/g, '')
-    .trim()
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-}
+// Re-export slugify for backwards compatibility; canonical lives in lib/utils.
+export { slugify as slugifyPreview } from './utils'

@@ -5,7 +5,7 @@ import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
-import { Plus } from 'lucide-react'
+import { Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -25,6 +25,7 @@ import {
   getPage, updatePage, createPageTranslation, updatePageTranslation,
   type Page, type PageTranslation,
 } from '@/lib/pages'
+import { slugify } from '@/lib/utils'
 import { usePagesContext } from './pages-context'
 
 const translationSchema = z.object({
@@ -240,12 +241,28 @@ function TranslationForm({
           render={({ field }) => (
             <FormItem>
               <FormLabel>Slug</FormLabel>
-              <FormControl>
-                <Input className="font-mono text-sm" placeholder="auto-from-title" {...field} />
-              </FormControl>
+              <div className="flex gap-2">
+                <FormControl>
+                  <Input className="font-mono text-sm" placeholder="auto-from-title" {...field} />
+                </FormControl>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => {
+                    const currentTitle = form.getValues('title')
+                    form.setValue('slug', slugify(currentTitle), {
+                      shouldDirty: true, shouldValidate: true,
+                    })
+                  }}
+                  aria-label={t('pages.regenerateSlug', { defaultValue: 'Regenerate slug from title' })}
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </Button>
+              </div>
               <p className="text-xs text-muted-foreground">
                 {t('pages.slugHint', {
-                  defaultValue: 'URL path segment. Leave blank to auto-generate from title.',
+                  defaultValue: 'URL path segment. Click the refresh button to regenerate from the title.',
                 })}
               </p>
               <FormMessage />
