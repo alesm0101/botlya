@@ -90,7 +90,7 @@ export function PageTreeRow({
     >
       <div
         className={cn(
-          'flex items-center gap-2 py-2 pl-3 pr-2',
+          'flex items-center gap-2 py-2 pl-5 pr-2',
           !isCurrent && 'hover:bg-background',
         )}
         aria-current={isCurrent ? 'page' : undefined}
