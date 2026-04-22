@@ -62,7 +62,8 @@ export function PageTreeRow({
 }: Props) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { page, children } = node
+  const { page, depth, children } = node
+  const isNested = depth > 0
   const hasChildren = children.length > 0
   const isExpanded = expanded.has(page.id)
   const saving = isSaving(page.id)
@@ -76,7 +77,13 @@ export function PageTreeRow({
   })
 
   return (
-    <li className="border-b border-border last:border-b-0">
+    <li
+      className={cn(
+        'relative border-b border-border last:border-b-0',
+        isNested &&
+          'before:absolute before:left-0 before:top-[22px] before:h-px before:w-4 before:bg-border/60',
+      )}
+    >
       <div
         className={cn(
           'flex items-center gap-2 py-2 pl-2 pr-2',
