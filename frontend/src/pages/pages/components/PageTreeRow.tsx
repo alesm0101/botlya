@@ -83,17 +83,16 @@ export function PageTreeRow({
     <li
       className={cn(
         'relative',
-        !isNested && 'border-b border-border last:border-b-0',
         isNested &&
           'before:absolute before:left-0 before:top-[22px] before:h-px before:w-4 before:bg-border/60',
-        isBlockRoot && 'border-l-2 border-l-indigo-500',
-        isCurrent && 'bg-indigo-500/10',
       )}
     >
       <div
         className={cn(
-          'flex items-center gap-2 py-2 pl-5 pr-2',
-          !isCurrent && 'hover:bg-background',
+          'flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors',
+          isCurrent
+            ? 'bg-indigo-50 font-medium text-indigo-500 ring-1 ring-indigo-100'
+            : 'text-muted-foreground hover:bg-background hover:text-foreground',
         )}
         aria-current={isCurrent ? 'page' : undefined}
       >
@@ -108,8 +107,8 @@ export function PageTreeRow({
         >
           <p
             className={cn(
-              'truncate text-sm font-medium',
-              isCurrent ? 'text-indigo-600' : 'text-foreground',
+              'truncate text-sm',
+              isCurrent ? 'font-medium' : 'font-medium text-foreground',
             )}
           >
             {title}
@@ -206,7 +205,7 @@ export function PageTreeRow({
       </div>
 
       {hasChildren && isExpanded && (
-        <ul className="ml-6 border-l border-border/60">
+        <ul className="ml-4 border-l border-border pl-2">
           {children.map((child, idx) => (
             <PageTreeRow
               key={child.page.id}
