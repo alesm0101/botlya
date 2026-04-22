@@ -35,6 +35,7 @@ import { slugify } from '@/lib/utils'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { usePagesContext } from './pages-context'
 import { BlocksSection } from './components/BlocksSection'
+import { displayTitle, getAvailableParents } from '@/lib/page-tree'
 
 const translationSchema = z.object({
   title: z.string().min(1).max(255),
@@ -50,7 +51,7 @@ type TranslationValues = z.infer<typeof translationSchema>
 export function PageEditorPage() {
   const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
-  const { pages, defaultLocale, supportedLocales, upsertPage } = usePagesContext()
+  const { pages, defaultLocale, supportedLocales, upsertPage, refetch } = usePagesContext()
   const [page, setPage] = useState<Page | null>(null)
   const [loading, setLoading] = useState(true)
   const [activeLocale, setActiveLocale] = useState<string>(defaultLocale)
@@ -101,10 +102,14 @@ export function PageEditorPage() {
       setPage(updated)
       upsertPage(updated)
       toast.success(t('common.saved', { defaultValue: 'Saved' }))
+      // parent change affects the tree structure — refetch so the sidebar rerenders
+      if ('parent' in updates) void refetch()
     } catch {
       toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
     }
   }
+
+  const parentOptions = getAvailableParents(pages, page.id)
 
   return (
     <div className="space-y-6 p-4 lg:p-6">
@@ -117,35 +122,62 @@ export function PageEditorPage() {
         </p>
       </div>
 
-      <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-        <div className="flex items-center gap-3 flex-1">
+      <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+          <div className="flex items-center gap-3 flex-1">
+            <Label className="w-20 shrink-0">
+              {t('pages.fields.status', { defaultValue: 'Status' })}
+            </Label>
+            <Select value={page.status} onValueChange={(v) => v && onPageUpdate({ status: v as Page['status'] })}>
+              <SelectTrigger className="flex-1">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="archived">Archived</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex items-center gap-3">
+            <Label className="w-20 shrink-0 sm:w-auto">
+              {t('pages.fields.order', { defaultValue: 'Order' })}
+            </Label>
+            <Input
+              type="number"
+              className="w-24"
+              defaultValue={page.order}
+              onBlur={(e) => {
+                const next = Number(e.target.value || 0)
+                if (next !== page.order) onPageUpdate({ order: next })
+              }}
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
           <Label className="w-20 shrink-0">
-            {t('pages.fields.status', { defaultValue: 'Status' })}
+            {t('pages.fields.parent', { defaultValue: 'Parent' })}
           </Label>
-          <Select value={page.status} onValueChange={(v) => v && onPageUpdate({ status: v as Page['status'] })}>
+          <Select
+            value={page.parent ?? '__root__'}
+            onValueChange={(v) =>
+              onPageUpdate({ parent: v === '__root__' ? null : v })
+            }
+          >
             <SelectTrigger className="flex-1">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="draft">Draft</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="archived">Archived</SelectItem>
+              <SelectItem value="__root__">
+                {t('pages.fields.noParent', { defaultValue: '(no parent)' })}
+              </SelectItem>
+              {parentOptions.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {displayTitle(p, defaultLocale) || '(untitled)'}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="flex items-center gap-3">
-          <Label className="w-20 shrink-0 sm:w-auto">
-            {t('pages.fields.order', { defaultValue: 'Order' })}
-          </Label>
-          <Input
-            type="number"
-            className="w-24"
-            defaultValue={page.order}
-            onBlur={(e) => {
-              const next = Number(e.target.value || 0)
-              if (next !== page.order) onPageUpdate({ order: next })
-            }}
-          />
         </div>
       </div>
 
