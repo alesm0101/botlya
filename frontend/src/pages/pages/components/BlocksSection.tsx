@@ -155,10 +155,10 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
                 key={block.id}
                 className="flex items-center gap-3 rounded-lg border border-border bg-card p-3"
               >
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                  <Icon className="h-4 w-4" />
-                </div>
-                <Badge variant="secondary" className="uppercase">{block.block_type}</Badge>
+                <Badge variant="secondary" className="uppercase">
+                  <Icon className="h-3.5 w-3.5" />
+                  {block.block_type}
+                </Badge>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm text-foreground">{summary(block, locale)}</p>
                   {!hasThisLocale && (
