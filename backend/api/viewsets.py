@@ -1,3 +1,4 @@
+from django.utils.text import slugify
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -145,6 +146,25 @@ class NestedTranslationViewSet(ModelViewSet):
         locale = serializer.validated_data.get("locale")
         if locale and self.model.objects.filter(**{self.parent_fk: parent, "locale": locale}).exists():
             raise ValidationError({"locale": f"Translation for locale '{locale}' already exists."})
+        # Pre-check (workspace, locale, slug) uniqueness to surface a 400 instead
+        # of a DB IntegrityError (500). Slug may be auto-generated from the
+        # title/name if the client left it blank — we compute the same preview
+        # slugify() the model's save() would use.
+        incoming_slug = (serializer.validated_data.get("slug") or "").strip()
+        if not incoming_slug:
+            title_or_name = (
+                serializer.validated_data.get("title")
+                or serializer.validated_data.get("name")
+                or ""
+            )
+            incoming_slug = slugify(title_or_name)
+        if incoming_slug and workspace and locale:
+            if self.model.objects.filter(
+                workspace=workspace, locale=locale, slug=incoming_slug,
+            ).exists():
+                raise ValidationError({
+                    "slug": f"A translation with slug '{incoming_slug}' already exists for locale '{locale}'.",
+                })
         serializer.save(**{self.parent_fk: parent, "workspace": workspace})
 
     def perform_destroy(self, instance):

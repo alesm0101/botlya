@@ -51,12 +51,16 @@ export function NewPageDialog({ open, onOpenChange }: Props) {
       onOpenChange(false)
       form.reset()
       navigate(`/pages/${page.id}`)
-    } catch {
+    } catch (err: unknown) {
       // Translation failed after canonical was created → rollback to avoid orphans.
       if (createdPageId) {
         try { await deletePage(createdPageId) } catch { /* ignore */ }
       }
-      toast.error(t('pages.createError', { defaultValue: 'Could not create page' }))
+      const apiErr = err as { slug?: string[]; detail?: string }
+      const slugErr = apiErr.slug?.[0]
+      toast.error(
+        slugErr ?? apiErr.detail ?? t('pages.createError', { defaultValue: 'Could not create page' }),
+      )
     } finally {
       setSubmitting(false)
     }
