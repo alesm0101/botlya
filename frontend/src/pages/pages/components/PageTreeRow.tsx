@@ -91,11 +91,19 @@ export function PageTreeRow({
     >
       <div
         className={cn(
-          'flex items-center gap-2 py-2 pl-5 pr-2 transition-colors',
+          'flex items-center gap-2 py-2 pr-2 transition-colors',
+          !isCurrent && 'pl-5',
           isCurrent
             ? 'bg-indigo-50 text-indigo-500'
             : 'text-muted-foreground hover:bg-background hover:text-foreground',
         )}
+        style={isCurrent ? {
+          // Extend the selected row's bg to the sidebar's full width, breaking
+          // out of the nested <ul>'s ml-6 indent per depth level. Content stays
+          // put thanks to the matching paddingLeft.
+          marginLeft: `calc(${depth} * -1.5rem)`,
+          paddingLeft: `calc(${depth} * 1.5rem + 1.25rem)`,
+        } : undefined}
         aria-current={isCurrent ? 'page' : undefined}
       >
         <button
