@@ -631,21 +631,14 @@ function AddTranslationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t('pages.addLanguage', { defaultValue: 'Add language' })}</DialogTitle>
+          <DialogTitle>
+            {t('pages.addLanguageWithLocale', {
+              locale: locale.toUpperCase(),
+              defaultValue: 'Add {{locale}} translation',
+            })}
+          </DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
-          <div className="space-y-1.5">
-            <Label>{t('pages.translateTargetLabel', { defaultValue: 'Language' })}</Label>
-            <Select value={locale} onValueChange={(v) => v && setLocale(v)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {availableLocales.map((l) => (
-                  <SelectItem key={l} value={l}>{l.toUpperCase()}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
           <div className="flex items-center justify-between rounded-md border border-border p-3">
             <div className="pr-3">
               <Label className="cursor-pointer" htmlFor="auto-translate-switch">

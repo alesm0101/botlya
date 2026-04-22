@@ -177,6 +177,8 @@
     "created": "Page created",
     "createError": "Could not create page",
     "addLanguage": "Add language",
+    "addLanguageWithLocale": "Add {{locale}} translation",
+    "addLanguageLocale": "Add {{locale}}",
     "translationCreated": "Translation added",
     "translationCreateError": "Could not add translation",
     "editorTitle": "Edit page",
