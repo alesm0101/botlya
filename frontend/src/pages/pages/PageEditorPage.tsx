@@ -155,15 +155,41 @@ export function PageEditorPage() {
             <Label className="w-20 shrink-0 sm:w-auto">
               {t('pages.fields.order', { defaultValue: 'Order' })}
             </Label>
-            <Input
-              type="number"
-              className="w-24"
-              defaultValue={page.order}
-              onBlur={(e) => {
-                const next = Number(e.target.value || 0)
-                if (next !== page.order) onPageUpdate({ order: next })
-              }}
-            />
+            {(() => {
+              const siblings = pages.filter((p) => p.parent === page.parent && p.id !== page.id)
+              const minSiblingOrder = siblings.length === 0 ? 0 : Math.min(...siblings.map((s) => s.order))
+              const maxSiblingOrder = siblings.length === 0 ? 0 : Math.max(...siblings.map((s) => s.order))
+              const isFirst = siblings.length === 0 || page.order <= minSiblingOrder
+              const isLast = siblings.length === 0 || page.order >= maxSiblingOrder
+              const value = isFirst && isLast ? 'only' : isFirst ? 'first' : isLast ? 'last' : 'middle'
+              return (
+                <Select
+                  value={value}
+                  onValueChange={(v) => {
+                    if (v === 'first') onPageUpdate({ order: Math.max(0, minSiblingOrder - 1) })
+                    else if (v === 'last') onPageUpdate({ order: maxSiblingOrder + 1 })
+                  }}
+                >
+                  <SelectTrigger className="w-40">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="first">{t('pages.order.first', { defaultValue: 'First' })}</SelectItem>
+                    <SelectItem value="last">{t('pages.order.last', { defaultValue: 'Last' })}</SelectItem>
+                    {value === 'middle' && (
+                      <SelectItem value="middle" disabled>
+                        {t('pages.order.middle', { defaultValue: 'Middle ({{n}})', n: page.order })}
+                      </SelectItem>
+                    )}
+                    {value === 'only' && (
+                      <SelectItem value="only" disabled>
+                        {t('pages.order.only', { defaultValue: 'Only child' })}
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              )
+            })()}
           </div>
         </div>
         <div className="flex items-center gap-3">

@@ -202,6 +202,12 @@
     "translateFromDescription": "Crea una nueva traducción desde la versión {{source}} — título, subtítulo, descripciones y contenido de bloques se auto-traducen vía DeepL.",
     "autoTranslateLabel": "Auto-traducir con IA",
     "autoTranslateHint": "Usa DeepL para traducir desde {{source}} automáticamente. Podrás revisar y editar después.",
+    "order": {
+      "first": "Primero",
+      "last": "Último",
+      "middle": "En medio ({{n}})",
+      "only": "Única"
+    },
     "confirmUnpublishTitle": "¿Despublicar esta página?",
     "confirmUnpublishDescription": "La página se ocultará del sitio público y pasará a borrador. Podrás publicarla de nuevo cuando quieras.",
     "confirmUnpublishAction": "Despublicar",
