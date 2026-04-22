@@ -73,6 +73,19 @@ export function PagesTreeSidebar() {
     return match ? match[1] : null
   })()
 
+  // Set of ids on the path from root to the current page (including the page itself).
+  // Used to highlight the whole ancestor chain, not only the selected row.
+  const highlightedIds = useMemo(() => {
+    const set = new Set<string>()
+    let id: string | null = currentPageId
+    while (id) {
+      set.add(id)
+      const page = pages.find((p) => p.id === id)
+      id = page?.parent ?? null
+    }
+    return set
+  }, [pages, currentPageId])
+
   useMemo(() => {
     const match = location.pathname.match(/^\/pages\/([0-9a-f-]+)/)
     if (!match) return
@@ -216,6 +229,7 @@ export function PagesTreeSidebar() {
                 node={node}
                 expanded={expanded}
                 currentPageId={currentPageId}
+                highlightedIds={highlightedIds}
                 defaultLocale={defaultLocale}
                 onToggleExpand={toggleExpand}
                 onToggleActive={handleToggleActive}

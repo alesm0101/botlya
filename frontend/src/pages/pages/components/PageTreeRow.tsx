@@ -29,6 +29,7 @@ interface Props {
   node: PageTreeNode
   expanded: Set<string>
   currentPageId: string | null
+  highlightedIds: Set<string>
   defaultLocale: string
   onToggleExpand: (id: string) => void
   onToggleActive: (page: Page) => void
@@ -47,6 +48,7 @@ export function PageTreeRow({
   node,
   expanded,
   currentPageId,
+  highlightedIds,
   defaultLocale,
   onToggleExpand,
   onToggleActive,
@@ -68,6 +70,7 @@ export function PageTreeRow({
   const isExpanded = expanded.has(page.id)
   const saving = isSaving(page.id)
   const isCurrent = currentPageId === page.id
+  const isOnPath = highlightedIds.has(page.id)
 
   const title = displayTitle(page, defaultLocale) || '(untitled)'
   const sortedLocales = [...page.translations.map((tr) => tr.locale)].sort((a, b) => {
@@ -87,7 +90,7 @@ export function PageTreeRow({
       <div
         className={cn(
           'flex items-center gap-2 py-2 pl-2 pr-2',
-          isCurrent
+          isOnPath
             ? 'bg-accent/60 border-l-2 border-l-indigo-500'
             : 'hover:bg-background',
         )}
@@ -209,6 +212,7 @@ export function PageTreeRow({
               node={child}
               expanded={expanded}
               currentPageId={currentPageId}
+              highlightedIds={highlightedIds}
               defaultLocale={defaultLocale}
               onToggleExpand={onToggleExpand}
               onToggleActive={onToggleActive}
