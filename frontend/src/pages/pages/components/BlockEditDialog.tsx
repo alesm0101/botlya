@@ -173,8 +173,8 @@ export function BlockEditDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && handleClose()}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] gap-0 p-0">
+        <DialogHeader className="shrink-0 p-4 pb-3">
           <DialogTitle>
             {target.kind === 'new'
               ? t('pages.blocks.newTitle', { type: blockType, defaultValue: 'New {{type}} block' })
@@ -188,7 +188,7 @@ export function BlockEditDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-3">
           {(blockType === 'hero' || blockType === 'cta' || blockType === 'booking') && (
             <div className="space-y-1.5">
               <Label>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>
@@ -247,7 +247,7 @@ export function BlockEditDialog({
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="!mx-0 !mb-0 shrink-0 border-t">
           <Button variant="outline" onClick={handleClose}>
             {t('common.cancel', { defaultValue: 'Cancel' })}
           </Button>

@@ -464,15 +464,19 @@ function EditTranslationDialog({
 
   return (
     <Dialog open onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] gap-0 p-0">
+        <DialogHeader className="shrink-0 p-4 pb-3">
           <DialogTitle>
             {t('pages.editor.editTranslation', { defaultValue: 'Edit translation' })}
             {' — '}{translation.locale.toUpperCase()}
           </DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-2.5">
+          <form
+            onSubmit={form.handleSubmit(onSubmit)}
+            className="flex flex-col min-h-0 flex-1"
+          >
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-2.5">
             <FormField
               control={form.control} name="title"
               render={({ field }) => (
@@ -588,7 +592,8 @@ function EditTranslationDialog({
                 </FormItem>
               )}
             />
-            <DialogFooter>
+            </div>
+            <DialogFooter className="!mx-0 !mb-0 shrink-0 border-t">
               <Button type="button" variant="outline" onClick={() => handleDialogOpenChange(false)}>
                 {t('common.cancel', { defaultValue: 'Cancel' })}
               </Button>
