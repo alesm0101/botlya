@@ -59,6 +59,7 @@ export function PageEditorPage() {
   const [addLocalePreset, setAddLocalePreset] = useState<string | null>(null)
 
   const editModal = useUrlModal('edit-page-translation')
+  const [pendingStatus, setPendingStatus] = useState<Page['status'] | null>(null)
 
   useEffect(() => {
     if (!id) return
@@ -128,7 +129,18 @@ export function PageEditorPage() {
             <Label className="w-20 shrink-0">
               {t('pages.fields.status', { defaultValue: 'Status' })}
             </Label>
-            <Select value={page.status} onValueChange={(v) => v && onPageUpdate({ status: v as Page['status'] })}>
+            <Select
+              value={page.status}
+              onValueChange={(v) => {
+                if (!v) return
+                const next = v as Page['status']
+                if (page.status === 'active' && next !== 'active') {
+                  setPendingStatus(next)
+                  return
+                }
+                onPageUpdate({ status: next })
+              }}
+            >
               <SelectTrigger className="flex-1">
                 <SelectValue />
               </SelectTrigger>
@@ -285,6 +297,39 @@ export function PageEditorPage() {
           if (last) setActiveLocale(last.locale)
         }}
       />
+
+      <AlertDialog open={pendingStatus !== null} onOpenChange={(o) => !o && setPendingStatus(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingStatus === 'archived'
+                ? t('pages.confirmArchiveTitle', { defaultValue: 'Archive this page?' })
+                : t('pages.confirmUnpublishTitle', { defaultValue: 'Unpublish this page?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingStatus === 'archived'
+                ? t('pages.confirmArchiveDescription', {
+                    defaultValue: 'The page will be hidden from the public site and moved to archived. You can restore it later.',
+                  })
+                : t('pages.confirmUnpublishDescription', {
+                    defaultValue: 'The page will be hidden from the public site and moved to draft. You can publish it again anytime.',
+                  })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => {
+              const next = pendingStatus
+              setPendingStatus(null)
+              if (next) onPageUpdate({ status: next })
+            }}>
+              {pendingStatus === 'archived'
+                ? t('pages.confirmArchiveAction', { defaultValue: 'Archive' })
+                : t('pages.confirmUnpublishAction', { defaultValue: 'Unpublish' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
