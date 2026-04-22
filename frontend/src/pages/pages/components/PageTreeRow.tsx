@@ -86,15 +86,15 @@ export function PageTreeRow({
         !isNested && 'border-b border-border last:border-b-0',
         isNested &&
           'before:absolute before:left-0 before:top-[22px] before:h-px before:w-4 before:bg-border/60',
-        isBlockRoot && 'border-l-2 border-l-indigo-500',
+        isBlockRoot && !isCurrent && 'border-l-2 border-l-indigo-500',
       )}
     >
       <div
         className={cn(
-          'flex items-center gap-2 py-2 pl-5 pr-2',
-          isBlockRoot
-            ? 'bg-indigo-500/10'
-            : 'hover:bg-background',
+          'flex items-center gap-2 rounded-lg py-2 pl-5 pr-2 transition-colors',
+          isCurrent
+            ? 'bg-indigo-50 font-medium text-indigo-500 ring-1 ring-indigo-100'
+            : 'text-muted-foreground hover:bg-background hover:text-foreground',
         )}
         aria-current={isCurrent ? 'page' : undefined}
       >
@@ -107,12 +107,7 @@ export function PageTreeRow({
             isCurrent && 'cursor-default',
           )}
         >
-          <p
-            className={cn(
-              'truncate text-sm font-medium',
-              isCurrent ? 'text-indigo-600' : 'text-foreground',
-            )}
-          >
+          <p className="truncate text-sm font-medium">
             {title}
           </p>
           {/* Pills sit below the title. Offset by -ml-2 to compensate for the
