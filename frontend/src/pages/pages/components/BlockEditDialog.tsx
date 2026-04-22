@@ -181,14 +181,14 @@ export function BlockEditDialog({
               : t('pages.blocks.editTitle', { type: blockType, defaultValue: 'Edit {{type}} block' })}
             {' — '}{locale.toUpperCase()}
           </DialogTitle>
-          <DialogDescription>
+        </DialogHeader>
+
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-5 pb-4 space-y-3">
+          <DialogDescription className="text-muted-foreground text-sm">
             {t('pages.blocks.editDescription', {
               defaultValue: 'Edit the content for this locale. Block type and order are shared across languages.',
             })}
           </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-3">
           {(blockType === 'hero' || blockType === 'cta' || blockType === 'booking') && (
             <div className="space-y-1.5">
               <Label>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>

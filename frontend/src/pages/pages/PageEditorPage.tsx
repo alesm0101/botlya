@@ -476,7 +476,7 @@ function EditTranslationDialog({
             onSubmit={form.handleSubmit(onSubmit)}
             className="flex flex-col min-h-0 flex-1"
           >
-            <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-2.5">
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-5 pb-4 space-y-2.5">
             <FormField
               control={form.control} name="title"
               render={({ field }) => (

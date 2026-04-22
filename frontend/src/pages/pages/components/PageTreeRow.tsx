@@ -91,9 +91,9 @@ export function PageTreeRow({
     >
       <div
         className={cn(
-          'flex items-center gap-2 rounded-lg py-2 pl-5 pr-2 transition-colors',
+          'flex items-center gap-2 py-2 pl-5 pr-2 transition-colors',
           isCurrent
-            ? 'bg-indigo-50 font-medium text-indigo-500 ring-1 ring-indigo-100'
+            ? 'bg-indigo-50 text-indigo-500'
             : 'text-muted-foreground hover:bg-background hover:text-foreground',
         )}
         aria-current={isCurrent ? 'page' : undefined}
