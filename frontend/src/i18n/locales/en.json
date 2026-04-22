@@ -165,6 +165,7 @@
     "title": "Pages",
     "subtitle": "Manage the pages of {{workspace}}",
     "newPage": "New page",
+    "newChildOf": "New child page of \"{{parent}}\"",
     "newPageInLocale": "New page ({{locale}})",
     "search": "Search pages by title or slug...",
     "empty": "No pages yet",

@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   MoreHorizontal,
+  Plus,
   Trash2,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -34,6 +35,7 @@ interface Props {
   onMoveUp: (page: Page) => void
   onMoveDown: (page: Page) => void
   onDelete: (page: Page) => void
+  onAddChild: (page: Page) => void
   canEdit: boolean
   canDelete: boolean
   isFirstSibling: boolean
@@ -51,6 +53,7 @@ export function PageTreeRow({
   onMoveUp,
   onMoveDown,
   onDelete,
+  onAddChild,
   canEdit,
   canDelete,
   isFirstSibling,
@@ -154,6 +157,10 @@ export function PageTreeRow({
           <DropdownMenuContent align="end" sideOffset={6} className="w-44">
             {canEdit && (
               <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => onAddChild(page)}>
+                  <Plus />
+                  {t('pages.tree.addChild', { defaultValue: 'Add child page' })}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => onMoveUp(page)}
                   disabled={isFirstSibling || saving}
@@ -199,6 +206,7 @@ export function PageTreeRow({
               onMoveUp={onMoveUp}
               onMoveDown={onMoveDown}
               onDelete={onDelete}
+              onAddChild={onAddChild}
               canEdit={canEdit}
               canDelete={canDelete}
               isFirstSibling={idx === 0}

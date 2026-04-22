@@ -55,6 +55,7 @@ export function PagesTreeSidebar() {
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
   const [actionError, setActionError] = useState<string | null>(null)
   const [newOpen, setNewOpen] = useState(false)
+  const [newParentId, setNewParentId] = useState<string | null>(null)
   const isSaving = (id: string) => savingIds.has(id)
   const markSaving = (id: string, on: boolean) =>
     setSavingIds((prev) => {
@@ -157,7 +158,7 @@ export function PagesTreeSidebar() {
           {t('pages.title', { defaultValue: 'Pages' })}
         </h2>
         {editAllowed && (
-          <Button size="sm" onClick={() => setNewOpen(true)}>
+          <Button size="sm" onClick={() => { setNewParentId(null); setNewOpen(true) }}>
             <Plus className="mr-1 h-4 w-4" />
             {t('pages.newPage', { defaultValue: 'New page' })}
           </Button>
@@ -211,6 +212,11 @@ export function PagesTreeSidebar() {
                 onMoveUp={(p) => handleMove(p, -1)}
                 onMoveDown={(p) => handleMove(p, 1)}
                 onDelete={setPendingDelete}
+                onAddChild={(p) => {
+                  setExpanded((prev) => new Set(prev).add(p.id))
+                  setNewParentId(p.id)
+                  setNewOpen(true)
+                }}
                 canEdit={editAllowed}
                 canDelete={deleteAllowed}
                 isFirstSibling={idx === 0}
@@ -222,7 +228,14 @@ export function PagesTreeSidebar() {
         )}
       </div>
 
-      <NewPageDialog open={newOpen} onOpenChange={setNewOpen} />
+      <NewPageDialog
+        open={newOpen}
+        onOpenChange={(open) => {
+          setNewOpen(open)
+          if (!open) setNewParentId(null)
+        }}
+        parentId={newParentId}
+      />
 
       <AlertDialog
         open={pendingDelete !== null}
