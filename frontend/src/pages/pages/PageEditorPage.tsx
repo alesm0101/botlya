@@ -472,11 +472,11 @@ function EditTranslationDialog({
           </DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-2.5">
             <FormField
               control={form.control} name="title"
               render={({ field }) => (
-                <FormItem className="space-y-1.5">
+                <FormItem className="space-y-1">
                   <FormLabel>{t('pages.fields.title', { defaultValue: 'Title' })}</FormLabel>
                   <FormControl><Input {...field} /></FormControl>
                   <FormMessage />
@@ -486,7 +486,7 @@ function EditTranslationDialog({
             <FormField
               control={form.control} name="slug"
               render={({ field }) => (
-                <FormItem className="space-y-1.5">
+                <FormItem className="space-y-1">
                   <FormLabel>Slug</FormLabel>
                   <div className="flex gap-2">
                     <FormControl>
@@ -537,7 +537,7 @@ function EditTranslationDialog({
             <FormField
               control={form.control} name="subtitle"
               render={({ field }) => (
-                <FormItem className="space-y-1.5">
+                <FormItem className="space-y-1">
                   <FormLabel>{t('pages.fields.subtitle', { defaultValue: 'Subtitle' })}</FormLabel>
                   <FormControl><Input {...field} /></FormControl>
                   <FormMessage />
@@ -547,7 +547,7 @@ function EditTranslationDialog({
             <FormField
               control={form.control} name="short_description"
               render={({ field }) => (
-                <FormItem className="space-y-1.5">
+                <FormItem className="space-y-1">
                   <FormLabel>
                     {t('pages.fields.shortDescription', { defaultValue: 'Short description' })}
                   </FormLabel>
@@ -559,7 +559,7 @@ function EditTranslationDialog({
             <FormField
               control={form.control} name="description"
               render={({ field }) => (
-                <FormItem className="space-y-1.5">
+                <FormItem className="space-y-1">
                   <FormLabel>{t('pages.fields.description', { defaultValue: 'Description' })}</FormLabel>
                   <FormControl><Textarea rows={5} {...field} /></FormControl>
                   <FormMessage />
@@ -569,7 +569,7 @@ function EditTranslationDialog({
             <FormField
               control={form.control} name="meta_title"
               render={({ field }) => (
-                <FormItem className="space-y-1.5">
+                <FormItem className="space-y-1">
                   <FormLabel>{t('pages.fields.metaTitle', { defaultValue: 'Meta title' })}</FormLabel>
                   <FormControl><Input {...field} /></FormControl>
                   <FormMessage />
@@ -579,7 +579,7 @@ function EditTranslationDialog({
             <FormField
               control={form.control} name="meta_description"
               render={({ field }) => (
-                <FormItem className="space-y-1.5">
+                <FormItem className="space-y-1">
                   <FormLabel>
                     {t('pages.fields.metaDescription', { defaultValue: 'Meta description' })}
                   </FormLabel>
