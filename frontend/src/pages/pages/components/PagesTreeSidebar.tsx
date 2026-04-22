@@ -52,6 +52,7 @@ export function PagesTreeSidebar() {
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [pendingDelete, setPendingDelete] = useState<Page | null>(null)
+  const [pendingDeactivate, setPendingDeactivate] = useState<Page | null>(null)
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
   const [actionError, setActionError] = useState<string | null>(null)
   const [newOpen, setNewOpen] = useState(false)
@@ -124,10 +125,9 @@ export function PagesTreeSidebar() {
       return next
     })
 
-  const handleToggleActive = async (page: Page) => {
+  const applyStatusChange = async (page: Page, nextStatus: 'active' | 'draft') => {
     markSaving(page.id, true)
     try {
-      const nextStatus = page.status === 'active' ? 'draft' : 'active'
       const updated = await updatePage(page.id, { status: nextStatus })
       upsertPage(updated)
     } catch {
@@ -135,6 +135,15 @@ export function PagesTreeSidebar() {
     } finally {
       markSaving(page.id, false)
     }
+  }
+
+  const handleToggleActive = (page: Page) => {
+    if (page.status === 'active') {
+      // Going from active → draft: require explicit confirmation.
+      setPendingDeactivate(page)
+      return
+    }
+    void applyStatusChange(page, 'active')
   }
 
   const handleMove = async (page: Page, delta: -1 | 1) => {
@@ -271,6 +280,37 @@ export function PagesTreeSidebar() {
         }}
         parentId={newParentId}
       />
+
+      <AlertDialog
+        open={pendingDeactivate !== null}
+        onOpenChange={(open) => !open && setPendingDeactivate(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('pages.confirmUnpublishTitle', { defaultValue: 'Unpublish this page?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('pages.confirmUnpublishDescription', {
+                defaultValue:
+                  'The page will be hidden from the public site and moved to draft. You can publish it again anytime.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const target = pendingDeactivate
+                setPendingDeactivate(null)
+                if (target) void applyStatusChange(target, 'draft')
+              }}
+            >
+              {t('pages.confirmUnpublishAction', { defaultValue: 'Unpublish' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={pendingDelete !== null}
