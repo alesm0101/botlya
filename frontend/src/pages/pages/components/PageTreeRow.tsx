@@ -82,10 +82,12 @@ export function PageTreeRow({
   return (
     <li
       className={cn(
-        'relative border-b border-border last:border-b-0',
+        'relative',
+        !isNested && 'border-b border-border last:border-b-0',
         isNested &&
           'before:absolute before:left-0 before:top-[22px] before:h-px before:w-4 before:bg-border/60',
         isBlockRoot && 'border-l-2 border-l-indigo-500',
+        isCurrent && 'bg-indigo-500/10',
       )}
     >
       <div
