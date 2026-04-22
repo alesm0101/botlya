@@ -29,6 +29,7 @@ import { usePagesContext } from './pages-context'
 
 const translationSchema = z.object({
   title: z.string().min(1).max(255),
+  slug: z.string().regex(/^[a-z0-9-]*$/, 'Only lowercase letters, numbers and hyphens').max(255),
   subtitle: z.string().max(255).optional().or(z.literal('')),
   description: z.string().optional().or(z.literal('')),
   short_description: z.string().max(300).optional().or(z.literal('')),
@@ -189,6 +190,7 @@ function TranslationForm({
     resolver: zodResolver(translationSchema),
     defaultValues: {
       title: translation.title,
+      slug: translation.slug,
       subtitle: translation.subtitle,
       description: translation.description,
       short_description: translation.short_description,
@@ -200,6 +202,7 @@ function TranslationForm({
   useEffect(() => {
     form.reset({
       title: translation.title,
+      slug: translation.slug,
       subtitle: translation.subtitle,
       description: translation.description,
       short_description: translation.short_description,
@@ -232,10 +235,23 @@ function TranslationForm({
             </FormItem>
           )}
         />
-        <div>
-          <Label>Slug</Label>
-          <p className="font-mono text-xs text-muted-foreground">/{translation.slug}</p>
-        </div>
+        <FormField
+          control={form.control} name="slug"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Slug</FormLabel>
+              <FormControl>
+                <Input className="font-mono text-sm" placeholder="auto-from-title" {...field} />
+              </FormControl>
+              <p className="text-xs text-muted-foreground">
+                {t('pages.slugHint', {
+                  defaultValue: 'URL path segment. Leave blank to auto-generate from title.',
+                })}
+              </p>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
         <FormField
           control={form.control} name="subtitle"
           render={({ field }) => (
