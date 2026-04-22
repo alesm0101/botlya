@@ -99,21 +99,13 @@ export function PageEditorPage() {
 
   return (
     <div className="space-y-6 p-4 lg:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">
-            {currentTr?.title || t('pages.editorTitle', { defaultValue: 'Edit page' })}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            /{currentTr?.slug ?? '—'}
-          </p>
-        </div>
-        {currentTr && (
-          <Button onClick={() => editModal.openModal({ modalId: activeLocale })}>
-            <Pencil className="mr-1 h-4 w-4" />
-            {t('pages.editor.editTranslation', { defaultValue: 'Edit translation' })}
-          </Button>
-        )}
+      <div>
+        <h1 className="text-xl font-bold text-foreground">
+          {currentTr?.title || t('pages.editorTitle', { defaultValue: 'Edit page' })}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          /{currentTr?.slug ?? '—'}
+        </p>
       </div>
 
       <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
@@ -169,7 +161,12 @@ export function PageEditorPage() {
         </div>
       </Tabs>
 
-      {currentTr && <TranslationPreview translation={currentTr} />}
+      {currentTr && (
+        <TranslationPreview
+          translation={currentTr}
+          onEdit={() => editModal.openModal({ modalId: activeLocale })}
+        />
+      )}
 
       {editModal.open && currentTr && editModal.modalId === currentTr.locale && (
         <EditTranslationDialog
@@ -211,7 +208,12 @@ export function PageEditorPage() {
   )
 }
 
-function TranslationPreview({ translation }: { translation: PageTranslation }) {
+function TranslationPreview({
+  translation, onEdit,
+}: {
+  translation: PageTranslation
+  onEdit: () => void
+}) {
   const { t } = useTranslation()
   const emptyLabel = t('common.empty', { defaultValue: '(empty)' })
   const row = (label: string, value: string, opts?: { multiline?: boolean }) => (
@@ -237,6 +239,15 @@ function TranslationPreview({ translation }: { translation: PageTranslation }) {
 
   return (
     <div className="rounded-lg border border-border bg-card p-6 space-y-5">
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {translation.locale.toUpperCase()}
+        </p>
+        <Button size="sm" onClick={onEdit}>
+          <Pencil className="mr-1 h-4 w-4" />
+          {t('pages.editor.editTranslation', { defaultValue: 'Edit translation' })}
+        </Button>
+      </div>
       {row(t('pages.fields.title', { defaultValue: 'Title' }), translation.title)}
       {row(t('pages.fields.subtitle', { defaultValue: 'Subtitle' }), translation.subtitle)}
       {row(
