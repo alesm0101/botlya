@@ -165,7 +165,14 @@ export function PageEditorPage() {
             }
           >
             <SelectTrigger className="flex-1">
-              <SelectValue />
+              <SelectValue>
+                {page.parent === null
+                  ? t('pages.fields.noParent', { defaultValue: '(no parent)' })
+                  : displayTitle(
+                      pages.find((p) => p.id === page.parent) ?? page,
+                      defaultLocale,
+                    ) || '(untitled)'}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="__root__">
