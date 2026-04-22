@@ -213,47 +213,51 @@ export function PageEditorPage() {
 
 function TranslationPreview({ translation }: { translation: PageTranslation }) {
   const { t } = useTranslation()
+  const emptyLabel = t('common.empty', { defaultValue: '(empty)' })
+  const row = (label: string, value: string, opts?: { multiline?: boolean }) => (
+    <div className="space-y-1">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </p>
+      {value ? (
+        <p
+          className={
+            opts?.multiline
+              ? 'whitespace-pre-wrap text-sm text-foreground'
+              : 'text-sm text-foreground'
+          }
+        >
+          {value}
+        </p>
+      ) : (
+        <p className="text-sm italic text-muted-foreground/70">{emptyLabel}</p>
+      )}
+    </div>
+  )
+
   return (
-    <div className="rounded-lg border border-border bg-card p-6 space-y-4">
-      <div>
-        <h2 className="text-2xl font-bold text-foreground">{translation.title}</h2>
-        {translation.subtitle && (
-          <p className="mt-1 text-muted-foreground">{translation.subtitle}</p>
+    <div className="rounded-lg border border-border bg-card p-6 space-y-5">
+      {row(t('pages.fields.title', { defaultValue: 'Title' }), translation.title)}
+      {row(t('pages.fields.subtitle', { defaultValue: 'Subtitle' }), translation.subtitle)}
+      {row(
+        t('pages.fields.shortDescription', { defaultValue: 'Short description' }),
+        translation.short_description,
+      )}
+      {row(
+        t('pages.fields.description', { defaultValue: 'Description' }),
+        translation.description,
+        { multiline: true },
+      )}
+      <div className="border-t border-border pt-4 space-y-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {t('pages.editor.seo', { defaultValue: 'SEO' })}
+        </p>
+        {row(t('pages.fields.metaTitle', { defaultValue: 'Meta title' }), translation.meta_title)}
+        {row(
+          t('pages.fields.metaDescription', { defaultValue: 'Meta description' }),
+          translation.meta_description,
         )}
       </div>
-      {translation.short_description && (
-        <div className="rounded-md bg-muted/40 p-3 text-sm italic text-muted-foreground">
-          {translation.short_description}
-        </div>
-      )}
-      {translation.description && (
-        <div className="whitespace-pre-wrap text-sm text-foreground">
-          {translation.description}
-        </div>
-      )}
-      {(translation.meta_title || translation.meta_description) && (
-        <div className="border-t border-border pt-4">
-          <p className="text-xs font-semibold uppercase text-muted-foreground">
-            {t('pages.editor.seo', { defaultValue: 'SEO' })}
-          </p>
-          {translation.meta_title && (
-            <p className="mt-1 text-sm text-foreground">
-              <span className="text-muted-foreground">
-                {t('pages.fields.metaTitle', { defaultValue: 'Meta title' })}:
-              </span>{' '}
-              {translation.meta_title}
-            </p>
-          )}
-          {translation.meta_description && (
-            <p className="mt-1 text-sm text-foreground">
-              <span className="text-muted-foreground">
-                {t('pages.fields.metaDescription', { defaultValue: 'Meta description' })}:
-              </span>{' '}
-              {translation.meta_description}
-            </p>
-          )}
-        </div>
-      )}
     </div>
   )
 }

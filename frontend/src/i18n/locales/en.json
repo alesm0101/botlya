@@ -16,7 +16,8 @@
     "cancel": "Cancel",
     "create": "Create",
     "add": "Add",
-    "delete": "Delete"
+    "delete": "Delete",
+    "empty": "(empty)"
   },
   "auth": {
     "login": {
