@@ -49,7 +49,7 @@ type TranslationValues = z.infer<typeof translationSchema>
 export function PageEditorPage() {
   const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
-  const { defaultLocale, supportedLocales, upsertPage } = usePagesContext()
+  const { pages, defaultLocale, supportedLocales, upsertPage } = usePagesContext()
   const [page, setPage] = useState<Page | null>(null)
   const [loading, setLoading] = useState(true)
   const [activeLocale, setActiveLocale] = useState<string>(defaultLocale)
@@ -68,6 +68,13 @@ export function PageEditorPage() {
       })
       .finally(() => setLoading(false))
   }, [id, defaultLocale])
+
+  // Sync local state with context updates so edits done in the sidebar
+  // (toggle active, move up/down, rename, etc.) reflect immediately here.
+  useEffect(() => {
+    const fresh = pages.find((p) => p.id === id)
+    if (fresh) setPage(fresh)
+  }, [pages, id])
 
   if (loading || !page) {
     return (
