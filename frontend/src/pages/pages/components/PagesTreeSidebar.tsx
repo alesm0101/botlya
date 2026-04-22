@@ -74,7 +74,6 @@ export function PagesTreeSidebar() {
   })()
 
   // Set of ids on the path from root to the current page (including the page itself).
-  // Used to highlight the whole ancestor chain, not only the selected row.
   const highlightedIds = useMemo(() => {
     const set = new Set<string>()
     let id: string | null = currentPageId
@@ -85,6 +84,18 @@ export function PagesTreeSidebar() {
     }
     return set
   }, [pages, currentPageId])
+
+  // The topmost highlighted ancestor — its <li> renders the "block" background
+  // + continuous left indigo line that spans the whole expanded subtree.
+  const blockRootId = useMemo<string | null>(() => {
+    if (!currentPageId) return null
+    let id: string | null = currentPageId
+    while (true) {
+      const p = pages.find((x) => x.id === id)
+      if (!p || !p.parent || !highlightedIds.has(p.parent)) return id
+      id = p.parent
+    }
+  }, [pages, currentPageId, highlightedIds])
 
   useMemo(() => {
     const match = location.pathname.match(/^\/pages\/([0-9a-f-]+)/)
@@ -229,7 +240,7 @@ export function PagesTreeSidebar() {
                 node={node}
                 expanded={expanded}
                 currentPageId={currentPageId}
-                highlightedIds={highlightedIds}
+                blockRootId={blockRootId}
                 defaultLocale={defaultLocale}
                 onToggleExpand={toggleExpand}
                 onToggleActive={handleToggleActive}

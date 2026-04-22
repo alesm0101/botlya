@@ -29,7 +29,7 @@ interface Props {
   node: PageTreeNode
   expanded: Set<string>
   currentPageId: string | null
-  highlightedIds: Set<string>
+  blockRootId: string | null
   defaultLocale: string
   onToggleExpand: (id: string) => void
   onToggleActive: (page: Page) => void
@@ -48,7 +48,7 @@ export function PageTreeRow({
   node,
   expanded,
   currentPageId,
-  highlightedIds,
+  blockRootId,
   defaultLocale,
   onToggleExpand,
   onToggleActive,
@@ -70,7 +70,7 @@ export function PageTreeRow({
   const isExpanded = expanded.has(page.id)
   const saving = isSaving(page.id)
   const isCurrent = currentPageId === page.id
-  const isOnPath = highlightedIds.has(page.id)
+  const isBlockRoot = blockRootId === page.id
 
   const title = displayTitle(page, defaultLocale) || '(untitled)'
   const sortedLocales = [...page.translations.map((tr) => tr.locale)].sort((a, b) => {
@@ -85,14 +85,13 @@ export function PageTreeRow({
         'relative border-b border-border last:border-b-0',
         isNested &&
           'before:absolute before:left-0 before:top-[22px] before:h-px before:w-4 before:bg-border/60',
+        isBlockRoot && 'bg-accent/60 border-l-2 border-l-indigo-500',
       )}
     >
       <div
         className={cn(
-          'flex items-center gap-2 py-2 pl-2 pr-2',
-          isOnPath
-            ? 'bg-accent/60 border-l-2 border-l-indigo-500'
-            : 'hover:bg-background',
+          'flex items-center gap-2 py-2 pl-3 pr-2',
+          !isBlockRoot && !isCurrent && 'hover:bg-background',
         )}
         aria-current={isCurrent ? 'page' : undefined}
       >
@@ -212,7 +211,7 @@ export function PageTreeRow({
               node={child}
               expanded={expanded}
               currentPageId={currentPageId}
-              highlightedIds={highlightedIds}
+              blockRootId={blockRootId}
               defaultLocale={defaultLocale}
               onToggleExpand={onToggleExpand}
               onToggleActive={onToggleActive}
