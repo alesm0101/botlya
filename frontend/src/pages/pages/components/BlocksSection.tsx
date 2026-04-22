@@ -1,6 +1,11 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react'
+import {
+  ArrowDown, ArrowUp, Calendar, HelpCircle, Image as ImageIcon, Images,
+  Info, Layers, List, ListChecks, MousePointerClick, Pencil, Plus, Quote,
+  Trash2, Type,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,17 +23,23 @@ import {
 } from '@/lib/pages'
 import { BlockEditDialog, type BlockEditTarget } from './BlockEditDialog'
 
-const BLOCK_TYPES: { type: BlockType; label: string }[] = [
-  { type: 'text', label: 'Text' },
-  { type: 'hero', label: 'Hero' },
-  { type: 'image', label: 'Image' },
-  { type: 'gallery', label: 'Gallery' },
-  { type: 'highlights', label: 'Highlights' },
-  { type: 'faq', label: 'FAQ' },
-  { type: 'testimonials', label: 'Testimonials' },
-  { type: 'cta', label: 'CTA' },
-  { type: 'booking', label: 'Booking' },
+const BLOCK_TYPES: { type: BlockType; label: string; icon: LucideIcon }[] = [
+  { type: 'text', label: 'Text', icon: Type },
+  { type: 'hero', label: 'Hero', icon: Layers },
+  { type: 'image', label: 'Image', icon: ImageIcon },
+  { type: 'gallery', label: 'Gallery', icon: Images },
+  { type: 'highlights', label: 'Highlights', icon: ListChecks },
+  { type: 'faq', label: 'FAQ', icon: HelpCircle },
+  { type: 'testimonials', label: 'Testimonials', icon: Quote },
+  { type: 'cta', label: 'CTA', icon: MousePointerClick },
+  { type: 'booking', label: 'Booking', icon: Calendar },
+  { type: 'service_list', label: 'Service list', icon: List },
+  { type: 'service_detail', label: 'Service detail', icon: Info },
 ]
+
+const ICON_BY_TYPE: Record<string, LucideIcon> = Object.fromEntries(
+  BLOCK_TYPES.map((bt) => [bt.type, bt.icon]),
+)
 
 function summary(block: PageBlock, locale: string): string {
   const tr =
@@ -138,11 +149,15 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
         <ul className="space-y-2">
           {sorted.map((block, idx) => {
             const hasThisLocale = block.translations.some((tr) => tr.locale === locale)
+            const Icon = ICON_BY_TYPE[block.block_type] ?? Layers
             return (
               <li
                 key={block.id}
                 className="flex items-center gap-3 rounded-lg border border-border bg-card p-3"
               >
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                  <Icon className="h-4 w-4" />
+                </div>
                 <Badge variant="secondary" className="uppercase">{block.block_type}</Badge>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm text-foreground">{summary(block, locale)}</p>
@@ -215,16 +230,20 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
             <DialogTitle>{t('pages.blocks.pickTypeTitle', { defaultValue: 'Pick a block type' })}</DialogTitle>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-2">
-            {BLOCK_TYPES.map((bt) => (
-              <Button
-                key={bt.type}
-                variant="outline"
-                className="justify-start capitalize"
-                onClick={() => openNew(bt.type)}
-              >
-                {bt.label}
-              </Button>
-            ))}
+            {BLOCK_TYPES.map((bt) => {
+              const Icon = bt.icon
+              return (
+                <Button
+                  key={bt.type}
+                  variant="outline"
+                  className="justify-start"
+                  onClick={() => openNew(bt.type)}
+                >
+                  <Icon className="mr-2 h-4 w-4" />
+                  {bt.label}
+                </Button>
+              )
+            })}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPickerOpen(false)}>
