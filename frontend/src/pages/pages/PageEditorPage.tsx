@@ -101,9 +101,9 @@ export function PageEditorPage() {
         </p>
       </div>
 
-      <div className="rounded-lg border border-border bg-card p-4 space-y-3">
-        <div className="flex items-center gap-3">
-          <Label className="w-24 shrink-0">
+      <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+        <div className="flex items-center gap-3 flex-1">
+          <Label className="w-20 shrink-0">
             {t('pages.fields.status', { defaultValue: 'Status' })}
           </Label>
           <Select value={page.status} onValueChange={(v) => v && onPageUpdate({ status: v as Page['status'] })}>
@@ -118,7 +118,7 @@ export function PageEditorPage() {
           </Select>
         </div>
         <div className="flex items-center gap-3">
-          <Label className="w-24 shrink-0">
+          <Label className="w-20 shrink-0 sm:w-auto">
             {t('pages.fields.order', { defaultValue: 'Order' })}
           </Label>
           <Input
