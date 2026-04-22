@@ -9,6 +9,7 @@ import {
   MoreHorizontal,
   Trash2,
 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -29,7 +30,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { Page } from '@/lib/pages'
 import type { PageTreeNode } from '@/lib/page-tree'
-import { displaySlug, displayTitle } from '@/lib/page-tree'
+import { displayTitle } from '@/lib/page-tree'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -75,8 +76,11 @@ export function PageTreeRow({
   const [pendingToggle, setPendingToggle] = useState(false)
 
   const title = displayTitle(page, defaultLocale) || '(untitled)'
-  const slug = displaySlug(page, defaultLocale)
-  const locales = page.translations.map((tr) => tr.locale).join(' · ') || '—'
+  const sortedLocales = [...page.translations.map((tr) => tr.locale)].sort((a, b) => {
+    if (a === defaultLocale) return -1
+    if (b === defaultLocale) return 1
+    return a.localeCompare(b)
+  })
 
   const handleConfirmToggle = () => {
     setPendingToggle(false)
@@ -129,9 +133,21 @@ export function PageTreeRow({
             >
               {title}
             </p>
-            <p className="truncate text-xs text-muted-foreground">
-              /{slug} · {locales}
-            </p>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {sortedLocales.length === 0 ? (
+                <span className="text-xs text-muted-foreground">—</span>
+              ) : (
+                sortedLocales.map((loc) => (
+                  <Badge
+                    key={loc}
+                    variant={loc === defaultLocale ? 'secondary' : 'outline'}
+                    className="uppercase"
+                  >
+                    {loc}
+                  </Badge>
+                ))
+              )}
+            </div>
           </div>
         </button>
 

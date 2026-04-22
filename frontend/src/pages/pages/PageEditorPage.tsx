@@ -71,7 +71,11 @@ export function PageEditorPage() {
     )
   }
 
-  const translatedLocales = page.translations.map((tr) => tr.locale)
+  const translatedLocales = [...page.translations.map((tr) => tr.locale)].sort((a, b) => {
+    if (a === defaultLocale) return -1
+    if (b === defaultLocale) return 1
+    return a.localeCompare(b)
+  })
   const availableToAdd = supportedLocales.filter((l) => !translatedLocales.includes(l))
   const currentTr = page.translations.find((tr) => tr.locale === activeLocale)
 
