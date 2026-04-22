@@ -54,6 +54,7 @@ export function PageEditorPage() {
   const [loading, setLoading] = useState(true)
   const [activeLocale, setActiveLocale] = useState<string>(defaultLocale)
   const [addLocaleOpen, setAddLocaleOpen] = useState(false)
+  const [addLocalePreset, setAddLocalePreset] = useState<string | null>(null)
 
   const editModal = useUrlModal('edit-page-translation')
 
@@ -160,10 +161,28 @@ export function PageEditorPage() {
             ))}
           </TabsList>
           {availableToAdd.length > 0 && (
-            <Button variant="outline" size="sm" onClick={() => setAddLocaleOpen(true)}>
-              <Plus className="mr-1 h-4 w-4" />
-              {t('pages.addLanguage', { defaultValue: 'Add language' })}
-            </Button>
+            <>
+              <span className="mx-1 h-5 border-l border-border" aria-hidden />
+              {availableToAdd.map((loc) => (
+                <Button
+                  key={loc}
+                  variant="outline"
+                  size="sm"
+                  className="border-dashed text-muted-foreground"
+                  onClick={() => {
+                    setAddLocalePreset(loc)
+                    setAddLocaleOpen(true)
+                  }}
+                  title={t('pages.addLanguageLocale', {
+                    locale: loc.toUpperCase(),
+                    defaultValue: 'Add {{locale}}',
+                  })}
+                >
+                  <Plus className="mr-1 h-3.5 w-3.5" />
+                  {loc.toUpperCase()}
+                </Button>
+              ))}
+            </>
           )}
         </div>
       </Tabs>
@@ -193,8 +212,12 @@ export function PageEditorPage() {
 
       <AddTranslationDialog
         open={addLocaleOpen}
-        onOpenChange={setAddLocaleOpen}
+        onOpenChange={(open) => {
+          setAddLocaleOpen(open)
+          if (!open) setAddLocalePreset(null)
+        }}
         availableLocales={availableToAdd}
+        initialLocale={addLocalePreset}
         sourceLocale={defaultLocale}
         pageId={page.id}
         onCreated={(newTr) => {
@@ -541,27 +564,28 @@ function EditTranslationDialog({
 }
 
 function AddTranslationDialog({
-  open, onOpenChange, availableLocales, sourceLocale, onCreated, onTranslated, pageId,
+  open, onOpenChange, availableLocales, initialLocale, sourceLocale, onCreated, onTranslated, pageId,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   availableLocales: string[]
+  initialLocale?: string | null
   sourceLocale: string
   onCreated: (tr: PageTranslation) => void
   onTranslated: () => Promise<void> | void
   pageId: string
 }) {
   const { t } = useTranslation()
-  const [locale, setLocale] = useState<string>(availableLocales[0] ?? '')
+  const [locale, setLocale] = useState<string>(initialLocale ?? availableLocales[0] ?? '')
   const [title, setTitle] = useState('')
   const [autoTranslate, setAutoTranslate] = useState(true)
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    setLocale(availableLocales[0] ?? '')
+    setLocale(initialLocale ?? availableLocales[0] ?? '')
     setTitle('')
     setAutoTranslate(true)
-  }, [availableLocales, open])
+  }, [availableLocales, initialLocale, open])
 
   const submit = async () => {
     if (!locale) return
