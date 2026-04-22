@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import {
@@ -12,14 +11,6 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -73,7 +64,6 @@ export function PageTreeRow({
   const isExpanded = expanded.has(page.id)
   const saving = isSaving(page.id)
   const isCurrent = currentPageId === page.id
-  const [pendingToggle, setPendingToggle] = useState(false)
 
   const title = displayTitle(page, defaultLocale) || '(untitled)'
   const sortedLocales = [...page.translations.map((tr) => tr.locale)].sort((a, b) => {
@@ -81,11 +71,6 @@ export function PageTreeRow({
     if (b === defaultLocale) return 1
     return a.localeCompare(b)
   })
-
-  const handleConfirmToggle = () => {
-    setPendingToggle(false)
-    onToggleActive(page)
-  }
 
   return (
     <li className="border-b border-border last:border-b-0">
@@ -153,7 +138,7 @@ export function PageTreeRow({
 
         <Switch
           checked={page.status === 'active'}
-          onCheckedChange={() => setPendingToggle(true)}
+          onCheckedChange={() => onToggleActive(page)}
           disabled={!canEdit || saving}
           aria-label={t('pages.fields.active', { defaultValue: 'Active' })}
         />
@@ -224,28 +209,6 @@ export function PageTreeRow({
         </ul>
       )}
 
-      <Dialog open={pendingToggle} onOpenChange={setPendingToggle}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {page.status === 'active'
-                ? t('pages.tree.confirmDeactivateTitle', { defaultValue: 'Deactivate page?' })
-                : t('pages.tree.confirmActivateTitle', { defaultValue: 'Activate page?' })}
-            </DialogTitle>
-            <DialogDescription>
-              {page.status === 'active'
-                ? t('pages.tree.confirmDeactivateDescription', { title, defaultValue: 'Deactivate "{{title}}"?' })
-                : t('pages.tree.confirmActivateDescription', { title, defaultValue: 'Activate "{{title}}"?' })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingToggle(false)}>
-              {t('pages.editor.cancel', { defaultValue: 'Cancel' })}
-            </Button>
-            <Button onClick={handleConfirmToggle}>{t('pages.editor.confirm', { defaultValue: 'Confirm' })}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </li>
   )
 }

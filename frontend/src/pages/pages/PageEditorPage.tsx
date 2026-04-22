@@ -101,32 +101,35 @@ export function PageEditorPage() {
         </p>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 gap-3">
-          <div className="flex flex-col gap-1 flex-1">
-            <Label>{t('pages.fields.status', { defaultValue: 'Status' })}</Label>
-            <Select value={page.status} onValueChange={(v) => v && onPageUpdate({ status: v as Page['status'] })}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="draft">Draft</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="archived">Archived</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1 w-24">
-            <Label>{t('pages.fields.order', { defaultValue: 'Order' })}</Label>
-            <Input
-              type="number"
-              defaultValue={page.order}
-              onBlur={(e) => {
-                const next = Number(e.target.value || 0)
-                if (next !== page.order) onPageUpdate({ order: next })
-              }}
-            />
-          </div>
+      <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+        <div className="flex items-center gap-3">
+          <Label className="w-24 shrink-0">
+            {t('pages.fields.status', { defaultValue: 'Status' })}
+          </Label>
+          <Select value={page.status} onValueChange={(v) => v && onPageUpdate({ status: v as Page['status'] })}>
+            <SelectTrigger className="flex-1">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="draft">Draft</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="archived">Archived</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex items-center gap-3">
+          <Label className="w-24 shrink-0">
+            {t('pages.fields.order', { defaultValue: 'Order' })}
+          </Label>
+          <Input
+            type="number"
+            className="w-24"
+            defaultValue={page.order}
+            onBlur={(e) => {
+              const next = Number(e.target.value || 0)
+              if (next !== page.order) onPageUpdate({ order: next })
+            }}
+          />
         </div>
       </div>
 
@@ -493,7 +496,7 @@ function AddTranslationDialog({
           <DialogTitle>{t('pages.addLanguage', { defaultValue: 'Add language' })}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
-          <div>
+          <div className="space-y-1.5">
             <Label>{t('pages.translateTargetLabel', { defaultValue: 'Language' })}</Label>
             <Select value={locale} onValueChange={(v) => v && setLocale(v)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -528,7 +531,7 @@ function AddTranslationDialog({
           </div>
 
           {!autoTranslate && (
-            <div>
+            <div className="space-y-1.5">
               <Label>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>
               <Input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
             </div>
