@@ -79,12 +79,12 @@ export function PageTreeRow({
     <li className="border-b border-border last:border-b-0">
       <div
         className={cn(
-          'flex items-center gap-2 py-2.5 pr-3',
+          'flex items-center gap-2 py-2 pr-2',
           isCurrent
             ? 'bg-accent/60 border-l-2 border-l-indigo-500'
             : 'hover:bg-background',
         )}
-        style={{ paddingLeft: `${depth * 20 + 12}px` }}
+        style={{ paddingLeft: `${depth * 14 + 6}px` }}
         aria-current={isCurrent ? 'page' : undefined}
       >
         <button
@@ -108,35 +108,33 @@ export function PageTreeRow({
           onClick={() => !isCurrent && navigate(`/pages/${page.id}`)}
           disabled={isCurrent}
           className={cn(
-            'flex min-w-0 flex-1 items-center gap-3 text-left',
+            'flex min-w-0 flex-1 items-center gap-2 text-left',
             isCurrent && 'cursor-default',
           )}
         >
-          <div className="min-w-0 flex-1">
-            <p
-              className={cn(
-                'truncate text-sm font-medium',
-                isCurrent ? 'text-indigo-600' : 'text-foreground',
-              )}
-            >
-              {title}
-            </p>
-            <div className="mt-1 flex flex-wrap gap-1">
-              {sortedLocales.length === 0 ? (
-                <span className="text-xs text-muted-foreground">—</span>
-              ) : (
-                sortedLocales.map((loc) => (
-                  <Badge
-                    key={loc}
-                    variant={loc === defaultLocale ? 'secondary' : 'outline'}
-                    className="uppercase"
-                  >
-                    {loc}
-                  </Badge>
-                ))
-              )}
-            </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {sortedLocales.length === 0 ? (
+              <span className="text-xs text-muted-foreground">—</span>
+            ) : (
+              sortedLocales.map((loc) => (
+                <Badge
+                  key={loc}
+                  variant={loc === defaultLocale ? 'secondary' : 'outline'}
+                  className="uppercase"
+                >
+                  {loc}
+                </Badge>
+              ))
+            )}
           </div>
+          <p
+            className={cn(
+              'truncate text-sm font-medium',
+              isCurrent ? 'text-indigo-600' : 'text-foreground',
+            )}
+          >
+            {title}
+          </p>
         </button>
 
         <Switch
