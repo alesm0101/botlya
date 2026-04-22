@@ -5,7 +5,7 @@ import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
-import { AlertTriangle, Plus, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Plus, RefreshCw, Wand2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -23,7 +23,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import {
-  getPage, updatePage, createPageTranslation, updatePageTranslation,
+  getPage, updatePage, createPageTranslation, updatePageTranslation, translatePage,
   type Page, type PageTranslation,
 } from '@/lib/pages'
 import { slugify } from '@/lib/utils'
@@ -48,6 +48,7 @@ export function PageEditorPage() {
   const [loading, setLoading] = useState(true)
   const [activeLocale, setActiveLocale] = useState<string>(defaultLocale)
   const [addLocaleOpen, setAddLocaleOpen] = useState(false)
+  const [translateOpen, setTranslateOpen] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -138,10 +139,16 @@ export function PageEditorPage() {
             ))}
           </TabsList>
           {availableToAdd.length > 0 && (
-            <Button variant="outline" size="sm" onClick={() => setAddLocaleOpen(true)}>
-              <Plus className="mr-1 h-4 w-4" />
-              {t('pages.addLanguage', { defaultValue: 'Add language' })}
-            </Button>
+            <>
+              <Button variant="outline" size="sm" onClick={() => setAddLocaleOpen(true)}>
+                <Plus className="mr-1 h-4 w-4" />
+                {t('pages.addLanguage', { defaultValue: 'Add language' })}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setTranslateOpen(true)}>
+                <Wand2 className="mr-1 h-4 w-4" />
+                {t('pages.translateWithAi', { defaultValue: 'Translate with AI' })}
+              </Button>
+            </>
           )}
         </div>
         {page.translations.map((tr) => (
@@ -175,6 +182,21 @@ export function PageEditorPage() {
           setActiveLocale(newTr.locale)
         }}
         pageId={page.id}
+      />
+
+      <TranslateDialog
+        open={translateOpen}
+        onOpenChange={setTranslateOpen}
+        availableLocales={availableToAdd}
+        sourceLocale={defaultLocale}
+        pageId={page.id}
+        onTranslated={async () => {
+          const fresh = await getPage(page.id)
+          setPage(fresh)
+          upsertPage(fresh)
+          const last = fresh.translations[fresh.translations.length - 1]
+          if (last) setActiveLocale(last.locale)
+        }}
       />
     </div>
   )
@@ -475,6 +497,87 @@ function AddTranslationDialog({
             {submitting
               ? t('common.saving', { defaultValue: 'Saving…' })
               : t('common.add', { defaultValue: 'Add' })}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function TranslateDialog({
+  open, onOpenChange, availableLocales, sourceLocale, pageId, onTranslated,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  availableLocales: string[]
+  sourceLocale: string
+  pageId: string
+  onTranslated: () => Promise<void> | void
+}) {
+  const { t } = useTranslation()
+  const [targetLocale, setTargetLocale] = useState<string>(availableLocales[0] ?? '')
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    setTargetLocale(availableLocales[0] ?? '')
+  }, [availableLocales, open])
+
+  const submit = async () => {
+    if (!targetLocale) return
+    setSubmitting(true)
+    try {
+      await translatePage(pageId, targetLocale, false)
+      await onTranslated()
+      toast.success(t('pages.translated', { defaultValue: 'Translated successfully' }))
+      onOpenChange(false)
+    } catch (err: unknown) {
+      const apiErr = err as { error?: string; message?: string }
+      toast.error(
+        apiErr.error === 'translation_failed'
+          ? t('pages.translateFailed', { defaultValue: 'Translation provider failed' })
+          : t('pages.translateError', { defaultValue: 'Could not translate' }),
+      )
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {t('pages.translateWithAi', { defaultValue: 'Translate with AI' })}
+          </DialogTitle>
+          <DialogDescription>
+            {t('pages.translateFromDescription', {
+              source: sourceLocale.toUpperCase(),
+              defaultValue:
+                'Creates a new translation from the {{source}} version, auto-translating title, subtitle, descriptions and block content via DeepL.',
+            })}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>{t('pages.translateTargetLabel', { defaultValue: 'Translate to' })}</Label>
+            <Select value={targetLocale} onValueChange={(v) => v && setTargetLocale(v)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {availableLocales.map((l) => (
+                  <SelectItem key={l} value={l}>{l.toUpperCase()}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button onClick={submit} disabled={submitting || !targetLocale}>
+            {submitting
+              ? t('pages.translating', { defaultValue: 'Translating…' })
+              : t('pages.translateAction', { defaultValue: 'Translate' })}
           </Button>
         </DialogFooter>
       </DialogContent>
