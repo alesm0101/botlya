@@ -166,6 +166,7 @@
     "subtitle": "Gestiona las páginas de {{workspace}}",
     "newPage": "Nueva página",
     "newPageInLocale": "Nueva página ({{locale}})",
+    "newChildOf": "Nueva página hija de \"{{parent}}\"",
     "search": "Buscar páginas por título o slug...",
     "empty": "Aún no hay páginas",
     "searchEmpty": "No hay páginas que coincidan con la búsqueda",
