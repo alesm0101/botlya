@@ -62,7 +62,7 @@ export function PageTreeRow({
 }: Props) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { page, depth, children } = node
+  const { page, children } = node
   const hasChildren = children.length > 0
   const isExpanded = expanded.has(page.id)
   const saving = isSaving(page.id)
@@ -79,12 +79,11 @@ export function PageTreeRow({
     <li className="border-b border-border last:border-b-0">
       <div
         className={cn(
-          'flex items-center gap-2 py-2 pr-2',
+          'flex items-center gap-2 py-2 pl-2 pr-2',
           isCurrent
             ? 'bg-accent/60 border-l-2 border-l-indigo-500'
             : 'hover:bg-background',
         )}
-        style={{ paddingLeft: `${depth * 14 + 6}px` }}
         aria-current={isCurrent ? 'page' : undefined}
       >
         {hasChildren && (
@@ -190,7 +189,7 @@ export function PageTreeRow({
       </div>
 
       {hasChildren && isExpanded && (
-        <ul>
+        <ul className="ml-6 border-l border-border/60">
           {children.map((child, idx) => (
             <PageTreeRow
               key={child.page.id}
