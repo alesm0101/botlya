@@ -93,21 +93,6 @@ export function PageTreeRow({
         )}
         aria-current={isCurrent ? 'page' : undefined}
       >
-        {hasChildren && (
-          <button
-            type="button"
-            onClick={() => onToggleExpand(page.id)}
-            className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground"
-            aria-label={isExpanded ? t('pages.tree.collapse', { defaultValue: 'Collapse' }) : t('pages.tree.expand', { defaultValue: 'Expand' })}
-          >
-            {isExpanded ? (
-              <ChevronDown className="h-4 w-4" />
-            ) : (
-              <ChevronRight className="h-4 w-4" />
-            )}
-          </button>
-        )}
-
         <button
           type="button"
           onClick={() => !isCurrent && navigate(`/pages/${page.id}`)}
@@ -148,6 +133,25 @@ export function PageTreeRow({
           disabled={!canEdit || saving}
           aria-label={t('pages.fields.active', { defaultValue: 'Active' })}
         />
+
+        {hasChildren && (
+          <button
+            type="button"
+            onClick={() => onToggleExpand(page.id)}
+            className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent"
+            aria-label={
+              isExpanded
+                ? t('pages.tree.collapse', { defaultValue: 'Collapse' })
+                : t('pages.tree.expand', { defaultValue: 'Expand' })
+            }
+          >
+            {isExpanded ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4" />
+            )}
+          </button>
+        )}
 
         <DropdownMenu>
           <DropdownMenuTrigger
