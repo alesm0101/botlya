@@ -98,7 +98,7 @@ export function PageTreeRow({
           onClick={() => !isCurrent && navigate(`/pages/${page.id}`)}
           disabled={isCurrent}
           className={cn(
-            'flex min-w-0 flex-1 items-center gap-2 text-left',
+            'flex min-w-0 flex-1 flex-col items-start gap-1 text-left',
             isCurrent && 'cursor-default',
           )}
         >
@@ -110,9 +110,11 @@ export function PageTreeRow({
           >
             {title}
           </p>
-          <div className="flex shrink-0 items-center gap-1">
+          {/* Pills sit below the title. Offset by -ml-2 to compensate for the
+              Badge's inner px-2, so pill text aligns with the title text. */}
+          <div className="-ml-2 flex flex-wrap items-center gap-1">
             {sortedLocales.length === 0 ? (
-              <span className="text-xs text-muted-foreground">—</span>
+              <span className="ml-2 text-xs text-muted-foreground">—</span>
             ) : (
               sortedLocales.map((loc) => (
                 <Badge
