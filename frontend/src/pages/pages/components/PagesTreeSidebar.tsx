@@ -114,27 +114,37 @@ export function PagesTreeSidebar() {
   }
 
   const handleMove = async (page: Page, delta: -1 | 1) => {
+    // Siblings sorted by their current effective order (ties broken by title/created_at).
     const siblings = pages
       .filter((p) => p.parent === page.parent)
-      .sort((a, b) => a.order - b.order)
+      .sort(
+        (a, b) =>
+          a.order - b.order ||
+          (a.created_at < b.created_at ? -1 : 1),
+      )
     const idx = siblings.findIndex((p) => p.id === page.id)
     const targetIdx = idx + delta
     if (targetIdx < 0 || targetIdx >= siblings.length) return
-    const other = siblings[targetIdx]
-    markSaving(page.id, true)
-    markSaving(other.id, true)
+
+    // Swap positions and re-assign sequential orders (0..N-1) so the change sticks
+    // even when siblings currently share the same `order` value (e.g. all zeros).
+    const reordered = [...siblings]
+    ;[reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]]
+    const updates = reordered
+      .map((p, i) => ({ page: p, newOrder: i }))
+      .filter((u) => u.page.order !== u.newOrder)
+
+    const affectedIds = updates.map((u) => u.page.id)
+    affectedIds.forEach((id) => markSaving(id, true))
     try {
-      const [a, b] = await Promise.all([
-        updatePage(page.id, { order: other.order }),
-        updatePage(other.id, { order: page.order }),
-      ])
-      upsertPage(a)
-      upsertPage(b)
+      const results = await Promise.all(
+        updates.map((u) => updatePage(u.page.id, { order: u.newOrder })),
+      )
+      results.forEach((updated) => upsertPage(updated))
     } catch {
       setActionError(t('common.saveError', { defaultValue: 'Could not update' }))
     } finally {
-      markSaving(page.id, false)
-      markSaving(other.id, false)
+      affectedIds.forEach((id) => markSaving(id, false))
     }
   }
 
