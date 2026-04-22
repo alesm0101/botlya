@@ -16,6 +16,7 @@ import {
   createBlock, updateBlock, createBlockTranslation, updateBlockTranslation,
   type BlockType, type PageBlock, type PageBlockTranslation,
 } from '@/lib/pages'
+import { LinkPicker, useLinkDestinations } from '@/components/blocks'
 
 export type BlockEditTarget =
   | { kind: 'edit'; block: PageBlock }
@@ -129,6 +130,7 @@ export function BlockEditDialog({
   const [state, setState] = useState<ContentState>(initial)
   const [saving, setSaving] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
+  const linkDestinations = useLinkDestinations()
 
   useEffect(() => { setState(initial) }, [initial])
 
@@ -237,15 +239,18 @@ export function BlockEditDialog({
             </div>
           )}
           {(blockType === 'hero' || blockType === 'cta' || blockType === 'booking' || blockType === 'text' || blockType === 'image' || blockType === 'gallery') && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>{t('pages.blocks.fields.ctaLabel', { defaultValue: 'CTA label' })}</Label>
-                <Input value={state.cta_label} onChange={(e) => update('cta_label', e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>{t('pages.blocks.fields.ctaUrl', { defaultValue: 'CTA URL' })}</Label>
-                <Input value={state.cta_url} onChange={(e) => update('cta_url', e.target.value)} />
-              </div>
+            <div className="space-y-1.5">
+              <Label>
+                {t('pages.blocks.fields.ctaLabel', { defaultValue: 'CTA label' })}
+              </Label>
+              <Input value={state.cta_label} onChange={(e) => update('cta_label', e.target.value)} />
+              <LinkPicker
+                value={state.cta_url}
+                label={state.cta_label}
+                destinations={linkDestinations}
+                onValueChange={(v) => update('cta_url', v)}
+                onLabelChange={(v) => update('cta_label', v)}
+              />
             </div>
           )}
         </div>
