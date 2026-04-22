@@ -5,7 +5,7 @@ import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
-import { Plus, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -16,8 +16,9 @@ import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
 } from '@/components/ui/form'
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
@@ -187,6 +188,7 @@ function TranslationForm({
   onSaved: (tr: PageTranslation) => void
 }) {
   const { t } = useTranslation()
+  const [pendingValues, setPendingValues] = useState<TranslationValues | null>(null)
   const form = useForm<TranslationValues>({
     resolver: zodResolver(translationSchema),
     defaultValues: {
@@ -213,7 +215,10 @@ function TranslationForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [translation.id])
 
-  const onSubmit = async (values: TranslationValues) => {
+  const watchedSlug = form.watch('slug')
+  const slugChanged = watchedSlug !== translation.slug
+
+  const persist = async (values: TranslationValues) => {
     try {
       const next = await updatePageTranslation(page.id, translation.locale, values)
       onSaved(next)
@@ -221,6 +226,21 @@ function TranslationForm({
     } catch {
       toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
     }
+  }
+
+  const onSubmit = async (values: TranslationValues) => {
+    if (values.slug !== translation.slug) {
+      setPendingValues(values)
+      return
+    }
+    await persist(values)
+  }
+
+  const confirmSlugChange = async () => {
+    if (!pendingValues) return
+    const values = pendingValues
+    setPendingValues(null)
+    await persist(values)
   }
 
   return (
@@ -266,6 +286,24 @@ function TranslationForm({
                 })}
               </p>
               <FormMessage />
+              {slugChanged && (
+                <Alert variant="destructive" className="mt-2">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertTitle>
+                    {t('pages.slugChangeWarningTitle', {
+                      defaultValue: 'Changing the slug will change the public URL',
+                    })}
+                  </AlertTitle>
+                  <AlertDescription>
+                    {t('pages.slugChangeWarningDescription', {
+                      old: translation.slug,
+                      new: watchedSlug,
+                      defaultValue:
+                        'The URL will change from /{{old}} to /{{new}}. Any shared link, bookmark, or integration using the old URL will stop working.',
+                    })}
+                  </AlertDescription>
+                </Alert>
+              )}
             </FormItem>
           )}
         />
@@ -331,6 +369,43 @@ function TranslationForm({
           </Button>
         </div>
       </form>
+
+      <Dialog open={pendingValues !== null} onOpenChange={(o) => !o && setPendingValues(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {t('pages.slugChangeConfirmTitle', {
+                defaultValue: 'Confirm URL change',
+              })}
+            </DialogTitle>
+            <DialogDescription asChild>
+              <div className="space-y-2">
+                <p>
+                  {t('pages.slugChangeConfirmDescription', {
+                    defaultValue:
+                      'The public URL of this page will change. Any shared link, bookmark, or integration using the old URL will stop working.',
+                  })}
+                </p>
+                <p className="font-mono text-xs">
+                  <span className="text-muted-foreground">/{translation.slug}</span>
+                  {' → '}
+                  <span className="text-foreground">/{pendingValues?.slug ?? ''}</span>
+                </p>
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingValues(null)}>
+              {t('common.cancel', { defaultValue: 'Cancel' })}
+            </Button>
+            <Button variant="destructive" onClick={confirmSlugChange}>
+              {t('pages.slugChangeConfirmAction', {
+                defaultValue: 'Change URL and save',
+              })}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Form>
   )
 }
