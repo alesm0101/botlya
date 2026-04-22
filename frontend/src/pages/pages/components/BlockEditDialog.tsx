@@ -174,7 +174,7 @@ export function BlockEditDialog({
   return (
     <Dialog open onOpenChange={(o) => !o && handleClose()}>
       <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] gap-0 p-0">
-        <DialogHeader className="shrink-0 p-4 pb-3">
+        <DialogHeader className="shrink-0 p-4 pb-3 border-b">
           <DialogTitle>
             {target.kind === 'new'
               ? t('pages.blocks.newTitle', { type: blockType, defaultValue: 'New {{type}} block' })

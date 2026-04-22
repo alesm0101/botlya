@@ -268,27 +268,29 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
       )}
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] gap-0 p-0">
+          <DialogHeader className="shrink-0 p-4 pb-3 border-b">
             <DialogTitle>{t('pages.blocks.pickTypeTitle', { defaultValue: 'Pick a block type' })}</DialogTitle>
           </DialogHeader>
-          <div className="grid grid-cols-2 gap-2">
-            {BLOCK_TYPES.map((bt) => {
-              const Icon = bt.icon
-              return (
-                <Button
-                  key={bt.type}
-                  variant="outline"
-                  className="justify-start"
-                  onClick={() => openNew(bt.type)}
-                >
-                  <Icon className="mr-2 h-4 w-4" />
-                  {bt.label}
-                </Button>
-              )
-            })}
+          <div className="flex-1 min-h-0 overflow-y-auto p-4">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+              {BLOCK_TYPES.map((bt) => {
+                const Icon = bt.icon
+                return (
+                  <Button
+                    key={bt.type}
+                    variant="outline"
+                    className="justify-start"
+                    onClick={() => openNew(bt.type)}
+                  >
+                    <Icon className="mr-2 h-4 w-4" />
+                    {bt.label}
+                  </Button>
+                )
+              })}
+            </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="!mx-0 !mb-0 shrink-0 border-t">
             <Button variant="outline" onClick={() => setPickerOpen(false)}>
               {t('common.cancel', { defaultValue: 'Cancel' })}
             </Button>
