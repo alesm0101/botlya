@@ -87,21 +87,20 @@ export function PageTreeRow({
         style={{ paddingLeft: `${depth * 14 + 6}px` }}
         aria-current={isCurrent ? 'page' : undefined}
       >
-        <button
-          type="button"
-          onClick={() => hasChildren && onToggleExpand(page.id)}
-          className={cn(
-            'flex h-6 w-6 items-center justify-center rounded text-muted-foreground',
-            !hasChildren && 'invisible',
-          )}
-          aria-label={isExpanded ? t('pages.tree.collapse', { defaultValue: 'Collapse' }) : t('pages.tree.expand', { defaultValue: 'Expand' })}
-        >
-          {isExpanded ? (
-            <ChevronDown className="h-4 w-4" />
-          ) : (
-            <ChevronRight className="h-4 w-4" />
-          )}
-        </button>
+        {hasChildren && (
+          <button
+            type="button"
+            onClick={() => onToggleExpand(page.id)}
+            className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground"
+            aria-label={isExpanded ? t('pages.tree.collapse', { defaultValue: 'Collapse' }) : t('pages.tree.expand', { defaultValue: 'Expand' })}
+          >
+            {isExpanded ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4" />
+            )}
+          </button>
+        )}
 
         <button
           type="button"
