@@ -132,12 +132,12 @@ class PageBlockTranslationTest(PagesAPITestBase):
         self.assertEqual(res.status_code, 201, res.content)
         self.assertEqual(res.data["content"], {"body": "Hola"})
 
-    def test_block_with_enabled_locales(self):
+    def test_block_with_disabled_locales(self):
         block2 = PageBlock.objects.create(
-            page=self.page, block_type="text", order=1, enabled_locales=["es"],
+            page=self.page, block_type="text", order=1, disabled_locales=["en"],
         )
         self.login(self.admin)
         res = self.client.get(f"/api/pages/{self.page.id}/blocks/")
         blocks = res.json()
         matches = [b for b in blocks if b["id"] == str(block2.id)]
-        self.assertEqual(matches[0]["enabled_locales"], ["es"])
+        self.assertEqual(matches[0]["disabled_locales"], ["en"])

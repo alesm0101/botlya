@@ -45,7 +45,7 @@ export interface PageBlock {
   block_type: BlockType
   image: string
   order: number
-  enabled_locales: string[]
+  disabled_locales: string[]
   translations: PageBlockTranslation[]
   created_at: string
   updated_at: string
@@ -89,7 +89,7 @@ export interface PageTranslationWritable {
 export interface PageBlockWritable {
   block_type: BlockType
   order?: number
-  enabled_locales?: string[]
+  disabled_locales?: string[]
 }
 
 export interface PageBlockTranslationWritable {
@@ -194,7 +194,7 @@ export async function createBlock(
     const fd = new FormData()
     fd.append('block_type', data.block_type)
     if (data.order !== undefined) fd.append('order', String(data.order))
-    if (data.enabled_locales) fd.append('enabled_locales', JSON.stringify(data.enabled_locales))
+    if (data.disabled_locales) fd.append('disabled_locales', JSON.stringify(data.disabled_locales))
     fd.append('image', image)
     return apiFetch<PageBlock>(`/pages/${pageId}/blocks/`, { method: 'POST', body: fd })
   }
@@ -214,7 +214,7 @@ export async function updateBlock(
     const fd = new FormData()
     if (data.block_type) fd.append('block_type', data.block_type)
     if (data.order !== undefined) fd.append('order', String(data.order))
-    if (data.enabled_locales) fd.append('enabled_locales', JSON.stringify(data.enabled_locales))
+    if (data.disabled_locales) fd.append('disabled_locales', JSON.stringify(data.disabled_locales))
     fd.append('image', image)
     return apiFetch<PageBlock>(`/pages/${pageId}/blocks/${blockId}/`, { method: 'PATCH', body: fd })
   }

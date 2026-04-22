@@ -84,14 +84,14 @@ class PageBlockModelTest(TestCase):
         self.assertEqual(block.translations.count(), 1)
         self.assertEqual(block.translations.first().content["body"], "<p>hi</p>")
 
-    def test_enabled_locales_empty_means_all(self):
+    def test_disabled_locales_empty_means_all_enabled(self):
         block = PageBlock.objects.create(page=self.page, block_type="text")
         self.assertTrue(block.is_enabled_for_locale("es"))
         self.assertTrue(block.is_enabled_for_locale("en"))
 
-    def test_enabled_locales_explicit_restricts(self):
+    def test_disabled_locales_excludes_listed(self):
         block = PageBlock.objects.create(
-            page=self.page, block_type="text", enabled_locales=["es"],
+            page=self.page, block_type="text", disabled_locales=["en"],
         )
         self.assertTrue(block.is_enabled_for_locale("es"))
         self.assertFalse(block.is_enabled_for_locale("en"))

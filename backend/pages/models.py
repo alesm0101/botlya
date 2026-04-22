@@ -109,9 +109,9 @@ class PageBlock(TimeStampedMixin):
     """Shared block structure across locales.
 
     Layout (order, block_type, image) is canonical. Translatable content
-    lives in PageBlockTranslation. `enabled_locales` controls visibility:
-    empty list = visible in all workspace locales; a non-empty list
-    restricts visibility to the listed locales.
+    lives in PageBlockTranslation. `disabled_locales` controls visibility:
+    empty list = visible in all workspace locales (default); listing a
+    locale excludes the block from that locale's public render.
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -133,7 +133,7 @@ class PageBlock(TimeStampedMixin):
     block_type = models.CharField(max_length=20, choices=BLOCK_TYPE_CHOICES)
     image = models.ImageField(upload_to="pages/blocks/", blank=True)
     order = models.PositiveIntegerField(default=0)
-    enabled_locales = ArrayField(
+    disabled_locales = ArrayField(
         models.CharField(max_length=10), default=list, blank=True,
     )
 
@@ -144,7 +144,7 @@ class PageBlock(TimeStampedMixin):
         return f"{self.page} - {self.get_block_type_display()} ({self.order})"
 
     def is_enabled_for_locale(self, locale: str) -> bool:
-        return not self.enabled_locales or locale in self.enabled_locales
+        return locale not in (self.disabled_locales or [])
 
 
 class PageBlockTranslation(TimeStampedMixin):

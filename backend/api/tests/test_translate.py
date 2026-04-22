@@ -69,7 +69,7 @@ class PageTranslateTest(TranslateTestBase):
             slug="inicio", title="Inicio",
         )
         block = PageBlock.objects.create(
-            page=page, block_type="text", order=0, enabled_locales=["es"],
+            page=page, block_type="text", order=0, disabled_locales=["en"],
         )
         PageBlockTranslation.objects.create(block=block, locale="es", content={"body": "Hola"})
         res = self.client.post(

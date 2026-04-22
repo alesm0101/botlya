@@ -135,9 +135,9 @@ class PublicPagesAPITests(TestCase):
         self.assertNotIn("id", b)
         self.assertEqual(b["content"], {"body": "Hola"})
 
-    def test_block_hidden_when_enabled_locales_excludes(self):
+    def test_block_hidden_when_disabled_locales_includes(self):
         block = PageBlock.objects.create(
-            page=self.child, block_type="text", order=0, enabled_locales=["en"],
+            page=self.child, block_type="text", order=0, disabled_locales=["es"],
         )
         PageBlockTranslation.objects.create(block=block, locale="es", content={"body": "x"})
         res = self.client.get(f"{self.base}/es/pages/team/")

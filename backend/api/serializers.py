@@ -146,7 +146,7 @@ class PageBlockSerializer(serializers.ModelSerializer):
     class Meta:
         model = PageBlock
         fields = [
-            "id", "block_type", "image", "order", "enabled_locales",
+            "id", "block_type", "image", "order", "disabled_locales",
             "translations", "created_at", "updated_at",
         ]
         read_only_fields = ["created_at", "updated_at"]

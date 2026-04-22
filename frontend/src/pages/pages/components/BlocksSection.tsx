@@ -9,6 +9,7 @@ import type { LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
@@ -67,6 +68,7 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
   const editModal = useUrlModal('edit-block')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<PageBlock | null>(null)
+  const [pendingDisable, setPendingDisable] = useState<PageBlock | null>(null)
   const [saving, setSaving] = useState(false)
 
   const sorted = [...blocks].sort((a, b) => a.order - b.order)
@@ -110,6 +112,38 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
     } finally {
       setSaving(false)
     }
+  }
+
+  const patchDisabledLocales = async (block: PageBlock, nextDisabled: string[]) => {
+    setSaving(true)
+    try {
+      const updated = await updateBlock(pageId, block.id, { disabled_locales: nextDisabled })
+      onBlocksChange(blocks.map((b) => (b.id === updated.id ? updated : b)))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleToggleVisibility = (block: PageBlock, nextEnabled: boolean) => {
+    const isDisabled = (block.disabled_locales ?? []).includes(locale)
+    if (!nextEnabled && !isDisabled) {
+      // User wants to hide → confirm with alert.
+      setPendingDisable(block)
+    } else if (nextEnabled && isDisabled) {
+      // Re-enable: drop current locale from disabled_locales silently.
+      const next = (block.disabled_locales ?? []).filter((l) => l !== locale)
+      void patchDisabledLocales(block, next)
+    }
+  }
+
+  const confirmDisable = async () => {
+    if (!pendingDisable) return
+    const next = Array.from(new Set([...(pendingDisable.disabled_locales ?? []), locale]))
+    const block = pendingDisable
+    setPendingDisable(null)
+    await patchDisabledLocales(block, next)
   }
 
   const handleDelete = async () => {
@@ -171,6 +205,15 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
                   )}
                 </div>
                 <div className="flex items-center gap-1">
+                  <Switch
+                    checked={!(block.disabled_locales ?? []).includes(locale)}
+                    onCheckedChange={(on) => handleToggleVisibility(block, on)}
+                    disabled={saving}
+                    aria-label={t('pages.blocks.visibleInLocale', {
+                      locale: locale.toUpperCase(),
+                      defaultValue: 'Visible in {{locale}}',
+                    })}
+                  />
                   <Button
                     variant="ghost" size="icon-sm"
                     disabled={saving || idx === 0}
@@ -252,6 +295,35 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={pendingDisable !== null}
+        onOpenChange={(open) => !open && setPendingDisable(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('pages.blocks.confirmDisableTitle', {
+                locale: locale.toUpperCase(),
+                defaultValue: 'Hide this block in {{locale}}?',
+              })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('pages.blocks.confirmDisableDescription', {
+                locale: locale.toUpperCase(),
+                defaultValue:
+                  'The block will be hidden from public {{locale}} pages. Other languages are not affected. You can re-enable it anytime.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDisable}>
+              {t('pages.blocks.confirmDisableAction', { defaultValue: 'Hide' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={pendingDelete !== null}
