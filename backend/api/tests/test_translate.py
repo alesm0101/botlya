@@ -1,7 +1,7 @@
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from accounts.models import User
+from core.tests.factories import create_user_with_membership
 from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
 from services.models import Service, ServiceTranslation
 from tenants.models import Tenant
@@ -15,9 +15,9 @@ class TranslateTestBase(TestCase):
         self.workspace.default_locale = "es"
         self.workspace.supported_locales = ["es", "en"]
         self.workspace.save()
-        self.admin = User.objects.create_user(
-            username="admin", password="x",
-            tenant=self.tenant, workspace=self.workspace, role="admin",
+        self.admin = create_user_with_membership(
+            workspace=self.workspace, role="admin",
+            username="admin", password="x", tenant=self.tenant,
         )
         self.client.force_login(self.admin)
 

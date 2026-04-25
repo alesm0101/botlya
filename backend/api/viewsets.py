@@ -13,7 +13,7 @@ from bookings.slots import get_available_slots
 from services.models import (
     Service, ServiceCategory, ServiceCategoryTranslation, ServiceTranslation,
 )
-from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantViewer
+from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantOwner, IsTenantViewer
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
 from products.models import (
@@ -80,20 +80,52 @@ class WorkspaceViewSet(ModelViewSet):
     pagination_class = None
     http_method_names = ["get", "post", "patch", "head", "options"]
 
+    def get_permissions(self):
+        # Tenant-level mutations (create new workspace) require tenant owner.
+        # Per-workspace updates (PATCH on settings) require workspace admin.
+        if self.action == "create":
+            return [IsTenantOwner()]
+        if self.action in ("update", "partial_update"):
+            return [IsTenantAdmin()]
+        return [IsAuthenticated()]
+
     def get_queryset(self):
+        user = self.request.user
+        if user and user.is_staff and getattr(self.request, "tenant", None) is None:
+            return Workspace.objects.all()
+        if not (user and user.is_authenticated):
+            return Workspace.objects.none()
+        return (
+            Workspace.objects.filter(memberships__user=user, active=True)
+            .distinct()
+        )
+
+    def perform_create(self, serializer):
         tenant = getattr(self.request, "tenant", None)
         if tenant is None:
-            if self.request.user and self.request.user.is_staff:
-                return Workspace.objects.all()
-            return Workspace.objects.none()
-        return Workspace.objects.filter(tenant=tenant, active=True)
+            raise PermissionDenied("You must belong to a tenant to create a workspace.")
+        serializer.save(tenant=tenant)
 
     @action(methods=["post"], detail=True, url_path="activate")
     def activate(self, request, pk=None):
         workspace = self.get_object()
+        # get_queryset already restricts to memberships, but be explicit for staff bypass:
+        if not request.user.is_staff:
+            from tenants.models import WorkspaceMembership
+            if not WorkspaceMembership.objects.filter(
+                user=request.user, workspace=workspace
+            ).exists():
+                raise PermissionDenied("You are not a member of this workspace.")
         request.user.workspace = workspace
         request.user.save(update_fields=["workspace"])
-        return Response(self.get_serializer(workspace).data)
+        # Re-resolve role for the new active workspace so the response reflects it.
+        request.workspace = workspace
+        request.role = request.user.role_for(workspace)
+        from .views_auth import _user_payload
+        return Response({
+            "workspace": self.get_serializer(workspace).data,
+            "user": _user_payload(request.user),
+        })
 
 
 # -------------------- Nested translation viewset (generic) --------------------

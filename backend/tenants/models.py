@@ -62,6 +62,30 @@ class Workspace(TenantMixin, TimeStampedMixin):
         super().save(*args, **kwargs)
 
 
+class WorkspaceMembership(TimeStampedMixin):
+    ROLE_CHOICES = [
+        ("admin", "Admin"),
+        ("editor", "Editor"),
+        ("viewer", "Viewer"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        "accounts.User", on_delete=models.CASCADE, related_name="memberships"
+    )
+    workspace = models.ForeignKey(
+        Workspace, on_delete=models.CASCADE, related_name="memberships"
+    )
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES)
+
+    class Meta:
+        unique_together = ("user", "workspace")
+        ordering = ["workspace__name", "user__username"]
+
+    def __str__(self):
+        return f"{self.user} @ {self.workspace} ({self.role})"
+
+
 class TenantBranch(TenantMixin, TimeStampedMixin):
     BRANCH_TYPE_CHOICES = [
         ("branch", "Branch"),

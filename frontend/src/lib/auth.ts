@@ -2,13 +2,18 @@ import { apiFetch } from './api'
 
 // ----- Types -----
 
+export type WorkspaceRole = 'admin' | 'editor' | 'viewer'
+
 export interface AuthUser {
   id: string
   username: string
   email: string
   first_name: string
   last_name: string
-  role: string
+  /** Role for the *currently active* workspace (per WorkspaceMembership). null when the user has no membership in the active workspace. */
+  role: WorkspaceRole | null
+  /** Cross-workspace authority within the tenant: create/delete workspaces, billing, invite users. */
+  is_tenant_owner: boolean
   tenant_id: string | null
   tenant_slug: string | null
   workspace_id: string | null

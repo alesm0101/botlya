@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 from accounts.models import User
 from blog.models import Post, PostTranslation
 from bookings.models import Appointment
+from core.tests.factories import create_user_with_membership
 from services.models import Service, ServiceTranslation
 from pages.models import Page, PageTranslation
 from products.models import Product, ProductTranslation
@@ -22,16 +23,16 @@ class DashboardStatsAPITests(TestCase):
         self.tenant_b = Tenant.objects.create(name="Tenant B")
         self.workspace_b = self.tenant_b.tenants_workspace_set.first()
 
-        self.user_a = User.objects.create_user(
-            username="user_a", password="test",
-            tenant=self.tenant_a, workspace=self.workspace_a, role="admin",
+        self.user_a = create_user_with_membership(
+            workspace=self.workspace_a, role="admin",
+            username="user_a", password="test", tenant=self.tenant_a,
         )
-        self.user_b = User.objects.create_user(
-            username="user_b", password="test",
-            tenant=self.tenant_b, workspace=self.workspace_b, role="admin",
+        self.user_b = create_user_with_membership(
+            workspace=self.workspace_b, role="admin",
+            username="user_b", password="test", tenant=self.tenant_b,
         )
         self.user_no_tenant = User.objects.create_user(
-            username="loner", password="test", role="viewer",
+            username="loner", password="test",
         )
 
         # Workspace A content

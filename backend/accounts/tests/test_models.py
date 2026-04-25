@@ -1,7 +1,7 @@
 from django.test import TestCase
 
 from accounts.models import User
-from tenants.models import Tenant, TenantBranch
+from tenants.models import Tenant, TenantBranch, WorkspaceMembership
 
 
 class UserModelTest(TestCase):
@@ -16,7 +16,8 @@ class UserModelTest(TestCase):
         )
         self.assertEqual(user.tenant, self.tenant)
         self.assertEqual(user.workspace, self.workspace)
-        self.assertEqual(user.role, "viewer")
+        self.assertFalse(user.is_tenant_owner)
+        self.assertIsNone(user.role_for(self.workspace))
         self.assertIsNone(user.branch)
 
     def test_create_user_without_tenant(self):
@@ -30,12 +31,30 @@ class UserModelTest(TestCase):
         self.assertTrue(user.is_superuser)
         self.assertIsNone(user.tenant)
 
-    def test_user_role_assignment(self):
+    def test_role_for_returns_membership_role(self):
         user = User.objects.create_user(
             username="editor", password="testpass123",
-            tenant=self.tenant, workspace=self.workspace, role="editor",
+            tenant=self.tenant, workspace=self.workspace,
         )
-        self.assertEqual(user.role, "editor")
+        WorkspaceMembership.objects.create(
+            user=user, workspace=self.workspace, role="editor"
+        )
+        self.assertEqual(user.role_for(self.workspace), "editor")
+
+    def test_role_for_returns_none_without_membership(self):
+        user = User.objects.create_user(
+            username="orphan", password="testpass123",
+            tenant=self.tenant, workspace=self.workspace,
+        )
+        self.assertIsNone(user.role_for(self.workspace))
+
+    def test_role_for_handles_none_workspace(self):
+        user = User.objects.create_user(username="u", password="testpass123")
+        self.assertIsNone(user.role_for(None))
+
+    def test_is_tenant_owner_default_false(self):
+        user = User.objects.create_user(username="newuser", password="testpass123")
+        self.assertFalse(user.is_tenant_owner)
 
     def test_user_with_branch(self):
         branch = TenantBranch.objects.create(
@@ -80,18 +99,37 @@ class UserModelTest(TestCase):
         )
         self.assertEqual(self.tenant.users.count(), 2)
 
-    def test_default_role_is_viewer(self):
-        user = User.objects.create_user(username="newuser", password="testpass123")
-        self.assertEqual(user.role, "viewer")
 
-    def test_all_role_choices_valid(self):
-        valid_roles = ["superadmin", "admin", "editor", "viewer"]
-        for role in valid_roles:
-            user = User.objects.create_user(
-                username=f"user_{role}",
-                password="testpass123",
-                tenant=self.tenant,
-                workspace=self.workspace,
-                role=role,
+class WorkspaceMembershipTest(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Acme Corp")
+        self.workspace = self.tenant.tenants_workspace_set.first()
+        self.user = User.objects.create_user(
+            username="member", password="testpass123",
+            tenant=self.tenant, workspace=self.workspace,
+        )
+
+    def test_create_membership(self):
+        m = WorkspaceMembership.objects.create(
+            user=self.user, workspace=self.workspace, role="editor"
+        )
+        self.assertEqual(m.role, "editor")
+        self.assertIn(m, self.user.memberships.all())
+        self.assertIn(m, self.workspace.memberships.all())
+
+    def test_unique_user_workspace(self):
+        from django.db import IntegrityError
+        WorkspaceMembership.objects.create(
+            user=self.user, workspace=self.workspace, role="editor"
+        )
+        with self.assertRaises(IntegrityError):
+            WorkspaceMembership.objects.create(
+                user=self.user, workspace=self.workspace, role="admin"
             )
-            self.assertEqual(user.role, role)
+
+    def test_str_representation(self):
+        m = WorkspaceMembership.objects.create(
+            user=self.user, workspace=self.workspace, role="admin"
+        )
+        self.assertIn("member", str(m))
+        self.assertIn("admin", str(m))

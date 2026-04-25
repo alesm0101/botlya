@@ -1,8 +1,8 @@
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from accounts.models import User
 from blog.models import Post, PostCategory, PostCategoryTranslation, PostTranslation
+from core.tests.factories import create_user_with_membership
 from tenants.models import Tenant
 
 
@@ -13,9 +13,9 @@ class BlogAPITestBase(TestCase):
         self.workspace = self.tenant.tenants_workspace_set.first()
         self.workspace.default_locale = "es"
         self.workspace.save()
-        self.admin = User.objects.create_user(
-            username="admin", password="test",
-            tenant=self.tenant, workspace=self.workspace, role="admin",
+        self.admin = create_user_with_membership(
+            workspace=self.workspace, role="admin",
+            username="admin", password="test", tenant=self.tenant,
         )
 
     def login(self, user):

@@ -32,9 +32,9 @@ botlya/
 │   │   ├── middleware.py # TenantMiddleware (injects request.tenant, request.workspace)
 │   │   ├── admin.py      # TenantProfile inline, TenantBranch admin
 │   │   └── tests/
-│   ├── accounts/         # Custom User model with roles
-│   │   ├── models.py     # User (AbstractUser + tenant, role, branch)
-│   │   ├── admin.py      # UserAdmin with tenant/role fields
+│   ├── accounts/         # Custom User model
+│   │   ├── models.py     # User (AbstractUser + tenant, workspace, branch, is_tenant_owner)
+│   │   ├── admin.py      # UserAdmin + WorkspaceMembershipInline
 │   │   └── tests/
 │   ├── products/         # Products, categories, images
 │   │   ├── models.py     # Category, Product, ProductImage
@@ -133,11 +133,44 @@ Tenant (client/org)
 
 ### Tenant Middleware
 
-`TenantMiddleware` runs after `AuthenticationMiddleware`. It injects `request.tenant` and `request.workspace` from the authenticated user. Returns `None` for anonymous users or users without a tenant/workspace.
+`TenantMiddleware` runs after `AuthenticationMiddleware`. It injects `request.tenant`, `request.workspace`, and `request.role` from the authenticated user. `request.role` is the user's role for the *currently active* workspace (resolved from `WorkspaceMembership`), cached on the request to avoid repeated DB hits across permission checks. All three are `None` for anonymous users or users missing the corresponding binding.
 
-### Role-Based Permissions (core/permissions.py)
+### Roles & Permissions
 
-DRF permission classes based on user roles. Hierarchy: `IsSuperAdmin` (platform-level, no tenant) > `IsTenantAdmin` (superadmin/admin) > `IsTenantEditor` (+editor) > `IsTenantViewer` (all roles) > `IsTenantMember` (any authenticated user with a tenant).
+Three independent scopes — each gates different operations.
+
+```
+Platform        Django built-ins:  is_superuser (Botlya team), is_staff (admin access)
+Tenant          User.is_tenant_owner: bool   — cross-workspace authority within a tenant
+Workspace       WorkspaceMembership.role     — content authority per workspace
+                  ∈ {admin, editor, viewer}
+```
+
+#### Workspace role matrix
+
+| Action | viewer | editor | admin |
+|---|:-:|:-:|:-:|
+| Read content (Pages, Products, Posts, Services, Bookings, Categories) | ✓ | ✓ | ✓ |
+| Create / update content |  | ✓ | ✓ |
+| Delete content |  |  | ✓ |
+| Edit workspace settings (locales, default_locale, …) |  |  | ✓ |
+| Manage memberships of this workspace |  |  | ✓ |
+| Read API keys |  | ✓ | ✓ |
+| Create / revoke API keys |  |  | ✓ |
+
+Tenant-level actions (gated by `User.is_tenant_owner`, **not** by workspace role):
+- Create / delete workspaces inside the tenant
+- Invite new users to the tenant
+- Manage plan / billing / subscription
+- Edit tenant profile
+
+#### DRF permission classes (core/permissions.py)
+
+- `IsSuperAdmin` — platform staff (`is_staff=True AND tenant=None`).
+- `IsTenantOwner` — `User.is_tenant_owner=True`. Used for tenant-scoped mutations (workspace CRUD, billing, member invites).
+- `IsTenantAdmin` / `IsTenantEditor` / `IsTenantViewer` — workspace-level gates that read `request.role`. Drop the legacy `superadmin` value: `IsTenantAdmin` allows only `admin`, etc.
+- `IsTenantMember` — any authenticated user with a tenant.
+- Staff users bypass all tenant/workspace checks.
 
 ### ViewSet Mixins (core/viewsets.py)
 
@@ -156,7 +189,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 |-----|--------|-------------|
 | `core` | Implemented | Shared mixins, permissions, and viewset utilities |
 | `tenants` | Implemented | Tenant, Workspace model, middleware, admin |
-| `accounts` | Implemented | Custom User model with roles, tenant, branch |
+| `accounts` | Implemented | Custom User model with tenant, workspace, branch, `is_tenant_owner`. Per-workspace roles live in `tenants.WorkspaceMembership` |
 | `products` | Implemented | Products, categories, and product images |
 | `pages` | Implemented | Hierarchical static pages with block-based content (Page + PageBlock) |
 | `blog` | Implemented | Blog posts with categories, featured flag, and scheduled publishing |
@@ -172,7 +205,9 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Workspace model (Tenant → Workspace 1:N) | Allows one client to have multiple isolated content scopes (e.g., two websites) under a single billing tenant |
 | Content models use WorkspaceMixin | All content (products, pages, posts, services, etc.) is scoped to workspace, not directly to tenant |
 | Default workspace via post_save signal | Every new tenant automatically gets a "Default" workspace |
-| User has both tenant + workspace FKs | Tenant for identity/billing, workspace for active content scope |
+| User has both tenant + workspace FKs | Tenant for identity/billing, workspace for active content scope. Per-workspace role lives in `WorkspaceMembership` (one row per (user, workspace)); cross-workspace authority lives in `User.is_tenant_owner` |
+| WorkspaceMembership instead of User.role | Same user can hold different roles in different workspaces of the same tenant (Slack/Notion/Figma pattern). `User.role` was removed in favor of per-(user, workspace) rows; `superadmin` was dropped (collapsed into Django's `is_superuser` for platform and `User.is_tenant_owner` for tenant-scoped authority) |
+| WorkspaceViewSet filters by membership | Users only see workspaces where they have a membership (not all workspaces of their tenant). Activate endpoint validates membership before switching the active workspace |
 | WorkspaceViewSetMixin for content APIs | Mirrors TenantViewSetMixin but filters/assigns by workspace |
 | WorkspaceAdminMixin for content admin | Mirrors TenantAdminMixin but filters/assigns by workspace |
 | Plan limits count across all workspaces | Billing is per-tenant, resource counts aggregate across workspaces |
@@ -197,7 +232,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Blog PostCategory separate from Product Category | Different domains (tech/news vs electronics/clothing), keeps apps independent |
 | Post.status choices (draft/published/scheduled) | More flexible than boolean is_published, supports scheduled publishing |
 | Post.author optional (SET_NULL) | Posts survive user deletion |
-| IsSuperAdmin = platform staff without tenant | Distinct from tenant's "superadmin" role — platform vs tenant scope |
+| IsSuperAdmin = platform staff without tenant | Reserved for the Botlya team operating the platform; distinct from per-tenant authority (`User.is_tenant_owner`) and per-workspace roles (`WorkspaceMembership.role`) |
 | TenantViewSetMixin for all tenant-scoped ViewSets | Centralizes tenant filtering and auto-assignment, prevents data leaks |
 | Staff bypass on permissions and viewsets | `is_staff` users bypass tenant checks; see all data or filter by `?tenant=<id>` |
 | Tenant.plan moved to Subscription model | Plan is now a FK via Subscription (OneToOne to Tenant), not a CharField on Tenant |

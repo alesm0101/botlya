@@ -3,7 +3,8 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from tenants.models import Tenant, Workspace
+from core.tests.factories import create_user_with_membership
+from tenants.models import Tenant, Workspace, WorkspaceMembership
 
 
 class WorkspaceAPITestBase(TestCase):
@@ -17,22 +18,20 @@ class WorkspaceAPITestBase(TestCase):
         self.tenant_b = Tenant.objects.create(name="Tenant B")
         self.workspace_b = self.tenant_b.tenants_workspace_set.first()
 
-        self.user_a = User.objects.create_user(
-            username="user_a",
-            password="test",
-            tenant=self.tenant_a,
-            workspace=self.workspace_a1,
-            role="admin",
+        # user_a is a member of BOTH workspaces in tenant A (admin in both).
+        self.user_a = create_user_with_membership(
+            workspace=self.workspace_a1, role="admin",
+            username="user_a", password="test", tenant=self.tenant_a,
         )
-        self.user_b = User.objects.create_user(
-            username="user_b",
-            password="test",
-            tenant=self.tenant_b,
-            workspace=self.workspace_b,
-            role="admin",
+        WorkspaceMembership.objects.create(
+            user=self.user_a, workspace=self.workspace_a2, role="admin"
+        )
+        self.user_b = create_user_with_membership(
+            workspace=self.workspace_b, role="admin",
+            username="user_b", password="test", tenant=self.tenant_b,
         )
         self.user_no_tenant = User.objects.create_user(
-            username="loner", password="test", role="viewer"
+            username="loner", password="test"
         )
 
     def login(self, user):
@@ -45,18 +44,30 @@ class WorkspaceListTests(WorkspaceAPITestBase):
         res = self.client.get("/api/workspaces/")
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_user_lists_only_own_tenant_workspaces(self):
+    def test_user_lists_only_workspaces_with_membership(self):
         self.login(self.user_a)
         res = self.client.get("/api/workspaces/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         ids = {w["id"] for w in res.json()}
         self.assertEqual(ids, {str(self.workspace_a1.id), str(self.workspace_a2.id)})
 
-    def test_other_tenant_workspaces_excluded(self):
+    def test_workspace_without_membership_excluded(self):
+        # user_a is NOT a member of workspace_b; workspace_b must not appear.
         self.login(self.user_a)
         res = self.client.get("/api/workspaces/")
         ids = {w["id"] for w in res.json()}
         self.assertNotIn(str(self.workspace_b.id), ids)
+
+    def test_user_lists_only_membership_workspaces_within_same_tenant(self):
+        # user_a's tenant has 2 workspaces; if we drop their membership in a2,
+        # they should only see a1, even though a2 still belongs to their tenant.
+        WorkspaceMembership.objects.filter(
+            user=self.user_a, workspace=self.workspace_a2
+        ).delete()
+        self.login(self.user_a)
+        res = self.client.get("/api/workspaces/")
+        ids = {w["id"] for w in res.json()}
+        self.assertEqual(ids, {str(self.workspace_a1.id)})
 
     def test_user_without_tenant_gets_empty(self):
         self.login(self.user_no_tenant)
@@ -74,23 +85,70 @@ class WorkspaceListTests(WorkspaceAPITestBase):
 
 
 class WorkspaceActivateTests(WorkspaceAPITestBase):
-    def test_user_can_activate_own_workspace(self):
+    def test_user_can_activate_workspace_with_membership(self):
         self.login(self.user_a)
         res = self.client.post(f"/api/workspaces/{self.workspace_a2.id}/activate/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
+        body = res.json()
+        # New response shape: {workspace, user}
+        self.assertIn("workspace", body)
+        self.assertIn("user", body)
+        self.assertEqual(body["user"]["workspace_id"], str(self.workspace_a2.id))
         self.user_a.refresh_from_db()
         self.assertEqual(self.user_a.workspace_id, self.workspace_a2.id)
+
+    def test_user_cannot_activate_workspace_without_membership(self):
+        # Drop membership in workspace_a2 first.
+        WorkspaceMembership.objects.filter(
+            user=self.user_a, workspace=self.workspace_a2
+        ).delete()
+        self.login(self.user_a)
+        res = self.client.post(f"/api/workspaces/{self.workspace_a2.id}/activate/")
+        # workspace_a2 is not in get_queryset for this user -> 404
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+        self.user_a.refresh_from_db()
+        self.assertEqual(self.user_a.workspace_id, self.workspace_a1.id)
 
     def test_user_cannot_activate_other_tenant_workspace(self):
         self.login(self.user_a)
         res = self.client.post(f"/api/workspaces/{self.workspace_b.id}/activate/")
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
         self.user_a.refresh_from_db()
-        # workspace did not change
         self.assertEqual(self.user_a.workspace_id, self.workspace_a1.id)
+
+    def test_activate_response_includes_active_role(self):
+        self.login(self.user_a)
+        res = self.client.post(f"/api/workspaces/{self.workspace_a2.id}/activate/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.json()["user"]["role"], "admin")
 
     def test_anonymous_cannot_activate(self):
         res = self.client.post(f"/api/workspaces/{self.workspace_a1.id}/activate/")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class WorkspaceCreateTests(WorkspaceAPITestBase):
+    """Workspace creation is gated by IsTenantOwner, not by workspace admin."""
+
+    def test_tenant_owner_can_create_workspace(self):
+        self.user_a.is_tenant_owner = True
+        self.user_a.save(update_fields=["is_tenant_owner"])
+        self.login(self.user_a)
+        res = self.client.post(
+            "/api/workspaces/",
+            {"name": "Third", "default_locale": "es", "supported_locales": ["es"]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+
+    def test_workspace_admin_without_owner_flag_cannot_create(self):
+        # user_a is admin of workspace_a1 but is_tenant_owner=False
+        self.login(self.user_a)
+        res = self.client.post(
+            "/api/workspaces/",
+            {"name": "Third", "default_locale": "es", "supported_locales": ["es"]},
+            format="json",
+        )
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
 
@@ -103,8 +161,21 @@ class MeIncludesWorkspaceTests(WorkspaceAPITestBase):
         self.assertEqual(body["workspace_id"], str(self.workspace_a1.id))
         self.assertEqual(body["workspace_name"], self.workspace_a1.name)
         self.assertEqual(body["workspace_slug"], self.workspace_a1.slug)
+        self.assertEqual(body["role"], "admin")
+        self.assertFalse(body["is_tenant_owner"])
 
-    def test_me_auto_assigns_first_workspace_when_user_has_none(self):
+    def test_me_role_is_per_active_workspace(self):
+        # Make user_a editor in a2 (was admin in a1, admin in a2 by default).
+        WorkspaceMembership.objects.filter(
+            user=self.user_a, workspace=self.workspace_a2
+        ).update(role="editor")
+        self.user_a.workspace = self.workspace_a2
+        self.user_a.save(update_fields=["workspace"])
+        self.login(self.user_a)
+        res = self.client.get("/api/auth/me/")
+        self.assertEqual(res.json()["role"], "editor")
+
+    def test_me_auto_assigns_first_membership_workspace_when_user_has_none(self):
         self.user_a.workspace = None
         self.user_a.save(update_fields=["workspace"])
         self.login(self.user_a)
@@ -122,3 +193,4 @@ class MeIncludesWorkspaceTests(WorkspaceAPITestBase):
         body = res.json()
         self.assertIsNone(body["workspace_id"])
         self.assertIsNone(body["workspace_name"])
+        self.assertIsNone(body["role"])

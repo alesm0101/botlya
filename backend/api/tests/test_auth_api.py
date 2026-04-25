@@ -9,6 +9,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from core.tests.factories import create_user_with_membership
 from tenants.models import Tenant
 
 
@@ -17,14 +18,15 @@ class AuthAPITest(TestCase):
         axes_reset()
         self.client = APIClient()
         self.tenant = Tenant.objects.create(name="Acme Corp")
-        self.user = User.objects.create_user(
+        workspace = self.tenant.tenants_workspace_set.first()
+        self.user = create_user_with_membership(
+            workspace=workspace, role="admin",
             username="test@example.com",
             email="test@example.com",
             password="testpass123",
             first_name="John",
             last_name="Doe",
             tenant=self.tenant,
-            role="admin",
         )
 
     def _login_via_api(self):
@@ -187,7 +189,7 @@ class MePatchAPITest(TestCase):
         self._login()
         res = self.client.patch(
             "/api/auth/me/",
-            {"first_name": "Kept", "role": "superadmin", "is_staff": True, "email": "new@x.com"},
+            {"first_name": "Kept", "is_tenant_owner": True, "is_staff": True, "email": "new@x.com"},
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK)
@@ -195,6 +197,7 @@ class MePatchAPITest(TestCase):
         self.assertEqual(self.user.first_name, "Kept")
         self.assertEqual(self.user.email, "alice@example.com")
         self.assertFalse(self.user.is_staff)
+        self.assertFalse(self.user.is_tenant_owner)
 
     def test_me_patch_rejects_too_long(self):
         self._login()
