@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Globe, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Globe, MoreHorizontal, Pencil, Plus, Search, Trash, Trash2 } from 'lucide-react'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -176,12 +176,18 @@ export function ServicesListPage() {
               })}
             </p>
           </div>
-          {editAllowed && (
-            <Button onClick={() => newModal.openFlag()}>
-              <Plus className="mr-1 h-4 w-4" />
-              {t('services.newService', { defaultValue: 'New service' })}
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => navigate('/services/trash')}>
+              <Trash className="mr-1 h-4 w-4" />
+              {t('services.trashLink', { defaultValue: 'Trash' })}
             </Button>
-          )}
+            {editAllowed && (
+              <Button onClick={() => newModal.openFlag()}>
+                <Plus className="mr-1 h-4 w-4" />
+                {t('services.newService', { defaultValue: 'New service' })}
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

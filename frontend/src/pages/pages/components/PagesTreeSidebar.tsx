@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { Plus, Search } from 'lucide-react'
+import { Plus, Search, Trash } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -184,12 +184,22 @@ export function PagesTreeSidebar() {
         <h2 className="text-sm font-semibold text-foreground">
           {t('pages.title', { defaultValue: 'Pages' })}
         </h2>
-        {editAllowed && (
-          <Button size="sm" onClick={() => newPageModal.openFlag({ parent: null })}>
-            <Plus className="mr-1 h-4 w-4" />
-            {t('pages.newPage', { defaultValue: 'New page' })}
+        <div className="flex items-center gap-1">
+          <Button
+            size="icon-sm" variant="ghost"
+            onClick={() => navigate('/pages/trash')}
+            aria-label={t('pages.trashLink', { defaultValue: 'Trash' })}
+            title={t('pages.trashLink', { defaultValue: 'Trash' })}
+          >
+            <Trash className="h-4 w-4" />
           </Button>
-        )}
+          {editAllowed && (
+            <Button size="sm" onClick={() => newPageModal.openFlag({ parent: null })}>
+              <Plus className="mr-1 h-4 w-4" />
+              {t('pages.newPage', { defaultValue: 'New page' })}
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="border-b border-border p-3">

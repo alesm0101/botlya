@@ -128,6 +128,27 @@ export async function deleteService(id: string): Promise<void> {
   await apiFetch<void>(`/services/${id}/`, { method: 'DELETE' })
 }
 
+export async function listServicesTrash(): Promise<Service[]> {
+  return apiFetch<Service[]>('/services/trash/')
+}
+
+export async function restoreService(id: string): Promise<Service> {
+  return apiFetch<Service>(`/services/${id}/restore/`, { method: 'POST' })
+}
+
+export async function permanentlyDeleteService(id: string): Promise<void> {
+  await apiFetch<void>(`/services/${id}/permanent/`, { method: 'DELETE' })
+}
+
+export async function restoreServiceTranslation(
+  serviceId: string, locale: string,
+): Promise<ServiceTranslation> {
+  return apiFetch<ServiceTranslation>(
+    `/services/${serviceId}/translations/${locale}/restore/`,
+    { method: 'POST' },
+  )
+}
+
 // ----- Service translations -----
 
 export async function listServiceTranslations(serviceId: string): Promise<ServiceTranslation[]> {
