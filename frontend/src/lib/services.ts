@@ -3,6 +3,7 @@ import { apiFetch } from './api'
 export type ServiceStatus = 'draft' | 'active' | 'archived'
 export type Status = ServiceStatus
 export type PriceType = 'fixed' | 'from' | 'free' | 'range'
+export type TranslationStatus = 'draft' | 'published' | 'stale'
 
 export interface ServiceTranslation {
   id: string
@@ -12,6 +13,7 @@ export interface ServiceTranslation {
   subtitle: string
   description: string
   short_description: string
+  translation_status: TranslationStatus
   created_at: string
   updated_at: string
 }
@@ -81,6 +83,7 @@ export interface ServiceTranslationWritable {
   subtitle?: string
   description?: string
   short_description?: string
+  translation_status?: TranslationStatus
 }
 
 export interface ServiceCategoryTranslationWritable {
@@ -171,6 +174,10 @@ export async function listServiceCategories(): Promise<ServiceCategory[]> {
   return apiFetch<ServiceCategory[]>('/services/categories/')
 }
 
+export async function getServiceCategory(id: string): Promise<ServiceCategory> {
+  return apiFetch<ServiceCategory>(`/services/categories/${id}/`)
+}
+
 export async function createServiceCategory(): Promise<ServiceCategory> {
   return apiFetch<ServiceCategory>('/services/categories/', {
     method: 'POST',
@@ -204,4 +211,19 @@ export async function updateServiceCategoryTranslation(
     `/services/categories/${categoryId}/translations/${locale}/`,
     { method: 'PATCH', body: JSON.stringify(data) },
   )
+}
+
+export async function translateServiceCategory(
+  categoryId: string, locale: string, skipTranslation = false,
+): Promise<ServiceCategoryTranslation> {
+  return apiFetch<ServiceCategoryTranslation>(`/services/categories/${categoryId}/translate/`, {
+    method: 'POST',
+    body: JSON.stringify({ locale, skip_translation: skipTranslation }),
+  })
+}
+
+export async function deleteServiceCategoryTranslation(
+  categoryId: string, locale: string,
+): Promise<void> {
+  await apiFetch<void>(`/services/categories/${categoryId}/translations/${locale}/`, { method: 'DELETE' })
 }

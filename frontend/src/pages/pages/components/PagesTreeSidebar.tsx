@@ -7,13 +7,13 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useUrlFlag } from '@/hooks/useUrlFlag'
 import { canDelete, canEdit } from '@/lib/permissions'
 import { buildTree, displaySlug, displayTitle } from '@/lib/page-tree'
 import { deletePage, updatePage, type Page } from '@/lib/pages'
 import { useAuthStore } from '@/stores/auth'
 import { usePagesContext } from '../pages-context'
 import { PageTreeRow } from './PageTreeRow'
-import { NewPageDialog } from './NewPageDialog'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -53,10 +53,10 @@ export function PagesTreeSidebar() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [pendingDelete, setPendingDelete] = useState<Page | null>(null)
   const [pendingDeactivate, setPendingDeactivate] = useState<Page | null>(null)
+  const [pendingActivate, setPendingActivate] = useState<Page | null>(null)
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
   const [actionError, setActionError] = useState<string | null>(null)
-  const [newOpen, setNewOpen] = useState(false)
-  const [newParentId, setNewParentId] = useState<string | null>(null)
+  const newPageModal = useUrlFlag('new')
   const isSaving = (id: string) => savingIds.has(id)
   const markSaving = (id: string, on: boolean) =>
     setSavingIds((prev) => {
@@ -74,29 +74,6 @@ export function PagesTreeSidebar() {
     return match ? match[1] : null
   })()
 
-  // Set of ids on the path from root to the current page (including the page itself).
-  const highlightedIds = useMemo(() => {
-    const set = new Set<string>()
-    let id: string | null = currentPageId
-    while (id) {
-      set.add(id)
-      const page = pages.find((p) => p.id === id)
-      id = page?.parent ?? null
-    }
-    return set
-  }, [pages, currentPageId])
-
-  // The topmost highlighted ancestor — its <li> renders the "block" background
-  // + continuous left indigo line that spans the whole expanded subtree.
-  const blockRootId = useMemo<string | null>(() => {
-    if (!currentPageId) return null
-    let id: string | null = currentPageId
-    while (true) {
-      const p = pages.find((x) => x.id === id)
-      if (!p || !p.parent || !highlightedIds.has(p.parent)) return id
-      id = p.parent
-    }
-  }, [pages, currentPageId, highlightedIds])
 
   useMemo(() => {
     const match = location.pathname.match(/^\/pages\/([0-9a-f-]+)/)
@@ -141,6 +118,13 @@ export function PagesTreeSidebar() {
     if (page.status === 'active') {
       // Going from active → draft: require explicit confirmation.
       setPendingDeactivate(page)
+      return
+    }
+    // Going draft → active: confirm if any translation isn't published, so the
+    // user knows which locales will (and won't) become visible.
+    const hasUnpublished = page.translations.some((tr) => tr.translation_status !== 'published')
+    if (hasUnpublished) {
+      setPendingActivate(page)
       return
     }
     void applyStatusChange(page, 'active')
@@ -201,7 +185,7 @@ export function PagesTreeSidebar() {
           {t('pages.title', { defaultValue: 'Pages' })}
         </h2>
         {editAllowed && (
-          <Button size="sm" onClick={() => { setNewParentId(null); setNewOpen(true) }}>
+          <Button size="sm" onClick={() => newPageModal.openFlag({ parent: null })}>
             <Plus className="mr-1 h-4 w-4" />
             {t('pages.newPage', { defaultValue: 'New page' })}
           </Button>
@@ -249,7 +233,6 @@ export function PagesTreeSidebar() {
                 node={node}
                 expanded={expanded}
                 currentPageId={currentPageId}
-                blockRootId={blockRootId}
                 defaultLocale={defaultLocale}
                 onToggleExpand={toggleExpand}
                 onToggleActive={handleToggleActive}
@@ -258,8 +241,7 @@ export function PagesTreeSidebar() {
                 onDelete={setPendingDelete}
                 onAddChild={(p) => {
                   setExpanded((prev) => new Set(prev).add(p.id))
-                  setNewParentId(p.id)
-                  setNewOpen(true)
+                  newPageModal.openFlag({ parent: p.id })
                 }}
                 canEdit={editAllowed}
                 canDelete={deleteAllowed}
@@ -272,15 +254,6 @@ export function PagesTreeSidebar() {
         )}
       </div>
 
-      <NewPageDialog
-        open={newOpen}
-        onOpenChange={(open) => {
-          setNewOpen(open)
-          if (!open) setNewParentId(null)
-        }}
-        parentId={newParentId}
-      />
-
       <AlertDialog
         open={pendingDeactivate !== null}
         onOpenChange={(open) => !open && setPendingDeactivate(null)}
@@ -291,9 +264,9 @@ export function PagesTreeSidebar() {
               {t('pages.confirmUnpublishTitle', { defaultValue: 'Unpublish this page?' })}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {t('pages.confirmUnpublishDescription', {
+              {t('pages.confirmUnpublishAllLocalesDescription', {
                 defaultValue:
-                  'The page will be hidden from the public site and moved to draft. You can publish it again anytime.',
+                  'The page will be hidden from the public site in every language. Per-locale publish state is preserved — when you reactivate the page, only translations marked as published will be visible again.',
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -307,6 +280,65 @@ export function PagesTreeSidebar() {
               }}
             >
               {t('pages.confirmUnpublishAction', { defaultValue: 'Unpublish' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={pendingActivate !== null}
+        onOpenChange={(open) => !open && setPendingActivate(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('pages.confirmActivateTitle', { defaultValue: 'Publish this page?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                <p>
+                  {t('pages.confirmActivateDescription', {
+                    defaultValue:
+                      'Only translations marked as published will be visible publicly. Drafts stay hidden until you publish them per language.',
+                  })}
+                </p>
+                {pendingActivate && (() => {
+                  const visible = pendingActivate.translations
+                    .filter((tr) => tr.translation_status === 'published')
+                    .map((tr) => tr.locale.toUpperCase())
+                  const hidden = pendingActivate.translations
+                    .filter((tr) => tr.translation_status !== 'published')
+                    .map((tr) => `${tr.locale.toUpperCase()} (${tr.translation_status})`)
+                  return (
+                    <div className="space-y-1.5 text-sm">
+                      <p>
+                        <span className="font-medium text-foreground">
+                          {t('pages.confirmActivateVisible', { defaultValue: 'Will be visible:' })}
+                        </span>{' '}
+                        <span className="font-mono">{visible.length > 0 ? visible.join(', ') : '—'}</span>
+                      </p>
+                      <p>
+                        <span className="font-medium text-foreground">
+                          {t('pages.confirmActivateHidden', { defaultValue: 'Will stay hidden:' })}
+                        </span>{' '}
+                        <span className="font-mono">{hidden.length > 0 ? hidden.join(', ') : '—'}</span>
+                      </p>
+                    </div>
+                  )
+                })()}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const target = pendingActivate
+                setPendingActivate(null)
+                if (target) void applyStatusChange(target, 'active')
+              }}
+            >
+              {t('pages.confirmActivateAction', { defaultValue: 'Publish' })}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1,48 +1,554 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { Globe, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
-import { listServices, type Service } from '@/lib/services'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
+import { useUrlFlag } from '@/hooks/useUrlFlag'
+import { canDelete, canEdit } from '@/lib/permissions'
+import {
+  deleteService, listServiceCategories, listServices, updateService,
+  type Service, type ServiceCategory,
+} from '@/lib/services'
+import { updateWorkspace } from '@/lib/workspaces'
+import { useAuthStore } from '@/stores/auth'
+import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
+import { ServiceDialog } from './components/ServiceDialog'
 
-function primaryName(service: Service, defaultLocale: string): string {
-  const preferred = service.translations.find((t) => t.locale === defaultLocale)
-  return preferred?.name ?? service.translations[0]?.name ?? ''
+function serviceName(s: Service, defaultLocale: string): string {
+  const preferred = s.translations.find((t) => t.locale === defaultLocale)
+  return preferred?.name ?? s.translations[0]?.name ?? ''
+}
+function categoryName(c: ServiceCategory, defaultLocale: string): string {
+  const preferred = c.translations.find((t) => t.locale === defaultLocale)
+  return preferred?.name ?? c.translations[0]?.name ?? '(untitled)'
 }
 
 export function ServicesListPage() {
   const { t } = useTranslation()
-  const [services, setServices] = useState<Service[]>([])
-  const [loading, setLoading] = useState(true)
+  const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const editAllowed = canEdit(user)
+  const deleteAllowed = canDelete(user)
+  const workspace = useActiveWorkspace()
+  const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
+  const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
+  const defaultLocale = workspace?.default_locale ?? 'es'
+  const supportedLocales = ((workspace?.supported_locales ?? []).filter(Boolean) as string[])
+    .sort((a, b) => {
+      if (a === defaultLocale) return -1
+      if (b === defaultLocale) return 1
+      return a.localeCompare(b)
+    })
 
-  useEffect(() => {
-    listServices().then(setServices).finally(() => setLoading(false))
+  const [services, setServices] = useState<Service[]>([])
+  const [categories, setCategories] = useState<ServiceCategory[]>([])
+  const [loading, setLoading] = useState(true)
+  const [pendingDelete, setPendingDelete] = useState<Service | null>(null)
+  const [pendingDeactivate, setPendingDeactivate] = useState<Service | null>(null)
+  const [pendingActivate, setPendingActivate] = useState<Service | null>(null)
+  const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'active' | 'archived'>('all')
+  const [categoryFilter, setCategoryFilter] = useState<string>('all')
+
+  const newModal = useUrlFlag('new')
+
+  const refetch = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [s, c] = await Promise.all([listServices(), listServiceCategories()])
+      setServices(s)
+      setCategories(c)
+    } finally {
+      setLoading(false)
+    }
   }, [])
+
+  useEffect(() => { void refetch() }, [refetch, activeWorkspaceId])
+
+  const stats = useMemo(() => ({
+    total: services.length,
+    active: services.filter((s) => s.status === 'active').length,
+    drafts: services.filter((s) => s.status === 'draft').length,
+  }), [services])
+
+  const categoriesById = useMemo(
+    () => Object.fromEntries(categories.map((c) => [c.id, c])),
+    [categories],
+  )
+
+  const filteredServices = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return services.filter((s) => {
+      if (statusFilter !== 'all' && s.status !== statusFilter) return false
+      if (categoryFilter === '__none__' && s.category != null) return false
+      if (categoryFilter !== 'all' && categoryFilter !== '__none__' && s.category !== categoryFilter) return false
+      if (q) {
+        const matchesText = s.translations.some(
+          (tr) => tr.name.toLowerCase().includes(q) || tr.slug.toLowerCase().includes(q),
+        )
+        if (!matchesText) return false
+      }
+      return true
+    })
+  }, [services, search, statusFilter, categoryFilter])
+
+  const filtered = filteredServices.length !== services.length
+
+  const handleLocaleChange = async (next: string | null) => {
+    if (!workspace || !next || next === defaultLocale) return
+    try {
+      await updateWorkspace(workspace.id, { default_locale: next })
+      await fetchWorkspaces()
+      toast.success(t('common.saved', { defaultValue: 'Saved' }))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    }
+  }
+
+  const applyStatusChange = async (s: Service, next: 'active' | 'draft') => {
+    setSavingIds((prev) => { const n = new Set(prev); n.add(s.id); return n })
+    try {
+      const updated = await updateService(s.id, { status: next })
+      setServices((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } finally {
+      setSavingIds((prev) => { const n = new Set(prev); n.delete(s.id); return n })
+    }
+  }
+
+  const handleToggleActive = (s: Service) => {
+    if (s.status === 'active') {
+      setPendingDeactivate(s)
+      return
+    }
+    const hasUnpublished = s.translations.some((tr) => tr.translation_status !== 'published')
+    if (hasUnpublished) {
+      setPendingActivate(s)
+      return
+    }
+    void applyStatusChange(s, 'active')
+  }
+
+  const handleDelete = async () => {
+    if (!pendingDelete) return
+    try {
+      await deleteService(pendingDelete.id)
+      setServices((prev) => prev.filter((s) => s.id !== pendingDelete.id))
+      toast.success(t('services.deleted', { defaultValue: 'Service deleted' }))
+    } catch {
+      toast.error(t('common.deleteError', { defaultValue: 'Could not delete' }))
+    } finally {
+      setPendingDelete(null)
+    }
+  }
 
   return (
     <div>
       <MobileBreadcrumbBar />
-      <div className="p-6 lg:p-8">
-        <h1 className="text-2xl font-bold text-foreground">
-          {t('services.title', { defaultValue: 'Services' })}
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Services list (editor rebuilt for canonical + translations model — pending UI).
-        </p>
-        {loading ? (
-          <p className="mt-4 text-muted-foreground">{t('common.loading', { defaultValue: 'Loading…' })}</p>
-        ) : (
-          <ul className="mt-4 divide-y divide-border border border-border rounded-md">
-            {services.map((s) => (
-              <li key={s.id} className="p-3 text-sm">
-                <span className="font-medium text-foreground">{primaryName(s, 'es') || '(untitled)'}</span>{' '}
-                <span className="text-muted-foreground">— {s.status}</span>
-              </li>
-            ))}
-            {services.length === 0 && (
-              <li className="p-3 text-sm text-muted-foreground">No services yet.</li>
-            )}
-          </ul>
-        )}
+      <div className="p-4 lg:p-6 space-y-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-foreground">
+              {t('services.title', { defaultValue: 'Services' })}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t('services.subtitle', {
+                defaultValue: 'Manage the services of {{workspace}}',
+                workspace: workspace?.name ?? '',
+              })}
+            </p>
+          </div>
+          {editAllowed && (
+            <Button onClick={() => newModal.openFlag()}>
+              <Plus className="mr-1 h-4 w-4" />
+              {t('services.newService', { defaultValue: 'New service' })}
+            </Button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatCard
+            label={t('services.stats.total', { defaultValue: 'Total' })}
+            value={loading ? null : stats.total}
+          />
+          <StatCard
+            label={t('services.stats.active', { defaultValue: 'Active' })}
+            value={loading ? null : stats.active}
+          />
+          <StatCard
+            label={t('services.stats.drafts', { defaultValue: 'Drafts' })}
+            value={loading ? null : stats.drafts}
+          />
+        </div>
+
+        <section className="rounded-lg border border-border bg-card p-6">
+          <h2 className="text-base font-semibold text-foreground">
+            {t('services.generalOptions', { defaultValue: 'General options' })}
+          </h2>
+          <div className="mt-4 flex items-center gap-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+              <Globe className="h-5 w-5 text-muted-foreground" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-foreground">
+                {t('services.defaultLocaleTitle', { defaultValue: 'Default language' })}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t('services.defaultLocaleHint', {
+                  defaultValue:
+                    'Workspace-wide source language: new content starts here, the public site falls back to it, and translations are made from it.',
+                })}
+              </p>
+            </div>
+            <Select
+              value={defaultLocale}
+              onValueChange={handleLocaleChange}
+              disabled={!workspace || supportedLocales.length <= 1}
+            >
+              <SelectTrigger className="w-32">
+                <SelectValue>{defaultLocale.toUpperCase()}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {supportedLocales.map((loc) => (
+                  <SelectItem key={loc} value={loc}>{loc.toUpperCase()}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </section>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[220px] flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('services.searchPlaceholder', { defaultValue: 'Search by name or slug…' })}
+              className="pl-8"
+            />
+          </div>
+          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
+            <SelectTrigger className="w-40">
+              <SelectValue>
+                {statusFilter === 'all'
+                  ? t('services.filter.allStatuses', { defaultValue: 'All statuses' })
+                  : t(`services.status.${statusFilter}`, { defaultValue: statusFilter })}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t('services.filter.allStatuses', { defaultValue: 'All statuses' })}</SelectItem>
+              <SelectItem value="draft">{t('services.status.draft', { defaultValue: 'Draft' })}</SelectItem>
+              <SelectItem value="active">{t('services.status.active', { defaultValue: 'Active' })}</SelectItem>
+              <SelectItem value="archived">{t('services.status.archived', { defaultValue: 'Archived' })}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+            <SelectTrigger className="w-48">
+              <SelectValue>
+                {categoryFilter === 'all'
+                  ? t('services.filter.allCategories', { defaultValue: 'All categories' })
+                  : categoryFilter === '__none__'
+                    ? t('services.fields.noCategory', { defaultValue: '(no category)' })
+                    : (() => {
+                        const c = categories.find((cat) => cat.id === categoryFilter)
+                        return c ? categoryName(c, defaultLocale) : '—'
+                      })()}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t('services.filter.allCategories', { defaultValue: 'All categories' })}</SelectItem>
+              <SelectItem value="__none__">{t('services.fields.noCategory', { defaultValue: '(no category)' })}</SelectItem>
+              {categories.map((c) => (
+                <SelectItem key={c.id} value={c.id}>{categoryName(c, defaultLocale)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="rounded-lg border border-border bg-card">
+          {loading ? (
+            <div className="space-y-2 p-4">
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </div>
+          ) : services.length === 0 ? (
+            <div className="p-8 text-center text-sm text-muted-foreground">
+              {t('services.empty', { defaultValue: 'No services yet. Create your first one.' })}
+            </div>
+          ) : filteredServices.length === 0 ? (
+            <div className="p-8 text-center text-sm text-muted-foreground">
+              {t('services.noResults', {
+                defaultValue: 'No services match the current filters.',
+              })}
+            </div>
+          ) : (
+            <ul className="divide-y divide-border">
+              {filtered && (
+                <li className="px-3 py-2 text-xs text-muted-foreground">
+                  {t('services.filterCount', {
+                    shown: filteredServices.length,
+                    total: services.length,
+                    defaultValue: 'Showing {{shown}} of {{total}}',
+                  })}
+                </li>
+              )}
+              {filteredServices.map((s) => {
+                const name = serviceName(s, defaultLocale) || '(untitled)'
+                const cat = s.category ? categoriesById[s.category] : null
+                const sortedTranslations = [...s.translations].sort((a, b) => {
+                  if (a.locale === defaultLocale) return -1
+                  if (b.locale === defaultLocale) return 1
+                  return a.locale.localeCompare(b.locale)
+                })
+                return (
+                  <li
+                    key={s.id}
+                    className="flex cursor-pointer items-center gap-3 p-3 transition-colors hover:bg-accent/50"
+                    onClick={() => navigate(`/services/${s.id}`)}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-foreground">{name}</p>
+                      {cat && (
+                        <p className="truncate text-xs text-muted-foreground">
+                          {categoryName(cat, defaultLocale)}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {sortedTranslations.map((tr) => (
+                        <Badge
+                          key={tr.locale}
+                          variant={tr.translation_status === 'published' ? 'outline' : 'secondary'}
+                          className={
+                            tr.translation_status === 'published'
+                              ? 'text-xs'
+                              : 'text-xs opacity-60'
+                          }
+                          title={t(`services.translationStatus.${tr.translation_status}`, {
+                            defaultValue: tr.translation_status,
+                          })}
+                        >
+                          {tr.locale.toUpperCase()}
+                          {tr.translation_status === 'stale' && (
+                            <span className="ml-0.5 text-amber-500">⚠</span>
+                          )}
+                        </Badge>
+                      ))}
+                    </div>
+                    {s.status === 'archived' ? (
+                      <Badge variant="secondary" className="shrink-0 capitalize">
+                        {t('services.status.archived', { defaultValue: 'Archived' })}
+                      </Badge>
+                    ) : (
+                      <div
+                        className="flex shrink-0 items-center gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Switch
+                          checked={s.status === 'active'}
+                          onCheckedChange={() => handleToggleActive(s)}
+                          disabled={!editAllowed || savingIds.has(s.id)}
+                          aria-label={t('services.fields.active', { defaultValue: 'Active' })}
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          {t(`services.status.${s.status}`, { defaultValue: s.status })}
+                        </span>
+                      </div>
+                    )}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="ghost" size="icon-sm"
+                            aria-label={t('common.actions', { defaultValue: 'Actions' })}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        }
+                      />
+                      <DropdownMenuContent align="end" sideOffset={6} className="w-44">
+                        {editAllowed && (
+                          <DropdownMenuItem
+                            onClick={(e) => { e.stopPropagation(); navigate(`/services/${s.id}?edit=1`) }}
+                          >
+                            <Pencil />
+                            {t('common.edit', { defaultValue: 'Edit' })}
+                          </DropdownMenuItem>
+                        )}
+                        {deleteAllowed && (
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onClick={(e) => { e.stopPropagation(); setPendingDelete(s) }}
+                          >
+                            <Trash2 />
+                            {t('common.delete', { defaultValue: 'Delete' })}
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
       </div>
+
+      {newModal.open && (
+        <ServiceDialog
+          open
+          onClose={() => newModal.closeFlag()}
+          mode={{ kind: 'create' }}
+          defaultLocale={defaultLocale}
+          categories={categories}
+          onSaved={refetch}
+        />
+      )}
+
+      <AlertDialog
+        open={pendingDeactivate !== null}
+        onOpenChange={(o) => !o && setPendingDeactivate(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('services.confirmUnpublishTitle', { defaultValue: 'Unpublish this service?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('services.confirmUnpublishAllLocalesDescription', {
+                defaultValue:
+                  'The service will be hidden from the public site in every language. Per-locale publish state is preserved — when you reactivate the service, only translations marked as published will be visible again.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const target = pendingDeactivate
+                setPendingDeactivate(null)
+                if (target) void applyStatusChange(target, 'draft')
+              }}
+            >
+              {t('services.confirmUnpublishAction', { defaultValue: 'Unpublish' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={pendingActivate !== null}
+        onOpenChange={(o) => !o && setPendingActivate(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('services.confirmActivateTitle', { defaultValue: 'Publish this service?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                <p>
+                  {t('services.confirmActivateDescription', {
+                    defaultValue:
+                      'Only translations marked as published will be visible publicly. Drafts stay hidden until you publish them per language.',
+                  })}
+                </p>
+                {pendingActivate && (() => {
+                  const visible = pendingActivate.translations
+                    .filter((tr) => tr.translation_status === 'published')
+                    .map((tr) => tr.locale.toUpperCase())
+                  const hidden = pendingActivate.translations
+                    .filter((tr) => tr.translation_status !== 'published')
+                    .map((tr) => `${tr.locale.toUpperCase()} (${tr.translation_status})`)
+                  return (
+                    <div className="space-y-1.5 text-sm">
+                      <p>
+                        <span className="font-medium text-foreground">
+                          {t('services.confirmActivateVisible', { defaultValue: 'Will be visible:' })}
+                        </span>{' '}
+                        <span className="font-mono">{visible.length > 0 ? visible.join(', ') : '—'}</span>
+                      </p>
+                      <p>
+                        <span className="font-medium text-foreground">
+                          {t('services.confirmActivateHidden', { defaultValue: 'Will stay hidden:' })}
+                        </span>{' '}
+                        <span className="font-mono">{hidden.length > 0 ? hidden.join(', ') : '—'}</span>
+                      </p>
+                    </div>
+                  )
+                })()}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const target = pendingActivate
+                setPendingActivate(null)
+                if (target) void applyStatusChange(target, 'active')
+              }}
+            >
+              {t('services.confirmActivateAction', { defaultValue: 'Publish' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={pendingDelete !== null} onOpenChange={(o) => !o && setPendingDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('services.confirmDeleteTitle', { defaultValue: 'Delete this service?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('services.confirmDeleteDescription', {
+                name: pendingDelete ? serviceName(pendingDelete, defaultLocale) : '',
+                defaultValue: 'Delete "{{name}}"? This cannot be undone.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete}>
+              {t('common.delete', { defaultValue: 'Delete' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}
+
+function StatCard({ label, value }: { label: string; value: number | null }) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-6 text-center">
+      {value === null ? (
+        <Skeleton className="mx-auto h-9 w-12" />
+      ) : (
+        <p className="text-3xl font-bold text-indigo-500">{value}</p>
+      )}
+      <p className="mt-1 text-sm text-muted-foreground">{label}</p>
     </div>
   )
 }

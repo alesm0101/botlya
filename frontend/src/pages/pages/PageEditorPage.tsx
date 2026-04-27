@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import { AlertTriangle, Pencil, Plus, RefreshCw } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -25,17 +26,15 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select'
-import {
-  getPage, updatePage, createPageTranslation, updatePageTranslation, translatePage,
+  getPage, createPageTranslation, updatePageTranslation, translatePage,
   type Page, type PageTranslation,
 } from '@/lib/pages'
-import { slugify } from '@/lib/utils'
+import { cn, slugify } from '@/lib/utils'
+import { useUrlFlag } from '@/hooks/useUrlFlag'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { usePagesContext } from './pages-context'
 import { BlocksSection } from './components/BlocksSection'
-import { displayTitle, getAvailableParents } from '@/lib/page-tree'
+import { PageDialog } from './components/PageDialog'
 
 const translationSchema = z.object({
   title: z.string().min(1).max(255),
@@ -51,15 +50,15 @@ type TranslationValues = z.infer<typeof translationSchema>
 export function PageEditorPage() {
   const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
-  const { pages, defaultLocale, supportedLocales, upsertPage, refetch } = usePagesContext()
+  const { pages, defaultLocale, supportedLocales, upsertPage } = usePagesContext()
   const [page, setPage] = useState<Page | null>(null)
   const [loading, setLoading] = useState(true)
   const [activeLocale, setActiveLocale] = useState<string>(defaultLocale)
   const [addLocaleOpen, setAddLocaleOpen] = useState(false)
   const [addLocalePreset, setAddLocalePreset] = useState<string | null>(null)
 
-  const editModal = useUrlModal('edit-page-translation')
-  const [pendingStatus, setPendingStatus] = useState<Page['status'] | null>(null)
+  const editTranslationModal = useUrlModal('edit-page-translation')
+  const editPageModal = useUrlFlag('edit')
 
   useEffect(() => {
     if (!id) return
@@ -67,8 +66,10 @@ export function PageEditorPage() {
     getPage(id)
       .then((p) => {
         setPage(p)
-        const first = p.translations[0]?.locale ?? defaultLocale
-        setActiveLocale(first)
+        const hasDefault = p.translations.some((tr) => tr.locale === defaultLocale)
+        setActiveLocale(
+          hasDefault ? defaultLocale : (p.translations[0]?.locale ?? defaultLocale),
+        )
       })
       .finally(() => setLoading(false))
   }, [id, defaultLocale])
@@ -96,147 +97,41 @@ export function PageEditorPage() {
   })
   const availableToAdd = supportedLocales.filter((l) => !translatedLocales.includes(l))
   const currentTr = page.translations.find((tr) => tr.locale === activeLocale)
-
-  const onPageUpdate = async (updates: Partial<Page>) => {
-    try {
-      const updated = await updatePage(page.id, updates)
-      setPage(updated)
-      upsertPage(updated)
-      toast.success(t('common.saved', { defaultValue: 'Saved' }))
-      // parent change affects the tree structure — refetch so the sidebar rerenders
-      if ('parent' in updates) void refetch()
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
-    }
-  }
-
-  const parentOptions = getAvailableParents(pages, page.id)
+  const defaultTr = page.translations.find((tr) => tr.locale === defaultLocale) ?? null
 
   return (
     <div className="space-y-6 p-4 lg:p-6">
-      <div>
-        <h1 className="text-xl font-bold text-foreground">
-          {currentTr?.title || t('pages.editorTitle', { defaultValue: 'Edit page' })}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          /{currentTr?.slug ?? '—'}
-        </p>
-      </div>
-
-      <div className="rounded-lg border border-border bg-card p-4 space-y-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-          <div className="flex items-center gap-3 flex-1">
-            <Label className="w-20 shrink-0">
-              {t('pages.fields.status', { defaultValue: 'Status' })}
-            </Label>
-            <Select
-              value={page.status}
-              onValueChange={(v) => {
-                if (!v) return
-                const next = v as Page['status']
-                if (page.status === 'active' && next !== 'active') {
-                  setPendingStatus(next)
-                  return
-                }
-                onPageUpdate({ status: next })
-              }}
-            >
-              <SelectTrigger className="flex-1">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="draft">Draft</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="archived">Archived</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex items-center gap-3">
-            <Label className="w-20 shrink-0 sm:w-auto">
-              {t('pages.fields.order', { defaultValue: 'Order' })}
-            </Label>
-            {(() => {
-              const siblings = pages.filter((p) => p.parent === page.parent && p.id !== page.id)
-              const minSiblingOrder = siblings.length === 0 ? 0 : Math.min(...siblings.map((s) => s.order))
-              const maxSiblingOrder = siblings.length === 0 ? 0 : Math.max(...siblings.map((s) => s.order))
-              const isFirst = siblings.length === 0 || page.order <= minSiblingOrder
-              const isLast = siblings.length === 0 || page.order >= maxSiblingOrder
-              const value = isFirst && isLast ? 'only' : isFirst ? 'first' : isLast ? 'last' : 'middle'
-              return (
-                <Select
-                  value={value}
-                  onValueChange={(v) => {
-                    if (v === 'first') onPageUpdate({ order: Math.max(0, minSiblingOrder - 1) })
-                    else if (v === 'last') onPageUpdate({ order: maxSiblingOrder + 1 })
-                  }}
-                >
-                  <SelectTrigger className="w-40">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="first">{t('pages.order.first', { defaultValue: 'First' })}</SelectItem>
-                    <SelectItem value="last">{t('pages.order.last', { defaultValue: 'Last' })}</SelectItem>
-                    {value === 'middle' && (
-                      <SelectItem value="middle" disabled>
-                        {t('pages.order.middle', { defaultValue: 'Middle ({{n}})', n: page.order })}
-                      </SelectItem>
-                    )}
-                    {value === 'only' && (
-                      <SelectItem value="only" disabled>
-                        {t('pages.order.only', { defaultValue: 'Only child' })}
-                      </SelectItem>
-                    )}
-                  </SelectContent>
-                </Select>
-              )
-            })()}
-          </div>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-foreground">
+            {currentTr?.title || t('pages.editorTitle', { defaultValue: 'Edit page' })}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            /{currentTr?.slug ?? '—'}
+          </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Label className="w-20 shrink-0">
-            {t('pages.fields.parent', { defaultValue: 'Parent' })}
-          </Label>
-          <Select
-            value={page.parent ?? '__root__'}
-            onValueChange={(v) =>
-              onPageUpdate({ parent: v === '__root__' ? null : v })
-            }
-          >
-            <SelectTrigger className="flex-1">
-              <SelectValue>
-                {page.parent === null
-                  ? t('pages.fields.noParent', { defaultValue: '(no parent)' })
-                  : displayTitle(
-                      pages.find((p) => p.id === page.parent) ?? page,
-                      defaultLocale,
-                    ) || '(untitled)'}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__root__">
-                {t('pages.fields.noParent', { defaultValue: '(no parent)' })}
-              </SelectItem>
-              {parentOptions.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {displayTitle(p, defaultLocale) || '(untitled)'}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <Button onClick={() => editPageModal.openFlag()}>
+          <Pencil className="mr-1 h-4 w-4" />
+          {t('pages.editPage', { defaultValue: 'Edit page' })}
+        </Button>
       </div>
 
       <Tabs value={activeLocale} onValueChange={setActiveLocale}>
         <div className="flex flex-wrap items-center gap-2">
           <TabsList>
-            {translatedLocales.map((loc) => (
-              <TabsTrigger key={loc} value={loc}>
-                {loc.toUpperCase()}
-                {loc === defaultLocale && (
-                  <span className="ml-1 text-xs text-muted-foreground">★</span>
-                )}
-              </TabsTrigger>
-            ))}
+            {translatedLocales.map((loc) => {
+              const trStatus = page.translations.find((tr) => tr.locale === loc)?.translation_status
+              return (
+                <TabsTrigger key={loc} value={loc} className={trStatus !== 'published' ? 'opacity-60' : ''}>
+                  {loc.toUpperCase()}
+                  {loc === defaultLocale && (
+                    <span className="ml-1 text-xs text-muted-foreground">★</span>
+                  )}
+                  {trStatus === 'draft' && <span className="ml-1 text-xs">•</span>}
+                  {trStatus === 'stale' && <span className="ml-1 text-xs text-amber-500">⚠</span>}
+                </TabsTrigger>
+              )
+            })}
           </TabsList>
           {availableToAdd.length > 0 && (
             <>
@@ -268,7 +163,27 @@ export function PageEditorPage() {
       {currentTr && (
         <TranslationPreview
           translation={currentTr}
-          onEdit={() => editModal.openModal({ modalId: activeLocale })}
+          onEdit={() => editTranslationModal.openModal({ modalId: activeLocale })}
+          onToggleStatus={async (next) => {
+            try {
+              const updated = await updatePageTranslation(page.id, currentTr.locale, {
+                translation_status: next,
+              })
+              const nextPage = {
+                ...page,
+                translations: page.translations.map((tr) => (tr.id === updated.id ? updated : tr)),
+              }
+              setPage(nextPage)
+              upsertPage(nextPage)
+              toast.success(
+                next === 'published'
+                  ? t('pages.published', { defaultValue: 'Translation published' })
+                  : t('pages.unpublished', { defaultValue: 'Translation unpublished' }),
+              )
+            } catch {
+              toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+            }
+          }}
         />
       )}
 
@@ -283,9 +198,9 @@ export function PageEditorPage() {
         }}
       />
 
-      {editModal.open && currentTr && editModal.modalId === currentTr.locale && (
+      {editTranslationModal.open && currentTr && editTranslationModal.modalId === currentTr.locale && (
         <EditTranslationDialog
-          onClose={editModal.closeModal}
+          onClose={editTranslationModal.closeModal}
           page={page}
           translation={currentTr}
           onSaved={(next) => {
@@ -296,6 +211,14 @@ export function PageEditorPage() {
             setPage(updated)
             upsertPage(updated)
           }}
+        />
+      )}
+
+      {editPageModal.open && defaultTr && (
+        <PageDialog
+          open
+          onClose={() => editPageModal.closeFlag()}
+          mode={{ kind: 'edit', page, defaultTranslation: defaultTr }}
         />
       )}
 
@@ -324,52 +247,23 @@ export function PageEditorPage() {
         }}
       />
 
-      <AlertDialog open={pendingStatus !== null} onOpenChange={(o) => !o && setPendingStatus(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {pendingStatus === 'archived'
-                ? t('pages.confirmArchiveTitle', { defaultValue: 'Archive this page?' })
-                : t('pages.confirmUnpublishTitle', { defaultValue: 'Unpublish this page?' })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {pendingStatus === 'archived'
-                ? t('pages.confirmArchiveDescription', {
-                    defaultValue: 'The page will be hidden from the public site and moved to archived. You can restore it later.',
-                  })
-                : t('pages.confirmUnpublishDescription', {
-                    defaultValue: 'The page will be hidden from the public site and moved to draft. You can publish it again anytime.',
-                  })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => {
-              const next = pendingStatus
-              setPendingStatus(null)
-              if (next) onPageUpdate({ status: next })
-            }}>
-              {pendingStatus === 'archived'
-                ? t('pages.confirmArchiveAction', { defaultValue: 'Archive' })
-                : t('pages.confirmUnpublishAction', { defaultValue: 'Unpublish' })}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }
 
 function TranslationPreview({
-  translation, onEdit,
+  translation, onEdit, onToggleStatus,
 }: {
   translation: PageTranslation
   onEdit: () => void
+  onToggleStatus: (next: 'draft' | 'published') => Promise<void> | void
 }) {
   const { t } = useTranslation()
+  const [confirmUnpublishOpen, setConfirmUnpublishOpen] = useState(false)
+  const isPublished = translation.translation_status === 'published'
   const emptyLabel = t('common.empty', { defaultValue: '(empty)' })
-  const row = (label: string, value: string, opts?: { multiline?: boolean }) => (
-    <div className="space-y-1">
+  const row = (label: string, value: string, opts?: { multiline?: boolean; colSpan?: 1 | 2 }) => (
+    <div className={cn('space-y-1', opts?.colSpan === 2 && 'sm:col-span-2')}>
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {label}
       </p>
@@ -391,36 +285,92 @@ function TranslationPreview({
 
   return (
     <div className="rounded-lg border border-border bg-card p-6 space-y-5">
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {translation.locale.toUpperCase()}
-        </p>
-        <Button size="sm" onClick={onEdit}>
-          <Pencil className="mr-1 h-4 w-4" />
-          {t('pages.editor.editTranslation', { defaultValue: 'Edit translation' })}
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {translation.locale.toUpperCase()}
+          </p>
+          <Badge variant={isPublished ? 'default' : 'secondary'} className="capitalize">
+            {t(`pages.translationStatus.${translation.translation_status}`, {
+              defaultValue: translation.translation_status,
+            })}
+          </Badge>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              if (isPublished) setConfirmUnpublishOpen(true)
+              else void onToggleStatus('published')
+            }}
+          >
+            {isPublished
+              ? t('pages.unpublishTranslation', { defaultValue: 'Unpublish' })
+              : t('pages.publishTranslation', { defaultValue: 'Publish' })}
+          </Button>
+          <Button size="sm" onClick={onEdit}>
+            <Pencil className="mr-1 h-4 w-4" />
+            {t('pages.editor.editTranslation', { defaultValue: 'Edit translation' })}
+          </Button>
+        </div>
       </div>
-      {row(t('pages.fields.title', { defaultValue: 'Title' }), translation.title)}
-      {row(t('pages.fields.subtitle', { defaultValue: 'Subtitle' }), translation.subtitle)}
-      {row(
-        t('pages.fields.shortDescription', { defaultValue: 'Short description' }),
-        translation.short_description,
-      )}
-      {row(
-        t('pages.fields.description', { defaultValue: 'Description' }),
-        translation.description,
-        { multiline: true },
-      )}
+      <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
+        {row(t('pages.fields.title', { defaultValue: 'Title' }), translation.title)}
+        {row(t('pages.fields.subtitle', { defaultValue: 'Subtitle' }), translation.subtitle)}
+        {row(
+          t('pages.fields.shortDescription', { defaultValue: 'Short description' }),
+          translation.short_description,
+          { colSpan: 2 },
+        )}
+        {row(
+          t('pages.fields.description', { defaultValue: 'Description' }),
+          translation.description,
+          { multiline: true, colSpan: 2 },
+        )}
+      </div>
       <div className="border-t border-border pt-4 space-y-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {t('pages.editor.seo', { defaultValue: 'SEO' })}
         </p>
-        {row(t('pages.fields.metaTitle', { defaultValue: 'Meta title' }), translation.meta_title)}
-        {row(
-          t('pages.fields.metaDescription', { defaultValue: 'Meta description' }),
-          translation.meta_description,
-        )}
+        <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
+          {row(t('pages.fields.metaTitle', { defaultValue: 'Meta title' }), translation.meta_title)}
+          {row(
+            t('pages.fields.metaDescription', { defaultValue: 'Meta description' }),
+            translation.meta_description,
+          )}
+        </div>
       </div>
+
+      <AlertDialog open={confirmUnpublishOpen} onOpenChange={setConfirmUnpublishOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('pages.unpublishTranslationTitle', {
+                locale: translation.locale.toUpperCase(),
+                defaultValue: 'Unpublish {{locale}} translation?',
+              })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('pages.unpublishTranslationDescription', {
+                defaultValue:
+                  'This translation will be hidden from the public site. The page stays active in other published languages.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                setConfirmUnpublishOpen(false)
+                await onToggleStatus('draft')
+              }}
+            >
+              {t('pages.unpublishTranslation', { defaultValue: 'Unpublish' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   MoreHorizontal,
+  Pencil,
   Plus,
   Trash2,
 } from 'lucide-react'
@@ -29,7 +30,6 @@ interface Props {
   node: PageTreeNode
   expanded: Set<string>
   currentPageId: string | null
-  blockRootId: string | null
   defaultLocale: string
   onToggleExpand: (id: string) => void
   onToggleActive: (page: Page) => void
@@ -48,7 +48,6 @@ export function PageTreeRow({
   node,
   expanded,
   currentPageId,
-  blockRootId,
   defaultLocale,
   onToggleExpand,
   onToggleActive,
@@ -65,12 +64,10 @@ export function PageTreeRow({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { page, depth, children } = node
-  const isNested = depth > 0
   const hasChildren = children.length > 0
   const isExpanded = expanded.has(page.id)
   const saving = isSaving(page.id)
   const isCurrent = currentPageId === page.id
-  const isBlockRoot = blockRootId === page.id
 
   const title = displayTitle(page, defaultLocale) || '(untitled)'
   const sortedLocales = [...page.translations.map((tr) => tr.locale)].sort((a, b) => {
@@ -79,33 +76,54 @@ export function PageTreeRow({
     return a.localeCompare(b)
   })
 
+  const isNested = depth > 0
+
   return (
     <li
       className={cn(
         'relative',
         !isNested && 'border-b border-border last:border-b-0',
-        isNested &&
-          'before:absolute before:left-0 before:top-[22px] before:h-px before:w-4 before:bg-border/60',
-        isBlockRoot && !isCurrent && 'border-l-2 border-l-indigo-500',
       )}
     >
       <div
         className={cn(
           'flex items-center gap-2 py-2 pr-2 transition-colors',
-          !isCurrent && 'pl-5',
+          !isCurrent && 'pl-1',
           isCurrent
-            ? 'bg-indigo-50 text-indigo-500'
+            ? 'border-l-2 border-l-indigo-500 bg-indigo-50 text-indigo-500'
             : 'text-muted-foreground hover:bg-background hover:text-foreground',
         )}
         style={isCurrent ? {
           // Extend the selected row's bg to the sidebar's full width, breaking
           // out of the nested <ul>'s ml-6 indent per depth level. Content stays
-          // put thanks to the matching paddingLeft.
+          // put thanks to the matching paddingLeft. The -2px in paddingLeft
+          // compensates for the 2px left border so chevron stays aligned.
           marginLeft: `calc(${depth} * -1.5rem)`,
-          paddingLeft: `calc(${depth} * 1.5rem + 1.25rem)`,
+          paddingLeft: `calc(${depth} * 1.5rem + 0.25rem - 2px)`,
         } : undefined}
         aria-current={isCurrent ? 'page' : undefined}
       >
+        {hasChildren ? (
+          <button
+            type="button"
+            onClick={() => onToggleExpand(page.id)}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent"
+            aria-label={
+              isExpanded
+                ? t('pages.tree.collapse', { defaultValue: 'Collapse' })
+                : t('pages.tree.expand', { defaultValue: 'Expand' })
+            }
+          >
+            {isExpanded ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4" />
+            )}
+          </button>
+        ) : (
+          <span className="h-6 w-6 shrink-0" aria-hidden />
+        )}
+
         <button
           type="button"
           onClick={() => !isCurrent && navigate(`/pages/${page.id}`)}
@@ -155,6 +173,10 @@ export function PageTreeRow({
           <DropdownMenuContent align="end" sideOffset={6} className="w-44">
             {canEdit && (
               <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => navigate(`/pages/${page.id}?edit=1`)}>
+                  <Pencil />
+                  {t('pages.editPage', { defaultValue: 'Edit page' })}
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onAddChild(page)}>
                   <Plus />
                   {t('pages.tree.addChild', { defaultValue: 'Add child page' })}
@@ -189,35 +211,16 @@ export function PageTreeRow({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {hasChildren && (
-          <button
-            type="button"
-            onClick={() => onToggleExpand(page.id)}
-            className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent"
-            aria-label={
-              isExpanded
-                ? t('pages.tree.collapse', { defaultValue: 'Collapse' })
-                : t('pages.tree.expand', { defaultValue: 'Expand' })
-            }
-          >
-            {isExpanded ? (
-              <ChevronDown className="h-4 w-4" />
-            ) : (
-              <ChevronRight className="h-4 w-4" />
-            )}
-          </button>
-        )}
       </div>
 
       {hasChildren && isExpanded && (
-        <ul className="ml-6 border-l border-border/60">
+        <ul className="ml-6">
           {children.map((child, idx) => (
             <PageTreeRow
               key={child.page.id}
               node={child}
               expanded={expanded}
               currentPageId={currentPageId}
-              blockRootId={blockRootId}
               defaultLocale={defaultLocale}
               onToggleExpand={onToggleExpand}
               onToggleActive={onToggleActive}

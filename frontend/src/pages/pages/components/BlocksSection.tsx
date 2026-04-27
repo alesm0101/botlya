@@ -69,6 +69,7 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<PageBlock | null>(null)
   const [pendingDisable, setPendingDisable] = useState<PageBlock | null>(null)
+  const [pendingEnable, setPendingEnable] = useState<PageBlock | null>(null)
   const [saving, setSaving] = useState(false)
 
   const sorted = [...blocks].sort((a, b) => a.order - b.order)
@@ -132,9 +133,8 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
       // User wants to hide → confirm with alert.
       setPendingDisable(block)
     } else if (nextEnabled && isDisabled) {
-      // Re-enable: drop current locale from disabled_locales silently.
-      const next = (block.disabled_locales ?? []).filter((l) => l !== locale)
-      void patchDisabledLocales(block, next)
+      // User wants to show → also confirm so it's clear it only affects this locale.
+      setPendingEnable(block)
     }
   }
 
@@ -143,6 +143,14 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
     const next = Array.from(new Set([...(pendingDisable.disabled_locales ?? []), locale]))
     const block = pendingDisable
     setPendingDisable(null)
+    await patchDisabledLocales(block, next)
+  }
+
+  const confirmEnable = async () => {
+    if (!pendingEnable) return
+    const next = (pendingEnable.disabled_locales ?? []).filter((l) => l !== locale)
+    const block = pendingEnable
+    setPendingEnable(null)
     await patchDisabledLocales(block, next)
   }
 
@@ -322,6 +330,35 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
             <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
             <AlertDialogAction onClick={confirmDisable}>
               {t('pages.blocks.confirmDisableAction', { defaultValue: 'Hide' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={pendingEnable !== null}
+        onOpenChange={(open) => !open && setPendingEnable(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('pages.blocks.confirmEnableTitle', {
+                locale: locale.toUpperCase(),
+                defaultValue: 'Show this block in {{locale}}?',
+              })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('pages.blocks.confirmEnableDescription', {
+                locale: locale.toUpperCase(),
+                defaultValue:
+                  'The block will be visible on public {{locale}} pages. Visibility in other languages is not affected.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmEnable}>
+              {t('pages.blocks.confirmEnableAction', { defaultValue: 'Show' })}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

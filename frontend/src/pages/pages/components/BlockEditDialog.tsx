@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -14,7 +15,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import {
   createBlock, updateBlock, createBlockTranslation, updateBlockTranslation,
-  type BlockType, type PageBlock, type PageBlockTranslation,
+  type BlockType, type PageBlock,
 } from '@/lib/pages'
 import { LinkPicker, useLinkDestinations } from '@/components/blocks'
 
@@ -30,6 +31,8 @@ interface Props {
   onSaved: (block: PageBlock) => void
 }
 
+interface ContentItem { first: string; second: string }
+
 interface ContentState {
   title: string
   body: string
@@ -37,20 +40,27 @@ interface ContentState {
   alt: string
   cta_label: string
   cta_url: string
-  items_text: string
+  items: ContentItem[]
   images_text: string
 }
 
 const emptyState: ContentState = {
   title: '', body: '', caption: '', alt: '',
   cta_label: '', cta_url: '',
-  items_text: '', images_text: '',
+  items: [], images_text: '',
 }
 
-function stateFromContent(content: Record<string, unknown>): ContentState {
+function itemKeysFor(type: BlockType): { first: string; second: string } {
+  if (type === 'faq') return { first: 'question', second: 'answer' }
+  if (type === 'testimonials') return { first: 'text', second: 'author' }
+  return { first: 'title', second: 'description' }
+}
+
+function stateFromContent(type: BlockType, content: Record<string, unknown>): ContentState {
   const str = (key: string) => typeof content[key] === 'string' ? (content[key] as string) : ''
   const itemsArr = Array.isArray(content.items) ? content.items as Array<Record<string, unknown>> : []
   const imagesArr = Array.isArray(content.images) ? content.images as Array<string | Record<string, unknown>> : []
+  const keys = itemKeysFor(type)
   return {
     title: str('title'),
     body: str('body'),
@@ -58,13 +68,10 @@ function stateFromContent(content: Record<string, unknown>): ContentState {
     alt: str('alt'),
     cta_label: str('cta_label') || str('link_label'),
     cta_url: str('cta_url') || str('link_url') || str('booking_url'),
-    items_text: itemsArr
-      .map((i) => {
-        const q = typeof i.question === 'string' ? i.question : typeof i.title === 'string' ? i.title : ''
-        const a = typeof i.answer === 'string' ? i.answer : typeof i.description === 'string' ? i.description : ''
-        return `${q}\n${a}`.trim()
-      })
-      .join('\n\n'),
+    items: itemsArr.map((i) => ({
+      first: typeof i[keys.first] === 'string' ? (i[keys.first] as string) : '',
+      second: typeof i[keys.second] === 'string' ? (i[keys.second] as string) : '',
+    })),
     images_text: imagesArr
       .map((img) => typeof img === 'string' ? img : (typeof (img as Record<string, unknown>).url === 'string' ? (img as Record<string, string>).url : ''))
       .filter(Boolean)
@@ -92,18 +99,13 @@ function contentFromState(type: BlockType, s: ContentState): Record<string, unkn
     case 'faq':
     case 'highlights':
     case 'testimonials': {
-      const items = s.items_text
-        .split(/\n\n+/)
-        .map((chunk) => chunk.trim())
-        .filter(Boolean)
-        .map((chunk) => {
-          const [first, ...rest] = chunk.split('\n')
-          return type === 'faq'
-            ? { question: first.trim(), answer: rest.join('\n').trim() }
-            : type === 'testimonials'
-              ? { text: first.trim(), author: rest.join('\n').trim() }
-              : { title: first.trim(), description: rest.join('\n').trim() }
-        })
+      const keys = itemKeysFor(type)
+      const items = s.items
+        .filter((i) => i.first.trim() || i.second.trim())
+        .map((i) => ({
+          [keys.first]: i.first.trim(),
+          [keys.second]: i.second.trim(),
+        }))
       return { items, ...cta }
     }
     default:
@@ -121,19 +123,29 @@ export function BlockEditDialog({
     : undefined
   const initial = useMemo<ContentState>(() => {
     if (target.kind === 'edit' && existingTranslation) {
-      return stateFromContent(existingTranslation.content)
+      return stateFromContent(blockType, existingTranslation.content)
     }
     return { ...emptyState }
-  }, [target, existingTranslation])
+  }, [target, existingTranslation, blockType])
 
   const [state, setState] = useState<ContentState>(initial)
   const [saving, setSaving] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
+  const [imageFile, setImageFile] = useState<File | null>(null)
   const linkDestinations = useLinkDestinations()
 
-  useEffect(() => { setState(initial) }, [initial])
+  useEffect(() => { setState(initial); setImageFile(null) }, [initial])
 
-  const dirty = JSON.stringify(state) !== JSON.stringify(initial)
+  const imagePreviewUrl = useMemo(() => {
+    if (imageFile) return URL.createObjectURL(imageFile)
+    return null
+  }, [imageFile])
+  useEffect(() => {
+    return () => { if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl) }
+  }, [imagePreviewUrl])
+
+  const dirty = JSON.stringify(state) !== JSON.stringify(initial) || imageFile !== null
+  const supportsImage = blockType === 'image' || blockType === 'hero'
 
   const handleClose = () => {
     if (dirty) setDiscardOpen(true)
@@ -145,19 +157,25 @@ export function BlockEditDialog({
     try {
       const content = contentFromState(blockType, state)
       if (target.kind === 'new') {
-        const created = await createBlock(pageId, { block_type: blockType, order: 9999 })
+        const created = await createBlock(
+          pageId, { block_type: blockType, order: 9999 }, imageFile,
+        )
         const tr = await createBlockTranslation(pageId, created.id, { locale, content })
         onSaved({ ...created, translations: [...(created.translations ?? []), tr] })
         toast.success(t('pages.blocks.created', { defaultValue: 'Block created' }))
       } else {
         const block = target.block
+        // If an image was picked, patch the canonical block first.
+        const updatedBlock = imageFile
+          ? await updateBlock(pageId, block.id, {}, imageFile)
+          : block
         const tr = existingTranslation
           ? await updateBlockTranslation(pageId, block.id, locale, { content })
           : await createBlockTranslation(pageId, block.id, { locale, content })
         const nextTranslations = existingTranslation
-          ? block.translations.map((x) => (x.locale === tr.locale ? tr : x))
-          : [...block.translations, tr]
-        onSaved({ ...block, translations: nextTranslations })
+          ? updatedBlock.translations.map((x) => (x.locale === tr.locale ? tr : x))
+          : [...updatedBlock.translations, tr]
+        onSaved({ ...updatedBlock, translations: nextTranslations })
         toast.success(t('common.saved', { defaultValue: 'Saved' }))
       }
       onClose()
@@ -184,11 +202,58 @@ export function BlockEditDialog({
         </DialogHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-5 pb-4 space-y-3">
-          <DialogDescription className="text-muted-foreground text-sm">
-            {t('pages.blocks.editDescription', {
-              defaultValue: 'Edit the content for this locale. Block type and order are shared across languages.',
-            })}
-          </DialogDescription>
+          {(() => {
+            const blockImage = target.kind === 'edit' ? target.block.image : ''
+            const previewSrc = imagePreviewUrl ?? blockImage
+            const hasPreview = Boolean(previewSrc)
+            return (
+              <>
+                <DialogDescription className="text-muted-foreground text-sm">
+                  {supportsImage
+                    ? t('pages.blocks.editDescriptionWithImage', {
+                        defaultValue:
+                          'Edit the content for this locale. Block type, order and the image are shared across languages.',
+                      })
+                    : t('pages.blocks.editDescription', {
+                        defaultValue:
+                          'Edit the content for this locale. Block type and order are shared across languages.',
+                      })}
+                </DialogDescription>
+                {supportsImage && (
+                  <div className="space-y-1.5">
+                    <Label>{t('pages.blocks.fields.image', { defaultValue: 'Image' })}</Label>
+                    {hasPreview && (
+                      <div className="overflow-hidden rounded-md border border-border bg-muted">
+                        <img
+                          src={previewSrc}
+                          alt=""
+                          className="block max-h-48 w-full object-contain"
+                        />
+                      </div>
+                    )}
+                    <Input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
+                    />
+                    {imageFile && (
+                      <p className="text-xs text-muted-foreground">
+                        {t('pages.blocks.imagePending', {
+                          name: imageFile.name,
+                          defaultValue: 'New image: {{name}} (will be uploaded on save)',
+                        })}
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {t('pages.blocks.imageSharedHint', {
+                        defaultValue: 'Shared across all languages. Manage from the block actions menu.',
+                      })}
+                    </p>
+                  </div>
+                )}
+              </>
+            )
+          })()}
           {(blockType === 'hero' || blockType === 'cta' || blockType === 'booking') && (
             <div className="space-y-1.5">
               <Label>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>
@@ -221,21 +286,109 @@ export function BlockEditDialog({
               <Textarea rows={5} value={state.images_text} onChange={(e) => update('images_text', e.target.value)} />
             </div>
           )}
-          {(blockType === 'faq' || blockType === 'highlights' || blockType === 'testimonials') && (
-            <div className="space-y-1.5">
-              <Label>
-                {t('pages.blocks.fields.items', {
-                  defaultValue: 'Items (one per paragraph; first line = header, rest = body)',
-                })}
-              </Label>
-              <Textarea
-                rows={8}
-                placeholder="¿Pregunta?\nRespuesta.\n\nOtra pregunta?\nOtra respuesta."
-                value={state.items_text}
-                onChange={(e) => update('items_text', e.target.value)}
-              />
-            </div>
-          )}
+          {(blockType === 'faq' || blockType === 'highlights' || blockType === 'testimonials') && (() => {
+            const labels: Record<string, { first: string; second: string; secondMultiline: boolean; firstMultiline: boolean; addLabel: string }> = {
+              faq: {
+                first: t('pages.blocks.fields.question', { defaultValue: 'Question' }),
+                second: t('pages.blocks.fields.answer', { defaultValue: 'Answer' }),
+                firstMultiline: false, secondMultiline: true,
+                addLabel: t('pages.blocks.addQuestion', { defaultValue: 'Add question' }),
+              },
+              highlights: {
+                first: t('pages.blocks.fields.highlightTitle', { defaultValue: 'Title' }),
+                second: t('pages.blocks.fields.highlightDescription', { defaultValue: 'Description' }),
+                firstMultiline: false, secondMultiline: true,
+                addLabel: t('pages.blocks.addHighlight', { defaultValue: 'Add highlight' }),
+              },
+              testimonials: {
+                first: t('pages.blocks.fields.testimonialQuote', { defaultValue: 'Quote' }),
+                second: t('pages.blocks.fields.testimonialAuthor', { defaultValue: 'Author' }),
+                firstMultiline: true, secondMultiline: false,
+                addLabel: t('pages.blocks.addTestimonial', { defaultValue: 'Add testimonial' }),
+              },
+            }
+            const cfg = labels[blockType]
+            const moveItem = (idx: number, delta: -1 | 1) => {
+              const next = [...state.items]
+              const target = idx + delta
+              if (target < 0 || target >= next.length) return
+              ;[next[idx], next[target]] = [next[target], next[idx]]
+              update('items', next)
+            }
+            const updateItem = (idx: number, key: 'first' | 'second', value: string) => {
+              const next = state.items.map((it, i) => i === idx ? { ...it, [key]: value } : it)
+              update('items', next)
+            }
+            const removeItem = (idx: number) =>
+              update('items', state.items.filter((_, i) => i !== idx))
+            const addItem = () =>
+              update('items', [...state.items, { first: '', second: '' }])
+            return (
+              <div className="space-y-3">
+                {state.items.length === 0 && (
+                  <p className="rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+                    {t('pages.blocks.itemsEmpty', {
+                      defaultValue: 'No items yet. Click below to add one.',
+                    })}
+                  </p>
+                )}
+                {state.items.map((item, idx) => (
+                  <div key={idx} className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        #{idx + 1}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button" variant="ghost" size="icon-sm"
+                          disabled={idx === 0}
+                          onClick={() => moveItem(idx, -1)}
+                          aria-label={t('common.moveUp', { defaultValue: 'Move up' })}
+                        >
+                          <ChevronUp className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          type="button" variant="ghost" size="icon-sm"
+                          disabled={idx === state.items.length - 1}
+                          onClick={() => moveItem(idx, 1)}
+                          aria-label={t('common.moveDown', { defaultValue: 'Move down' })}
+                        >
+                          <ChevronDown className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          type="button" variant="ghost" size="icon-sm"
+                          onClick={() => removeItem(idx)}
+                          aria-label={t('common.delete', { defaultValue: 'Delete' })}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{cfg.first}</Label>
+                      {cfg.firstMultiline ? (
+                        <Textarea rows={2} value={item.first} onChange={(e) => updateItem(idx, 'first', e.target.value)} />
+                      ) : (
+                        <Input value={item.first} onChange={(e) => updateItem(idx, 'first', e.target.value)} />
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{cfg.second}</Label>
+                      {cfg.secondMultiline ? (
+                        <Textarea rows={3} value={item.second} onChange={(e) => updateItem(idx, 'second', e.target.value)} />
+                      ) : (
+                        <Input value={item.second} onChange={(e) => updateItem(idx, 'second', e.target.value)} />
+                      )}
+                    </div>
+                  </div>
+                ))}
+                <Button type="button" variant="outline" size="sm" onClick={addItem}>
+                  <Plus className="mr-1 h-4 w-4" />
+                  {cfg.addLabel}
+                </Button>
+              </div>
+            )
+          })()}
           {(blockType === 'hero' || blockType === 'cta' || blockType === 'booking' || blockType === 'text' || blockType === 'image' || blockType === 'gallery') && (
             <LinkPicker
               value={state.cta_url}
@@ -283,5 +436,3 @@ export function BlockEditDialog({
   )
 }
 
-// Silence unused imports during progressive adoption.
-void updateBlock

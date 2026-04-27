@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router'
+import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { listPages, type Page } from '@/lib/pages'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
+import { useUrlFlag } from '@/hooks/useUrlFlag'
 import { cn } from '@/lib/utils'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import { PagesContext, type PagesContextValue } from './pages-context'
 import { PagesTreeSidebar } from './components/PagesTreeSidebar'
+import { PageDialog } from './components/PageDialog'
 
 export function PagesLayout() {
   const location = useLocation()
@@ -40,11 +42,15 @@ export function PagesLayout() {
 
   useEffect(() => {
     refetch()
-    if (workspaceChanged && !isAtRoot && location.pathname !== '/pages/new') {
+    if (workspaceChanged && !isAtRoot) {
       navigate('/pages')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refetch, activeWorkspaceId])
+
+  const newPageModal = useUrlFlag('new')
+  const [searchParams] = useSearchParams()
+  const newPageParent = newPageModal.open ? searchParams.get('parent') : null
 
   const upsertPage = useCallback((page: Page) => {
     setPages((prev) => {
@@ -89,6 +95,14 @@ export function PagesLayout() {
           <Outlet />
         </main>
       </div>
+
+      {newPageModal.open && (
+        <PageDialog
+          open
+          onClose={() => newPageModal.closeFlag(['parent'])}
+          mode={{ kind: 'create', parentId: newPageParent }}
+        />
+      )}
     </PagesContext.Provider>
   )
 }

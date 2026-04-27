@@ -1,15 +1,210 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useUrlFlag } from '@/hooks/useUrlFlag'
+import { canDelete, canEdit } from '@/lib/permissions'
+import {
+  deleteServiceCategory, listServiceCategories,
+  type ServiceCategory,
+} from '@/lib/services'
+import { useAuthStore } from '@/stores/auth'
+import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
+import { ServiceCategoryDialog } from './components/ServiceCategoryDialog'
+
+function categoryName(c: ServiceCategory, defaultLocale: string): string {
+  const preferred = c.translations.find((t) => t.locale === defaultLocale)
+  return preferred?.name ?? c.translations[0]?.name ?? ''
+}
+function categorySlug(c: ServiceCategory, defaultLocale: string): string {
+  const preferred = c.translations.find((t) => t.locale === defaultLocale)
+  return preferred?.slug ?? c.translations[0]?.slug ?? ''
+}
 
 export function ServiceCategoriesPage() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const editAllowed = canEdit(user)
+  const deleteAllowed = canDelete(user)
+  const workspace = useActiveWorkspace()
+  const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
+  const defaultLocale = workspace?.default_locale ?? 'es'
+
+  const [items, setItems] = useState<ServiceCategory[]>([])
+  const [loading, setLoading] = useState(true)
+  const [pendingDelete, setPendingDelete] = useState<ServiceCategory | null>(null)
+
+  const newModal = useUrlFlag('new')
+
+  const refetch = useCallback(async () => {
+    setLoading(true)
+    try {
+      setItems(await listServiceCategories())
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void refetch() }, [refetch, activeWorkspaceId])
+
+  const handleDelete = async () => {
+    if (!pendingDelete) return
+    try {
+      await deleteServiceCategory(pendingDelete.id)
+      setItems((prev) => prev.filter((c) => c.id !== pendingDelete.id))
+      toast.success(t('serviceCategories.deleted', { defaultValue: 'Category deleted' }))
+    } catch {
+      toast.error(t('common.deleteError', { defaultValue: 'Could not delete' }))
+    } finally {
+      setPendingDelete(null)
+    }
+  }
+
   return (
     <div>
       <MobileBreadcrumbBar />
-      <div className="p-6 lg:p-8">
-        <h1 className="text-2xl font-bold text-foreground">Service categories</h1>
-        <p className="mt-2 text-muted-foreground">
-          Service categories management UI is being rebuilt for the canonical-entity + translations-table model.
-        </p>
+      <div className="p-4 lg:p-6 space-y-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-foreground">
+              {t('serviceCategories.title', { defaultValue: 'Service categories' })}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t('serviceCategories.subtitle', { defaultValue: 'Group services into categories.' })}
+            </p>
+          </div>
+          {editAllowed && (
+            <Button onClick={() => newModal.openFlag()}>
+              <Plus className="mr-1 h-4 w-4" />
+              {t('serviceCategories.newCategory', { defaultValue: 'New category' })}
+            </Button>
+          )}
+        </div>
+
+        <div className="rounded-lg border border-border bg-card">
+          {loading ? (
+            <div className="space-y-2 p-4">
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </div>
+          ) : items.length === 0 ? (
+            <div className="p-8 text-center text-sm text-muted-foreground">
+              {t('serviceCategories.empty', { defaultValue: 'No categories yet.' })}
+            </div>
+          ) : (
+            <ul className="divide-y divide-border">
+              {items.map((c) => {
+                const name = categoryName(c, defaultLocale) || '(untitled)'
+                const slug = categorySlug(c, defaultLocale)
+                const sortedTranslations = [...c.translations].sort((a, b) => {
+                  if (a.locale === defaultLocale) return -1
+                  if (b.locale === defaultLocale) return 1
+                  return a.locale.localeCompare(b.locale)
+                })
+                return (
+                  <li
+                    key={c.id}
+                    className="flex cursor-pointer items-center gap-3 p-3 transition-colors hover:bg-accent/50"
+                    onClick={() => navigate(`/services/categories/${c.id}`)}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-foreground">{name}</p>
+                      {slug && (
+                        <p className="truncate text-xs font-mono text-muted-foreground">/{slug}</p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {sortedTranslations.map((tr) => (
+                        <Badge key={tr.locale} variant="outline" className="text-xs">
+                          {tr.locale.toUpperCase()}
+                        </Badge>
+                      ))}
+                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="ghost" size="icon-sm"
+                            aria-label={t('common.actions', { defaultValue: 'Actions' })}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        }
+                      />
+                      <DropdownMenuContent align="end" sideOffset={6} className="w-44">
+                        {editAllowed && (
+                          <DropdownMenuItem
+                            onClick={(e) => { e.stopPropagation(); navigate(`/services/categories/${c.id}`) }}
+                          >
+                            <Pencil />
+                            {t('common.edit', { defaultValue: 'Edit' })}
+                          </DropdownMenuItem>
+                        )}
+                        {deleteAllowed && (
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onClick={(e) => { e.stopPropagation(); setPendingDelete(c) }}
+                          >
+                            <Trash2 />
+                            {t('common.delete', { defaultValue: 'Delete' })}
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
       </div>
+
+      {newModal.open && (
+        <ServiceCategoryDialog
+          open
+          onClose={() => newModal.closeFlag()}
+          mode={{ kind: 'create' }}
+          defaultLocale={defaultLocale}
+          onSaved={refetch}
+        />
+      )}
+
+      <AlertDialog open={pendingDelete !== null} onOpenChange={(o) => !o && setPendingDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('serviceCategories.confirmDeleteTitle', { defaultValue: 'Delete this category?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('serviceCategories.confirmDeleteDescription', {
+                name: pendingDelete ? categoryName(pendingDelete, defaultLocale) : '',
+                defaultValue: 'Delete "{{name}}"? Services using it will lose their category.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete}>
+              {t('common.delete', { defaultValue: 'Delete' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
