@@ -3,86 +3,9 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from pages.models import Page, PageBlock
-from services.models import Service
+from pages.models import Page, PageTranslation
+from services.models import Service, ServiceTranslation
 from tenants.models import Tenant
-
-
-class PageI18nTests(TestCase):
-    def setUp(self):
-        self.client = APIClient()
-        self.tenant = Tenant.objects.create(name="Acme")
-        self.workspace = self.tenant.tenants_workspace_set.first()
-        self.workspace.default_locale = "es"
-        self.workspace.supported_locales = ["es", "en"]
-        self.workspace.save()
-        self.user = User.objects.create_user(
-            username="admin", password="test",
-            tenant=self.tenant, workspace=self.workspace, role="admin",
-        )
-        self.client.force_login(self.user)
-        self.page_es = Page.objects.create(
-            workspace=self.workspace, title="Inicio", status="active", locale="es",
-        )
-        PageBlock.objects.create(page=self.page_es, block_type="text", content={"body": "Hola"}, order=0)
-
-    def test_list_filters_by_default_locale(self):
-        Page.objects.create(workspace=self.workspace, title="Home", status="active", locale="en")
-        res = self.client.get("/api/pages/")
-        self.assertEqual(res.status_code, status.HTTP_200_OK)
-        titles = [p["title"] for p in res.json()["results"]]
-        self.assertIn("Inicio", titles)
-        self.assertNotIn("Home", titles)
-
-    def test_list_filter_by_locale_param(self):
-        Page.objects.create(workspace=self.workspace, title="Home", status="active", locale="en")
-        res = self.client.get("/api/pages/?locale=en")
-        titles = [p["title"] for p in res.json()["results"]]
-        self.assertIn("Home", titles)
-        self.assertNotIn("Inicio", titles)
-
-    def test_list_locale_all(self):
-        Page.objects.create(workspace=self.workspace, title="Home", status="active", locale="en")
-        res = self.client.get("/api/pages/?locale=all")
-        self.assertEqual(len(res.json()["results"]), 2)
-
-    def test_translations_endpoint(self):
-        Page.objects.create(
-            workspace=self.workspace, title="Home", status="active",
-            locale="en", translation_group=self.page_es.translation_group,
-        )
-        res = self.client.get(f"/api/pages/{self.page_es.id}/translations/")
-        self.assertEqual(res.status_code, status.HTTP_200_OK)
-        locales = {t["locale"] for t in res.json()}
-        self.assertEqual(locales, {"es", "en"})
-
-
-class ServiceI18nTests(TestCase):
-    def setUp(self):
-        self.client = APIClient()
-        self.tenant = Tenant.objects.create(name="Acme")
-        self.workspace = self.tenant.tenants_workspace_set.first()
-        self.workspace.default_locale = "es"
-        self.workspace.supported_locales = ["es", "en"]
-        self.workspace.save()
-        self.user = User.objects.create_user(
-            username="admin", password="test",
-            tenant=self.tenant, workspace=self.workspace, role="admin",
-        )
-        self.client.force_login(self.user)
-        self.service_es = Service.objects.create(
-            workspace=self.workspace, name="Corte", duration_minutes=30,
-            status="active", locale="es",
-        )
-
-    def test_translations_endpoint(self):
-        Service.objects.create(
-            workspace=self.workspace, name="Haircut", duration_minutes=30,
-            status="active", locale="en", translation_group=self.service_es.translation_group,
-        )
-        res = self.client.get(f"/api/services/{self.service_es.id}/translations/")
-        locales = {t["locale"] for t in res.json()}
-        self.assertEqual(locales, {"es", "en"})
 
 
 class PublicI18nTests(TestCase):
@@ -93,14 +16,16 @@ class PublicI18nTests(TestCase):
         self.workspace.default_locale = "es"
         self.workspace.supported_locales = ["es", "en"]
         self.workspace.save()
-        self.service_es = Service.objects.create(
-            workspace=self.workspace, name="Corte", slug="corte",
-            duration_minutes=30, status="active", locale="es",
+        self.service = Service.objects.create(
+            workspace=self.workspace, duration_minutes=30, status="active",
         )
-        self.service_en = Service.objects.create(
-            workspace=self.workspace, name="Haircut", slug="haircut",
-            duration_minutes=30, status="active", locale="en",
-            translation_group=self.service_es.translation_group,
+        ServiceTranslation.objects.create(
+            service=self.service, workspace=self.workspace, locale="es",
+            slug="corte", name="Corte",
+        )
+        ServiceTranslation.objects.create(
+            service=self.service, workspace=self.workspace, locale="en",
+            slug="haircut", name="Haircut",
         )
         self.base = f"/api/public/{self.tenant.slug}/{self.workspace.slug}"
 

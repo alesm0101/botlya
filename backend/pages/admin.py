@@ -2,19 +2,35 @@ from django.contrib import admin
 
 from core.admin import WorkspaceAdminMixin
 
-from .models import Page, PageBlock
+from .models import Page, PageBlock, PageBlockTranslation, PageTranslation
+
+
+class PageTranslationInline(admin.TabularInline):
+    model = PageTranslation
+    extra = 0
+    prepopulated_fields = {"slug": ("title",)}
 
 
 class PageBlockInline(admin.TabularInline):
     model = PageBlock
-    extra = 1
+    extra = 0
 
 
 @admin.register(Page)
 class PageAdmin(WorkspaceAdminMixin, admin.ModelAdmin):
-    list_display = ("title", "slug", "type", "linked_service", "parent", "order", "status", "locale", "workspace")
-    list_filter = ("type", "status", "workspace", "parent", "locale")
-    search_fields = ("title", "slug", "subtitle")
-    prepopulated_fields = {"slug": ("title",)}
-    inlines = [PageBlockInline]
-    autocomplete_fields = ["linked_service"]
+    list_display = ("id", "type", "linked_service", "parent", "order", "status", "workspace")
+    list_filter = ("type", "status", "workspace", "parent")
+    raw_id_fields = ["linked_service"]
+    inlines = [PageTranslationInline, PageBlockInline]
+
+
+class PageBlockTranslationInline(admin.TabularInline):
+    model = PageBlockTranslation
+    extra = 0
+
+
+@admin.register(PageBlock)
+class PageBlockAdmin(admin.ModelAdmin):
+    list_display = ("id", "page", "block_type", "order")
+    list_filter = ("block_type",)
+    inlines = [PageBlockTranslationInline]

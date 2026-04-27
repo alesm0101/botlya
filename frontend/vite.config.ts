@@ -13,8 +13,11 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
-        changeOrigin: true,
+        // Vite runs inside the `frontend` Docker container, so it must reach
+        // Django via the compose service name. `changeOrigin: false` preserves
+        // the browser's `Host: localhost:5173`, which is in ALLOWED_HOSTS.
+        target: 'http://backend:8000',
+        changeOrigin: false,
       },
     },
   },

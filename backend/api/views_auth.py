@@ -26,12 +26,29 @@ logger = logging.getLogger(__name__)
 
 
 def _user_payload(user):
-    """Builds the user dict returned by login/me endpoints, including the active workspace."""
-    from tenants.models import Workspace
+    """Builds the user dict returned by login/me endpoints.
+
+    `role` is the user's role for the *currently active* workspace
+    (per WorkspaceMembership), not a global field. `is_tenant_owner` is
+    surfaced separately so the frontend can gate tenant-level UI.
+    """
+    from tenants.models import Workspace, WorkspaceMembership
 
     workspace = user.workspace
-    # Auto-assign first available workspace if the user has none yet but belongs to a tenant.
-    if workspace is None and user.tenant_id is not None:
+    # Auto-assign first workspace where the user has a membership, if none active yet.
+    if workspace is None:
+        membership = (
+            WorkspaceMembership.objects.filter(user=user, workspace__active=True)
+            .select_related("workspace")
+            .order_by("workspace__created_at")
+            .first()
+        )
+        if membership is not None:
+            workspace = membership.workspace
+            user.workspace = workspace
+            user.save(update_fields=["workspace"])
+    # Staff fallback: a staff user with a tenant but no membership can still land somewhere.
+    if workspace is None and user.is_staff and user.tenant_id is not None:
         workspace = (
             Workspace.objects.filter(tenant_id=user.tenant_id, active=True)
             .order_by("created_at")
@@ -40,14 +57,17 @@ def _user_payload(user):
         if workspace is not None:
             user.workspace = workspace
             user.save(update_fields=["workspace"])
+
     tenant = user.tenant
+    role = user.role_for(workspace) if workspace else None
     return {
         "id": user.id,
         "username": user.username,
         "email": user.email,
         "first_name": user.first_name,
         "last_name": user.last_name,
-        "role": user.role,
+        "role": role,
+        "is_tenant_owner": user.is_tenant_owner,
         "tenant_id": user.tenant_id,
         "tenant_slug": tenant.slug if tenant else None,
         "workspace_id": workspace.id if workspace else None,
@@ -80,7 +100,8 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "email": serializers.EmailField(),
             "first_name": serializers.CharField(),
             "last_name": serializers.CharField(),
-            "role": serializers.CharField(),
+            "role": serializers.CharField(allow_null=True),
+            "is_tenant_owner": serializers.BooleanField(),
             "tenant_id": serializers.IntegerField(allow_null=True),
             "tenant_slug": serializers.CharField(allow_null=True),
             "workspace_id": serializers.IntegerField(allow_null=True),
@@ -155,7 +176,8 @@ def logout_view(request):
             "email": serializers.EmailField(),
             "first_name": serializers.CharField(),
             "last_name": serializers.CharField(),
-            "role": serializers.CharField(),
+            "role": serializers.CharField(allow_null=True),
+            "is_tenant_owner": serializers.BooleanField(),
             "tenant_id": serializers.IntegerField(allow_null=True),
             "tenant_slug": serializers.CharField(allow_null=True),
             "workspace_id": serializers.IntegerField(allow_null=True),

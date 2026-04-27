@@ -43,31 +43,75 @@ def _stat_breakdown(workspace):
     }
 
 
+def _primary_text(translations, default_locale, field):
+    if not translations:
+        return ""
+    for t in translations:
+        if t.locale == default_locale:
+            return getattr(t, field, "") or ""
+    return getattr(translations[0], field, "") or ""
+
+
 def _build_activity(workspace):
     """Return the most recent create events across core content types."""
-    pages = Page.objects.filter(workspace=workspace).order_by("-created_at")[:ACTIVITY_LIMIT]
-    products = Product.objects.filter(workspace=workspace).order_by("-created_at")[:ACTIVITY_LIMIT]
-    posts = Post.objects.filter(workspace=workspace).order_by("-created_at")[:ACTIVITY_LIMIT]
-    services = Service.objects.filter(workspace=workspace).order_by("-created_at")[:ACTIVITY_LIMIT]
+    default_locale = workspace.default_locale
+    pages = (
+        Page.objects.filter(workspace=workspace)
+        .prefetch_related("translations")
+        .order_by("-created_at")[:ACTIVITY_LIMIT]
+    )
+    products = (
+        Product.objects.filter(workspace=workspace)
+        .prefetch_related("translations")
+        .order_by("-created_at")[:ACTIVITY_LIMIT]
+    )
+    posts = (
+        Post.objects.filter(workspace=workspace)
+        .prefetch_related("translations")
+        .order_by("-created_at")[:ACTIVITY_LIMIT]
+    )
+    services = (
+        Service.objects.filter(workspace=workspace)
+        .prefetch_related("translations")
+        .order_by("-created_at")[:ACTIVITY_LIMIT]
+    )
     appointments = (
         Appointment.objects.filter(workspace=workspace)
         .select_related("service")
+        .prefetch_related("service__translations")
         .order_by("-created_at")[:ACTIVITY_LIMIT]
     )
 
     items = []
     for page in pages:
-        items.append({"type": "page", "title": page.title, "created_at": page.created_at})
+        items.append({
+            "type": "page",
+            "title": _primary_text(list(page.translations.all()), default_locale, "title"),
+            "created_at": page.created_at,
+        })
     for product in products:
-        items.append({"type": "product", "title": product.name, "created_at": product.created_at})
+        items.append({
+            "type": "product",
+            "title": _primary_text(list(product.translations.all()), default_locale, "name"),
+            "created_at": product.created_at,
+        })
     for post in posts:
-        items.append({"type": "post", "title": post.title, "created_at": post.created_at})
+        items.append({
+            "type": "post",
+            "title": _primary_text(list(post.translations.all()), default_locale, "title"),
+            "created_at": post.created_at,
+        })
     for svc in services:
-        items.append({"type": "service", "title": svc.name, "created_at": svc.created_at})
+        items.append({
+            "type": "service",
+            "title": _primary_text(list(svc.translations.all()), default_locale, "name"),
+            "created_at": svc.created_at,
+        })
     for appt in appointments:
+        svc_name = _primary_text(list(appt.service.translations.all()), default_locale, "name")
         items.append({
             "type": "appointment",
-            "title": f"{appt.service.name} — {appt.customer_name}",
+            "title": f"{svc_name} — {appt.customer_name}",
             "created_at": appt.created_at,
         })
 

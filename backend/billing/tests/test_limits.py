@@ -22,12 +22,12 @@ class PlanLimitTest(TestCase):
         )
 
     def test_under_limit_passes(self):
-        Category.objects.create(workspace=self.workspace, name="Cat 1")
+        Category.objects.create(workspace=self.workspace)
         check_plan_limit(self.tenant, Category, "max_products")
 
     def test_at_limit_raises(self):
-        Category.objects.create(workspace=self.workspace, name="Cat 1")
-        Category.objects.create(workspace=self.workspace, name="Cat 2")
+        Category.objects.create(workspace=self.workspace)
+        Category.objects.create(workspace=self.workspace)
         with self.assertRaises(PermissionDenied):
             check_plan_limit(self.tenant, Category, "max_products")
 
@@ -35,7 +35,7 @@ class PlanLimitTest(TestCase):
         self.plan.max_products = 0
         self.plan.save()
         for i in range(10):
-            Category.objects.create(workspace=self.workspace, name=f"Cat {i}")
+            Category.objects.create(workspace=self.workspace)
         check_plan_limit(self.tenant, Category, "max_products")
 
     def test_no_subscription_passes(self):
@@ -45,8 +45,8 @@ class PlanLimitTest(TestCase):
     def test_canceled_subscription_passes(self):
         self.subscription.status = "canceled"
         self.subscription.save()
-        Category.objects.create(workspace=self.workspace, name="Cat 1")
-        Category.objects.create(workspace=self.workspace, name="Cat 2")
+        Category.objects.create(workspace=self.workspace)
+        Category.objects.create(workspace=self.workspace)
         check_plan_limit(self.tenant, Category, "max_products")
 
 

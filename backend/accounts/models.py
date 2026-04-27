@@ -5,13 +5,6 @@ from django.db import models
 
 
 class User(AbstractUser):
-    ROLE_CHOICES = [
-        ("superadmin", "Super Admin"),
-        ("admin", "Admin"),
-        ("editor", "Editor"),
-        ("viewer", "Viewer"),
-    ]
-
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(
         "tenants.Tenant",
@@ -20,7 +13,14 @@ class User(AbstractUser):
         blank=True,
         related_name="users",
     )
-    role = models.CharField(max_length=50, choices=ROLE_CHOICES, default="viewer")
+    is_tenant_owner = models.BooleanField(
+        default=False,
+        help_text=(
+            "Cross-workspace authority within the tenant: create/delete workspaces, "
+            "billing, invite users to the tenant. Per-workspace content roles live in "
+            "WorkspaceMembership."
+        ),
+    )
     workspace = models.ForeignKey(
         "tenants.Workspace",
         on_delete=models.SET_NULL,
@@ -39,3 +39,10 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.username
+
+    def role_for(self, workspace):
+        """Return the user's role string for `workspace`, or None if no membership."""
+        if workspace is None:
+            return None
+        membership = self.memberships.filter(workspace=workspace).first()
+        return membership.role if membership else None

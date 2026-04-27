@@ -1,11 +1,15 @@
 from rest_framework import serializers
 
 from billing.models import APIKey, Plan, Subscription
-from blog.models import Post, PostCategory
+from blog.models import Post, PostCategory, PostCategoryTranslation, PostTranslation
 from bookings.models import Appointment, Availability, AvailabilityOverride
-from services.models import Service, ServiceCategory
-from pages.models import Page, PageBlock
-from products.models import Category, Product, ProductImage
+from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
+from products.models import (
+    Category, CategoryTranslation, Product, ProductImage, ProductTranslation,
+)
+from services.models import (
+    Service, ServiceCategory, ServiceCategoryTranslation, ServiceTranslation,
+)
 from tenants.models import Workspace
 
 
@@ -14,17 +18,104 @@ from tenants.models import Workspace
 class WorkspaceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Workspace
-        fields = ["id", "tenant", "name", "slug", "active", "default_locale", "supported_locales", "created_at", "updated_at"]
+        fields = [
+            "id", "tenant", "name", "slug", "active",
+            "default_locale", "supported_locales",
+            "created_at", "updated_at",
+        ]
         read_only_fields = ["tenant", "slug", "created_at", "updated_at"]
 
 
-# Products
+# -------------------- Generic translation serializers --------------------
+
+class CategoryTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
+    class Meta:
+        model = CategoryTranslation
+        fields = ["id", "locale", "slug", "name", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class ServiceCategoryTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
+    class Meta:
+        model = ServiceCategoryTranslation
+        fields = ["id", "locale", "slug", "name", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class PostCategoryTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
+    class Meta:
+        model = PostCategoryTranslation
+        fields = ["id", "locale", "slug", "name", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class ProductTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
+    class Meta:
+        model = ProductTranslation
+        fields = ["id", "locale", "slug", "name", "description", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class ServiceTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
+    class Meta:
+        model = ServiceTranslation
+        fields = [
+            "id", "locale", "slug", "name", "subtitle",
+            "description", "short_description", "translation_status",
+            "created_at", "updated_at",
+        ]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class PageTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
+    class Meta:
+        model = PageTranslation
+        fields = [
+            "id", "locale", "slug", "title", "subtitle",
+            "description", "short_description",
+            "meta_title", "meta_description", "translation_status",
+            "created_at", "updated_at",
+        ]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class PostTranslationSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
+    class Meta:
+        model = PostTranslation
+        fields = ["id", "locale", "slug", "title", "content", "excerpt", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class PageBlockTranslationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PageBlockTranslation
+        fields = ["id", "locale", "content", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+# -------------------- Products --------------------
 
 class CategorySerializer(serializers.ModelSerializer):
+    translations = CategoryTranslationSerializer(many=True, read_only=True)
+
     class Meta:
         model = Category
-        fields = ["id", "workspace", "name", "slug", "created_at", "updated_at"]
-        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
+        fields = ["id", "workspace", "translations", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "created_at", "updated_at"]
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
@@ -35,23 +126,29 @@ class ProductImageSerializer(serializers.ModelSerializer):
 
 
 class ProductSerializer(serializers.ModelSerializer):
+    translations = ProductTranslationSerializer(many=True, read_only=True)
     images = ProductImageSerializer(many=True, read_only=True)
 
     class Meta:
         model = Product
         fields = [
-            "id", "workspace", "category", "name", "slug", "price", "stock",
-            "description", "status", "images", "created_at", "updated_at",
+            "id", "workspace", "category", "price", "stock", "status",
+            "translations", "images", "created_at", "updated_at",
         ]
-        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "created_at", "updated_at"]
 
 
-# Pages
+# -------------------- Pages --------------------
 
 class PageBlockSerializer(serializers.ModelSerializer):
+    translations = PageBlockTranslationSerializer(many=True, read_only=True)
+
     class Meta:
         model = PageBlock
-        fields = ["id", "block_type", "content", "image", "order", "created_at", "updated_at"]
+        fields = [
+            "id", "block_type", "image", "order", "disabled_locales",
+            "translations", "created_at", "updated_at",
+        ]
         read_only_fields = ["created_at", "updated_at"]
 
     def validate_block_type(self, value):
@@ -66,18 +163,18 @@ class PageBlockSerializer(serializers.ModelSerializer):
 
 
 class PageSerializer(serializers.ModelSerializer):
+    translations = PageTranslationSerializer(many=True, read_only=True)
     blocks = PageBlockSerializer(many=True, read_only=True)
 
     class Meta:
         model = Page
         fields = [
             "id", "workspace", "type", "linked_service",
-            "title", "slug", "subtitle", "description", "short_description",
-            "parent", "order", "status", "locale", "translation_group",
-            "meta_title", "meta_description", "blocks",
+            "parent", "order", "status",
+            "translations", "blocks",
             "created_at", "updated_at", "deleted_at",
         ]
-        read_only_fields = ["workspace", "slug", "created_at", "updated_at", "deleted_at"]
+        read_only_fields = ["workspace", "created_at", "updated_at", "deleted_at"]
 
     def validate(self, attrs):
         page_type = attrs.get("type", getattr(self.instance, "type", "page"))
@@ -87,11 +184,6 @@ class PageSerializer(serializers.ModelSerializer):
                 {"linked_service": "A Page with type='service' must have linked_service set."}
             )
         if linked_service is not None:
-            locale = attrs.get("locale", getattr(self.instance, "locale", None))
-            if locale and linked_service.locale != locale:
-                raise serializers.ValidationError(
-                    {"linked_service": "linked_service locale must match Page locale."}
-                )
             expected_workspace = (
                 attrs.get("workspace")
                 or getattr(self.instance, "workspace", None)
@@ -101,39 +193,43 @@ class PageSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"linked_service": "linked_service must belong to the same workspace."}
                 )
-            qs = Page.objects.filter(linked_service=linked_service, locale=locale)
+            qs = Page.objects.filter(linked_service=linked_service)
             if self.instance is not None:
                 qs = qs.exclude(pk=self.instance.pk)
             if qs.exists():
                 raise serializers.ValidationError(
-                    {"linked_service": "This service already has a landing page in this locale."}
+                    {"linked_service": "This service already has a landing page."}
                 )
         return attrs
 
 
-# Blog
+# -------------------- Blog --------------------
 
 class PostCategorySerializer(serializers.ModelSerializer):
+    translations = PostCategoryTranslationSerializer(many=True, read_only=True)
+
     class Meta:
         model = PostCategory
-        fields = ["id", "workspace", "name", "slug", "created_at", "updated_at"]
-        read_only_fields = ["workspace", "slug", "created_at", "updated_at"]
+        fields = ["id", "workspace", "translations", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "created_at", "updated_at"]
 
 
 class PostSerializer(serializers.ModelSerializer):
+    translations = PostTranslationSerializer(many=True, read_only=True)
     author_username = serializers.CharField(source="author.username", read_only=True, default=None)
 
     class Meta:
         model = Post
         fields = [
-            "id", "workspace", "category", "author", "author_username", "title", "slug",
-            "content", "excerpt", "featured", "status", "published_at",
+            "id", "workspace", "category", "author", "author_username",
+            "featured", "status", "published_at",
+            "translations",
             "created_at", "updated_at",
         ]
-        read_only_fields = ["workspace", "slug", "author", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "author", "created_at", "updated_at"]
 
 
-# Billing
+# -------------------- Billing --------------------
 
 class PlanSerializer(serializers.ModelSerializer):
     class Meta:
@@ -166,7 +262,7 @@ class APIKeySerializer(serializers.ModelSerializer):
         read_only_fields = ["workspace", "key", "last_used_at", "created_at", "updated_at"]
 
 
-# Bookings
+# -------------------- Bookings --------------------
 
 class AvailabilitySerializer(serializers.ModelSerializer):
     class Meta:
@@ -182,36 +278,41 @@ class AvailabilityOverrideSerializer(serializers.ModelSerializer):
         read_only_fields = ["created_at", "updated_at"]
 
 
+# -------------------- Services --------------------
+
 class ServiceCategorySerializer(serializers.ModelSerializer):
+    translations = ServiceCategoryTranslationSerializer(many=True, read_only=True)
+
     class Meta:
         model = ServiceCategory
-        fields = ["id", "workspace", "name", "slug", "created_at", "updated_at"]
+        fields = ["id", "workspace", "translations", "created_at", "updated_at"]
         read_only_fields = ["workspace", "created_at", "updated_at"]
 
 
 class ServiceSerializer(serializers.ModelSerializer):
     availabilities = AvailabilitySerializer(many=True, read_only=True)
+    translations = ServiceTranslationSerializer(many=True, read_only=True)
     landing_page_id = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
         fields = [
-            "id", "workspace", "category", "name", "slug", "subtitle", "description",
-            "short_description", "price", "price_max", "price_type",
+            "id", "workspace", "category",
+            "price", "price_max", "price_type",
             "duration_minutes", "buffer_minutes", "capacity", "status",
-            "locale", "translation_group",
             "auto_confirm", "hero_image",
-            "availabilities", "landing_page_id", "created_at", "updated_at",
+            "translations", "availabilities", "landing_page_id",
+            "created_at", "updated_at",
         ]
         read_only_fields = ["workspace", "created_at", "updated_at"]
 
     def get_landing_page_id(self, obj):
-        page = obj.linked_pages.filter(locale=obj.locale).first()
+        page = obj.linked_pages.first()
         return page.id if page else None
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
-    service_name = serializers.CharField(source="service.name", read_only=True)
+    service_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Appointment
@@ -221,6 +322,10 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "created_at", "updated_at",
         ]
         read_only_fields = ["workspace", "ends_at", "created_at", "updated_at"]
+
+    def get_service_name(self, obj):
+        tr = obj.service.translations.first()
+        return tr.name if tr else None
 
 
 class PublicBookingSerializer(serializers.ModelSerializer):
@@ -235,140 +340,87 @@ class PublicBookingSerializer(serializers.ModelSerializer):
         read_only_fields = ["ends_at", "status"]
 
 
-# Public API — strip internal ids, use slugs for navigable FKs.
+# -------------------- Public API --------------------
 #
-# Design: public responses never expose primary keys or internal FKs.
-# Dynamic block content (service_list, booking, service_detail) gets
-# rewritten at serialization time — DB storage keeps ids, only the
-# public payload is translated to slugs.
+# Public responses never expose internal ids; slugs only for navigable FKs.
+# Lookups resolve via *Translation tables; responses are flattened for the
+# requested locale.
+
+def _service_translations_siblings(service, current_locale):
+    siblings = ServiceTranslation.objects.filter(service=service).exclude(locale=current_locale)
+    return [{"locale": t.locale, "slug": t.slug} for t in siblings]
 
 
-def _service_translations(service):
-    siblings = Service.objects.filter(
-        workspace=service.workspace,
-        translation_group=service.translation_group,
-        status="active",
-    ).exclude(pk=service.pk).values("locale", "slug")
-    return list(siblings)
+def _page_translations_siblings(page, current_locale):
+    siblings = PageTranslation.objects.filter(page=page).exclude(locale=current_locale)
+    return [{"locale": t.locale, "slug": t.slug} for t in siblings]
 
 
-def _page_translations(page):
-    siblings = Page.objects.filter(
-        workspace=page.workspace,
-        translation_group=page.translation_group,
-        status="active",
-    ).exclude(pk=page.pk).values("locale", "slug")
-    return list(siblings)
+class PublicServiceListSerializer(serializers.Serializer):
+    """Flattened public list item for a service in a given locale."""
+    name = serializers.CharField()
+    slug = serializers.CharField()
+    subtitle = serializers.CharField()
+    short_description = serializers.CharField()
+    price = serializers.CharField(allow_null=True)
+    price_max = serializers.CharField(allow_null=True)
+    price_type = serializers.CharField(allow_blank=True)
+    duration_minutes = serializers.IntegerField(allow_null=True)
+    hero_image = serializers.CharField(allow_blank=True)
+    category_slug = serializers.CharField(allow_null=True)
+    category_name = serializers.CharField(allow_null=True)
 
 
-class PublicServiceListSerializer(serializers.ModelSerializer):
-    category_slug = serializers.CharField(source="category.slug", read_only=True, default=None)
-    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
-
-    class Meta:
-        model = Service
-        fields = [
-            "name", "slug", "subtitle", "short_description",
-            "price", "price_max", "price_type",
-            "duration_minutes", "hero_image",
-            "category_slug", "category_name",
-        ]
-
-
-class PublicServiceDetailSerializer(serializers.ModelSerializer):
-    category_slug = serializers.CharField(source="category.slug", read_only=True, default=None)
-    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
-    landing_page_slug = serializers.SerializerMethodField()
-    translations = serializers.SerializerMethodField()
-
-    class Meta:
-        model = Service
-        fields = [
-            "name", "slug", "subtitle", "description", "short_description",
-            "price", "price_max", "price_type",
-            "duration_minutes", "buffer_minutes", "capacity", "locale",
-            "hero_image",
-            "category_slug", "category_name",
-            "landing_page_slug", "translations",
-        ]
-
-    def get_landing_page_slug(self, obj):
-        page = obj.linked_pages.filter(locale=obj.locale, status="active").first()
-        return page.slug if page else None
-
-    def get_translations(self, obj):
-        return _service_translations(obj)
+class PublicServiceDetailSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    slug = serializers.CharField()
+    subtitle = serializers.CharField()
+    description = serializers.CharField()
+    short_description = serializers.CharField()
+    price = serializers.CharField(allow_null=True)
+    price_max = serializers.CharField(allow_null=True)
+    price_type = serializers.CharField(allow_blank=True)
+    duration_minutes = serializers.IntegerField(allow_null=True)
+    buffer_minutes = serializers.IntegerField(allow_null=True)
+    capacity = serializers.IntegerField(allow_null=True)
+    locale = serializers.CharField()
+    hero_image = serializers.CharField(allow_blank=True)
+    category_slug = serializers.CharField(allow_null=True)
+    category_name = serializers.CharField(allow_null=True)
+    landing_page_slug = serializers.CharField(allow_null=True)
+    translations = serializers.ListField(child=serializers.DictField())
 
 
-class PublicBlockSerializer(serializers.ModelSerializer):
-    """Public block payload — no id. Dynamic-block content is rewritten
-    so FK ids (service_id, category_id) become slugs at serialization time.
-    """
-    content = serializers.SerializerMethodField()
-
-    class Meta:
-        model = PageBlock
-        fields = ["block_type", "content", "image", "order"]
-
-    def get_content(self, obj):
-        raw = dict(obj.content or {})
-        if obj.block_type == "service_list":
-            category_id = raw.pop("category_id", None)
-            if category_id is not None:
-                cat = ServiceCategory.objects.filter(pk=category_id).only("slug").first()
-                raw["category_slug"] = cat.slug if cat else None
-        elif obj.block_type == "booking":
-            service_id = raw.pop("service_id", None)
-            if service_id is not None:
-                svc = Service.objects.filter(pk=service_id).only("slug").first()
-                raw["service_slug"] = svc.slug if svc else None
-        elif obj.block_type == "service_detail":
-            # Materialize the page's linked service inline so the consumer
-            # has everything to render the card in one round-trip.
-            page = obj.page
-            svc = page.linked_service
-            if svc is not None:
-                raw["service"] = {
-                    "slug": svc.slug,
-                    "name": svc.name,
-                    "subtitle": svc.subtitle,
-                    "short_description": svc.short_description,
-                    "price": str(svc.price) if svc.price is not None else None,
-                    "price_max": str(svc.price_max) if svc.price_max is not None else None,
-                    "price_type": svc.price_type,
-                    "duration_minutes": svc.duration_minutes,
-                    "hero_image": svc.hero_image.url if svc.hero_image else "",
-                }
-            else:
-                raw["service"] = None
-        return raw
+class PublicBlockSerializer(serializers.Serializer):
+    """Flattened public block payload for a given locale. No id."""
+    block_type = serializers.CharField()
+    content = serializers.DictField()
+    image = serializers.CharField(allow_blank=True)
+    order = serializers.IntegerField()
 
 
-class PublicPageSerializer(serializers.ModelSerializer):
-    parent_slug = serializers.CharField(source="parent.slug", read_only=True, default=None)
-    linked_service_slug = serializers.CharField(source="linked_service.slug", read_only=True, default=None)
-    blocks = PublicBlockSerializer(many=True, read_only=True)
-    translations = serializers.SerializerMethodField()
-
-    class Meta:
-        model = Page
-        fields = [
-            "type", "title", "slug", "subtitle", "description", "short_description",
-            "locale", "meta_title", "meta_description",
-            "parent_slug", "linked_service_slug",
-            "blocks", "translations",
-        ]
-
-    def get_translations(self, obj):
-        return _page_translations(obj)
+class PublicPageListSerializer(serializers.Serializer):
+    type = serializers.CharField()
+    title = serializers.CharField()
+    slug = serializers.CharField()
+    subtitle = serializers.CharField(allow_blank=True)
+    short_description = serializers.CharField(allow_blank=True)
+    locale = serializers.CharField()
+    parent_slug = serializers.CharField(allow_null=True)
 
 
-class PublicPageListSerializer(serializers.ModelSerializer):
-    parent_slug = serializers.CharField(source="parent.slug", read_only=True, default=None)
-
-    class Meta:
-        model = Page
-        fields = [
-            "type", "title", "slug", "subtitle", "short_description",
-            "locale", "parent_slug",
-        ]
+class PublicPageSerializer(serializers.Serializer):
+    type = serializers.CharField()
+    title = serializers.CharField()
+    slug = serializers.CharField()
+    subtitle = serializers.CharField(allow_blank=True)
+    description = serializers.CharField(allow_blank=True)
+    short_description = serializers.CharField(allow_blank=True)
+    locale = serializers.CharField()
+    meta_title = serializers.CharField(allow_blank=True)
+    meta_description = serializers.CharField(allow_blank=True)
+    parent_slug = serializers.CharField(allow_null=True)
+    linked_service_slug = serializers.CharField(allow_null=True)
+    blocks = PublicBlockSerializer(many=True)
+    translations = serializers.ListField(child=serializers.DictField())
+    fallback_locales = serializers.DictField(child=serializers.CharField())

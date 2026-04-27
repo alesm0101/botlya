@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import * as workspacesApi from '@/lib/workspaces'
 import type { Workspace } from '@/lib/workspaces'
+import { useAuthStore } from './auth'
 
 export type { Workspace }
 
@@ -40,7 +41,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   switchWorkspace: async (id) => {
     set({ loading: true, error: null })
     try {
-      await workspacesApi.activateWorkspace(id)
+      const { user } = await workspacesApi.activateWorkspace(id)
+      // Propagate refreshed user (role + workspace_* fields) to auth store.
+      useAuthStore.getState().setUser(user)
       set({ activeId: id, loading: false })
     } catch (err: unknown) {
       const apiError = err as { detail?: string }

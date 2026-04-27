@@ -1,188 +1,110 @@
-import { useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Globe } from 'lucide-react'
 import { toast } from 'sonner'
-import { FileText, Globe, EyeOff } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import { updatePage } from '@/lib/pages'
-import { canEdit } from '@/lib/permissions'
-import { useAuthStore } from '@/stores/auth'
+import { Skeleton } from '@/components/ui/skeleton'
+import { updateWorkspace } from '@/lib/workspaces'
+import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import { usePagesContext } from './pages-context'
-
-const LOCALE_LABELS: Record<string, string> = {
-  es: 'ES', en: 'EN', pt: 'PT', fr: 'FR', de: 'DE', it: 'IT',
-}
 
 export function PagesEmptyState() {
   const { t } = useTranslation()
-  const user = useAuthStore((s) => s.user)
-  const editAllowed = canEdit(user)
-  const { pages, upsertPage, locale } = usePagesContext()
-  const [confirmDeactivateAll, setConfirmDeactivateAll] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const { pages, loading } = usePagesContext()
+  const workspace = useActiveWorkspace()
+  const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
 
-  const totalPages = pages.length
-  const activePages = pages.filter((p) => p.status === 'active').length
-  const draftPages = totalPages - activePages
-  const localeLabel = LOCALE_LABELS[locale] ?? locale.toUpperCase()
+  const stats = useMemo(() => {
+    const total = pages.length
+    const published = pages.filter((p) => p.status === 'active').length
+    const drafts = pages.filter((p) => p.status === 'draft').length
+    return { total, published, drafts }
+  }, [pages])
 
-  const handleDeactivateAll = async () => {
-    setSaving(true)
+  const supportedLocales = ((workspace?.supported_locales ?? []).filter(Boolean) as string[])
+  const defaultLocale = workspace?.default_locale ?? 'es'
+
+  const handleLocaleChange = async (next: string | null) => {
+    if (!workspace || !next || next === defaultLocale) return
     try {
-      const activeList = pages.filter((p) => p.status === 'active')
-      const results = await Promise.all(
-        activeList.map((p) => updatePage(p.id, { status: 'draft' })),
-      )
-      for (const updated of results) {
-        upsertPage(updated)
-      }
-      setConfirmDeactivateAll(false)
-      toast.success(t('pages.overview.deactivatedAll', { count: activeList.length }))
-    } catch (err: unknown) {
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('pages.errors.save'))
-    } finally {
-      setSaving(false)
+      await updateWorkspace(workspace.id, { default_locale: next })
+      await fetchWorkspaces()
+      toast.success(t('common.saved', { defaultValue: 'Saved' }))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
     }
   }
 
   return (
-    <div className="flex h-full flex-col gap-4">
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 border border-border">
-          <span className="text-2xl font-bold text-foreground">{totalPages}</span>
-          <span className="text-xs text-muted-foreground">{t('pages.overview.total')}</span>
-        </div>
-        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 border border-border">
-          <span className="text-2xl font-bold text-indigo-500">{activePages}</span>
-          <span className="text-xs text-muted-foreground">{t('pages.overview.active')}</span>
-        </div>
-        <div className="flex flex-col items-center gap-1 rounded-2xl bg-card p-4 border border-border">
-          <span className="text-2xl font-bold text-muted-foreground">{draftPages}</span>
-          <span className="text-xs text-muted-foreground">{t('pages.overview.drafts')}</span>
-        </div>
+    <div className="space-y-6 p-4 lg:p-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard
+          label={t('pages.stats.total', { defaultValue: 'Total' })}
+          value={loading ? null : stats.total}
+        />
+        <StatCard
+          label={t('pages.stats.published', { defaultValue: 'Published' })}
+          value={loading ? null : stats.published}
+        />
+        <StatCard
+          label={t('pages.stats.drafts', { defaultValue: 'Drafts' })}
+          value={loading ? null : stats.drafts}
+        />
       </div>
 
-      {/* General options */}
-      <div className="flex flex-col gap-4 rounded-2xl bg-card p-6 border border-border">
+      <section className="rounded-lg border border-border bg-card p-6">
         <h2 className="text-base font-semibold text-foreground">
-          {t('pages.overview.settingsTitle')}
+          {t('pages.generalOptions', { defaultValue: 'General options' })}
         </h2>
 
-        {/* Default language */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-500">
-              <Globe className="h-4 w-4" />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-foreground">
-                {t('pages.overview.defaultLanguage')}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {t('pages.overview.defaultLanguageHint')}
-              </p>
-            </div>
+        <div className="mt-4 flex items-center gap-4">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+            <Globe className="h-5 w-5 text-muted-foreground" />
           </div>
-          <Select defaultValue="es">
-            <SelectTrigger className="w-28">
-              <SelectValue />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-foreground">
+              {t('pages.defaultLocaleTitle', { defaultValue: 'Default language' })}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {t('pages.defaultLocaleHint', {
+                defaultValue:
+                  'Workspace-wide source language: new content starts here, the public site falls back to it, and translations are made from it.',
+              })}
+            </p>
+          </div>
+          <Select
+            value={defaultLocale}
+            onValueChange={handleLocaleChange}
+            disabled={!workspace || supportedLocales.length <= 1}
+          >
+            <SelectTrigger className="w-32">
+              <SelectValue>{defaultLocale.toUpperCase()}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="es">Español</SelectItem>
-              <SelectItem value="en">English</SelectItem>
+              {supportedLocales.map((loc) => (
+                <SelectItem key={loc} value={loc}>
+                  {loc.toUpperCase()}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
+      </section>
+    </div>
+  )
+}
 
-        {/* Deactivate all (scoped to the current locale tab) */}
-        {editAllowed && activePages > 0 && (
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-50 text-rose-500">
-                <EyeOff className="h-4 w-4" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  {t('pages.overview.deactivateAllLocale', {
-                    locale: localeLabel,
-                    defaultValue: 'Deactivate all ({{locale}})',
-                  })}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {t('pages.overview.deactivateAllHint')}
-                </p>
-              </div>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirmDeactivateAll(true)}
-              className="text-rose-500 hover:text-rose-600"
-            >
-              <EyeOff className="h-4 w-4" />
-              {t('pages.overview.deactivateAllLocaleBtn', {
-                locale: localeLabel,
-                defaultValue: 'Deactivate all ({{locale}})',
-              })}
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {/* Empty hint when no pages */}
-      {totalPages === 0 && (
-        <div className="flex flex-1 items-center justify-center rounded-2xl bg-card p-6 border border-border">
-          <div className="flex flex-col items-center gap-3 text-center">
-            <FileText className="h-12 w-12 text-slate-300" />
-            <p className="text-sm text-muted-foreground">{t('pages.editor.selectPrompt')}</p>
-          </div>
-        </div>
+function StatCard({ label, value }: { label: string; value: number | null }) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-6 text-center">
+      {value === null ? (
+        <Skeleton className="mx-auto h-9 w-12" />
+      ) : (
+        <p className="text-3xl font-bold text-indigo-500">{value}</p>
       )}
-
-      {/* Confirm deactivate all (locale-scoped) */}
-      <Dialog open={confirmDeactivateAll} onOpenChange={setConfirmDeactivateAll}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {t('pages.overview.confirmDeactivateLocaleTitle', {
-                locale: localeLabel,
-                defaultValue: 'Deactivate all {{locale}} pages',
-              })}
-            </DialogTitle>
-            <DialogDescription>
-              {t('pages.overview.confirmDeactivateLocaleDescription', {
-                count: activePages,
-                locale: localeLabel,
-                defaultValue: 'This will hide all {{count}} active {{locale}} page(s) from the public site. Pages in other languages are not affected.',
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmDeactivateAll(false)} disabled={saving}>
-              {t('pages.editor.cancel')}
-            </Button>
-            <Button variant="destructive" onClick={handleDeactivateAll} disabled={saving}>
-              {saving ? t('pages.editor.saving') : t('pages.overview.deactivateAllLocaleBtn', { locale: localeLabel, defaultValue: 'Deactivate all ({{locale}})' })}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <p className="mt-1 text-sm text-muted-foreground">{label}</p>
     </div>
   )
 }

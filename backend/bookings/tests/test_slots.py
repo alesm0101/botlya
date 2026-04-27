@@ -15,7 +15,7 @@ class SlotCalculationTest(TestCase):
         self.tenant = Tenant.objects.create(name="Acme Corp")
         self.workspace = self.tenant.tenants_workspace_set.first()
         self.service = Service.objects.create(
-            workspace=self.workspace, name="Haircut",
+            workspace=self.workspace,
             duration_minutes=30, buffer_minutes=0, capacity=1,
         )
         # Monday 09:00-12:00

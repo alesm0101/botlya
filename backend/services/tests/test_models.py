@@ -2,7 +2,9 @@ from decimal import Decimal
 
 from django.test import TestCase
 
-from services.models import Service, ServiceCategory
+from services.models import (
+    Service, ServiceCategory, ServiceCategoryTranslation, ServiceTranslation,
+)
 from tenants.models import Tenant
 
 
@@ -11,25 +13,27 @@ class ServiceCategoryModelTest(TestCase):
         self.tenant = Tenant.objects.create(name="Acme Corp")
         self.workspace = self.tenant.tenants_workspace_set.first()
 
-    def test_create_category(self):
-        cat = ServiceCategory.objects.create(workspace=self.workspace, name="Hair")
-        self.assertEqual(cat.name, "Hair")
-        self.assertEqual(cat.slug, "hair")
+    def test_create_category_with_translation(self):
+        cat = ServiceCategory.objects.create(workspace=self.workspace)
+        ServiceCategoryTranslation.objects.create(
+            category=cat, workspace=self.workspace, locale="es",
+            name="Pelo", slug="pelo",
+        )
+        self.assertEqual(str(cat), "Pelo")
 
-    def test_slug_auto_generated(self):
-        cat = ServiceCategory.objects.create(workspace=self.workspace, name="Skin Care")
-        self.assertEqual(cat.slug, "skin-care")
-
-    def test_str_representation(self):
-        cat = ServiceCategory.objects.create(workspace=self.workspace, name="Nails")
-        self.assertEqual(str(cat), "Nails")
-
-    def test_unique_slug_per_workspace(self):
-        ServiceCategory.objects.create(workspace=self.workspace, name="Hair")
-        tenant2 = Tenant.objects.create(name="Other Corp")
-        workspace2 = tenant2.tenants_workspace_set.first()
-        cat2 = ServiceCategory.objects.create(workspace=workspace2, name="Hair")
-        self.assertEqual(cat2.slug, "hair")
+    def test_slug_unique_per_workspace_locale(self):
+        cat = ServiceCategory.objects.create(workspace=self.workspace)
+        ServiceCategoryTranslation.objects.create(
+            category=cat, workspace=self.workspace, locale="es",
+            name="Pelo", slug="pelo",
+        )
+        cat2 = ServiceCategory.objects.create(workspace=self.workspace)
+        from django.db import IntegrityError
+        with self.assertRaises(IntegrityError):
+            ServiceCategoryTranslation.objects.create(
+                category=cat2, workspace=self.workspace, locale="es",
+                name="Pelo otro", slug="pelo",
+            )
 
 
 class ServiceModelTest(TestCase):
@@ -37,60 +41,35 @@ class ServiceModelTest(TestCase):
         self.tenant = Tenant.objects.create(name="Acme Corp")
         self.workspace = self.tenant.tenants_workspace_set.first()
 
-    def test_create_service(self):
-        service = Service.objects.create(
-            workspace=self.workspace, name="Haircut", duration_minutes=30
+    def _create(self, name="Corte", **extra):
+        svc = Service.objects.create(workspace=self.workspace, **extra)
+        ServiceTranslation.objects.create(
+            service=svc, workspace=self.workspace, locale="es",
+            name=name, slug=name.lower().replace(" ", "-"),
         )
-        self.assertEqual(service.name, "Haircut")
-        self.assertEqual(service.slug, "haircut")
-        self.assertEqual(service.duration_minutes, 30)
-        self.assertIsNone(service.buffer_minutes)
-        self.assertIsNone(service.capacity)
-        self.assertEqual(service.status, "draft")
-        self.assertTrue(service.auto_confirm)
-        self.assertIsNone(service.price)
-        self.assertIsNone(service.category)
+        return svc
+
+    def test_create_service_with_translation(self):
+        svc = self._create("Corte", duration_minutes=30)
+        self.assertEqual(svc.duration_minutes, 30)
+        self.assertEqual(svc.status, "draft")
+        self.assertTrue(svc.auto_confirm)
+        self.assertIsNone(svc.price)
+
+    def test_str_pulls_from_translation(self):
+        svc = self._create("Consulta", duration_minutes=45)
+        self.assertEqual(str(svc), "Consulta")
 
     def test_service_with_price_and_category(self):
-        cat = ServiceCategory.objects.create(workspace=self.workspace, name="Hair")
-        service = Service.objects.create(
-            workspace=self.workspace,
-            name="Premium Cut",
-            duration_minutes=45,
-            price=Decimal("35.00"),
-            category=cat,
-        )
-        self.assertEqual(service.price, Decimal("35.00"))
-        self.assertEqual(service.category, cat)
-
-    def test_slug_auto_generated(self):
-        service = Service.objects.create(
-            workspace=self.workspace, name="Deep Tissue Massage", duration_minutes=60
-        )
-        self.assertEqual(service.slug, "deep-tissue-massage")
-
-    def test_str_representation(self):
-        service = Service.objects.create(
-            workspace=self.workspace, name="Consultation", duration_minutes=45
-        )
-        self.assertEqual(str(service), "Consultation")
-
-    def test_unique_slug_per_workspace(self):
-        Service.objects.create(
-            workspace=self.workspace, name="Haircut", duration_minutes=30
-        )
-        tenant2 = Tenant.objects.create(name="Other Corp")
-        workspace2 = tenant2.tenants_workspace_set.first()
-        service2 = Service.objects.create(
-            workspace=workspace2, name="Haircut", duration_minutes=30
-        )
-        self.assertEqual(service2.slug, "haircut")
+        cat = ServiceCategory.objects.create(workspace=self.workspace)
+        svc = self._create("Corte Premium", duration_minutes=45,
+                           price=Decimal("35.00"), category=cat)
+        self.assertEqual(svc.price, Decimal("35.00"))
+        self.assertEqual(svc.category, cat)
 
     def test_category_deletion_sets_null(self):
-        cat = ServiceCategory.objects.create(workspace=self.workspace, name="Hair")
-        service = Service.objects.create(
-            workspace=self.workspace, name="Haircut", duration_minutes=30, category=cat
-        )
+        cat = ServiceCategory.objects.create(workspace=self.workspace)
+        svc = self._create("Corte", duration_minutes=30, category=cat)
         cat.delete()
-        service.refresh_from_db()
-        self.assertIsNone(service.category)
+        svc.refresh_from_db()
+        self.assertIsNone(svc.category)

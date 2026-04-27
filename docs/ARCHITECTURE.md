@@ -32,9 +32,9 @@ botlya/
 │   │   ├── middleware.py # TenantMiddleware (injects request.tenant, request.workspace)
 │   │   ├── admin.py      # TenantProfile inline, TenantBranch admin
 │   │   └── tests/
-│   ├── accounts/         # Custom User model with roles
-│   │   ├── models.py     # User (AbstractUser + tenant, role, branch)
-│   │   ├── admin.py      # UserAdmin with tenant/role fields
+│   ├── accounts/         # Custom User model
+│   │   ├── models.py     # User (AbstractUser + tenant, workspace, branch, is_tenant_owner)
+│   │   ├── admin.py      # UserAdmin + WorkspaceMembershipInline
 │   │   └── tests/
 │   ├── products/         # Products, categories, images
 │   │   ├── models.py     # Category, Product, ProductImage
@@ -133,11 +133,44 @@ Tenant (client/org)
 
 ### Tenant Middleware
 
-`TenantMiddleware` runs after `AuthenticationMiddleware`. It injects `request.tenant` and `request.workspace` from the authenticated user. Returns `None` for anonymous users or users without a tenant/workspace.
+`TenantMiddleware` runs after `AuthenticationMiddleware`. It injects `request.tenant`, `request.workspace`, and `request.role` from the authenticated user. `request.role` is the user's role for the *currently active* workspace (resolved from `WorkspaceMembership`), cached on the request to avoid repeated DB hits across permission checks. All three are `None` for anonymous users or users missing the corresponding binding.
 
-### Role-Based Permissions (core/permissions.py)
+### Roles & Permissions
 
-DRF permission classes based on user roles. Hierarchy: `IsSuperAdmin` (platform-level, no tenant) > `IsTenantAdmin` (superadmin/admin) > `IsTenantEditor` (+editor) > `IsTenantViewer` (all roles) > `IsTenantMember` (any authenticated user with a tenant).
+Three independent scopes — each gates different operations.
+
+```
+Platform        Django built-ins:  is_superuser (Botlya team), is_staff (admin access)
+Tenant          User.is_tenant_owner: bool   — cross-workspace authority within a tenant
+Workspace       WorkspaceMembership.role     — content authority per workspace
+                  ∈ {admin, editor, viewer}
+```
+
+#### Workspace role matrix
+
+| Action | viewer | editor | admin |
+|---|:-:|:-:|:-:|
+| Read content (Pages, Products, Posts, Services, Bookings, Categories) | ✓ | ✓ | ✓ |
+| Create / update content |  | ✓ | ✓ |
+| Delete content |  |  | ✓ |
+| Edit workspace settings (locales, default_locale, …) |  |  | ✓ |
+| Manage memberships of this workspace |  |  | ✓ |
+| Read API keys |  | ✓ | ✓ |
+| Create / revoke API keys |  |  | ✓ |
+
+Tenant-level actions (gated by `User.is_tenant_owner`, **not** by workspace role):
+- Create / delete workspaces inside the tenant
+- Invite new users to the tenant
+- Manage plan / billing / subscription
+- Edit tenant profile
+
+#### DRF permission classes (core/permissions.py)
+
+- `IsSuperAdmin` — platform staff (`is_staff=True AND tenant=None`).
+- `IsTenantOwner` — `User.is_tenant_owner=True`. Used for tenant-scoped mutations (workspace CRUD, billing, member invites).
+- `IsTenantAdmin` / `IsTenantEditor` / `IsTenantViewer` — workspace-level gates that read `request.role`. Drop the legacy `superadmin` value: `IsTenantAdmin` allows only `admin`, etc.
+- `IsTenantMember` — any authenticated user with a tenant.
+- Staff users bypass all tenant/workspace checks.
 
 ### ViewSet Mixins (core/viewsets.py)
 
@@ -156,7 +189,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 |-----|--------|-------------|
 | `core` | Implemented | Shared mixins, permissions, and viewset utilities |
 | `tenants` | Implemented | Tenant, Workspace model, middleware, admin |
-| `accounts` | Implemented | Custom User model with roles, tenant, branch |
+| `accounts` | Implemented | Custom User model with tenant, workspace, branch, `is_tenant_owner`. Per-workspace roles live in `tenants.WorkspaceMembership` |
 | `products` | Implemented | Products, categories, and product images |
 | `pages` | Implemented | Hierarchical static pages with block-based content (Page + PageBlock) |
 | `blog` | Implemented | Blog posts with categories, featured flag, and scheduled publishing |
@@ -172,7 +205,9 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Workspace model (Tenant → Workspace 1:N) | Allows one client to have multiple isolated content scopes (e.g., two websites) under a single billing tenant |
 | Content models use WorkspaceMixin | All content (products, pages, posts, services, etc.) is scoped to workspace, not directly to tenant |
 | Default workspace via post_save signal | Every new tenant automatically gets a "Default" workspace |
-| User has both tenant + workspace FKs | Tenant for identity/billing, workspace for active content scope |
+| User has both tenant + workspace FKs | Tenant for identity/billing, workspace for active content scope. Per-workspace role lives in `WorkspaceMembership` (one row per (user, workspace)); cross-workspace authority lives in `User.is_tenant_owner` |
+| WorkspaceMembership instead of User.role | Same user can hold different roles in different workspaces of the same tenant (Slack/Notion/Figma pattern). `User.role` was removed in favor of per-(user, workspace) rows; `superadmin` was dropped (collapsed into Django's `is_superuser` for platform and `User.is_tenant_owner` for tenant-scoped authority) |
+| WorkspaceViewSet filters by membership | Users only see workspaces where they have a membership (not all workspaces of their tenant). Activate endpoint validates membership before switching the active workspace |
 | WorkspaceViewSetMixin for content APIs | Mirrors TenantViewSetMixin but filters/assigns by workspace |
 | WorkspaceAdminMixin for content admin | Mirrors TenantAdminMixin but filters/assigns by workspace |
 | Plan limits count across all workspaces | Billing is per-tenant, resource counts aggregate across workspaces |
@@ -197,7 +232,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Blog PostCategory separate from Product Category | Different domains (tech/news vs electronics/clothing), keeps apps independent |
 | Post.status choices (draft/published/scheduled) | More flexible than boolean is_published, supports scheduled publishing |
 | Post.author optional (SET_NULL) | Posts survive user deletion |
-| IsSuperAdmin = platform staff without tenant | Distinct from tenant's "superadmin" role — platform vs tenant scope |
+| IsSuperAdmin = platform staff without tenant | Reserved for the Botlya team operating the platform; distinct from per-tenant authority (`User.is_tenant_owner`) and per-workspace roles (`WorkspaceMembership.role`) |
 | TenantViewSetMixin for all tenant-scoped ViewSets | Centralizes tenant filtering and auto-assignment, prevents data leaks |
 | Staff bypass on permissions and viewsets | `is_staff` users bypass tenant checks; see all data or filter by `?tenant=<id>` |
 | Tenant.plan moved to Subscription model | Plan is now a FK via Subscription (OneToOne to Tenant), not a CharField on Tenant |
@@ -225,11 +260,13 @@ All sensitive and environment-specific values are read via `django-environ` from
 | ServiceCategory as separate model | Mirrors products.Category pattern. Hybrid admin: dedicated page + inline create in Service editor |
 | Generic LinkPicker for block editors | Shared `components/blocks/LinkPicker.tsx` accepts N link destinations via props. `useLinkDestinations` hook provides Pages + Services. Both Pages and Services block editors can link to any internal entity or custom URL. Old page-specific LinkPicker deleted |
 | tenant_slug in auth me/login response | Added to support building public URLs (`/p/<tenant>/<workspace>/services/<slug>`) from the frontend without extra API calls |
-| Multilingual content (Option A — one record per locale) | Page and Service have `locale` + `translation_group` UUID fields. Each locale version is an independent record with its own blocks, slug, and SEO. Linked via translation_group. Industry standard (WordPress, Shopify). Best for SEO (per-locale URLs, hreflang, schema.org inLanguage) |
+| Multilingual content (Option B — canonical entity + translations table) | Every translatable content model uses a canonical entity (Page, Service, Product, Post, and all three categories) with a sibling `<Entity>Translation` table. The translation rows hold `locale`, `slug`, and all translatable text fields. Lookups use `UniqueConstraint(workspace, locale, slug)` on the translation table. Shared physical data (price, stock, duration, FKs) lives on the canonical. This replaces the earlier Option A (one-row-per-locale). Rationale: avoids duplicating structure across locales, makes adding a new locale to 30 pages × 5 locales a matter of 30 rows (not 150), lets fallbacks happen naturally |
+| Blocks — shared structure + per-locale content | `PageBlock` is canonical (order, type, image, `enabled_locales`). `PageBlockTranslation` holds `content` (JSON) per locale. `enabled_locales` is an `ArrayField` — empty means "visible in all workspace locales"; a restricted list limits which locales render the block. On public render, blocks are filtered by `current_locale in enabled_locales or enabled_locales == []`, and content falls back to `workspace.default_locale` when the target locale has no translation row (response exposes this via a `fallback_locales` map) |
+| DeepL translate endpoint creates translation rows | `POST /api/{pages,services,products,posts}/:id/translate/ {locale, skip_translation?}` creates `<Entity>Translation` rows (plus `PageBlockTranslation` rows for pages), never clones the canonical entity. 409 `translation_exists` if a row already exists for `(entity, locale)`. `skip_translation=true` clones verbatim from the source translation. Translator module interface unchanged (`translate_batch(strings, src, tgt)`) |
 | Workspace locale settings | `default_locale` and `supported_locales` on Workspace. Content lists default-filter by workspace locale. Translate/clone endpoint copies entity + blocks to target locale |
 | Public URLs with locale | `/api/public/<tenant>/<workspace>/<locale>/services/` — locale-aware. Old URLs without locale fall back to workspace default_locale for backwards compat |
 | URL-driven form/edit modals | Form and edit dialogs bind their open state to `?modal=<key>` (and optional `?modal_id=<id>` for entity-keyed modals) via the `useUrlModal` hook in `frontend/src/hooks/useUrlModal.ts`. Migrated: change-password, edit-profile-name, new-service-category, edit-service-category, edit-page-metadata, edit-block. Confirm-style dialogs (delete, deactivate-all, slug-warning, discard-edit, translate-failed) intentionally stay as local `useState` — they are ephemeral and not meaningful to deep-link |
 | UUID primary keys | Every local model uses `UUIDField(primary_key=True, default=uuid.uuid4, editable=False)` as its `id`. Non-enumerable, globally unique, distribution-friendly, no sequential-count leakage via URLs. Admin API serializes `id` as a string — no shape change, just type. Third-party tables (axes, allauth, sessions, admin) keep their own int PKs — they reference our custom User via `AUTH_USER_MODEL` swappable. `translation_group` was already UUID. Public API clean-up (strip ids, use slugs in FKs) is separate — ticket 86c9e56q1 |
-| Auto-translate via DeepL API | `POST /api/{pages,services}/:id/translate/` translates text via DeepL (free tier, 500k chars/month). Pages clone entity + manual blocks; Services clone entity-only (services have no blocks) and, if they have a linked landing Page for the source locale, cascade-clone that Page too (translating its blocks and linking it to the new Service). Page translate with `type="service"` requires the target-locale service to already exist (`409 linked_service_not_translated`). `skip_translation=true` clones without calling the API. On provider failure returns 502 `translation_failed` with no DB writes. Translator module exposes a minimal `translate_batch(strings, src, tgt)` interface so swapping providers (Google, Azure, LibreTranslate) is a single-function change |
+| Auto-translate via DeepL API | DeepL free tier (500k chars/month). `skip_translation=true` clones verbatim. On provider failure returns 502 `translation_failed` with no DB writes. Translator module exposes a minimal `translate_batch(strings, src, tgt)` interface so swapping providers (Google, Azure, LibreTranslate) is a single-function change. Post-Option-B refactor, the endpoint creates `<Entity>Translation` rows instead of cloning entities — see the multilingual decision row above |
 | Dynamic Page blocks | New block types on PageBlock: `cta`, `booking`, `service_list`, `service_detail`. `booking` resolves its service from `Page.linked_service` (type="service") or explicit `service_id`. `service_list` renders service cards from a filter. `service_detail` renders the linked service's price/duration/booking CTA (only valid on `type="service"` pages). `service_detail` is validated server-side in PageBlockSerializer |
 | Public API never exposes internal ids | Public (unauthenticated) responses strip all `id` fields and emit navigable FKs as `*_slug` (with `*_name` for display). Dynamic block content (`service_list`, `booking`, `service_detail`) is rewritten id→slug at serialization time — DB storage is unchanged, only the public payload is translated. Service-type pages are excluded from the public pages endpoint; their data is reached via `/services/<slug>/` + materialized `service_detail` blocks |

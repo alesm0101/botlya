@@ -89,8 +89,8 @@ interface QuickAction {
 
 const QUICK_ACTIONS: QuickAction[] = [
   { labelKey: 'dashboard.quickActions.newProduct', to: '/products/new' },
-  { labelKey: 'dashboard.quickActions.newPage', to: '/pages/new' },
-  { labelKey: 'dashboard.quickActions.newService', to: '/services/new' },
+  { labelKey: 'dashboard.quickActions.newPage', to: '/pages?new=1' },
+  { labelKey: 'dashboard.quickActions.newService', to: '/services?new=1' },
 ]
 
 const ACTIVITY_DOT: Record<ActivityType, string> = {

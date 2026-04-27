@@ -10,6 +10,7 @@ import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { ServicesListPage } from '@/pages/services/ServicesListPage'
 import { ServiceEditorPage } from '@/pages/services/ServiceEditorPage'
 import { ServiceCategoriesPage } from '@/pages/services/ServiceCategoriesPage'
+import { ServiceCategoryEditorPage } from '@/pages/services/ServiceCategoryEditorPage'
 import { SettingsPage } from '@/pages/settings/SettingsPage'
 import { ProfilePage } from '@/pages/settings/ProfilePage'
 import { PagesLayout } from '@/pages/pages/PagesLayout'
@@ -34,14 +35,15 @@ export function AppRouter() {
             <Route path="/products/categories" element={<PlaceholderPage />} />
             <Route path="/pages" element={<PagesLayout />}>
               <Route index element={<PagesEmptyState />} />
-              <Route path="new" element={<PageEditorPage />} />
+              <Route path="new" element={<Navigate to="/pages?new=1" replace />} />
               <Route path=":id" element={<PageEditorPage />} />
             </Route>
             <Route path="/blog" element={<PlaceholderPage />} />
             <Route path="/blog/categories" element={<PlaceholderPage />} />
             <Route path="/services" element={<ServicesListPage />} />
-            <Route path="/services/new" element={<ServiceEditorPage />} />
+            <Route path="/services/new" element={<Navigate to="/services?new=1" replace />} />
             <Route path="/services/categories" element={<ServiceCategoriesPage />} />
+            <Route path="/services/categories/:id" element={<ServiceCategoryEditorPage />} />
             <Route path="/services/:id" element={<ServiceEditorPage />} />
             <Route path="/bookings" element={<PlaceholderPage />} />
             <Route path="/bookings/appointments" element={<PlaceholderPage />} />
