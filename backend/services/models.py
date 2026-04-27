@@ -11,6 +11,12 @@ STATUS_CHOICES = [
     ("archived", "Archived"),
 ]
 
+TRANSLATION_STATUS_CHOICES = [
+    ("draft", "Draft"),
+    ("published", "Published"),
+    ("stale", "Stale"),
+]
+
 
 class ServiceCategory(WorkspaceMixin, TimeStampedMixin):
     """Canonical, locale-agnostic ServiceCategory. Name + slug live in translations."""
@@ -107,6 +113,9 @@ class ServiceTranslation(TimeStampedMixin):
     subtitle = models.CharField(max_length=255, blank=True)
     description = models.TextField(blank=True)
     short_description = models.CharField(max_length=300, blank=True)
+    translation_status = models.CharField(
+        max_length=20, choices=TRANSLATION_STATUS_CHOICES, default="published"
+    )
 
     class Meta:
         unique_together = [

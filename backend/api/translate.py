@@ -268,6 +268,7 @@ def perform_service_translate(*, request, service):
     values["service"] = service
     values["workspace"] = workspace
     values["locale"] = locale
+    values["translation_status"] = "draft"
     values["slug"] = slugify(values.get("name", "")) or slugify(source.slug)
     tr = _save_translation_with_slug_retry(ServiceTranslation, values)
 

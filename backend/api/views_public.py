@@ -63,14 +63,18 @@ def _flatten_service(service, service_tr, locale, default_locale, *, include_det
         landing = service.linked_pages.first()
         if landing is not None:
             landing_tr = (
-                PageTranslation.objects.filter(page=landing, locale=locale).first()
-                or PageTranslation.objects.filter(page=landing, locale=default_locale).first()
+                PageTranslation.objects.filter(
+                    page=landing, locale=locale, translation_status="published",
+                ).first()
+                or PageTranslation.objects.filter(
+                    page=landing, locale=default_locale, translation_status="published",
+                ).first()
             )
             if landing_tr is not None:
                 landing_slug = landing_tr.slug
         translations = [
             {"locale": t.locale, "slug": t.slug}
-            for t in service.translations.exclude(locale=locale)
+            for t in service.translations.filter(translation_status="published").exclude(locale=locale)
         ]
         payload.update({
             "description": service_tr.description,
@@ -103,7 +107,10 @@ def public_services_list(request, tenant_slug, workspace_slug, locale=None):
     effective_locale = locale or workspace.default_locale
     service_trs = (
         ServiceTranslation.objects
-        .filter(workspace=workspace, locale=effective_locale, service__status="active")
+        .filter(
+            workspace=workspace, locale=effective_locale,
+            service__status="active", translation_status="published",
+        )
         .select_related("service", "service__category")
         .order_by("name")
     )
@@ -138,6 +145,7 @@ def public_service_detail(request, tenant_slug, workspace_slug, slug, locale=Non
         locale=effective_locale,
         slug=slug,
         service__status="active",
+        translation_status="published",
     )
     payload = _flatten_service(
         service_tr.service, service_tr, effective_locale, workspace.default_locale,
@@ -161,10 +169,13 @@ def public_service_translations(request, tenant_slug, workspace_slug, slug):
     workspace = _get_workspace(tenant_slug, workspace_slug)
     service_tr = get_object_or_404(
         ServiceTranslation.objects.select_related("service"),
-        workspace=workspace, slug=slug, service__status="active",
+        workspace=workspace, slug=slug,
+        service__status="active", translation_status="published",
     )
     siblings = (
-        ServiceTranslation.objects.filter(service=service_tr.service)
+        ServiceTranslation.objects.filter(
+            service=service_tr.service, translation_status="published",
+        )
         .values("locale", "slug")
     )
     return Response(list(siblings))
@@ -176,8 +187,12 @@ def _page_parent_slug(page, locale, default_locale):
     if page.parent_id is None:
         return None
     tr = (
-        PageTranslation.objects.filter(page_id=page.parent_id, locale=locale).first()
-        or PageTranslation.objects.filter(page_id=page.parent_id, locale=default_locale).first()
+        PageTranslation.objects.filter(
+            page_id=page.parent_id, locale=locale, translation_status="published",
+        ).first()
+        or PageTranslation.objects.filter(
+            page_id=page.parent_id, locale=default_locale, translation_status="published",
+        ).first()
     )
     return tr.slug if tr else None
 
@@ -263,6 +278,7 @@ def public_pages_list(request, tenant_slug, workspace_slug, locale=None):
         .filter(
             workspace=workspace, locale=effective_locale,
             page__status="active", page__type="page",
+            translation_status="published",
         )
         .select_related("page", "page__parent")
         .order_by("page__order", "title")
@@ -303,20 +319,26 @@ def public_page_detail(request, tenant_slug, workspace_slug, slug, locale=None):
         PageTranslation.objects.select_related("page", "page__parent", "page__linked_service"),
         workspace=workspace, locale=effective_locale, slug=slug,
         page__status="active", page__type="page",
+        translation_status="published",
     )
     page = page_tr.page
     blocks, fallback_markers = _build_blocks_payload(page, effective_locale, workspace.default_locale)
     linked_service_slug = None
     if page.linked_service_id is not None:
         svc_tr = (
-            ServiceTranslation.objects.filter(service_id=page.linked_service_id, locale=effective_locale).first()
-            or ServiceTranslation.objects.filter(service_id=page.linked_service_id).first()
+            ServiceTranslation.objects.filter(
+                service_id=page.linked_service_id, locale=effective_locale,
+                translation_status="published",
+            ).first()
+            or ServiceTranslation.objects.filter(
+                service_id=page.linked_service_id, translation_status="published",
+            ).first()
         )
         linked_service_slug = svc_tr.slug if svc_tr else None
 
     translations = [
         {"locale": t.locale, "slug": t.slug}
-        for t in page.translations.exclude(locale=effective_locale)
+        for t in page.translations.filter(translation_status="published").exclude(locale=effective_locale)
     ]
     return Response({
         "type": page.type,
@@ -351,9 +373,12 @@ def public_page_translations(request, tenant_slug, workspace_slug, slug):
     workspace = _get_workspace(tenant_slug, workspace_slug)
     page_tr = get_object_or_404(
         PageTranslation.objects.select_related("page"),
-        workspace=workspace, slug=slug, page__status="active",
+        workspace=workspace, slug=slug,
+        page__status="active", translation_status="published",
     )
     siblings = (
-        PageTranslation.objects.filter(page=page_tr.page).values("locale", "slug")
+        PageTranslation.objects.filter(
+            page=page_tr.page, translation_status="published",
+        ).values("locale", "slug")
     )
     return Response(list(siblings))

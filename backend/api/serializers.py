@@ -71,7 +71,7 @@ class ServiceTranslationSerializer(serializers.ModelSerializer):
         model = ServiceTranslation
         fields = [
             "id", "locale", "slug", "name", "subtitle",
-            "description", "short_description",
+            "description", "short_description", "translation_status",
             "created_at", "updated_at",
         ]
         read_only_fields = ["created_at", "updated_at"]

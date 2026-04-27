@@ -86,7 +86,7 @@ class PageTranslation(TimeStampedMixin):
     meta_title = models.CharField(max_length=255, blank=True)
     meta_description = models.TextField(blank=True)
     translation_status = models.CharField(
-        max_length=20, choices=TRANSLATION_STATUS_CHOICES, default="draft"
+        max_length=20, choices=TRANSLATION_STATUS_CHOICES, default="published"
     )
 
     class Meta:

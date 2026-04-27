@@ -518,6 +518,25 @@ class ServiceCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, Model
     serializer_class = ServiceCategorySerializer
     pagination_class = None
 
+    @action(methods=["post"], detail=True, url_path="translate")
+    def translate(self, request, pk=None):
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        category = ServiceCategory.objects.filter(workspace=workspace, pk=pk).first()
+        if category is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        result = perform_category_translate(
+            request=request, category=category,
+            translation_model=ServiceCategoryTranslation, parent_fk="category",
+        )
+        if isinstance(result, Response):
+            return result
+        return Response(
+            ServiceCategoryTranslationSerializer(result, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
 
 class ServiceCategoryTranslationViewSet(NestedTranslationViewSet):
     parent_model = ServiceCategory
