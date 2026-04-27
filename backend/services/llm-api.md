@@ -47,7 +47,22 @@ Services are pure bookable data: no blocks, no SEO fields. Presentation lives on
 
 #### DELETE /api/services/:id/
 - Auth: session (IsTenantAdmin+)
-- Response 204
+- Response 204: Soft-delete. Sets `deleted_at` and cascades to translations atomically. Excluded from default queries; visible via the trash endpoint.
+
+#### GET /api/services/trash/
+- Auth: session (IsTenantViewer+)
+- Response 200: list of soft-deleted services for the active workspace, ordered by `deleted_at DESC`. Same shape as a list item plus `deleted_at`.
+
+#### POST /api/services/:id/restore/
+- Auth: session (IsTenantEditor+)
+- Response 200: service object. Clears `deleted_at` on the service and cascades the restore to its translations.
+- Response 404: not found or not soft-deleted.
+
+#### DELETE /api/services/:id/permanent/
+- Auth: session (IsTenantAdmin+)
+- Response 204: real hard-delete. Only callable on a service that is already soft-deleted. FK CASCADE removes translations, availabilities, appointments.
+- Response 409: `{"error": "has_associations", "details": {"future_appointments": <count>, "linked_pages": [<id>...]}}` — service has future pending/confirmed appointments (blocking) and/or live linked landing pages (warning).
+- Response 404: not found or not soft-deleted.
 
 #### GET /api/services/:id/slots/?date=YYYY-MM-DD
 - Auth: AllowAny
@@ -68,6 +83,11 @@ Services are pure bookable data: no blocks, no SEO fields. Presentation lives on
 - Response 400: `{locale: "..."}` — missing, same as source, or not in supported_locales
 - Response 409: `{error: "translation_exists", id: <existing_id>}` — target locale already has a service translation
 - Response 502: `{error: "translation_failed", message: "..."}` — provider error; no DB writes happen
+
+#### POST /api/services/:service_id/translations/:locale/restore/
+- Auth: session (IsTenantEditor+)
+- Response 200: translation object. Clears `deleted_at` on the translation row.
+- Response 404: service or translation not found, or translation is not soft-deleted.
 
 ### Public Endpoints
 

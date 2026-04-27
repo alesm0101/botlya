@@ -63,11 +63,11 @@ class TenantPermissionMixin:
     """
 
     def get_permissions(self):
-        if self.action in ("list", "retrieve"):
+        if self.action in ("list", "retrieve", "trash"):
             return [IsTenantViewer()]
         if self.action in ("create", "update", "partial_update"):
             return [IsTenantEditor()]
-        if self.action == "destroy":
+        if self.action in ("destroy", "permanent"):
             return [IsTenantAdmin()]
         return [IsTenantViewer()]
 
@@ -204,7 +204,39 @@ class NestedTranslationViewSet(ModelViewSet):
         default_locale = getattr(workspace, "default_locale", None) if workspace else None
         if default_locale and instance.locale == default_locale:
             raise ValidationError({"locale": "Cannot delete the workspace default_locale translation."})
-        instance.delete()
+        # Translation models that opted into SoftDeleteMixin go through
+        # soft_delete; the rest fall back to a hard delete.
+        if hasattr(instance, "soft_delete"):
+            instance.soft_delete()
+        else:
+            instance.delete()
+
+    @action(methods=["post"], detail=True, url_path="restore")
+    def restore(self, request, *args, **kwargs):
+        """Restore a soft-deleted translation. Available only on models that
+        use SoftDeleteMixin (Page/Service translations).
+        """
+        if not hasattr(self.model, "all_objects"):
+            return Response(
+                {"detail": "Restore is not supported for this resource."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        try:
+            parent = self._get_parent()
+        except self.parent_model.DoesNotExist:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        locale = kwargs.get(self.lookup_field) or self.kwargs.get(self.lookup_field)
+        instance = self.model.all_objects.filter(
+            **{self.parent_fk: parent, "locale": locale, "deleted_at__isnull": False},
+        ).first()
+        if instance is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        if hasattr(instance, "restore"):
+            instance.restore()
+        else:
+            instance.deleted_at = None
+            instance.save(update_fields=["deleted_at"])
+        return Response(self.get_serializer(instance).data)
 
 
 # -------------------- Products --------------------
@@ -307,6 +339,42 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         page.restore()
         return Response(self.get_serializer(page).data)
+
+    @action(methods=["get"], detail=False, url_path="trash", permission_classes=[IsTenantViewer])
+    def trash(self, request):
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        qs = (
+            Page.all_objects.filter(workspace=workspace, deleted_at__isnull=False)
+            .prefetch_related("translations")
+            .order_by("-deleted_at")
+        )
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(
+        methods=["delete"], detail=True, url_path="permanent",
+        permission_classes=[IsTenantAdmin],
+    )
+    def permanent(self, request, pk=None):
+        from .lifecycle import page_hard_delete_blockers
+
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        page = Page.all_objects.filter(
+            pk=pk, workspace=workspace, deleted_at__isnull=False,
+        ).first()
+        if page is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        blockers = page_hard_delete_blockers(page)
+        if blockers:
+            return Response(
+                {"error": "has_associations", "details": blockers},
+                status=status.HTTP_409_CONFLICT,
+            )
+        page.delete()  # real hard-delete; FK CASCADE removes blocks/translations
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(methods=["post"], detail=True, url_path="translate")
     def translate(self, request, pk=None):
@@ -550,6 +618,9 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
     queryset = Service.objects.prefetch_related("translations").all()
     serializer_class = ServiceSerializer
 
+    def perform_destroy(self, instance):
+        instance.soft_delete()
+
     @action(detail=True, methods=["get"], permission_classes=[AllowAny])
     def slots(self, request, pk=None):
         service = self.get_object()
@@ -563,6 +634,55 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
             raise ValidationError({"date": "Invalid date format. Use YYYY-MM-DD."})
         slots = get_available_slots(service, date)
         return Response(slots)
+
+    @action(methods=["post"], detail=True)
+    def restore(self, request, pk=None):
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        service = Service.all_objects.filter(
+            pk=pk, workspace=workspace, deleted_at__isnull=False,
+        ).first()
+        if service is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        service.restore()
+        return Response(self.get_serializer(service).data)
+
+    @action(methods=["get"], detail=False, url_path="trash", permission_classes=[IsTenantViewer])
+    def trash(self, request):
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        qs = (
+            Service.all_objects.filter(workspace=workspace, deleted_at__isnull=False)
+            .prefetch_related("translations")
+            .order_by("-deleted_at")
+        )
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(
+        methods=["delete"], detail=True, url_path="permanent",
+        permission_classes=[IsTenantAdmin],
+    )
+    def permanent(self, request, pk=None):
+        from .lifecycle import service_hard_delete_blockers
+
+        workspace = getattr(request, "workspace", None)
+        if workspace is None:
+            raise PermissionDenied("You must belong to a workspace.")
+        service = Service.all_objects.filter(
+            pk=pk, workspace=workspace, deleted_at__isnull=False,
+        ).first()
+        if service is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        blockers = service_hard_delete_blockers(service)
+        if blockers:
+            return Response(
+                {"error": "has_associations", "details": blockers},
+                status=status.HTTP_409_CONFLICT,
+            )
+        service.delete()  # real hard-delete; FK CASCADE removes translations + bookings
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(methods=["post"], detail=True, url_path="translate")
     def translate(self, request, pk=None):
