@@ -1,0 +1,280 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { ArrowLeft, RotateCcw, Trash2 } from 'lucide-react'
+import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { canDelete, canEdit } from '@/lib/permissions'
+import {
+  listServicesTrash, permanentlyDeleteService, restoreService,
+  type Service,
+} from '@/lib/services'
+import { useAuthStore } from '@/stores/auth'
+import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
+
+const PURGE_WINDOW_DAYS = 30
+
+interface AssociationError {
+  status?: number
+  error?: string
+  details?: {
+    future_appointments?: number
+    linked_pages?: string[]
+  }
+}
+
+function serviceName(s: Service, defaultLocale: string): string {
+  const preferred = s.translations.find((t) => t.locale === defaultLocale)
+  return preferred?.name ?? s.translations[0]?.name ?? '(untitled)'
+}
+
+function relativeTime(iso: string, t: ReturnType<typeof useTranslation>['t']): string {
+  const ms = Date.now() - new Date(iso).getTime()
+  const days = Math.floor(ms / (1000 * 60 * 60 * 24))
+  if (days < 1) return t('common.lessThanADayAgo', { defaultValue: 'less than a day ago' })
+  if (days === 1) return t('common.oneDayAgo', { defaultValue: '1 day ago' })
+  return t('common.daysAgo', { count: days, defaultValue: '{{count}} days ago' })
+}
+
+function daysUntilPurge(iso: string): number {
+  const ms = Date.now() - new Date(iso).getTime()
+  const days = Math.floor(ms / (1000 * 60 * 60 * 24))
+  return Math.max(0, PURGE_WINDOW_DAYS - days)
+}
+
+export function ServicesTrashPage() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const editAllowed = canEdit(user)
+  const deleteAllowed = canDelete(user)
+  const workspace = useActiveWorkspace()
+  const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
+  const defaultLocale = workspace?.default_locale ?? 'es'
+
+  const [items, setItems] = useState<Service[]>([])
+  const [loading, setLoading] = useState(true)
+  const [pendingPermanent, setPendingPermanent] = useState<Service | null>(null)
+  const [permanentError, setPermanentError] = useState<AssociationError | null>(null)
+  const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
+
+  const refetch = useCallback(async () => {
+    setLoading(true)
+    try {
+      setItems(await listServicesTrash())
+    } catch {
+      toast.error(t('services.trash.loadError', { defaultValue: 'Could not load trash' }))
+    } finally {
+      setLoading(false)
+    }
+  }, [t])
+
+  useEffect(() => { void refetch() }, [refetch, activeWorkspaceId])
+
+  const markBusy = (id: string, on: boolean) =>
+    setBusyIds((prev) => {
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+
+  const handleRestore = async (service: Service) => {
+    markBusy(service.id, true)
+    try {
+      await restoreService(service.id)
+      setItems((prev) => prev.filter((s) => s.id !== service.id))
+      toast.success(t('services.trash.restored', { defaultValue: 'Service restored' }))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } finally {
+      markBusy(service.id, false)
+    }
+  }
+
+  const handlePermanent = async () => {
+    if (!pendingPermanent) return
+    markBusy(pendingPermanent.id, true)
+    try {
+      await permanentlyDeleteService(pendingPermanent.id)
+      setItems((prev) => prev.filter((s) => s.id !== pendingPermanent.id))
+      toast.success(t('services.trash.permanentlyDeleted', { defaultValue: 'Service permanently deleted' }))
+      setPendingPermanent(null)
+    } catch (err: unknown) {
+      const e = err as AssociationError
+      if (e.status === 409 && e.error === 'has_associations') {
+        setPermanentError(e)
+      } else {
+        toast.error(t('common.deleteError', { defaultValue: 'Could not delete' }))
+        setPendingPermanent(null)
+      }
+    } finally {
+      if (pendingPermanent) markBusy(pendingPermanent.id, false)
+    }
+  }
+
+  const stats = useMemo(() => ({ total: items.length }), [items])
+
+  return (
+    <div>
+      <MobileBreadcrumbBar />
+      <div className="space-y-6 p-4 lg:p-6">
+        <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate('/services')}>
+          <ArrowLeft className="mr-1 h-4 w-4" />
+          {t('services.trash.backToServices', { defaultValue: 'Back to services' })}
+        </Button>
+
+        <div>
+          <h1 className="text-xl font-bold text-foreground">
+            {t('services.trash.title', { defaultValue: 'Services trash' })}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t('services.trash.subtitle', {
+              days: PURGE_WINDOW_DAYS,
+              defaultValue: 'Soft-deleted services. Permanently removed after {{days}} days.',
+            })}
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-border bg-card">
+          {loading ? (
+            <div className="space-y-2 p-4">
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </div>
+          ) : stats.total === 0 ? (
+            <div className="p-8 text-center text-sm text-muted-foreground">
+              {t('services.trash.empty', { defaultValue: 'Trash is empty.' })}
+            </div>
+          ) : (
+            <ul className="divide-y divide-border">
+              {items.map((s) => {
+                const name = serviceName(s, defaultLocale)
+                const remaining = s.deleted_at ? daysUntilPurge(s.deleted_at) : 0
+                const busy = busyIds.has(s.id)
+                return (
+                  <li key={s.id} className="flex items-center gap-3 p-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-foreground">{name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {s.deleted_at && (
+                          <>
+                            {t('services.trash.deletedRelative', {
+                              when: relativeTime(s.deleted_at, t),
+                              defaultValue: 'Deleted {{when}}',
+                            })}
+                            {' · '}
+                            {remaining === 0
+                              ? t('services.trash.purgeImminent', { defaultValue: 'will be purged on next run' })
+                              : t('services.trash.daysUntilPurge', {
+                                  count: remaining,
+                                  defaultValue: '{{count}} day(s) until permanent deletion',
+                                })}
+                          </>
+                        )}
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="capitalize">
+                      {t(`services.status.${s.status}`, { defaultValue: s.status })}
+                    </Badge>
+                    {editAllowed && (
+                      <Button
+                        size="sm" variant="outline"
+                        disabled={busy}
+                        onClick={() => handleRestore(s)}
+                      >
+                        <RotateCcw className="mr-1 h-4 w-4" />
+                        {t('services.trash.restore', { defaultValue: 'Restore' })}
+                      </Button>
+                    )}
+                    {deleteAllowed && (
+                      <Button
+                        size="sm" variant="destructive"
+                        disabled={busy}
+                        onClick={() => setPendingPermanent(s)}
+                      >
+                        <Trash2 className="mr-1 h-4 w-4" />
+                        {t('services.trash.permanent', { defaultValue: 'Delete forever' })}
+                      </Button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <AlertDialog
+        open={pendingPermanent !== null && !permanentError}
+        onOpenChange={(o) => { if (!o) setPendingPermanent(null) }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('services.trash.confirmPermanentTitle', { defaultValue: 'Permanently delete this service?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('services.trash.confirmPermanentDescription', {
+                defaultValue: 'This cannot be undone. The service, its translations, availabilities and past appointments will be removed from the database immediately.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction onClick={handlePermanent}>
+              {t('services.trash.permanent', { defaultValue: 'Delete forever' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={permanentError !== null}
+        onOpenChange={(o) => { if (!o) { setPermanentError(null); setPendingPermanent(null) } }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('services.trash.blockedTitle', { defaultValue: 'Cannot permanently delete this service' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm">
+                {permanentError?.details?.future_appointments && permanentError.details.future_appointments > 0 && (
+                  <p>
+                    {t('services.trash.blockedAppointments', {
+                      count: permanentError.details.future_appointments,
+                      defaultValue: 'It has {{count}} pending or confirmed future appointment(s). Cancel them first.',
+                    })}
+                  </p>
+                )}
+                {permanentError?.details?.linked_pages && permanentError.details.linked_pages.length > 0 && (
+                  <p>
+                    {t('services.trash.blockedLinkedPages', {
+                      count: permanentError.details.linked_pages.length,
+                      defaultValue: '{{count}} live page(s) reference this service as their landing.',
+                    })}
+                  </p>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction
+              onClick={() => { setPermanentError(null); setPendingPermanent(null) }}
+            >
+              {t('common.ok', { defaultValue: 'OK' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}
