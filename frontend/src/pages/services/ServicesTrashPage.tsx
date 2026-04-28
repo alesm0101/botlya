@@ -35,6 +35,18 @@ function serviceName(s: Service, defaultLocale: string): string {
   return preferred?.name ?? s.translations[0]?.name ?? '(untitled)'
 }
 
+function serviceSlug(s: Service, defaultLocale: string): string {
+  const preferred = s.translations.find((t) => t.locale === defaultLocale)
+  return preferred?.slug ?? s.translations[0]?.slug ?? ''
+}
+
+function formatDate(iso: string, locale: string): string {
+  return new Date(iso).toLocaleDateString(locale, {
+    year: 'numeric', month: 'short', day: '2-digit',
+    hour: '2-digit', minute: '2-digit',
+  })
+}
+
 function relativeTime(iso: string, t: ReturnType<typeof useTranslation>['t']): string {
   const ms = Date.now() - new Date(iso).getTime()
   const days = Math.floor(ms / (1000 * 60 * 60 * 24))
@@ -157,18 +169,23 @@ export function ServicesTrashPage() {
             <ul className="divide-y divide-border">
               {items.map((s) => {
                 const name = serviceName(s, defaultLocale)
+                const slug = serviceSlug(s, defaultLocale)
                 const remaining = s.deleted_at ? daysUntilPurge(s.deleted_at) : 0
                 const busy = busyIds.has(s.id)
                 return (
                   <li key={s.id} className="flex items-center gap-3 p-3">
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 space-y-0.5">
                       <p className="truncate text-sm font-medium text-foreground">{name}</p>
+                      {slug && (
+                        <p className="truncate text-xs font-mono text-muted-foreground">/{slug}</p>
+                      )}
                       <p className="text-xs text-muted-foreground">
                         {s.deleted_at && (
                           <>
-                            {t('services.trash.deletedRelative', {
-                              when: relativeTime(s.deleted_at, t),
-                              defaultValue: 'Deleted {{when}}',
+                            {t('services.trash.deletedAt', {
+                              date: formatDate(s.deleted_at, defaultLocale),
+                              relative: relativeTime(s.deleted_at, t),
+                              defaultValue: 'Deleted {{date}} ({{relative}})',
                             })}
                             {' · '}
                             {remaining === 0

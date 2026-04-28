@@ -139,6 +139,14 @@ export function PageTreeRow({
           {/* Pills sit below the title. Offset by -ml-2 to compensate for the
               Badge's inner px-2, so pill text aligns with the title text. */}
           <div className="-ml-2 flex flex-wrap items-center gap-1">
+            {page.status === 'archived' && (
+              <Badge
+                variant="outline"
+                className="border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+              >
+                {t('pages.status.archived', { defaultValue: 'Archived' })}
+              </Badge>
+            )}
             {sortedLocales.length === 0 ? (
               <span className="ml-2 text-xs text-muted-foreground">—</span>
             ) : (

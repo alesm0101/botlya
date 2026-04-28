@@ -2,15 +2,20 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { Plus, Search, Trash } from 'lucide-react'
+import { Filter, Plus, Search, Trash } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup,
+  DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUrlFlag } from '@/hooks/useUrlFlag'
 import { canDelete, canEdit } from '@/lib/permissions'
 import { buildTree, displaySlug, displayTitle } from '@/lib/page-tree'
-import { deletePage, updatePage, type Page } from '@/lib/pages'
+import { deletePage, updatePage, type Page, type Status } from '@/lib/pages'
 import { useAuthStore } from '@/stores/auth'
 import { usePagesContext } from '../pages-context'
 import { PageTreeRow } from './PageTreeRow'
@@ -49,7 +54,10 @@ export function PagesTreeSidebar() {
 
   const { pages, loading, error: contextError, upsertPage, removePage, defaultLocale } = usePagesContext()
 
+  const ALL_STATUSES: Status[] = ['draft', 'active', 'archived']
   const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<Set<Status>>(new Set(ALL_STATUSES))
+  const [staleOnly, setStaleOnly] = useState(false)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [pendingDelete, setPendingDelete] = useState<Page | null>(null)
   const [pendingDeactivate, setPendingDeactivate] = useState<Page | null>(null)
@@ -66,8 +74,20 @@ export function PagesTreeSidebar() {
       return next
     })
 
-  const filtered = useMemo(() => filterPages(pages, search, defaultLocale), [pages, search, defaultLocale])
+  const filtered = useMemo(() => {
+    let result = filterPages(pages, search, defaultLocale)
+    if (statusFilter.size !== ALL_STATUSES.length) {
+      result = result.filter((p) => statusFilter.has(p.status))
+    }
+    if (staleOnly) {
+      result = result.filter((p) =>
+        p.translations.some((tr) => tr.translation_status === 'stale'),
+      )
+    }
+    return result
+  }, [pages, search, defaultLocale, statusFilter, staleOnly, ALL_STATUSES.length])
   const tree = useMemo(() => buildTree(filtered, defaultLocale), [filtered, defaultLocale])
+  const isFiltering = statusFilter.size !== ALL_STATUSES.length || staleOnly
   const error = actionError ?? contextError
   const currentPageId = (() => {
     const match = location.pathname.match(/^\/pages\/([0-9a-f-]+)/)
@@ -186,12 +206,11 @@ export function PagesTreeSidebar() {
         </h2>
         <div className="flex items-center gap-1">
           <Button
-            size="icon-sm" variant="ghost"
+            size="sm" variant="outline"
             onClick={() => navigate('/pages/trash')}
-            aria-label={t('pages.trashLink', { defaultValue: 'Trash' })}
-            title={t('pages.trashLink', { defaultValue: 'Trash' })}
           >
-            <Trash className="h-4 w-4" />
+            <Trash className="mr-1 h-4 w-4" />
+            {t('pages.trashLink', { defaultValue: 'Trash' })}
           </Button>
           {editAllowed && (
             <Button size="sm" onClick={() => newPageModal.openFlag({ parent: null })}>
@@ -203,14 +222,87 @@ export function PagesTreeSidebar() {
       </div>
 
       <div className="border-b border-border p-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder={t('pages.search', { defaultValue: 'Search pages…' })}
-            className="pl-8"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder={t('pages.search', { defaultValue: 'Search pages…' })}
+              className="pl-8"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="relative shrink-0"
+                  aria-label={t('pages.filter.button', { defaultValue: 'Filter' })}
+                >
+                  <Filter className="h-4 w-4" />
+                  {isFiltering && (
+                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-indigo-500" />
+                  )}
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end" sideOffset={6} className="w-56">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  {t('pages.filter.statusLabel', { defaultValue: 'Status' })}
+                </DropdownMenuLabel>
+                {ALL_STATUSES.map((s) => (
+                  <DropdownMenuItem
+                    key={s}
+                    closeOnClick={false}
+                    onClick={() => {
+                      setStatusFilter((prev) => {
+                        const next = new Set(prev)
+                        if (next.has(s)) next.delete(s)
+                        else next.add(s)
+                        return next
+                      })
+                    }}
+                    className="flex items-center justify-between gap-3"
+                  >
+                    <span>{t(`pages.status.${s}`, { defaultValue: s })}</span>
+                    <Switch checked={statusFilter.has(s)} className="pointer-events-none" />
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  {t('pages.filter.translationsLabel', { defaultValue: 'Translations' })}
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  closeOnClick={false}
+                  onClick={() => setStaleOnly((v) => !v)}
+                  className="flex items-center justify-between gap-3"
+                >
+                  <span>{t('pages.filter.staleOnly', { defaultValue: 'With stale translations' })}</span>
+                  <Switch checked={staleOnly} className="pointer-events-none" />
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              {isFiltering && (
+                <>
+                  <DropdownMenuSeparator />
+                  <button
+                    type="button"
+                    className="w-full px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground rounded-md"
+                    onClick={() => {
+                      setStatusFilter(new Set(ALL_STATUSES))
+                      setStaleOnly(false)
+                    }}
+                  >
+                    {t('pages.filter.reset', { defaultValue: 'Clear filters' })}
+                  </button>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 

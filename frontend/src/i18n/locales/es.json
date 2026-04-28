@@ -201,6 +201,13 @@
     "created": "Página creada",
     "createError": "No se pudo crear la página",
     "trashLink": "Papelera",
+    "filter": {
+      "button": "Filtrar",
+      "statusLabel": "Estado",
+      "translationsLabel": "Traducciones",
+      "staleOnly": "Con traducciones desactualizadas",
+      "reset": "Limpiar filtros"
+    },
     "trash": {
       "title": "Papelera de páginas",
       "subtitle": "Páginas eliminadas. Se borran definitivamente después de {{days}} días.",
@@ -466,6 +473,7 @@
       "permanent": "Eliminar para siempre",
       "permanentlyDeleted": "Servicio eliminado definitivamente",
       "deletedRelative": "Eliminado {{when}}",
+      "deletedAt": "Eliminado el {{date}} ({{relative}})",
       "purgeImminent": "se purgará en la próxima ejecución",
       "daysUntilPurge_one": "{{count}} día para eliminación definitiva",
       "daysUntilPurge_other": "{{count}} días para eliminación definitiva",
@@ -526,8 +534,8 @@
     "discardChangesLeave": "Descartar",
     "created": "Servicio creado",
     "deleted": "Servicio eliminado",
-    "confirmDeleteTitle": "¿Eliminar este servicio?",
-    "confirmDeleteDescription": "¿Eliminar \"{{name}}\"? Esta acción no se puede deshacer.",
+    "confirmDeleteTitle": "¿Mover este servicio a la papelera?",
+    "confirmDeleteDescription": "\"{{name}}\" se moverá a la papelera. Podés restaurarlo dentro de los próximos 30 días desde /services/trash; pasado ese tiempo se eliminará definitivamente.",
     "confirmArchiveTitle": "¿Archivar este servicio?",
     "confirmArchiveDescription": "El servicio se ocultará del sitio público y pasará a archivado. Podés restaurarlo más tarde.",
     "confirmArchiveAction": "Archivar",

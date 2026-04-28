@@ -1,3 +1,4 @@
+from django.db.models import Prefetch
 from django.utils.text import slugify
 from rest_framework import status
 from rest_framework.decorators import action
@@ -345,9 +346,23 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         workspace = getattr(request, "workspace", None)
         if workspace is None:
             raise PermissionDenied("You must belong to a workspace.")
+        # Soft-deleting a Page cascade-soft-deletes its translations and blocks,
+        # so the default related managers return empty. Prefetch from
+        # *_objects to surface the deleted children for display.
         qs = (
             Page.all_objects.filter(workspace=workspace, deleted_at__isnull=False)
-            .prefetch_related("translations")
+            .prefetch_related(
+                Prefetch("translations", queryset=PageTranslation.all_objects.all()),
+                Prefetch(
+                    "blocks",
+                    queryset=PageBlock.all_objects.prefetch_related(
+                        Prefetch(
+                            "translations",
+                            queryset=PageBlockTranslation.all_objects.all(),
+                        ),
+                    ),
+                ),
+            )
             .order_by("-deleted_at")
         )
         return Response(self.get_serializer(qs, many=True).data)
@@ -653,9 +668,13 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         workspace = getattr(request, "workspace", None)
         if workspace is None:
             raise PermissionDenied("You must belong to a workspace.")
+        # Translations were cascade-soft-deleted with the service; prefetch from
+        # all_objects so the row's name shows up in the trash UI.
         qs = (
             Service.all_objects.filter(workspace=workspace, deleted_at__isnull=False)
-            .prefetch_related("translations")
+            .prefetch_related(
+                Prefetch("translations", queryset=ServiceTranslation.all_objects.all()),
+            )
             .order_by("-deleted_at")
         )
         return Response(self.get_serializer(qs, many=True).data)

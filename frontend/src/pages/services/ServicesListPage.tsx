@@ -525,12 +525,12 @@ export function ServicesListPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t('services.confirmDeleteTitle', { defaultValue: 'Delete this service?' })}
+              {t('services.confirmDeleteTitle', { defaultValue: 'Move this service to trash?' })}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t('services.confirmDeleteDescription', {
                 name: pendingDelete ? serviceName(pendingDelete, defaultLocale) : '',
-                defaultValue: 'Delete "{{name}}"? This cannot be undone.',
+                defaultValue: '"{{name}}" will be moved to the trash. You can restore it within 30 days from /services/trash; after that it will be permanently deleted.',
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>

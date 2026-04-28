@@ -201,6 +201,13 @@
     "created": "Page created",
     "createError": "Could not create page",
     "trashLink": "Trash",
+    "filter": {
+      "button": "Filter",
+      "statusLabel": "Status",
+      "translationsLabel": "Translations",
+      "staleOnly": "With stale translations",
+      "reset": "Clear filters"
+    },
     "trash": {
       "title": "Pages trash",
       "subtitle": "Soft-deleted pages. Permanently removed after {{days}} days.",
@@ -466,6 +473,7 @@
       "permanent": "Delete forever",
       "permanentlyDeleted": "Service permanently deleted",
       "deletedRelative": "Deleted {{when}}",
+      "deletedAt": "Deleted {{date}} ({{relative}})",
       "purgeImminent": "will be purged on next run",
       "daysUntilPurge_one": "{{count}} day until permanent deletion",
       "daysUntilPurge_other": "{{count}} days until permanent deletion",
@@ -526,8 +534,8 @@
     "discardChangesLeave": "Discard",
     "created": "Service created",
     "deleted": "Service deleted",
-    "confirmDeleteTitle": "Delete this service?",
-    "confirmDeleteDescription": "Delete \"{{name}}\"? This cannot be undone.",
+    "confirmDeleteTitle": "Move this service to trash?",
+    "confirmDeleteDescription": "\"{{name}}\" will be moved to the trash. You can restore it within 30 days from /services/trash; after that it will be permanently deleted.",
     "confirmArchiveTitle": "Archive this service?",
     "confirmArchiveDescription": "The service will be hidden from the public site and moved to archived. You can restore it later.",
     "confirmArchiveAction": "Archive",
