@@ -471,40 +471,36 @@ export function ServicesListPage() {
             <AlertDialogTitle>
               {t('services.confirmActivateTitle', { defaultValue: 'Publish this service?' })}
             </AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-3">
-                <p>
-                  {t('services.confirmActivateDescription', {
-                    defaultValue:
-                      'Only translations marked as published will be visible publicly. Drafts stay hidden until you publish them per language.',
-                  })}
-                </p>
-                {pendingActivate && (() => {
-                  const visible = pendingActivate.translations
-                    .filter((tr) => tr.translation_status === 'published')
-                    .map((tr) => tr.locale.toUpperCase())
-                  const hidden = pendingActivate.translations
-                    .filter((tr) => tr.translation_status !== 'published')
-                    .map((tr) => `${tr.locale.toUpperCase()} (${tr.translation_status})`)
-                  return (
-                    <div className="space-y-1.5 text-sm">
-                      <p>
-                        <span className="font-medium text-foreground">
-                          {t('services.confirmActivateVisible', { defaultValue: 'Will be visible:' })}
-                        </span>{' '}
-                        <span className="font-mono">{visible.length > 0 ? visible.join(', ') : '—'}</span>
-                      </p>
-                      <p>
-                        <span className="font-medium text-foreground">
-                          {t('services.confirmActivateHidden', { defaultValue: 'Will stay hidden:' })}
-                        </span>{' '}
-                        <span className="font-mono">{hidden.length > 0 ? hidden.join(', ') : '—'}</span>
-                      </p>
-                    </div>
-                  )
-                })()}
-              </div>
+            <AlertDialogDescription>
+              {t('services.confirmActivateDescription', {
+                defaultValue:
+                  'Only translations marked as published will be visible publicly. Drafts stay hidden until you publish them per language.',
+              })}
             </AlertDialogDescription>
+            {pendingActivate && (() => {
+              const visible = pendingActivate.translations
+                .filter((tr) => tr.translation_status === 'published')
+                .map((tr) => tr.locale.toUpperCase())
+              const hidden = pendingActivate.translations
+                .filter((tr) => tr.translation_status !== 'published')
+                .map((tr) => `${tr.locale.toUpperCase()} (${tr.translation_status})`)
+              return (
+                <div className="space-y-1.5 text-sm text-muted-foreground">
+                  <p>
+                    <span className="font-medium text-foreground">
+                      {t('services.confirmActivateVisible', { defaultValue: 'Will be visible:' })}
+                    </span>{' '}
+                    <span className="font-mono">{visible.length > 0 ? visible.join(', ') : '—'}</span>
+                  </p>
+                  <p>
+                    <span className="font-medium text-foreground">
+                      {t('services.confirmActivateHidden', { defaultValue: 'Will stay hidden:' })}
+                    </span>{' '}
+                    <span className="font-mono">{hidden.length > 0 ? hidden.join(', ') : '—'}</span>
+                  </p>
+                </div>
+              )
+            })()}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>

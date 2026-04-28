@@ -262,26 +262,29 @@ export function ServicesTrashPage() {
             <AlertDialogTitle>
               {t('services.trash.blockedTitle', { defaultValue: 'Cannot permanently delete this service' })}
             </AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-2 text-sm">
-                {permanentError?.details?.future_appointments && permanentError.details.future_appointments > 0 && (
-                  <p>
-                    {t('services.trash.blockedAppointments', {
-                      count: permanentError.details.future_appointments,
-                      defaultValue: 'It has {{count}} pending or confirmed future appointment(s). Cancel them first.',
-                    })}
-                  </p>
-                )}
-                {permanentError?.details?.linked_pages && permanentError.details.linked_pages.length > 0 && (
-                  <p>
-                    {t('services.trash.blockedLinkedPages', {
-                      count: permanentError.details.linked_pages.length,
-                      defaultValue: '{{count}} live page(s) reference this service as their landing.',
-                    })}
-                  </p>
-                )}
-              </div>
+            <AlertDialogDescription>
+              {t('services.trash.blockedDescription', {
+                defaultValue: 'This service cannot be permanently deleted yet:',
+              })}
             </AlertDialogDescription>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+              {permanentError?.details?.future_appointments && permanentError.details.future_appointments > 0 && (
+                <li>
+                  {t('services.trash.blockedAppointments', {
+                    count: permanentError.details.future_appointments,
+                    defaultValue: 'It has {{count}} pending or confirmed future appointment(s). Cancel them first.',
+                  })}
+                </li>
+              )}
+              {permanentError?.details?.linked_pages && permanentError.details.linked_pages.length > 0 && (
+                <li>
+                  {t('services.trash.blockedLinkedPages', {
+                    count: permanentError.details.linked_pages.length,
+                    defaultValue: '{{count}} live page(s) reference this service as their landing.',
+                  })}
+                </li>
+              )}
+            </ul>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogAction

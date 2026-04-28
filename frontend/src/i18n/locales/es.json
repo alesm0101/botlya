@@ -225,6 +225,7 @@
       "confirmPermanentTitle": "¿Eliminar esta página para siempre?",
       "confirmPermanentDescription": "Esta acción no se puede deshacer. La página, sus traducciones y todos sus bloques se eliminarán inmediatamente de la base de datos.",
       "blockedTitle": "No se puede eliminar la página para siempre",
+      "blockedDescription": "Esta página no se puede eliminar definitivamente todavía:",
       "blockedChildren_one": "Tiene {{count}} página hija activa que hay que mover o eliminar primero.",
       "blockedChildren_other": "Tiene {{count}} páginas hijas activas que hay que mover o eliminar primero.",
       "blockedLinkedService": "Un servicio aún la referencia como su página de presentación."
@@ -480,6 +481,7 @@
       "confirmPermanentTitle": "¿Eliminar este servicio para siempre?",
       "confirmPermanentDescription": "Esta acción no se puede deshacer. El servicio, sus traducciones, disponibilidades y citas pasadas se eliminarán inmediatamente de la base de datos.",
       "blockedTitle": "No se puede eliminar el servicio para siempre",
+      "blockedDescription": "Este servicio no se puede eliminar definitivamente todavía:",
       "blockedAppointments_one": "Tiene {{count}} cita pendiente o confirmada. Cancelala primero.",
       "blockedAppointments_other": "Tiene {{count}} citas pendientes o confirmadas. Cancelalas primero.",
       "blockedLinkedPages_one": "{{count}} página activa lo referencia como su página de presentación.",

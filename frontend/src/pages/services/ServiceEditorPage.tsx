@@ -553,22 +553,18 @@ function EditServiceTranslationDialog({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('services.slugChangeConfirmTitle', { defaultValue: 'Confirm URL change' })}</DialogTitle>
-            <DialogDescription asChild>
-              <div className="space-y-2">
-                <p>
-                  {t('services.slugChangeConfirmDescription', {
-                    defaultValue:
-                      'The public URL of this service will change. Shared links, bookmarks, or integrations using the old URL will stop working.',
-                  })}
-                </p>
-                <p className="font-mono text-xs">
-                  <span className="text-muted-foreground">/{translation.slug}</span>
-                  {' → '}
-                  <span className="text-foreground">/{pendingValues?.slug ?? ''}</span>
-                </p>
-              </div>
+            <DialogDescription>
+              {t('services.slugChangeConfirmDescription', {
+                defaultValue:
+                  'The public URL of this service will change. Shared links, bookmarks, or integrations using the old URL will stop working.',
+              })}
             </DialogDescription>
           </DialogHeader>
+          <p className="font-mono text-xs">
+            <span className="text-muted-foreground">/{translation.slug}</span>
+            {' → '}
+            <span className="text-foreground">/{pendingValues?.slug ?? ''}</span>
+          </p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPendingValues(null)}>
               {t('common.cancel', { defaultValue: 'Cancel' })}

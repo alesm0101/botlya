@@ -589,21 +589,17 @@ function EditTranslationDialog({
             <DialogTitle>
               {t('pages.slugChangeConfirmTitle', { defaultValue: 'Confirm URL change' })}
             </DialogTitle>
-            <DialogDescription asChild>
-              <div className="space-y-2">
-                <p>
-                  {t('pages.slugChangeConfirmDescription', {
-                    defaultValue:
-                      'The public URL of this page will change. Any shared link, bookmark, or integration using the old URL will stop working.',
-                  })}
-                </p>
-                <p className="font-mono text-xs">
-                  <span className="text-muted-foreground">/{translation.slug}</span>
-                  {' → '}
-                  <span className="text-foreground">/{pendingValues?.slug ?? ''}</span>
-                </p>
-              </div>
+            <DialogDescription>
+              {t('pages.slugChangeConfirmDescription', {
+                defaultValue:
+                  'The public URL of this page will change. Any shared link, bookmark, or integration using the old URL will stop working.',
+              })}
             </DialogDescription>
+            <p className="font-mono text-xs">
+              <span className="text-muted-foreground">/{translation.slug}</span>
+              {' → '}
+              <span className="text-foreground">/{pendingValues?.slug ?? ''}</span>
+            </p>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPendingValues(null)}>
