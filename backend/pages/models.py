@@ -1,8 +1,9 @@
 import uuid
 
 from django.contrib.postgres.fields import ArrayField
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q, UniqueConstraint
+from django.utils import timezone
 from django.utils.text import slugify
 
 from core.mixins import (
@@ -70,8 +71,39 @@ class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
         tr = self.translations.first()
         return tr.title if tr else f"<Page {self.pk}>"
 
+    def soft_delete(self):
+        """Cascade soft-delete to translations and blocks atomically."""
+        now = timezone.now()
+        with transaction.atomic():
+            self.deleted_at = now
+            self.save(update_fields=["deleted_at"])
+            PageTranslation.all_objects.filter(page=self).update(deleted_at=now)
+            block_ids = list(
+                PageBlock.all_objects.filter(page=self).values_list("pk", flat=True),
+            )
+            if block_ids:
+                PageBlock.all_objects.filter(pk__in=block_ids).update(deleted_at=now)
+                PageBlockTranslation.all_objects.filter(
+                    block_id__in=block_ids,
+                ).update(deleted_at=now)
 
-class PageTranslation(TimeStampedMixin):
+    def restore(self):
+        """Cascade restore to translations and blocks soft-deleted with this page."""
+        with transaction.atomic():
+            self.deleted_at = None
+            self.save(update_fields=["deleted_at"])
+            PageTranslation.all_objects.filter(page=self).update(deleted_at=None)
+            block_ids = list(
+                PageBlock.all_objects.filter(page=self).values_list("pk", flat=True),
+            )
+            if block_ids:
+                PageBlock.all_objects.filter(pk__in=block_ids).update(deleted_at=None)
+                PageBlockTranslation.all_objects.filter(
+                    block_id__in=block_ids,
+                ).update(deleted_at=None)
+
+
+class PageTranslation(SoftDeleteMixin, TimeStampedMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="translations")
     workspace = models.ForeignKey(
@@ -89,6 +121,9 @@ class PageTranslation(TimeStampedMixin):
         max_length=20, choices=TRANSLATION_STATUS_CHOICES, default="published"
     )
 
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
+
     class Meta:
         unique_together = [
             ["page", "locale"],
@@ -105,7 +140,7 @@ class PageTranslation(TimeStampedMixin):
         return f"{self.title} [{self.locale}]"
 
 
-class PageBlock(TimeStampedMixin):
+class PageBlock(SoftDeleteMixin, TimeStampedMixin):
     """Shared block structure across locales.
 
     Layout (order, block_type, image) is canonical. Translatable content
@@ -137,6 +172,9 @@ class PageBlock(TimeStampedMixin):
         models.CharField(max_length=10), default=list, blank=True,
     )
 
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
+
     class Meta:
         ordering = ["order"]
 
@@ -147,13 +185,16 @@ class PageBlock(TimeStampedMixin):
         return locale not in (self.disabled_locales or [])
 
 
-class PageBlockTranslation(TimeStampedMixin):
+class PageBlockTranslation(SoftDeleteMixin, TimeStampedMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     block = models.ForeignKey(
         PageBlock, on_delete=models.CASCADE, related_name="translations"
     )
     locale = models.CharField(max_length=10)
     content = models.JSONField(default=dict, blank=True)
+
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
 
     class Meta:
         unique_together = [["block", "locale"]]

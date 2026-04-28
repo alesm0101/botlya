@@ -37,9 +37,24 @@
 
 ### DELETE /api/pages/:id/
 - Auth: IsTenantAdmin
-- Response 204: No content
+- Response 204: No content. Soft-delete: sets `deleted_at` and cascades to translations, blocks, and block translations atomically. Row is excluded from default queries; visible via the trash endpoint.
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
 - Response 404: `{"detail": "Not found."}`
+
+### GET /api/pages/trash/
+- Auth: IsTenantViewer
+- Response 200: list of soft-deleted pages for the active workspace, ordered by `deleted_at DESC`. Same shape as a list item plus `deleted_at`.
+
+### POST /api/pages/:id/restore/
+- Auth: IsTenantEditor
+- Response 200: page object. Clears `deleted_at` on the page and cascades the restore to its translations, blocks, and block translations.
+- Response 404: page not found, or page is not soft-deleted.
+
+### DELETE /api/pages/:id/permanent/
+- Auth: IsTenantAdmin
+- Response 204: real hard-delete. Only callable on a page that is already soft-deleted. FK CASCADE removes translations, blocks, and block translations.
+- Response 409: `{"error": "has_associations", "details": {"children": [<id>...], "linked_service": <id>}}` — page has live (non-deleted) children that must be moved or deleted first; or a service still references it as `linked_service` (warning).
+- Response 404: page not found, or not soft-deleted.
 
 ### GET /api/pages/:id/translations/
 - Auth: IsTenantViewer
@@ -97,6 +112,11 @@
 - Response 200: Same as GET
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
 - Response 404: `{"detail": "Not found."}`
+
+### POST /api/pages/:page_id/translations/:locale/restore/
+- Auth: IsTenantEditor
+- Response 200: translation object. Clears `deleted_at` on the translation row.
+- Response 404: page or translation not found, or translation is not soft-deleted.
 
 ### DELETE /api/pages/:page_id/blocks/:id/
 - Auth: IsTenantAdmin

@@ -1,9 +1,16 @@
 import uuid
 
-from django.db import models
+from django.db import models, transaction
+from django.utils import timezone
 from django.utils.text import slugify
 
-from core.mixins import TimeStampedMixin, WorkspaceMixin
+from core.mixins import (
+    AllObjectsManager,
+    SoftDeleteManager,
+    SoftDeleteMixin,
+    TimeStampedMixin,
+    WorkspaceMixin,
+)
 
 STATUS_CHOICES = [
     ("draft", "Draft"),
@@ -60,7 +67,7 @@ class ServiceCategoryTranslation(TimeStampedMixin):
         return f"{self.name} [{self.locale}]"
 
 
-class Service(WorkspaceMixin, TimeStampedMixin):
+class Service(SoftDeleteMixin, WorkspaceMixin, TimeStampedMixin):
     """Canonical, locale-agnostic Service. Physical fields (price, duration,
     capacity, category, hero_image) are shared across locales. Text + slug
     fields live in ServiceTranslation.
@@ -90,6 +97,9 @@ class Service(WorkspaceMixin, TimeStampedMixin):
     auto_confirm = models.BooleanField(default=True)
     hero_image = models.ImageField(upload_to="services/", blank=True)
 
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
+
     class Meta:
         ordering = ["created_at"]
 
@@ -97,8 +107,23 @@ class Service(WorkspaceMixin, TimeStampedMixin):
         tr = self.translations.first()
         return tr.name if tr else f"<Service {self.pk}>"
 
+    def soft_delete(self):
+        """Cascade soft-delete to all translations atomically."""
+        now = timezone.now()
+        with transaction.atomic():
+            self.deleted_at = now
+            self.save(update_fields=["deleted_at"])
+            ServiceTranslation.all_objects.filter(service=self).update(deleted_at=now)
 
-class ServiceTranslation(TimeStampedMixin):
+    def restore(self):
+        """Cascade restore to translations soft-deleted in the same window."""
+        with transaction.atomic():
+            self.deleted_at = None
+            self.save(update_fields=["deleted_at"])
+            ServiceTranslation.all_objects.filter(service=self).update(deleted_at=None)
+
+
+class ServiceTranslation(SoftDeleteMixin, TimeStampedMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     service = models.ForeignKey(
         Service, on_delete=models.CASCADE, related_name="translations"
@@ -116,6 +141,9 @@ class ServiceTranslation(TimeStampedMixin):
     translation_status = models.CharField(
         max_length=20, choices=TRANSLATION_STATUS_CHOICES, default="published"
     )
+
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
 
     class Meta:
         unique_together = [

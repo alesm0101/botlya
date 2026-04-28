@@ -302,9 +302,9 @@ class ServiceSerializer(serializers.ModelSerializer):
             "duration_minutes", "buffer_minutes", "capacity", "status",
             "auto_confirm", "hero_image",
             "translations", "availabilities", "landing_page_id",
-            "created_at", "updated_at",
+            "created_at", "updated_at", "deleted_at",
         ]
-        read_only_fields = ["workspace", "created_at", "updated_at"]
+        read_only_fields = ["workspace", "created_at", "updated_at", "deleted_at"]
 
     def get_landing_page_id(self, obj):
         page = obj.linked_pages.first()

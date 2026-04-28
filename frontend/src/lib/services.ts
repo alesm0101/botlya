@@ -62,6 +62,7 @@ export interface Service {
   landing_page_id: string | null
   created_at: string
   updated_at: string
+  deleted_at: string | null
 }
 
 export interface ServiceWritable {
@@ -126,6 +127,27 @@ export async function updateService(id: string, data: Partial<ServiceWritable>):
 
 export async function deleteService(id: string): Promise<void> {
   await apiFetch<void>(`/services/${id}/`, { method: 'DELETE' })
+}
+
+export async function listServicesTrash(): Promise<Service[]> {
+  return apiFetch<Service[]>('/services/trash/')
+}
+
+export async function restoreService(id: string): Promise<Service> {
+  return apiFetch<Service>(`/services/${id}/restore/`, { method: 'POST' })
+}
+
+export async function permanentlyDeleteService(id: string): Promise<void> {
+  await apiFetch<void>(`/services/${id}/permanent/`, { method: 'DELETE' })
+}
+
+export async function restoreServiceTranslation(
+  serviceId: string, locale: string,
+): Promise<ServiceTranslation> {
+  return apiFetch<ServiceTranslation>(
+    `/services/${serviceId}/translations/${locale}/restore/`,
+    { method: 'POST' },
+  )
 }
 
 // ----- Service translations -----

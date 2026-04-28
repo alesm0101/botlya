@@ -11,6 +11,8 @@ import { ServicesListPage } from '@/pages/services/ServicesListPage'
 import { ServiceEditorPage } from '@/pages/services/ServiceEditorPage'
 import { ServiceCategoriesPage } from '@/pages/services/ServiceCategoriesPage'
 import { ServiceCategoryEditorPage } from '@/pages/services/ServiceCategoryEditorPage'
+import { ServicesTrashPage } from '@/pages/services/ServicesTrashPage'
+import { PagesTrashPage } from '@/pages/pages/PagesTrashPage'
 import { SettingsPage } from '@/pages/settings/SettingsPage'
 import { ProfilePage } from '@/pages/settings/ProfilePage'
 import { PagesLayout } from '@/pages/pages/PagesLayout'
@@ -33,6 +35,7 @@ export function AppRouter() {
             <Route path="/" element={<DashboardPage />} />
             <Route path="/products" element={<PlaceholderPage />} />
             <Route path="/products/categories" element={<PlaceholderPage />} />
+            <Route path="/pages/trash" element={<PagesTrashPage />} />
             <Route path="/pages" element={<PagesLayout />}>
               <Route index element={<PagesEmptyState />} />
               <Route path="new" element={<Navigate to="/pages?new=1" replace />} />
@@ -42,6 +45,7 @@ export function AppRouter() {
             <Route path="/blog/categories" element={<PlaceholderPage />} />
             <Route path="/services" element={<ServicesListPage />} />
             <Route path="/services/new" element={<Navigate to="/services?new=1" replace />} />
+            <Route path="/services/trash" element={<ServicesTrashPage />} />
             <Route path="/services/categories" element={<ServiceCategoriesPage />} />
             <Route path="/services/categories/:id" element={<ServiceCategoryEditorPage />} />
             <Route path="/services/:id" element={<ServiceEditorPage />} />

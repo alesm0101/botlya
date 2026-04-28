@@ -137,6 +137,23 @@ export async function restorePage(id: string): Promise<Page> {
   return apiFetch<Page>(`/pages/${id}/restore/`, { method: 'POST' })
 }
 
+export async function listPagesTrash(): Promise<Page[]> {
+  return apiFetch<Page[]>('/pages/trash/')
+}
+
+export async function permanentlyDeletePage(id: string): Promise<void> {
+  await apiFetch<void>(`/pages/${id}/permanent/`, { method: 'DELETE' })
+}
+
+export async function restorePageTranslation(
+  pageId: string, locale: string,
+): Promise<PageTranslation> {
+  return apiFetch<PageTranslation>(
+    `/pages/${pageId}/translations/${locale}/restore/`,
+    { method: 'POST' },
+  )
+}
+
 // ----- Page translations -----
 
 export async function listPageTranslations(pageId: string): Promise<PageTranslation[]> {
