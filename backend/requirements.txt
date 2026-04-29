@@ -1,12 +1,12 @@
-Django==6.0.3
+Django==6.0.4
 djangorestframework==3.17.0
 psycopg[binary]==3.3.3
 django-environ==0.13.0
 django-allauth==65.15.0
-Pillow==11.3.0
+Pillow==12.2.0
 drf-nested-routers==0.95.0
 drf-spectacular==0.29.0
 stripe==14.4.1
 django-axes==8.3.1
 PyJWT==2.12.1
-cryptography==46.0.6
+cryptography==46.0.7
