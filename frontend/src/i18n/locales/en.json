@@ -501,8 +501,12 @@
     "backToList": "Back to services",
     "blocksComingSoon": "Block-based landing page editor will be added in a follow-up.",
     "filter": {
-      "allStatuses": "All statuses",
-      "allCategories": "All categories"
+      "button": "Filter",
+      "statusLabel": "Status",
+      "categoryLabel": "Categories",
+      "translationsLabel": "Translations",
+      "staleOnly": "With stale translations",
+      "reset": "Clear filters"
     },
     "stats": {
       "total": "Total",

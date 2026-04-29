@@ -501,8 +501,12 @@
     "backToList": "Volver a servicios",
     "blocksComingSoon": "El editor de bloques de la página de presentación se sumará en una iteración posterior.",
     "filter": {
-      "allStatuses": "Todos los estados",
-      "allCategories": "Todas las categorías"
+      "button": "Filtrar",
+      "statusLabel": "Estado",
+      "categoryLabel": "Categorías",
+      "translationsLabel": "Traducciones",
+      "staleOnly": "Con traducciones desactualizadas",
+      "reset": "Limpiar filtros"
     },
     "stats": {
       "total": "Total",

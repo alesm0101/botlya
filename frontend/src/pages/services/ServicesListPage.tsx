@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Globe, MoreHorizontal, Pencil, Plus, Search, Trash, Trash2 } from 'lucide-react'
+import { Filter, Globe, MoreHorizontal, Pencil, Plus, Search, Trash, Trash2 } from 'lucide-react'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -11,7 +11,8 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
+  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -63,9 +64,12 @@ export function ServicesListPage() {
   const [pendingDeactivate, setPendingDeactivate] = useState<Service | null>(null)
   const [pendingActivate, setPendingActivate] = useState<Service | null>(null)
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
+  const ALL_STATUSES = ['draft', 'active', 'archived'] as const
+  type ServiceStatus = (typeof ALL_STATUSES)[number]
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'active' | 'archived'>('all')
-  const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const [statusFilter, setStatusFilter] = useState<Set<ServiceStatus>>(new Set(ALL_STATUSES))
+  const [categoryFilter, setCategoryFilter] = useState<Set<string>>(new Set())
+  const [staleOnly, setStaleOnly] = useState(false)
 
   const newModal = useUrlFlag('new')
 
@@ -96,9 +100,12 @@ export function ServicesListPage() {
   const filteredServices = useMemo(() => {
     const q = search.trim().toLowerCase()
     return services.filter((s) => {
-      if (statusFilter !== 'all' && s.status !== statusFilter) return false
-      if (categoryFilter === '__none__' && s.category != null) return false
-      if (categoryFilter !== 'all' && categoryFilter !== '__none__' && s.category !== categoryFilter) return false
+      if (statusFilter.size !== ALL_STATUSES.length && !statusFilter.has(s.status as ServiceStatus)) return false
+      if (categoryFilter.size > 0) {
+        const key = s.category ?? '__none__'
+        if (!categoryFilter.has(key)) return false
+      }
+      if (staleOnly && !s.translations.some((tr) => tr.translation_status === 'stale')) return false
       if (q) {
         const matchesText = s.translations.some(
           (tr) => tr.name.toLowerCase().includes(q) || tr.slug.toLowerCase().includes(q),
@@ -107,8 +114,10 @@ export function ServicesListPage() {
       }
       return true
     })
-  }, [services, search, statusFilter, categoryFilter])
+  }, [services, search, statusFilter, categoryFilter, staleOnly, ALL_STATUSES.length])
 
+  const isFiltering =
+    statusFilter.size !== ALL_STATUSES.length || categoryFilter.size > 0 || staleOnly
   const filtered = filteredServices.length !== services.length
 
   const handleLocaleChange = async (next: string | null) => {
@@ -251,42 +260,119 @@ export function ServicesListPage() {
               className="pl-8"
             />
           </div>
-          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
-            <SelectTrigger className="w-40">
-              <SelectValue>
-                {statusFilter === 'all'
-                  ? t('services.filter.allStatuses', { defaultValue: 'All statuses' })
-                  : t(`services.status.${statusFilter}`, { defaultValue: statusFilter })}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t('services.filter.allStatuses', { defaultValue: 'All statuses' })}</SelectItem>
-              <SelectItem value="draft">{t('services.status.draft', { defaultValue: 'Draft' })}</SelectItem>
-              <SelectItem value="active">{t('services.status.active', { defaultValue: 'Active' })}</SelectItem>
-              <SelectItem value="archived">{t('services.status.archived', { defaultValue: 'Archived' })}</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger className="w-48">
-              <SelectValue>
-                {categoryFilter === 'all'
-                  ? t('services.filter.allCategories', { defaultValue: 'All categories' })
-                  : categoryFilter === '__none__'
-                    ? t('services.fields.noCategory', { defaultValue: '(no category)' })
-                    : (() => {
-                        const c = categories.find((cat) => cat.id === categoryFilter)
-                        return c ? categoryName(c, defaultLocale) : '—'
-                      })()}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t('services.filter.allCategories', { defaultValue: 'All categories' })}</SelectItem>
-              <SelectItem value="__none__">{t('services.fields.noCategory', { defaultValue: '(no category)' })}</SelectItem>
-              {categories.map((c) => (
-                <SelectItem key={c.id} value={c.id}>{categoryName(c, defaultLocale)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="relative shrink-0"
+                  aria-label={t('services.filter.button', { defaultValue: 'Filter' })}
+                >
+                  <Filter className="h-4 w-4" />
+                  {isFiltering && (
+                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-indigo-500" />
+                  )}
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end" sideOffset={6} className="w-64">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  {t('services.filter.statusLabel', { defaultValue: 'Status' })}
+                </DropdownMenuLabel>
+                {ALL_STATUSES.map((s) => (
+                  <DropdownMenuItem
+                    key={s}
+                    closeOnClick={false}
+                    onClick={() => {
+                      setStatusFilter((prev) => {
+                        const next = new Set(prev)
+                        if (next.has(s)) next.delete(s)
+                        else next.add(s)
+                        return next
+                      })
+                    }}
+                    className="flex items-center justify-between gap-3"
+                  >
+                    <span>{t(`services.status.${s}`, { defaultValue: s })}</span>
+                    <Switch checked={statusFilter.has(s)} className="pointer-events-none" />
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  {t('services.filter.categoryLabel', { defaultValue: 'Categories' })}
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  closeOnClick={false}
+                  onClick={() => {
+                    setCategoryFilter((prev) => {
+                      const next = new Set(prev)
+                      if (next.has('__none__')) next.delete('__none__')
+                      else next.add('__none__')
+                      return next
+                    })
+                  }}
+                  className="flex items-center justify-between gap-3"
+                >
+                  <span className="italic">
+                    {t('services.fields.noCategory', { defaultValue: '(no category)' })}
+                  </span>
+                  <Switch checked={categoryFilter.has('__none__')} className="pointer-events-none" />
+                </DropdownMenuItem>
+                {categories.map((c) => (
+                  <DropdownMenuItem
+                    key={c.id}
+                    closeOnClick={false}
+                    onClick={() => {
+                      setCategoryFilter((prev) => {
+                        const next = new Set(prev)
+                        if (next.has(c.id)) next.delete(c.id)
+                        else next.add(c.id)
+                        return next
+                      })
+                    }}
+                    className="flex items-center justify-between gap-3"
+                  >
+                    <span className="truncate">{categoryName(c, defaultLocale)}</span>
+                    <Switch checked={categoryFilter.has(c.id)} className="pointer-events-none" />
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  {t('services.filter.translationsLabel', { defaultValue: 'Translations' })}
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  closeOnClick={false}
+                  onClick={() => setStaleOnly((v) => !v)}
+                  className="flex items-center justify-between gap-3"
+                >
+                  <span>{t('services.filter.staleOnly', { defaultValue: 'With stale translations' })}</span>
+                  <Switch checked={staleOnly} className="pointer-events-none" />
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              {isFiltering && (
+                <>
+                  <DropdownMenuSeparator />
+                  <button
+                    type="button"
+                    className="w-full rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+                    onClick={() => {
+                      setStatusFilter(new Set(ALL_STATUSES))
+                      setCategoryFilter(new Set())
+                      setStaleOnly(false)
+                    }}
+                  >
+                    {t('services.filter.reset', { defaultValue: 'Clear filters' })}
+                  </button>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         <div className="rounded-lg border border-border bg-card">
