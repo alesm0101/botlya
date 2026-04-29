@@ -11,6 +11,9 @@ import { cn } from '@/lib/utils'
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The entity in scope. Backend expands "Page" to include all related
+   *  PageTranslation / PageBlock / PageBlockTranslation rows; same for
+   *  "Service" and "Post". Other model names match exactly. */
   modelName: string
   objectId: string | null
   /** Optional title shown above the timeline (e.g. the entity's name). */
@@ -70,7 +73,7 @@ export function AuditLogSheet({
     let cancelled = false
     setLoading(true)
     setError(null)
-    listAuditLog({ modelName, objectId })
+    listAuditLog({ relatedTo: `${modelName}:${objectId}` })
       .then((res) => {
         if (cancelled) return
         setEntries(res.results)
@@ -98,6 +101,7 @@ export function AuditLogSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
+        showCloseButton={false}
         className="w-full p-0 sm:!w-[33vw] sm:!max-w-none"
       >
         <SheetHeader className="border-b border-border p-4">
@@ -180,6 +184,19 @@ export function AuditLogSheet({
                               <span className="text-muted-foreground">
                                 {t(`audit.action.${e.action}`, { defaultValue: e.action })}
                               </span>
+                            </p>
+                            <p className="truncate text-xs text-muted-foreground">
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide">
+                                {t(`audit.modelName.${e.model_name}`, { defaultValue: e.model_name })}
+                              </span>
+                              {e.object_repr && (
+                                <>
+                                  {' '}
+                                  <span className="text-muted-foreground/80">
+                                    {e.object_repr}
+                                  </span>
+                                </>
+                              )}
                             </p>
                             <p
                               className="text-xs text-muted-foreground"

@@ -331,6 +331,67 @@ class AuditLogEndpointTests(AuditLogTestBase):
         self.assertEqual(len(results), 0)
 
 
+class AuditLogRelatedToTests(AuditLogTestBase):
+    """`?related_to=Page:<id>` expands the filter to descendants."""
+
+    def setUp(self):
+        super().setUp()
+        self.login(self.admin)
+
+    def test_related_to_page_includes_translations_and_blocks(self):
+        page = Page.objects.create(workspace=self.workspace, status="active")
+        tr = PageTranslation.objects.create(
+            page=page, workspace=self.workspace, locale="es", slug="inicio", title="Inicio",
+        )
+        block = PageBlock.objects.create(page=page, block_type="text", order=0)
+        block_tr = PageBlockTranslation.objects.create(block=block, locale="es", content={"body": "Hola"})
+
+        # Unrelated audit row that must not show up
+        other_page = Page.objects.create(workspace=self.workspace, status="active")
+
+        log_action(user=self.admin, action="create", instance=page)
+        log_action(user=self.admin, action="update", instance=tr)
+        log_action(user=self.admin, action="create", instance=block,
+                   workspace=self.workspace)
+        log_action(user=self.admin, action="update", instance=block_tr,
+                   workspace=self.workspace)
+        log_action(user=self.admin, action="create", instance=other_page)
+
+        res = self.client.get(f"/api/audit-log/?related_to=Page:{page.id}")
+        self.assertEqual(res.status_code, 200)
+        results = res.data.get("results", res.data)
+        models = {r["model_name"] for r in results}
+        self.assertEqual(
+            models,
+            {"Page", "PageTranslation", "PageBlock", "PageBlockTranslation"},
+        )
+        # The unrelated other_page entry is excluded
+        ids = {r["object_id"] for r in results}
+        self.assertNotIn(str(other_page.id), ids)
+
+    def test_related_to_service_includes_translations(self):
+        service = Service.objects.create(workspace=self.workspace, status="active", duration_minutes=30)
+        st = ServiceTranslation.objects.create(
+            service=service, workspace=self.workspace, locale="es", slug="corte", name="Corte",
+        )
+        log_action(user=self.admin, action="create", instance=service)
+        log_action(user=self.admin, action="update", instance=st)
+
+        res = self.client.get(f"/api/audit-log/?related_to=Service:{service.id}")
+        results = res.data.get("results", res.data)
+        models = {r["model_name"] for r in results}
+        self.assertEqual(models, {"Service", "ServiceTranslation"})
+
+    def test_related_to_unknown_model_falls_back_to_exact(self):
+        page = Page.objects.create(workspace=self.workspace, status="active")
+        log_action(user=self.admin, action="create", instance=page)
+
+        res = self.client.get(f"/api/audit-log/?related_to=PageBlock:{page.id}")
+        # No PageBlock with that id, so no matches
+        results = res.data.get("results", res.data)
+        self.assertEqual(len(results), 0)
+
+
 class AuditLogPostPurgeTests(AuditLogTestBase):
     def test_object_repr_survives_hard_delete(self):
         page = Page.objects.create(workspace=self.workspace, status="active")

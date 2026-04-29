@@ -40,6 +40,11 @@ interface PaginatedResponse<T> {
 interface ListAuditLogParams {
   modelName?: string
   objectId?: string
+  /** Expand to all descendants of the parent entity. Format: "Model:id"
+   *  e.g. "Page:abc123" returns Page + PageTranslation + PageBlock +
+   *  PageBlockTranslation rows attached to that page. Mutually exclusive
+   *  with modelName/objectId. */
+  relatedTo?: string
   user?: number
   action?: AuditAction
   since?: string
@@ -49,8 +54,12 @@ interface ListAuditLogParams {
 
 export async function listAuditLog(params: ListAuditLogParams = {}): Promise<PaginatedResponse<AuditLogEntry>> {
   const search = new URLSearchParams()
-  if (params.modelName) search.set('model_name', params.modelName)
-  if (params.objectId) search.set('object_id', params.objectId)
+  if (params.relatedTo) {
+    search.set('related_to', params.relatedTo)
+  } else {
+    if (params.modelName) search.set('model_name', params.modelName)
+    if (params.objectId) search.set('object_id', params.objectId)
+  }
   if (params.user) search.set('user', String(params.user))
   if (params.action) search.set('action', params.action)
   if (params.since) search.set('since', params.since)

@@ -24,6 +24,18 @@
       "restore": "restored this",
       "permanent_delete": "permanently deleted this",
       "translate": "translated this"
+    },
+    "modelName": {
+      "Page": "Page",
+      "PageTranslation": "Translation",
+      "PageBlock": "Block",
+      "PageBlockTranslation": "Block content",
+      "Service": "Service",
+      "ServiceTranslation": "Translation",
+      "Post": "Post",
+      "PostTranslation": "Translation",
+      "PostCategory": "Category",
+      "PostCategoryTranslation": "Category translation"
     }
   },
   "common": {

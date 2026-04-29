@@ -934,6 +934,51 @@ class AuditLogViewSet(ReadOnlyModelViewSet):
     serializer_class = AuditLogSerializer
     permission_classes = [IsTenantAdmin]
 
+    def _expand_related_to(self, qs, value):
+        """Resolve ?related_to=Model:id into an OR query that includes all
+        descendant audit rows (translations, blocks, block translations).
+        Unknown models fall back to an exact (model_name, object_id) match."""
+        from django.db.models import Q
+
+        try:
+            parent_model, parent_id = value.split(":", 1)
+        except ValueError:
+            return qs.none()
+
+        if parent_model == "Page":
+            translation_ids = list(map(str, PageTranslation.all_objects.filter(
+                page_id=parent_id,
+            ).values_list("id", flat=True)))
+            block_ids = list(map(str, PageBlock.all_objects.filter(
+                page_id=parent_id,
+            ).values_list("id", flat=True)))
+            block_translation_ids = list(map(str, PageBlockTranslation.all_objects.filter(
+                block_id__in=block_ids,
+            ).values_list("id", flat=True)))
+            return qs.filter(
+                Q(model_name="Page", object_id=parent_id)
+                | Q(model_name="PageTranslation", object_id__in=translation_ids)
+                | Q(model_name="PageBlock", object_id__in=block_ids)
+                | Q(model_name="PageBlockTranslation", object_id__in=block_translation_ids)
+            )
+        if parent_model == "Service":
+            translation_ids = list(map(str, ServiceTranslation.all_objects.filter(
+                service_id=parent_id,
+            ).values_list("id", flat=True)))
+            return qs.filter(
+                Q(model_name="Service", object_id=parent_id)
+                | Q(model_name="ServiceTranslation", object_id__in=translation_ids)
+            )
+        if parent_model == "Post":
+            translation_ids = list(map(str, PostTranslation.objects.filter(
+                post_id=parent_id,
+            ).values_list("id", flat=True)))
+            return qs.filter(
+                Q(model_name="Post", object_id=parent_id)
+                | Q(model_name="PostTranslation", object_id__in=translation_ids)
+            )
+        return qs.filter(model_name=parent_model, object_id=parent_id)
+
     def get_queryset(self):
         qs = AuditLog.objects.select_related("user", "workspace").all()
         workspace = getattr(self.request, "workspace", None)
@@ -947,10 +992,13 @@ class AuditLogViewSet(ReadOnlyModelViewSet):
             return AuditLog.objects.none()
 
         params = self.request.query_params
-        if params.get("model_name"):
-            qs = qs.filter(model_name=params["model_name"])
-        if params.get("object_id"):
-            qs = qs.filter(object_id=params["object_id"])
+        if params.get("related_to"):
+            qs = self._expand_related_to(qs, params["related_to"])
+        else:
+            if params.get("model_name"):
+                qs = qs.filter(model_name=params["model_name"])
+            if params.get("object_id"):
+                qs = qs.filter(object_id=params["object_id"])
         if params.get("user"):
             qs = qs.filter(user_id=params["user"])
         if params.get("action"):
