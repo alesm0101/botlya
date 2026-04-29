@@ -15,6 +15,7 @@
 - [Billing API](../backend/billing/llm-api.md) — Plans, Subscription, API Keys, Rate Limiting
 - [Services API](../backend/services/llm-api.md) — ServiceCategories, Services, ServiceBlocks, Public Services
 - [Bookings API](../backend/bookings/llm-api.md) — Availability, Overrides, Appointments, Slots, Public Booking
+- [Core API](../backend/core/llm-api.md) — Audit Log
 
 ## Staff Bypass
 

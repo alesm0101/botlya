@@ -424,3 +424,41 @@ class PublicPageSerializer(serializers.Serializer):
     blocks = PublicBlockSerializer(many=True)
     translations = serializers.ListField(child=serializers.DictField())
     fallback_locales = serializers.DictField(child=serializers.CharField())
+
+
+
+# -------------------- Audit log --------------------
+
+class AuditLogUserSerializer(serializers.Serializer):
+    id = serializers.IntegerField(allow_null=True)
+    username = serializers.CharField(allow_null=True)
+
+
+class AuditLogWorkspaceSerializer(serializers.Serializer):
+    id = serializers.UUIDField(allow_null=True)
+    name = serializers.CharField(allow_null=True)
+
+
+class AuditLogSerializer(serializers.Serializer):
+    id = serializers.UUIDField(read_only=True)
+    timestamp = serializers.DateTimeField(read_only=True)
+    user = serializers.SerializerMethodField()
+    workspace = serializers.SerializerMethodField()
+    action = serializers.CharField()
+    model_name = serializers.CharField()
+    object_id = serializers.CharField()
+    object_repr = serializers.CharField()
+    metadata = serializers.JSONField()
+
+    def get_user(self, obj):
+        if obj.user_id is None:
+            return None
+        return {"id": obj.user_id, "username": obj.user.username if obj.user else None}
+
+    def get_workspace(self, obj):
+        if obj.workspace_id is None:
+            return None
+        return {
+            "id": str(obj.workspace_id),
+            "name": obj.workspace.name if obj.workspace else None,
+        }

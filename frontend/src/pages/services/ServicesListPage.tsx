@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Filter, Globe, MoreHorizontal, Pencil, Plus, Search, Trash, Trash2 } from 'lucide-react'
+import { Activity, Filter, Globe, MoreHorizontal, Pencil, Plus, Search, Trash, Trash2 } from 'lucide-react'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -21,6 +21,8 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useUrlFlag } from '@/hooks/useUrlFlag'
+import { useUrlModal } from '@/hooks/useUrlModal'
+import { AuditLogSheet } from '@/components/AuditLogSheet'
 import { canDelete, canEdit } from '@/lib/permissions'
 import {
   deleteService, listServiceCategories, listServices, updateService,
@@ -38,6 +40,17 @@ function serviceName(s: Service, defaultLocale: string): string {
 function categoryName(c: ServiceCategory, defaultLocale: string): string {
   const preferred = c.translations.find((t) => t.locale === defaultLocale)
   return preferred?.name ?? c.translations[0]?.name ?? '(untitled)'
+}
+
+function formatRelative(iso: string, t: (key: string, opts?: Record<string, unknown>) => string): string {
+  const ms = Date.now() - new Date(iso).getTime()
+  const min = Math.floor(ms / 60000)
+  if (min < 1) return t('audit.justNow', { defaultValue: 'just now' })
+  if (min < 60) return t('audit.minutesAgo', { count: min, defaultValue: '{{count}}m ago' })
+  const hours = Math.floor(min / 60)
+  if (hours < 24) return t('audit.hoursAgo', { count: hours, defaultValue: '{{count}}h ago' })
+  const days = Math.floor(hours / 24)
+  return t('audit.daysAgo', { count: days, defaultValue: '{{count}}d ago' })
 }
 
 export function ServicesListPage() {
@@ -72,6 +85,7 @@ export function ServicesListPage() {
   const [staleOnly, setStaleOnly] = useState(false)
 
   const newModal = useUrlFlag('new')
+  const activityModal = useUrlModal('activity')
 
   const refetch = useCallback(async () => {
     setLoading(true)
@@ -419,11 +433,16 @@ export function ServicesListPage() {
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-foreground">{name}</p>
-                      {cat && (
-                        <p className="truncate text-xs text-muted-foreground">
-                          {categoryName(cat, defaultLocale)}
-                        </p>
-                      )}
+                      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                        {cat && <span className="truncate">{categoryName(cat, defaultLocale)}</span>}
+                        {cat && <span aria-hidden>·</span>}
+                        <span>
+                          {t('audit.updatedAt', {
+                            when: formatRelative(s.updated_at, t),
+                            defaultValue: 'Updated {{when}}',
+                          })}
+                        </span>
+                      </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       {sortedTranslations.map((tr) => (
@@ -485,6 +504,14 @@ export function ServicesListPage() {
                           >
                             <Pencil />
                             {t('common.edit', { defaultValue: 'Edit' })}
+                          </DropdownMenuItem>
+                        )}
+                        {editAllowed && (
+                          <DropdownMenuItem
+                            onClick={(e) => { e.stopPropagation(); activityModal.openModal({ modalId: s.id }) }}
+                          >
+                            <Activity />
+                            {t('audit.viewActivity', { defaultValue: 'View activity' })}
                           </DropdownMenuItem>
                         )}
                         {deleteAllowed && (
@@ -624,6 +651,19 @@ export function ServicesListPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AuditLogSheet
+        open={activityModal.open}
+        onOpenChange={(o) => !o && activityModal.closeModal()}
+        modelName="Service"
+        objectId={activityModal.modalId}
+        title={(() => {
+          const s = services.find((svc) => svc.id === activityModal.modalId)
+          return s ? serviceName(s, defaultLocale) : undefined
+        })()}
+        createdAt={services.find((s) => s.id === activityModal.modalId)?.created_at}
+        updatedAt={services.find((s) => s.id === activityModal.modalId)?.updated_at}
+      />
     </div>
   )
 }

@@ -13,6 +13,8 @@ import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUrlFlag } from '@/hooks/useUrlFlag'
+import { useUrlModal } from '@/hooks/useUrlModal'
+import { AuditLogSheet } from '@/components/AuditLogSheet'
 import { canDelete, canEdit } from '@/lib/permissions'
 import { buildTree, displaySlug, displayTitle } from '@/lib/page-tree'
 import { deletePage, updatePage, type Page, type Status } from '@/lib/pages'
@@ -65,6 +67,7 @@ export function PagesTreeSidebar() {
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
   const [actionError, setActionError] = useState<string | null>(null)
   const newPageModal = useUrlFlag('new')
+  const activityModal = useUrlModal('activity')
   const isSaving = (id: string) => savingIds.has(id)
   const markSaving = (id: string, on: boolean) =>
     setSavingIds((prev) => {
@@ -345,6 +348,7 @@ export function PagesTreeSidebar() {
                   setExpanded((prev) => new Set(prev).add(p.id))
                   newPageModal.openFlag({ parent: p.id })
                 }}
+                onShowActivity={(p) => activityModal.openModal({ modalId: p.id })}
                 canEdit={editAllowed}
                 canDelete={deleteAllowed}
                 isFirstSibling={idx === 0}
@@ -468,6 +472,19 @@ export function PagesTreeSidebar() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AuditLogSheet
+        open={activityModal.open}
+        onOpenChange={(o) => !o && activityModal.closeModal()}
+        modelName="Page"
+        objectId={activityModal.modalId}
+        title={(() => {
+          const p = pages.find((page) => page.id === activityModal.modalId)
+          return p ? displayTitle(p, defaultLocale) : undefined
+        })()}
+        createdAt={pages.find((p) => p.id === activityModal.modalId)?.created_at}
+        updatedAt={pages.find((p) => p.id === activityModal.modalId)?.updated_at}
+      />
     </div>
   )
 }

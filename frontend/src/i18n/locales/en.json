@@ -1,4 +1,59 @@
 {
+  "audit": {
+    "activityTitle": "Activity",
+    "viewActivity": "View activity",
+    "updatedAt": "Updated {{when}}",
+    "justNow": "just now",
+    "minutesAgo_one": "{{count}}m ago",
+    "minutesAgo_other": "{{count}}m ago",
+    "hoursAgo_one": "{{count}}h ago",
+    "hoursAgo_other": "{{count}}h ago",
+    "daysAgo_one": "{{count}}d ago",
+    "daysAgo_other": "{{count}}d ago",
+    "loadError": "Could not load activity",
+    "empty": "No activity recorded yet.",
+    "emptyHistorical": "No detailed activity recorded yet. Activity tracking captures actions performed from now on.",
+    "createdAtLabel": "Created",
+    "updatedAtLabel": "Last updated",
+    "systemUser": "System",
+    "translateMeta": "{{source}} → {{target}} ({{via}})",
+    "action": {
+      "create": "created this",
+      "update": "edited this",
+      "delete": "moved to trash",
+      "restore": "restored this",
+      "permanent_delete": "permanently deleted this",
+      "translate": "translated this"
+    },
+    "modelName": {
+      "Page": "Page",
+      "PageTranslation": "Translation",
+      "PageBlock": "Block",
+      "PageBlockTranslation": "Block content",
+      "Service": "Service",
+      "ServiceTranslation": "Translation",
+      "Post": "Post",
+      "PostTranslation": "Translation",
+      "PostCategory": "Category",
+      "PostCategoryTranslation": "Category translation"
+    },
+    "filter": {
+      "button": "Filter activity",
+      "timeLabel": "Time period",
+      "actionLabel": "Action",
+      "modelLabel": "Type",
+      "userLabel": "User",
+      "allUsers": "All users",
+      "reset": "Clear filters",
+      "time": {
+        "all": "All time",
+        "1d": "Last 24 hours",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days"
+      }
+    },
+    "emptyFiltered": "No activity matches the current filters."
+  },
   "common": {
     "appName": "Botlya",
     "loading": "Loading...",

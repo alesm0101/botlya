@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import {
+  Activity,
   ArrowDown,
   ArrowUp,
   ChevronDown,
@@ -37,6 +38,7 @@ interface Props {
   onMoveDown: (page: Page) => void
   onDelete: (page: Page) => void
   onAddChild: (page: Page) => void
+  onShowActivity: (page: Page) => void
   canEdit: boolean
   canDelete: boolean
   isFirstSibling: boolean
@@ -55,6 +57,7 @@ export function PageTreeRow({
   onMoveDown,
   onDelete,
   onAddChild,
+  onShowActivity,
   canEdit,
   canDelete,
   isFirstSibling,
@@ -212,6 +215,10 @@ export function PageTreeRow({
                   <ArrowDown />
                   {t('pages.editor.moveDown', { defaultValue: 'Move down' })}
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onShowActivity(page)}>
+                  <Activity />
+                  {t('audit.viewActivity', { defaultValue: 'View activity' })}
+                </DropdownMenuItem>
               </DropdownMenuGroup>
             )}
             {canDelete && (
@@ -245,6 +252,7 @@ export function PageTreeRow({
               onMoveDown={onMoveDown}
               onDelete={onDelete}
               onAddChild={onAddChild}
+              onShowActivity={onShowActivity}
               canEdit={canEdit}
               canDelete={canDelete}
               isFirstSibling={idx === 0}
