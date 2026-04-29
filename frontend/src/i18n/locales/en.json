@@ -160,7 +160,14 @@
     "toasts": {
       "switched": "Switched to {{name}}",
       "switchError": "Could not switch workspace"
-    }
+    },
+    "create": "Create workspace",
+    "createHint": "Pick a clear, short name. You can change it later.",
+    "name": "Name",
+    "namePlaceholder": "e.g. Marketing site",
+    "createdToast": "Workspace {{name}} created",
+    "createError": "Could not create the workspace",
+    "limitReached": "Your plan does not allow more workspaces. Upgrade to add another."
   },
   "header": {
     "notifications": "Notifications",

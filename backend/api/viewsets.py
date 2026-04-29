@@ -162,10 +162,20 @@ class WorkspaceViewSet(ModelViewSet):
         )
 
     def perform_create(self, serializer):
+        from billing.limits import check_workspace_limit
+        from tenants.models import WorkspaceMembership
+
         tenant = getattr(self.request, "tenant", None)
         if tenant is None:
             raise PermissionDenied("You must belong to a tenant to create a workspace.")
-        serializer.save(tenant=tenant)
+        check_workspace_limit(tenant)
+        workspace = serializer.save(tenant=tenant)
+        # Auto-assign the creator as admin of the new workspace so it shows up
+        # immediately in their workspace list (get_queryset filters by membership).
+        WorkspaceMembership.objects.get_or_create(
+            user=self.request.user, workspace=workspace,
+            defaults={"role": "admin"},
+        )
 
     @action(methods=["post"], detail=True, url_path="activate")
     def activate(self, request, pk=None):

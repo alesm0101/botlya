@@ -130,9 +130,12 @@ class WorkspaceActivateTests(WorkspaceAPITestBase):
 class WorkspaceCreateTests(WorkspaceAPITestBase):
     """Workspace creation is gated by IsTenantOwner, not by workspace admin."""
 
-    def test_tenant_owner_can_create_workspace(self):
+    def _make_owner(self):
         self.user_a.is_tenant_owner = True
         self.user_a.save(update_fields=["is_tenant_owner"])
+
+    def test_tenant_owner_can_create_workspace(self):
+        self._make_owner()
         self.login(self.user_a)
         res = self.client.post(
             "/api/workspaces/",
@@ -140,6 +143,13 @@ class WorkspaceCreateTests(WorkspaceAPITestBase):
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        # The creator is auto-added as admin so the workspace shows up in their list
+        new_id = res.json()["id"]
+        self.assertTrue(
+            WorkspaceMembership.objects.filter(
+                user=self.user_a, workspace_id=new_id, role="admin",
+            ).exists(),
+        )
 
     def test_workspace_admin_without_owner_flag_cannot_create(self):
         # user_a is admin of workspace_a1 but is_tenant_owner=False
@@ -150,6 +160,49 @@ class WorkspaceCreateTests(WorkspaceAPITestBase):
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_anonymous_cannot_create(self):
+        res = self.client.post(
+            "/api/workspaces/", {"name": "Third"}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_create_auto_assigns_tenant_from_request(self):
+        # Body-supplied tenant must be ignored; server uses request.tenant.
+        self._make_owner()
+        self.login(self.user_a)
+        res = self.client.post(
+            "/api/workspaces/",
+            {"name": "Third", "tenant": str(self.tenant_b.id)},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        new_id = res.json()["id"]
+        new_workspace = Workspace.objects.get(id=new_id)
+        self.assertEqual(new_workspace.tenant_id, self.tenant_a.id)
+
+    def test_create_no_subscription_succeeds(self):
+        # Without a Subscription, check_workspace_limit no-ops → no plan ceiling.
+        self._make_owner()
+        self.login(self.user_a)
+        res = self.client.post(
+            "/api/workspaces/", {"name": "Third"}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+
+    def test_create_blocked_when_plan_limit_hit(self):
+        from billing.models import Plan, Subscription
+
+        self._make_owner()
+        plan = Plan.objects.create(name="Tiny", max_workspaces=2)
+        Subscription.objects.create(tenant=self.tenant_a, plan=plan, status="active")
+        # tenant_a already has 2 workspaces (a1 + a2) → at limit
+        self.login(self.user_a)
+        res = self.client.post(
+            "/api/workspaces/", {"name": "Third"}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertIn("limit", res.json()["detail"].lower())
 
 
 class MeIncludesWorkspaceTests(WorkspaceAPITestBase):

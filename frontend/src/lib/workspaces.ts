@@ -22,6 +22,13 @@ export async function listWorkspaces(): Promise<Workspace[]> {
   return apiFetch<Workspace[]>('/workspaces/')
 }
 
+export async function createWorkspace(data: { name: string }): Promise<Workspace> {
+  return apiFetch<Workspace>('/workspaces/', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+}
+
 export async function activateWorkspace(id: string): Promise<ActivateWorkspaceResponse> {
   return apiFetch<ActivateWorkspaceResponse>(`/workspaces/${id}/activate/`, { method: 'POST' })
 }

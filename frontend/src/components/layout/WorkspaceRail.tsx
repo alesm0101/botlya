@@ -6,6 +6,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { useUrlModal } from '@/hooks/useUrlModal'
 import { useWorkspaceStore, type Workspace } from '@/stores/workspace'
 import { cn } from '@/lib/utils'
 
@@ -79,6 +80,7 @@ export function WorkspaceRail() {
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const activeId = useWorkspaceStore((s) => s.activeId)
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
+  const createModal = useUrlModal('create-workspace')
 
   return (
     <div className="flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
@@ -113,6 +115,7 @@ export function WorkspaceRail() {
         })}
         <RailButton
           label={t('nav.addWorkspace')}
+          onClick={() => createModal.openModal()}
           className="border-2 border-dashed border-white/30 hover:border-white/50"
         >
           <Plus className="h-[18px] w-[18px] text-white/50" />

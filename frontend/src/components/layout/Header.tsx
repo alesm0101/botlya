@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Bell, Check, ChevronsUpDown, LogOut, Plus, Settings, User as UserIcon } from 'lucide-react'
+import { useUrlModal } from '@/hooks/useUrlModal'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore, type Workspace } from '@/stores/workspace'
 import { Breadcrumb } from './Breadcrumb'
@@ -55,6 +57,8 @@ function MobileWorkspaceSwitcher() {
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
   const active = useActiveWorkspace()
+  const createModal = useUrlModal('create-workspace')
+  const [open, setOpen] = useState(false)
 
   const handleSwitch = async (ws: { id: string; name: string }) => {
     try {
@@ -78,7 +82,7 @@ function MobileWorkspaceSwitcher() {
   }
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
           <button className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm border border-border transition-colors hover:bg-accent lg:hidden">
@@ -118,7 +122,13 @@ function MobileWorkspaceSwitcher() {
           ))}
         </div>
         <div className="mt-1 border-t border-border pt-1">
-          <button className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-sm text-indigo-500 hover:bg-indigo-50">
+          <button
+            onClick={() => {
+              setOpen(false)
+              createModal.openModal()
+            }}
+            className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-sm text-indigo-500 hover:bg-indigo-50"
+          >
             <Plus className="h-4 w-4" />
             {t('nav.addWorkspace')}
           </button>

@@ -4,6 +4,7 @@ import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { MobileBottomNav } from './MobileBottomNav'
 import { MobileFullscreenMenu } from './MobileFullscreenMenu'
+import { CreateWorkspaceDialog } from '@/components/workspace/CreateWorkspaceDialog'
 
 export function DashboardLayout() {
   return (
@@ -25,6 +26,9 @@ export function DashboardLayout() {
       {/* Mobile navigation */}
       <MobileBottomNav />
       <MobileFullscreenMenu />
+
+      {/* URL-driven modals (?modal=create-workspace) */}
+      <CreateWorkspaceDialog />
     </div>
   )
 }
