@@ -1,0 +1,192 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Activity, Pencil, Plus, RotateCcw, Trash2, Trash, Languages } from 'lucide-react'
+import {
+  Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,
+} from '@/components/ui/sheet'
+import { Skeleton } from '@/components/ui/skeleton'
+import { listAuditLog, type AuditAction, type AuditLogEntry } from '@/lib/audit'
+import { cn } from '@/lib/utils'
+
+interface Props {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  modelName: string
+  objectId: string | null
+  /** Optional title shown above the timeline (e.g. the entity's name). */
+  title?: string
+}
+
+const ACTION_ICON: Record<AuditAction, React.ComponentType<{ className?: string }>> = {
+  create: Plus,
+  update: Pencil,
+  delete: Trash,
+  restore: RotateCcw,
+  permanent_delete: Trash2,
+  translate: Languages,
+}
+
+const ACTION_TONE: Record<AuditAction, string> = {
+  create: 'text-emerald-600 bg-emerald-500/10',
+  update: 'text-indigo-600 bg-indigo-500/10',
+  delete: 'text-amber-600 bg-amber-500/10',
+  restore: 'text-emerald-600 bg-emerald-500/10',
+  permanent_delete: 'text-red-600 bg-red-500/10',
+  translate: 'text-sky-600 bg-sky-500/10',
+}
+
+function formatRelative(iso: string, t: ReturnType<typeof useTranslation>['t']): string {
+  const ms = Date.now() - new Date(iso).getTime()
+  const min = Math.floor(ms / 60000)
+  if (min < 1) return t('audit.justNow', { defaultValue: 'just now' })
+  if (min < 60) return t('audit.minutesAgo', { count: min, defaultValue: '{{count}}m ago' })
+  const hours = Math.floor(min / 60)
+  if (hours < 24) return t('audit.hoursAgo', { count: hours, defaultValue: '{{count}}h ago' })
+  const days = Math.floor(hours / 24)
+  return t('audit.daysAgo', { count: days, defaultValue: '{{count}}d ago' })
+}
+
+function formatAbsolute(iso: string, locale: string): string {
+  return new Date(iso).toLocaleString(locale, {
+    year: 'numeric', month: 'short', day: '2-digit',
+    hour: '2-digit', minute: '2-digit',
+  })
+}
+
+export function AuditLogSheet({ open, onOpenChange, modelName, objectId, title }: Props) {
+  const { t, i18n } = useTranslation()
+  const [entries, setEntries] = useState<AuditLogEntry[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open || !objectId) return
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    listAuditLog({ modelName, objectId })
+      .then((res) => {
+        if (cancelled) return
+        setEntries(res.results)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setError(t('audit.loadError', { defaultValue: 'Could not load activity' }))
+      })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [open, modelName, objectId, t])
+
+  const grouped = useMemo(() => {
+    const byDay = new Map<string, AuditLogEntry[]>()
+    for (const e of entries) {
+      const day = new Date(e.timestamp).toISOString().slice(0, 10)
+      const list = byDay.get(day) ?? []
+      list.push(e)
+      byDay.set(day, list)
+    }
+    return Array.from(byDay.entries())
+  }, [entries])
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="w-full p-0 sm:!w-[33vw] sm:!max-w-none"
+      >
+        <SheetHeader className="border-b border-border p-4">
+          <SheetTitle className="flex items-center gap-2">
+            <Activity className="h-4 w-4 text-muted-foreground" />
+            {t('audit.activityTitle', { defaultValue: 'Activity' })}
+          </SheetTitle>
+          {title && (
+            <SheetDescription className="truncate">{title}</SheetDescription>
+          )}
+        </SheetHeader>
+
+        <div className="overflow-y-auto p-4" style={{ maxHeight: 'calc(100vh - 80px)' }}>
+          {loading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-16" />
+              <Skeleton className="h-16" />
+              <Skeleton className="h-16" />
+            </div>
+          ) : error ? (
+            <p className="text-sm text-destructive">{error}</p>
+          ) : entries.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {t('audit.empty', { defaultValue: 'No activity recorded yet.' })}
+            </p>
+          ) : (
+            <div className="space-y-6">
+              {grouped.map(([day, dayEntries]) => (
+                <div key={day} className="space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {new Date(day).toLocaleDateString(i18n.language, {
+                      year: 'numeric', month: 'long', day: '2-digit',
+                    })}
+                  </p>
+                  <ul className="space-y-3">
+                    {dayEntries.map((e) => {
+                      const Icon = ACTION_ICON[e.action]
+                      return (
+                        <li key={e.id} className="flex gap-3">
+                          <div
+                            className={cn(
+                              'flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
+                              ACTION_TONE[e.action],
+                            )}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm">
+                              <span className="font-medium text-foreground">
+                                {e.user?.username ?? t('audit.systemUser', { defaultValue: 'System' })}
+                              </span>{' '}
+                              <span className="text-muted-foreground">
+                                {t(`audit.action.${e.action}`, { defaultValue: e.action })}
+                              </span>
+                            </p>
+                            <p
+                              className="text-xs text-muted-foreground"
+                              title={formatAbsolute(e.timestamp, i18n.language)}
+                            >
+                              {formatRelative(e.timestamp, t)}
+                            </p>
+                            {Array.isArray(e.metadata.changed_fields) && e.metadata.changed_fields.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {(e.metadata.changed_fields as string[]).map((f) => (
+                                  <span
+                                    key={f}
+                                    className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground"
+                                  >
+                                    {f}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {e.action === 'translate' && (
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                {t('audit.translateMeta', {
+                                  source: String(e.metadata.source_locale ?? ''),
+                                  target: String(e.metadata.target_locale ?? ''),
+                                  via: String(e.metadata.via ?? ''),
+                                  defaultValue: '{{source}} → {{target}} ({{via}})',
+                                })}
+                              </p>
+                            )}
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}

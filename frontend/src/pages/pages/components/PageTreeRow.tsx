@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import {
+  Activity,
   ArrowDown,
   ArrowUp,
   ChevronDown,
@@ -37,11 +38,24 @@ interface Props {
   onMoveDown: (page: Page) => void
   onDelete: (page: Page) => void
   onAddChild: (page: Page) => void
+  onShowActivity: (page: Page) => void
   canEdit: boolean
   canDelete: boolean
+  canViewActivity: boolean
   isFirstSibling: boolean
   isLastSibling: boolean
   isSaving: (id: string) => boolean
+}
+
+function formatRelative(iso: string, t: ReturnType<typeof useTranslation>['t']): string {
+  const ms = Date.now() - new Date(iso).getTime()
+  const min = Math.floor(ms / 60000)
+  if (min < 1) return t('audit.justNow', { defaultValue: 'just now' })
+  if (min < 60) return t('audit.minutesAgo', { count: min, defaultValue: '{{count}}m ago' })
+  const hours = Math.floor(min / 60)
+  if (hours < 24) return t('audit.hoursAgo', { count: hours, defaultValue: '{{count}}h ago' })
+  const days = Math.floor(hours / 24)
+  return t('audit.daysAgo', { count: days, defaultValue: '{{count}}d ago' })
 }
 
 export function PageTreeRow({
@@ -55,8 +69,10 @@ export function PageTreeRow({
   onMoveDown,
   onDelete,
   onAddChild,
+  onShowActivity,
   canEdit,
   canDelete,
+  canViewActivity,
   isFirstSibling,
   isLastSibling,
   isSaving,
@@ -136,6 +152,12 @@ export function PageTreeRow({
           <p className="truncate text-sm font-medium">
             {title}
           </p>
+          <p className="text-xs text-muted-foreground">
+            {t('audit.updatedAt', {
+              when: formatRelative(page.updated_at, t),
+              defaultValue: 'Updated {{when}}',
+            })}
+          </p>
           {/* Pills sit below the title. Offset by -ml-2 to compensate for the
               Badge's inner px-2, so pill text aligns with the title text. */}
           <div className="-ml-2 flex flex-wrap items-center gap-1">
@@ -188,6 +210,14 @@ export function PageTreeRow({
             }
           />
           <DropdownMenuContent align="end" sideOffset={6} className="w-44">
+            {canViewActivity && (
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => onShowActivity(page)}>
+                  <Activity />
+                  {t('audit.viewActivity', { defaultValue: 'View activity' })}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            )}
             {canEdit && (
               <DropdownMenuGroup>
                 <DropdownMenuItem onClick={() => navigate(`/pages/${page.id}?edit=1`)}>
@@ -245,8 +275,10 @@ export function PageTreeRow({
               onMoveDown={onMoveDown}
               onDelete={onDelete}
               onAddChild={onAddChild}
+              onShowActivity={onShowActivity}
               canEdit={canEdit}
               canDelete={canDelete}
+              canViewActivity={canViewActivity}
               isFirstSibling={idx === 0}
               isLastSibling={idx === children.length - 1}
               isSaving={isSaving}

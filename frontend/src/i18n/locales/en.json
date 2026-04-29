@@ -1,4 +1,28 @@
 {
+  "audit": {
+    "activityTitle": "Activity",
+    "viewActivity": "View activity",
+    "updatedAt": "Updated {{when}}",
+    "justNow": "just now",
+    "minutesAgo_one": "{{count}}m ago",
+    "minutesAgo_other": "{{count}}m ago",
+    "hoursAgo_one": "{{count}}h ago",
+    "hoursAgo_other": "{{count}}h ago",
+    "daysAgo_one": "{{count}}d ago",
+    "daysAgo_other": "{{count}}d ago",
+    "loadError": "Could not load activity",
+    "empty": "No activity recorded yet.",
+    "systemUser": "System",
+    "translateMeta": "{{source}} → {{target}} ({{via}})",
+    "action": {
+      "create": "created this",
+      "update": "edited this",
+      "delete": "moved to trash",
+      "restore": "restored this",
+      "permanent_delete": "permanently deleted this",
+      "translate": "translated this"
+    }
+  },
   "common": {
     "appName": "Botlya",
     "loading": "Loading...",
