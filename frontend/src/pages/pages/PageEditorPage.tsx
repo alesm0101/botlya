@@ -290,6 +290,8 @@ export function PageEditorPage() {
         modelName="Page"
         objectId={activityModal.modalId}
         title={currentTr?.title || page.id}
+        createdAt={page.created_at}
+        updatedAt={page.updated_at}
       />
 
     </div>

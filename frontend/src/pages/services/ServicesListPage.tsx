@@ -661,6 +661,8 @@ export function ServicesListPage() {
           const s = services.find((svc) => svc.id === activityModal.modalId)
           return s ? serviceName(s, defaultLocale) : undefined
         })()}
+        createdAt={services.find((s) => s.id === activityModal.modalId)?.created_at}
+        updatedAt={services.find((s) => s.id === activityModal.modalId)?.updated_at}
       />
     </div>
   )

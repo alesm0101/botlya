@@ -15,6 +15,10 @@ interface Props {
   objectId: string | null
   /** Optional title shown above the timeline (e.g. the entity's name). */
   title?: string
+  /** When provided, shown at the top of the sheet so the user always sees
+   *  the entity's basic metadata even if no audit entries exist yet. */
+  createdAt?: string
+  updatedAt?: string
 }
 
 const ACTION_ICON: Record<AuditAction, React.ComponentType<{ className?: string }>> = {
@@ -53,7 +57,9 @@ function formatAbsolute(iso: string, locale: string): string {
   })
 }
 
-export function AuditLogSheet({ open, onOpenChange, modelName, objectId, title }: Props) {
+export function AuditLogSheet({
+  open, onOpenChange, modelName, objectId, title, createdAt, updatedAt,
+}: Props) {
   const { t, i18n } = useTranslation()
   const [entries, setEntries] = useState<AuditLogEntry[]>([])
   const [loading, setLoading] = useState(false)
@@ -104,7 +110,32 @@ export function AuditLogSheet({ open, onOpenChange, modelName, objectId, title }
           )}
         </SheetHeader>
 
-        <div className="overflow-y-auto p-4" style={{ maxHeight: 'calc(100vh - 80px)' }}>
+        <div className="overflow-y-auto" style={{ maxHeight: 'calc(100vh - 80px)' }}>
+          {(createdAt || updatedAt) && (
+            <div className="space-y-1 border-b border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
+              {createdAt && (
+                <p title={formatAbsolute(createdAt, i18n.language)}>
+                  <span className="font-semibold uppercase tracking-wide">
+                    {t('audit.createdAtLabel', { defaultValue: 'Created' })}
+                  </span>{' '}
+                  {formatAbsolute(createdAt, i18n.language)}
+                  {' · '}
+                  {formatRelative(createdAt, t)}
+                </p>
+              )}
+              {updatedAt && updatedAt !== createdAt && (
+                <p title={formatAbsolute(updatedAt, i18n.language)}>
+                  <span className="font-semibold uppercase tracking-wide">
+                    {t('audit.updatedAtLabel', { defaultValue: 'Last updated' })}
+                  </span>{' '}
+                  {formatAbsolute(updatedAt, i18n.language)}
+                  {' · '}
+                  {formatRelative(updatedAt, t)}
+                </p>
+              )}
+            </div>
+          )}
+          <div className="p-4">
           {loading ? (
             <div className="space-y-3">
               <Skeleton className="h-16" />
@@ -115,7 +146,9 @@ export function AuditLogSheet({ open, onOpenChange, modelName, objectId, title }
             <p className="text-sm text-destructive">{error}</p>
           ) : entries.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {t('audit.empty', { defaultValue: 'No activity recorded yet.' })}
+              {t('audit.emptyHistorical', {
+                defaultValue: 'No detailed activity recorded yet. Activity tracking captures actions performed from now on.',
+              })}
             </p>
           ) : (
             <div className="space-y-6">
@@ -185,6 +218,7 @@ export function AuditLogSheet({ open, onOpenChange, modelName, objectId, title }
               ))}
             </div>
           )}
+          </div>
         </div>
       </SheetContent>
     </Sheet>

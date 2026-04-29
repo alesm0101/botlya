@@ -482,6 +482,8 @@ export function PagesTreeSidebar() {
           const p = pages.find((page) => page.id === activityModal.modalId)
           return p ? displayTitle(p, defaultLocale) : undefined
         })()}
+        createdAt={pages.find((p) => p.id === activityModal.modalId)?.created_at}
+        updatedAt={pages.find((p) => p.id === activityModal.modalId)?.updated_at}
       />
     </div>
   )

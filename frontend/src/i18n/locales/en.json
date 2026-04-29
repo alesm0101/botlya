@@ -12,6 +12,9 @@
     "daysAgo_other": "{{count}}d ago",
     "loadError": "Could not load activity",
     "empty": "No activity recorded yet.",
+    "emptyHistorical": "No detailed activity recorded yet. Activity tracking captures actions performed from now on.",
+    "createdAtLabel": "Created",
+    "updatedAtLabel": "Last updated",
     "systemUser": "System",
     "translateMeta": "{{source}} → {{target}} ({{via}})",
     "action": {

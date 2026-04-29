@@ -12,6 +12,9 @@
     "daysAgo_other": "hace {{count}}d",
     "loadError": "No se pudo cargar la actividad",
     "empty": "Todavía no hay actividad registrada.",
+    "emptyHistorical": "No hay actividad detallada todavía. El registro captura acciones realizadas a partir de ahora.",
+    "createdAtLabel": "Creado",
+    "updatedAtLabel": "Última edición",
     "systemUser": "Sistema",
     "translateMeta": "{{source}} → {{target}} ({{via}})",
     "action": {
