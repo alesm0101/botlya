@@ -268,6 +268,7 @@ function TranslationPreview({
   const { t } = useTranslation()
   const [confirmUnpublishOpen, setConfirmUnpublishOpen] = useState(false)
   const isPublished = translation.translation_status === 'published'
+  const isStale = translation.translation_status === 'stale'
   const emptyLabel = t('common.empty', { defaultValue: '(empty)' })
   const row = (label: string, value: string, opts?: { multiline?: boolean; colSpan?: 1 | 2 }) => (
     <div className={cn('space-y-1', opts?.colSpan === 2 && 'sm:col-span-2')}>
@@ -322,6 +323,22 @@ function TranslationPreview({
           </Button>
         </div>
       </div>
+      {isStale && (
+        <Alert className="border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+          <AlertTitle>{t('pages.staleBannerTitle', { defaultValue: 'Out of date' })}</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-amber-700/90 dark:text-amber-300/90">
+            <span>
+              {t('pages.staleBannerDescription', {
+                defaultValue:
+                  'The source translation has changed since this one was published. Review the content and mark it as up to date.',
+              })}
+            </span>
+            <Button size="sm" variant="outline" onClick={() => void onToggleStatus('published')}>
+              {t('pages.markUpToDate', { defaultValue: 'Mark as up to date' })}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
         {row(t('pages.fields.title', { defaultValue: 'Title' }), translation.title)}
         {row(t('pages.fields.subtitle', { defaultValue: 'Subtitle' }), translation.subtitle)}
@@ -411,7 +428,10 @@ function EditTranslationDialog({
 
   const persist = async (values: TranslationValues) => {
     try {
-      const next = await updatePageTranslation(page.id, translation.locale, values)
+      const payload = translation.translation_status === 'stale'
+        ? { ...values, translation_status: 'published' as const }
+        : values
+      const next = await updatePageTranslation(page.id, translation.locale, payload)
       onSaved(next)
       toast.success(t('common.saved', { defaultValue: 'Saved' }))
       onClose()
