@@ -5,7 +5,7 @@ import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
-import { AlertTriangle, Pencil, Plus, RefreshCw } from 'lucide-react'
+import { Activity, AlertTriangle, Pencil, Plus, RefreshCw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,6 +35,18 @@ import { useUrlModal } from '@/hooks/useUrlModal'
 import { usePagesContext } from './pages-context'
 import { BlocksSection } from './components/BlocksSection'
 import { PageDialog } from './components/PageDialog'
+import { AuditLogSheet } from '@/components/AuditLogSheet'
+
+function formatRelative(iso: string, t: (key: string, opts?: Record<string, unknown>) => string): string {
+  const ms = Date.now() - new Date(iso).getTime()
+  const min = Math.floor(ms / 60000)
+  if (min < 1) return t('audit.justNow', { defaultValue: 'just now' })
+  if (min < 60) return t('audit.minutesAgo', { count: min, defaultValue: '{{count}}m ago' })
+  const hours = Math.floor(min / 60)
+  if (hours < 24) return t('audit.hoursAgo', { count: hours, defaultValue: '{{count}}h ago' })
+  const days = Math.floor(hours / 24)
+  return t('audit.daysAgo', { count: days, defaultValue: '{{count}}d ago' })
+}
 
 const translationSchema = z.object({
   title: z.string().min(1).max(255),
@@ -59,6 +71,7 @@ export function PageEditorPage() {
 
   const editTranslationModal = useUrlModal('edit-page-translation')
   const editPageModal = useUrlFlag('edit')
+  const activityModal = useUrlModal('activity')
 
   useEffect(() => {
     if (!id) return
@@ -108,6 +121,23 @@ export function PageEditorPage() {
           </h1>
           <p className="text-sm text-muted-foreground">
             /{currentTr?.slug ?? '—'}
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>
+              {t('audit.updatedAt', {
+                when: formatRelative(page.updated_at, t),
+                defaultValue: 'Updated {{when}}',
+              })}
+            </span>
+            <span aria-hidden>·</span>
+            <button
+              type="button"
+              onClick={() => activityModal.openModal({ modalId: page.id })}
+              className="inline-flex items-center gap-1 text-indigo-500 hover:text-indigo-600 hover:underline"
+            >
+              <Activity className="h-3.5 w-3.5" />
+              {t('audit.viewActivity', { defaultValue: 'View activity' })}
+            </button>
           </p>
         </div>
         <Button onClick={() => editPageModal.openFlag()}>
@@ -252,6 +282,14 @@ export function PageEditorPage() {
           const last = fresh.translations[fresh.translations.length - 1]
           if (last) setActiveLocale(last.locale)
         }}
+      />
+
+      <AuditLogSheet
+        open={activityModal.open}
+        onOpenChange={(o) => !o && activityModal.closeModal()}
+        modelName="Page"
+        objectId={activityModal.modalId}
+        title={currentTr?.title || page.id}
       />
 
     </div>

@@ -351,7 +351,6 @@ export function PagesTreeSidebar() {
                 onShowActivity={(p) => activityModal.openModal({ modalId: p.id })}
                 canEdit={editAllowed}
                 canDelete={deleteAllowed}
-                canViewActivity={editAllowed}
                 isFirstSibling={idx === 0}
                 isLastSibling={idx === tree.length - 1}
                 isSaving={isSaving}
