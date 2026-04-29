@@ -225,6 +225,7 @@
       "confirmPermanentTitle": "Permanently delete this page?",
       "confirmPermanentDescription": "This cannot be undone. The page, its translations, and all its blocks will be removed from the database immediately.",
       "blockedTitle": "Cannot permanently delete this page",
+      "blockedDescription": "This page cannot be permanently deleted yet:",
       "blockedChildren_one": "It has {{count}} live child page that must be moved or deleted first.",
       "blockedChildren_other": "It has {{count}} live child pages that must be moved or deleted first.",
       "blockedLinkedService": "A service still references this page as its landing."
@@ -241,6 +242,9 @@
     },
     "publishTranslation": "Publish",
     "unpublishTranslation": "Unpublish",
+    "markUpToDate": "Mark as up to date",
+    "staleBannerTitle": "Out of date",
+    "staleBannerDescription": "The source translation has changed since this one was published. Review the content and mark it as up to date.",
     "published": "Translation published",
     "unpublished": "Translation unpublished",
     "unpublishTranslationTitle": "Unpublish {{locale}} translation?",
@@ -480,6 +484,7 @@
       "confirmPermanentTitle": "Permanently delete this service?",
       "confirmPermanentDescription": "This cannot be undone. The service, its translations, availabilities and past appointments will be removed from the database immediately.",
       "blockedTitle": "Cannot permanently delete this service",
+      "blockedDescription": "This service cannot be permanently deleted yet:",
       "blockedAppointments_one": "It has {{count}} pending or confirmed future appointment. Cancel it first.",
       "blockedAppointments_other": "It has {{count}} pending or confirmed future appointments. Cancel them first.",
       "blockedLinkedPages_one": "{{count}} live page references this service as its landing.",
@@ -499,8 +504,12 @@
     "backToList": "Back to services",
     "blocksComingSoon": "Block-based landing page editor will be added in a follow-up.",
     "filter": {
-      "allStatuses": "All statuses",
-      "allCategories": "All categories"
+      "button": "Filter",
+      "statusLabel": "Status",
+      "categoryLabel": "Categories",
+      "translationsLabel": "Translations",
+      "staleOnly": "With stale translations",
+      "reset": "Clear filters"
     },
     "stats": {
       "total": "Total",
@@ -564,6 +573,9 @@
     },
     "publishTranslation": "Publish",
     "unpublishTranslation": "Unpublish",
+    "markUpToDate": "Mark as up to date",
+    "staleBannerTitle": "Out of date",
+    "staleBannerDescription": "The source translation has changed since this one was published. Review the content and mark it as up to date.",
     "published": "Translation published",
     "unpublished": "Translation unpublished",
     "unpublishTranslationTitle": "Unpublish {{locale}} translation?",

@@ -150,15 +150,24 @@ export function PageTreeRow({
             {sortedLocales.length === 0 ? (
               <span className="ml-2 text-xs text-muted-foreground">—</span>
             ) : (
-              sortedLocales.map((loc) => (
-                <Badge
-                  key={loc}
-                  variant={loc === defaultLocale ? 'secondary' : 'outline'}
-                  className="uppercase"
-                >
-                  {loc}
-                </Badge>
-              ))
+              sortedLocales.map((loc) => {
+                const trStatus = page.translations.find((tr) => tr.locale === loc)?.translation_status
+                return (
+                  <Badge
+                    key={loc}
+                    variant={loc === defaultLocale ? 'secondary' : 'outline'}
+                    className="uppercase"
+                    title={trStatus === 'stale'
+                      ? t('pages.translationStatus.stale', { defaultValue: 'Stale (source has changed)' })
+                      : undefined}
+                  >
+                    {loc}
+                    {trStatus === 'stale' && (
+                      <span aria-hidden className="ml-1 text-xs text-amber-500">⚠</span>
+                    )}
+                  </Badge>
+                )
+              })
             )}
           </div>
         </button>

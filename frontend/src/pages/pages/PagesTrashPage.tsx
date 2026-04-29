@@ -245,25 +245,28 @@ export function PagesTrashPage() {
             <AlertDialogTitle>
               {t('pages.trash.blockedTitle', { defaultValue: 'Cannot permanently delete this page' })}
             </AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-2 text-sm">
-                {permanentError?.details?.children && (
-                  <p>
-                    {t('pages.trash.blockedChildren', {
-                      count: permanentError.details.children.length,
-                      defaultValue: 'It has {{count}} live child page(s) that must be moved or deleted first.',
-                    })}
-                  </p>
-                )}
-                {permanentError?.details?.linked_service && (
-                  <p>
-                    {t('pages.trash.blockedLinkedService', {
-                      defaultValue: 'A service still references this page as its landing.',
-                    })}
-                  </p>
-                )}
-              </div>
+            <AlertDialogDescription>
+              {t('pages.trash.blockedDescription', {
+                defaultValue: 'This page cannot be permanently deleted yet:',
+              })}
             </AlertDialogDescription>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+              {permanentError?.details?.children && (
+                <li>
+                  {t('pages.trash.blockedChildren', {
+                    count: permanentError.details.children.length,
+                    defaultValue: 'It has {{count}} live child page(s) that must be moved or deleted first.',
+                  })}
+                </li>
+              )}
+              {permanentError?.details?.linked_service && (
+                <li>
+                  {t('pages.trash.blockedLinkedService', {
+                    defaultValue: 'A service still references this page as its landing.',
+                  })}
+                </li>
+              )}
+            </ul>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogAction

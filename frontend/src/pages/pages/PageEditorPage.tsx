@@ -203,13 +203,20 @@ export function PageEditorPage() {
           onClose={editTranslationModal.closeModal}
           page={page}
           translation={currentTr}
-          onSaved={(next) => {
-            const updated = {
+          onSaved={async (next) => {
+            const optimistic = {
               ...page,
               translations: page.translations.map((t2) => (t2.id === next.id ? next : t2)),
             }
-            setPage(updated)
-            upsertPage(updated)
+            setPage(optimistic)
+            upsertPage(optimistic)
+            // Editing the source locale may have flipped published siblings to
+            // stale via backend signal — refetch so the UI reflects it.
+            if (next.locale === defaultLocale) {
+              const fresh = await getPage(page.id)
+              setPage(fresh)
+              upsertPage(fresh)
+            }
           }}
         />
       )}
@@ -261,6 +268,7 @@ function TranslationPreview({
   const { t } = useTranslation()
   const [confirmUnpublishOpen, setConfirmUnpublishOpen] = useState(false)
   const isPublished = translation.translation_status === 'published'
+  const isStale = translation.translation_status === 'stale'
   const emptyLabel = t('common.empty', { defaultValue: '(empty)' })
   const row = (label: string, value: string, opts?: { multiline?: boolean; colSpan?: 1 | 2 }) => (
     <div className={cn('space-y-1', opts?.colSpan === 2 && 'sm:col-span-2')}>
@@ -315,6 +323,22 @@ function TranslationPreview({
           </Button>
         </div>
       </div>
+      {isStale && (
+        <Alert className="border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+          <AlertTitle>{t('pages.staleBannerTitle', { defaultValue: 'Out of date' })}</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-amber-700/90 dark:text-amber-300/90">
+            <span>
+              {t('pages.staleBannerDescription', {
+                defaultValue:
+                  'The source translation has changed since this one was published. Review the content and mark it as up to date.',
+              })}
+            </span>
+            <Button size="sm" variant="outline" onClick={() => void onToggleStatus('published')}>
+              {t('pages.markUpToDate', { defaultValue: 'Mark as up to date' })}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
         {row(t('pages.fields.title', { defaultValue: 'Title' }), translation.title)}
         {row(t('pages.fields.subtitle', { defaultValue: 'Subtitle' }), translation.subtitle)}
@@ -404,7 +428,10 @@ function EditTranslationDialog({
 
   const persist = async (values: TranslationValues) => {
     try {
-      const next = await updatePageTranslation(page.id, translation.locale, values)
+      const payload = translation.translation_status === 'stale'
+        ? { ...values, translation_status: 'published' as const }
+        : values
+      const next = await updatePageTranslation(page.id, translation.locale, payload)
       onSaved(next)
       toast.success(t('common.saved', { defaultValue: 'Saved' }))
       onClose()
@@ -589,21 +616,17 @@ function EditTranslationDialog({
             <DialogTitle>
               {t('pages.slugChangeConfirmTitle', { defaultValue: 'Confirm URL change' })}
             </DialogTitle>
-            <DialogDescription asChild>
-              <div className="space-y-2">
-                <p>
-                  {t('pages.slugChangeConfirmDescription', {
-                    defaultValue:
-                      'The public URL of this page will change. Any shared link, bookmark, or integration using the old URL will stop working.',
-                  })}
-                </p>
-                <p className="font-mono text-xs">
-                  <span className="text-muted-foreground">/{translation.slug}</span>
-                  {' → '}
-                  <span className="text-foreground">/{pendingValues?.slug ?? ''}</span>
-                </p>
-              </div>
+            <DialogDescription>
+              {t('pages.slugChangeConfirmDescription', {
+                defaultValue:
+                  'The public URL of this page will change. Any shared link, bookmark, or integration using the old URL will stop working.',
+              })}
             </DialogDescription>
+            <p className="font-mono text-xs">
+              <span className="text-muted-foreground">/{translation.slug}</span>
+              {' → '}
+              <span className="text-foreground">/{pendingValues?.slug ?? ''}</span>
+            </p>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPendingValues(null)}>

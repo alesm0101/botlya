@@ -1,9 +1,12 @@
+from functools import wraps
+
 from django.db import IntegrityError, transaction
 from django.utils.text import slugify
 from rest_framework import status
 from rest_framework.response import Response
 
 from blog.models import Post, PostTranslation
+from core.translation_signals import disable_stale_signal
 from core.translator import (
     PAGE_BLOCK_TRANSLATABLE,
     TranslationError,
@@ -16,6 +19,15 @@ from products.models import Product, ProductTranslation
 from services.models import Service, ServiceTranslation
 
 MAX_SLUG_RETRIES = 10
+
+
+def _with_stale_disabled(fn):
+    """Suppress stale-signal propagation for the wrapped translate flow."""
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        with disable_stale_signal():
+            return fn(*args, **kwargs)
+    return wrapped
 
 
 class _TranslationFailed(Exception):
@@ -91,6 +103,7 @@ PAGE_TEXT_FIELDS = [
 ]
 
 
+@_with_stale_disabled
 def perform_page_translate(*, request, page):
     """Create a PageTranslation (and PageBlockTranslations) for a target locale.
 
@@ -183,6 +196,7 @@ def perform_page_translate(*, request, page):
     )
 
 
+@_with_stale_disabled
 def perform_page_block_translate(*, request, block):
     """Create a PageBlockTranslation for a single block in a target locale."""
     workspace = block.page.workspace
@@ -235,6 +249,7 @@ def perform_page_block_translate(*, request, block):
 SERVICE_TEXT_FIELDS = ["name", "subtitle", "description", "short_description"]
 
 
+@_with_stale_disabled
 def perform_service_translate(*, request, service):
     workspace = service.workspace
     locale = request.data.get("locale")
@@ -284,6 +299,7 @@ def perform_service_translate(*, request, service):
 PRODUCT_TEXT_FIELDS = ["name", "description"]
 
 
+@_with_stale_disabled
 def perform_product_translate(*, request, product):
     workspace = product.workspace
     locale = request.data.get("locale")
@@ -328,6 +344,7 @@ def perform_product_translate(*, request, product):
 POST_TEXT_FIELDS = ["title", "content", "excerpt"]
 
 
+@_with_stale_disabled
 def perform_post_translate(*, request, post):
     workspace = post.workspace
     locale = request.data.get("locale")
@@ -369,6 +386,7 @@ def perform_post_translate(*, request, post):
 
 # -------------------- Categories (generic) --------------------
 
+@_with_stale_disabled
 def perform_category_translate(*, request, category, translation_model, parent_fk):
     """Generic translator for Category/ServiceCategory/PostCategory. Text: name only."""
     workspace = category.workspace
