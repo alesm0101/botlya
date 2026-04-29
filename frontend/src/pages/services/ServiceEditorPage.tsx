@@ -247,11 +247,17 @@ export function ServiceEditorPage() {
           onClose={editTranslationModal.closeModal}
           service={service}
           translation={currentTr}
-          onSaved={(next) => {
+          onSaved={async (next) => {
             setService((prev) => prev && {
               ...prev,
               translations: prev.translations.map((tr) => (tr.id === next.id ? next : tr)),
             })
+            // Editing the source locale may have flipped published siblings to
+            // stale via backend signal — refetch so the UI reflects it.
+            if (next.locale === defaultLocale && id) {
+              const fresh = await getService(id)
+              setService(fresh)
+            }
           }}
         />
       )}

@@ -203,13 +203,20 @@ export function PageEditorPage() {
           onClose={editTranslationModal.closeModal}
           page={page}
           translation={currentTr}
-          onSaved={(next) => {
-            const updated = {
+          onSaved={async (next) => {
+            const optimistic = {
               ...page,
               translations: page.translations.map((t2) => (t2.id === next.id ? next : t2)),
             }
-            setPage(updated)
-            upsertPage(updated)
+            setPage(optimistic)
+            upsertPage(optimistic)
+            // Editing the source locale may have flipped published siblings to
+            // stale via backend signal — refetch so the UI reflects it.
+            if (next.locale === defaultLocale) {
+              const fresh = await getPage(page.id)
+              setPage(fresh)
+              upsertPage(fresh)
+            }
           }}
         />
       )}
