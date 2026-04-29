@@ -1,9 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Activity, Pencil, Plus, RotateCcw, Trash2, Trash, Languages } from 'lucide-react'
+import {
+  Activity, Filter, Languages, Pencil, Plus, RotateCcw, Trash, Trash2,
+} from 'lucide-react'
 import {
   Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
+  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { listAuditLog, type AuditAction, type AuditLogEntry } from '@/lib/audit'
 import { cn } from '@/lib/utils'
@@ -42,6 +50,27 @@ const ACTION_TONE: Record<AuditAction, string> = {
   translate: 'text-sky-600 bg-sky-500/10',
 }
 
+const ALL_ACTIONS: AuditAction[] = [
+  'create', 'update', 'delete', 'restore', 'permanent_delete', 'translate',
+]
+
+const PARENT_MODEL_DESCENDANTS: Record<string, string[]> = {
+  Page: ['Page', 'PageTranslation', 'PageBlock', 'PageBlockTranslation'],
+  Service: ['Service', 'ServiceTranslation'],
+  Post: ['Post', 'PostTranslation'],
+}
+
+type TimePreset = 'all' | '1d' | '7d' | '30d'
+const TIME_PRESETS: TimePreset[] = ['all', '1d', '7d', '30d']
+
+function sinceFor(preset: TimePreset): string | undefined {
+  if (preset === 'all') return undefined
+  const ms = preset === '1d' ? 86_400_000
+    : preset === '7d' ? 7 * 86_400_000
+    : 30 * 86_400_000
+  return new Date(Date.now() - ms).toISOString()
+}
+
 function formatRelative(iso: string, t: ReturnType<typeof useTranslation>['t']): string {
   const ms = Date.now() - new Date(iso).getTime()
   const min = Math.floor(ms / 60000)
@@ -68,12 +97,39 @@ export function AuditLogSheet({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const [timePreset, setTimePreset] = useState<TimePreset>('all')
+  const [actionFilter, setActionFilter] = useState<Set<AuditAction>>(new Set())
+  const [modelFilter, setModelFilter] = useState<Set<string>>(new Set())
+  const [userFilter, setUserFilter] = useState<number | null>(null)
+
+  const availableModels = PARENT_MODEL_DESCENDANTS[modelName] ?? [modelName]
+
+  const isFiltering =
+    timePreset !== 'all' ||
+    actionFilter.size > 0 ||
+    modelFilter.size > 0 ||
+    userFilter !== null
+
+  // Reset filters whenever a different entity is opened.
+  useEffect(() => {
+    setTimePreset('all')
+    setActionFilter(new Set())
+    setModelFilter(new Set())
+    setUserFilter(null)
+  }, [objectId])
+
   useEffect(() => {
     if (!open || !objectId) return
     let cancelled = false
     setLoading(true)
     setError(null)
-    listAuditLog({ relatedTo: `${modelName}:${objectId}` })
+    listAuditLog({
+      relatedTo: `${modelName}:${objectId}`,
+      action: actionFilter.size > 0 ? Array.from(actionFilter) : undefined,
+      modelName: modelFilter.size > 0 ? Array.from(modelFilter) : undefined,
+      user: userFilter ?? undefined,
+      since: sinceFor(timePreset),
+    })
       .then((res) => {
         if (cancelled) return
         setEntries(res.results)
@@ -84,7 +140,7 @@ export function AuditLogSheet({
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [open, modelName, objectId, t])
+  }, [open, modelName, objectId, t, timePreset, actionFilter, modelFilter, userFilter])
 
   const grouped = useMemo(() => {
     const byDay = new Map<string, AuditLogEntry[]>()
@@ -97,6 +153,32 @@ export function AuditLogSheet({
     return Array.from(byDay.entries())
   }, [entries])
 
+  const usersInResults = useMemo(() => {
+    const map = new Map<number, string>()
+    for (const e of entries) {
+      if (e.user && !map.has(e.user.id)) {
+        map.set(e.user.id, e.user.username ?? `#${e.user.id}`)
+      }
+    }
+    return Array.from(map.entries())
+  }, [entries])
+
+  const toggleSet = <T,>(setter: (fn: (prev: Set<T>) => Set<T>) => void, value: T) => {
+    setter((prev) => {
+      const next = new Set(prev)
+      if (next.has(value)) next.delete(value)
+      else next.add(value)
+      return next
+    })
+  }
+
+  const resetFilters = () => {
+    setTimePreset('all')
+    setActionFilter(new Set())
+    setModelFilter(new Set())
+    setUserFilter(null)
+  }
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -105,10 +187,138 @@ export function AuditLogSheet({
         className="w-full p-0 sm:!w-[33vw] sm:!max-w-none"
       >
         <SheetHeader className="border-b border-border p-4">
-          <SheetTitle className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-muted-foreground" />
-            {t('audit.activityTitle', { defaultValue: 'Activity' })}
-          </SheetTitle>
+          <div className="flex items-center justify-between gap-2">
+            <SheetTitle className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-muted-foreground" />
+              {t('audit.activityTitle', { defaultValue: 'Activity' })}
+            </SheetTitle>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    className="relative shrink-0"
+                    aria-label={t('audit.filter.button', { defaultValue: 'Filter activity' })}
+                  >
+                    <Filter className="h-4 w-4" />
+                    {isFiltering && (
+                      <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                    )}
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end" sideOffset={6} className="w-64">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>
+                    {t('audit.filter.timeLabel', { defaultValue: 'Time period' })}
+                  </DropdownMenuLabel>
+                  {TIME_PRESETS.map((p) => (
+                    <DropdownMenuItem
+                      key={p}
+                      closeOnClick={false}
+                      onClick={() => setTimePreset(p)}
+                      className="flex items-center justify-between gap-3"
+                    >
+                      <span>
+                        {t(`audit.filter.time.${p}`, { defaultValue: p })}
+                      </span>
+                      {timePreset === p && (
+                        <span className="text-xs text-indigo-500">●</span>
+                      )}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>
+                    {t('audit.filter.actionLabel', { defaultValue: 'Action' })}
+                  </DropdownMenuLabel>
+                  {ALL_ACTIONS.map((a) => (
+                    <DropdownMenuItem
+                      key={a}
+                      closeOnClick={false}
+                      onClick={() => toggleSet(setActionFilter, a)}
+                      className="flex items-center justify-between gap-3"
+                    >
+                      <span>{t(`audit.action.${a}`, { defaultValue: a })}</span>
+                      <Switch checked={actionFilter.has(a)} className="pointer-events-none" />
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+
+                {availableModels.length > 1 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>
+                        {t('audit.filter.modelLabel', { defaultValue: 'Type' })}
+                      </DropdownMenuLabel>
+                      {availableModels.map((m) => (
+                        <DropdownMenuItem
+                          key={m}
+                          closeOnClick={false}
+                          onClick={() => toggleSet(setModelFilter, m)}
+                          className="flex items-center justify-between gap-3"
+                        >
+                          <span>{t(`audit.modelName.${m}`, { defaultValue: m })}</span>
+                          <Switch checked={modelFilter.has(m)} className="pointer-events-none" />
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
+                  </>
+                )}
+
+                {usersInResults.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>
+                        {t('audit.filter.userLabel', { defaultValue: 'User' })}
+                      </DropdownMenuLabel>
+                      <DropdownMenuItem
+                        closeOnClick={false}
+                        onClick={() => setUserFilter(null)}
+                        className="flex items-center justify-between gap-3"
+                      >
+                        <span>{t('audit.filter.allUsers', { defaultValue: 'All users' })}</span>
+                        {userFilter === null && (
+                          <span className="text-xs text-indigo-500">●</span>
+                        )}
+                      </DropdownMenuItem>
+                      {usersInResults.map(([id, name]) => (
+                        <DropdownMenuItem
+                          key={id}
+                          closeOnClick={false}
+                          onClick={() => setUserFilter(id)}
+                          className="flex items-center justify-between gap-3"
+                        >
+                          <span className="truncate">{name}</span>
+                          {userFilter === id && (
+                            <span className="text-xs text-indigo-500">●</span>
+                          )}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
+                  </>
+                )}
+
+                {isFiltering && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <button
+                      type="button"
+                      className="w-full rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+                      onClick={resetFilters}
+                    >
+                      {t('audit.filter.reset', { defaultValue: 'Clear filters' })}
+                    </button>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
           {title && (
             <SheetDescription className="truncate">{title}</SheetDescription>
           )}
@@ -150,9 +360,13 @@ export function AuditLogSheet({
             <p className="text-sm text-destructive">{error}</p>
           ) : entries.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {t('audit.emptyHistorical', {
-                defaultValue: 'No detailed activity recorded yet. Activity tracking captures actions performed from now on.',
-              })}
+              {isFiltering
+                ? t('audit.emptyFiltered', {
+                    defaultValue: 'No activity matches the current filters.',
+                  })
+                : t('audit.emptyHistorical', {
+                    defaultValue: 'No detailed activity recorded yet. Activity tracking captures actions performed from now on.',
+                  })}
             </p>
           ) : (
             <div className="space-y-6">

@@ -38,15 +38,15 @@ interface PaginatedResponse<T> {
 }
 
 interface ListAuditLogParams {
-  modelName?: string
+  modelName?: string | string[]
   objectId?: string
   /** Expand to all descendants of the parent entity. Format: "Model:id"
    *  e.g. "Page:abc123" returns Page + PageTranslation + PageBlock +
    *  PageBlockTranslation rows attached to that page. Mutually exclusive
-   *  with modelName/objectId. */
+   *  with objectId. modelName narrows the expansion if both are passed. */
   relatedTo?: string
   user?: number
-  action?: AuditAction
+  action?: AuditAction | AuditAction[]
   since?: string
   until?: string
   page?: number
@@ -56,12 +56,18 @@ export async function listAuditLog(params: ListAuditLogParams = {}): Promise<Pag
   const search = new URLSearchParams()
   if (params.relatedTo) {
     search.set('related_to', params.relatedTo)
-  } else {
-    if (params.modelName) search.set('model_name', params.modelName)
-    if (params.objectId) search.set('object_id', params.objectId)
+  } else if (params.objectId) {
+    search.set('object_id', params.objectId)
+  }
+  if (params.modelName) {
+    const value = Array.isArray(params.modelName) ? params.modelName.join(',') : params.modelName
+    if (value) search.set('model_name', value)
+  }
+  if (params.action) {
+    const value = Array.isArray(params.action) ? params.action.join(',') : params.action
+    if (value) search.set('action', value)
   }
   if (params.user) search.set('user', String(params.user))
-  if (params.action) search.set('action', params.action)
   if (params.since) search.set('since', params.since)
   if (params.until) search.set('until', params.until)
   if (params.page) search.set('page', String(params.page))

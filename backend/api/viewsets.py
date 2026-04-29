@@ -994,15 +994,20 @@ class AuditLogViewSet(ReadOnlyModelViewSet):
         params = self.request.query_params
         if params.get("related_to"):
             qs = self._expand_related_to(qs, params["related_to"])
-        else:
-            if params.get("model_name"):
-                qs = qs.filter(model_name=params["model_name"])
-            if params.get("object_id"):
-                qs = qs.filter(object_id=params["object_id"])
+        elif params.get("object_id"):
+            qs = qs.filter(object_id=params["object_id"])
+        # model_name and action accept comma-separated values; both apply
+        # whether or not related_to was used (narrows the expansion).
+        if params.get("model_name"):
+            names = [v.strip() for v in params["model_name"].split(",") if v.strip()]
+            if names:
+                qs = qs.filter(model_name__in=names)
+        if params.get("action"):
+            actions = [v.strip() for v in params["action"].split(",") if v.strip()]
+            if actions:
+                qs = qs.filter(action__in=actions)
         if params.get("user"):
             qs = qs.filter(user_id=params["user"])
-        if params.get("action"):
-            qs = qs.filter(action=params["action"])
         if params.get("since"):
             qs = qs.filter(timestamp__gte=params["since"])
         if params.get("until"):

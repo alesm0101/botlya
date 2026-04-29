@@ -36,7 +36,23 @@
       "PostTranslation": "Translation",
       "PostCategory": "Category",
       "PostCategoryTranslation": "Category translation"
-    }
+    },
+    "filter": {
+      "button": "Filter activity",
+      "timeLabel": "Time period",
+      "actionLabel": "Action",
+      "modelLabel": "Type",
+      "userLabel": "User",
+      "allUsers": "All users",
+      "reset": "Clear filters",
+      "time": {
+        "all": "All time",
+        "1d": "Last 24 hours",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days"
+      }
+    },
+    "emptyFiltered": "No activity matches the current filters."
   },
   "common": {
     "appName": "Botlya",
