@@ -10,6 +10,7 @@ from rest_framework_nested.routers import NestedDefaultRouter
 from .viewsets import (
     APIKeyViewSet,
     AppointmentViewSet,
+    AuditLogViewSet,
     AvailabilityOverrideViewSet,
     AvailabilityViewSet,
     CategoryTranslationViewSet,
@@ -112,6 +113,10 @@ bookings_nested_router = NestedDefaultRouter(bookings_router, "services", lookup
 bookings_nested_router.register("availabilities", AvailabilityViewSet, basename="service-availability")
 bookings_nested_router.register("overrides", AvailabilityOverrideViewSet, basename="service-override")
 
+# Audit log (admin-only)
+audit_router = DefaultRouter()
+audit_router.register("audit-log", AuditLogViewSet, basename="audit-log")
+
 urlpatterns = [
     # Products
     path("products/", include(products_router.urls)),
@@ -136,6 +141,8 @@ urlpatterns = [
     path("bookings/", include(bookings_nested_router.urls)),
     # Workspaces
     path("workspaces/", include(workspaces_router.urls)),
+    # Audit log
+    path("", include(audit_router.urls)),
     # Public (with locale)
     path(
         "public/<slug:tenant_slug>/<slug:workspace_slug>/<slug:locale>/services/",

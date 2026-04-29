@@ -14,8 +14,11 @@ from bookings.slots import get_available_slots
 from services.models import (
     Service, ServiceCategory, ServiceCategoryTranslation, ServiceTranslation,
 )
+from core.audit import diff_changed_fields, log_action
+from core.models import AuditLog
 from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantOwner, IsTenantViewer
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
+from django.forms.models import model_to_dict
 from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
 from products.models import (
     Category, CategoryTranslation, Product, ProductImage, ProductTranslation,
@@ -29,6 +32,7 @@ from .translate import (
 from .serializers import (
     APIKeySerializer,
     AppointmentSerializer,
+    AuditLogSerializer,
     AvailabilityOverrideSerializer,
     AvailabilitySerializer,
     CategorySerializer,
@@ -71,6 +75,62 @@ class TenantPermissionMixin:
         if self.action in ("destroy", "permanent"):
             return [IsTenantAdmin()]
         return [IsTenantViewer()]
+
+
+class AuditedTranslationViewSetMixin:
+    """Audit hooks for translation viewsets (subclasses of NestedTranslationViewSet).
+
+    NestedTranslationViewSet defines its own perform_create / perform_destroy
+    that don't call super, so the mixin overrides them and chains explicitly.
+    Add this mixin BEFORE NestedTranslationViewSet in the bases list.
+    """
+
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        log_action(user=self.request.user, action="create", instance=serializer.instance)
+
+    def perform_update(self, serializer):
+        _audit_update(self, serializer)
+
+    def perform_destroy(self, instance):
+        # Log before delete: the helper captures str(instance) eagerly so the
+        # audit row stays readable even if the row is hard-deleted afterwards.
+        log_action(user=self.request.user, action="delete", instance=instance)
+        super().perform_destroy(instance)
+
+    @action(methods=["post"], detail=True, url_path="restore")
+    def restore(self, request, *args, **kwargs):
+        response = super().restore(request, *args, **kwargs)
+        if response.status_code == status.HTTP_200_OK:
+            try:
+                parent = self._get_parent()
+            except self.parent_model.DoesNotExist:
+                return response
+            locale = kwargs.get(self.lookup_field) or self.kwargs.get(self.lookup_field)
+            instance = self.model.objects.filter(
+                **{self.parent_fk: parent, "locale": locale},
+            ).first()
+            if instance is not None:
+                log_action(user=request.user, action="restore", instance=instance)
+        return response
+
+
+def _audit_update(viewset, serializer):
+    """Run a perform_update with field-level diff logging.
+
+    Snapshots the tracked fields before save, calls serializer.save(), then
+    writes one AuditLog row with metadata.changed_fields. The list of tracked
+    fields defaults to every concrete model field of the saved instance.
+    """
+    instance = serializer.instance
+    fields = [f.name for f in instance._meta.concrete_fields]
+    before = model_to_dict(instance, fields=fields)
+    serializer.save()
+    changed = diff_changed_fields(before, serializer.instance, fields)
+    log_action(
+        user=viewset.request.user, action="update", instance=serializer.instance,
+        metadata={"changed_fields": changed},
+    )
 
 
 # Workspaces
@@ -324,9 +384,14 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         if workspace is None:
             raise PermissionDenied("You must belong to a workspace to create resources.")
         serializer.save(workspace=workspace)
+        log_action(user=self.request.user, action="create", instance=serializer.instance)
+
+    def perform_update(self, serializer):
+        _audit_update(self, serializer)
 
     def perform_destroy(self, instance):
         instance.soft_delete()
+        log_action(user=self.request.user, action="delete", instance=instance)
 
     @action(methods=["post"], detail=True)
     def restore(self, request, pk=None):
@@ -339,6 +404,7 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         if page is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         page.restore()
+        log_action(user=request.user, action="restore", instance=page)
         return Response(self.get_serializer(page).data)
 
     @action(methods=["get"], detail=False, url_path="trash", permission_classes=[IsTenantViewer])
@@ -388,6 +454,9 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
                 {"error": "has_associations", "details": blockers},
                 status=status.HTTP_409_CONFLICT,
             )
+        # Capture identity for audit before the row is wiped.
+        log_action(user=request.user, action="permanent_delete", instance=page,
+                   workspace=page.workspace)
         page.delete()  # real hard-delete; FK CASCADE removes blocks/translations
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -399,10 +468,21 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         page = Page.objects.filter(workspace=workspace, pk=pk).first()
         if page is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        return perform_page_translate(request=request, page=page)
+        result = perform_page_translate(request=request, page=page)
+        if result.status_code == status.HTTP_201_CREATED:
+            log_action(
+                user=request.user, action="translate", instance=page,
+                metadata={
+                    "target_locale": request.data.get("locale"),
+                    "source_locale": workspace.default_locale,
+                    "via": "skip" if request.data.get("skip_translation") else "deepl",
+                    "blocks_translated": page.blocks.count(),
+                },
+            )
+        return result
 
 
-class PageTranslationViewSet(NestedTranslationViewSet):
+class PageTranslationViewSet(AuditedTranslationViewSetMixin, NestedTranslationViewSet):
     parent_model = Page
     parent_url_kwarg = "page_pk"
     parent_fk = "page"
@@ -447,6 +527,20 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(page=self._get_page())
+        log_action(
+            user=self.request.user, action="create", instance=serializer.instance,
+            workspace=getattr(serializer.instance.page, "workspace", None),
+        )
+
+    def perform_update(self, serializer):
+        _audit_update(self, serializer)
+
+    def perform_destroy(self, instance):
+        log_action(
+            user=self.request.user, action="delete", instance=instance,
+            workspace=getattr(instance.page, "workspace", None),
+        )
+        super().perform_destroy(instance)
 
     @action(methods=["post"], detail=True, url_path="translate")
     def translate(self, request, page_pk=None, pk=None):
@@ -456,7 +550,18 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
         block = PageBlock.objects.filter(page__workspace=workspace, page_id=page_pk, pk=pk).first()
         if block is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        return perform_page_block_translate(request=request, block=block)
+        result = perform_page_block_translate(request=request, block=block)
+        if result.status_code == status.HTTP_201_CREATED:
+            log_action(
+                user=request.user, action="translate", instance=block,
+                workspace=workspace,
+                metadata={
+                    "target_locale": request.data.get("locale"),
+                    "source_locale": workspace.default_locale,
+                    "via": "skip" if request.data.get("skip_translation") else "deepl",
+                },
+            )
+        return result
 
 
 class PageBlockTranslationViewSet(ModelViewSet):
@@ -507,8 +612,19 @@ class PostCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelVie
     queryset = PostCategory.objects.prefetch_related("translations").all()
     serializer_class = PostCategorySerializer
 
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        log_action(user=self.request.user, action="create", instance=serializer.instance)
 
-class PostCategoryTranslationViewSet(NestedTranslationViewSet):
+    def perform_update(self, serializer):
+        _audit_update(self, serializer)
+
+    def perform_destroy(self, instance):
+        log_action(user=self.request.user, action="delete", instance=instance)
+        super().perform_destroy(instance)
+
+
+class PostCategoryTranslationViewSet(AuditedTranslationViewSetMixin, NestedTranslationViewSet):
     parent_model = PostCategory
     parent_url_kwarg = "category_pk"
     parent_fk = "category"
@@ -529,6 +645,14 @@ class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         if workspace is None:
             raise PermissionDenied("You must belong to a workspace to create resources.")
         serializer.save(workspace=workspace, author=self.request.user)
+        log_action(user=self.request.user, action="create", instance=serializer.instance)
+
+    def perform_update(self, serializer):
+        _audit_update(self, serializer)
+
+    def perform_destroy(self, instance):
+        log_action(user=self.request.user, action="delete", instance=instance)
+        super().perform_destroy(instance)
 
     @action(detail=False, methods=["get"])
     def featured(self, request):
@@ -554,10 +678,20 @@ class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         post = Post.objects.filter(workspace=workspace, pk=pk).first()
         if post is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        return perform_post_translate(request=request, post=post)
+        result = perform_post_translate(request=request, post=post)
+        if result.status_code == status.HTTP_201_CREATED:
+            log_action(
+                user=request.user, action="translate", instance=post,
+                metadata={
+                    "target_locale": request.data.get("locale"),
+                    "source_locale": workspace.default_locale,
+                    "via": "skip" if request.data.get("skip_translation") else "deepl",
+                },
+            )
+        return result
 
 
-class PostTranslationViewSet(NestedTranslationViewSet):
+class PostTranslationViewSet(AuditedTranslationViewSetMixin, NestedTranslationViewSet):
     parent_model = Post
     parent_url_kwarg = "post_pk"
     parent_fk = "post"
@@ -633,8 +767,16 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
     queryset = Service.objects.prefetch_related("translations").all()
     serializer_class = ServiceSerializer
 
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        log_action(user=self.request.user, action="create", instance=serializer.instance)
+
+    def perform_update(self, serializer):
+        _audit_update(self, serializer)
+
     def perform_destroy(self, instance):
         instance.soft_delete()
+        log_action(user=self.request.user, action="delete", instance=instance)
 
     @action(detail=True, methods=["get"], permission_classes=[AllowAny])
     def slots(self, request, pk=None):
@@ -661,6 +803,7 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         if service is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         service.restore()
+        log_action(user=request.user, action="restore", instance=service)
         return Response(self.get_serializer(service).data)
 
     @action(methods=["get"], detail=False, url_path="trash", permission_classes=[IsTenantViewer])
@@ -700,6 +843,8 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
                 {"error": "has_associations", "details": blockers},
                 status=status.HTTP_409_CONFLICT,
             )
+        log_action(user=request.user, action="permanent_delete", instance=service,
+                   workspace=service.workspace)
         service.delete()  # real hard-delete; FK CASCADE removes translations + bookings
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -711,10 +856,20 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         service = Service.objects.filter(workspace=workspace, pk=pk).first()
         if service is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        return perform_service_translate(request=request, service=service)
+        result = perform_service_translate(request=request, service=service)
+        if result.status_code == status.HTTP_201_CREATED:
+            log_action(
+                user=request.user, action="translate", instance=service,
+                metadata={
+                    "target_locale": request.data.get("locale"),
+                    "source_locale": workspace.default_locale,
+                    "via": "skip" if request.data.get("skip_translation") else "deepl",
+                },
+            )
+        return result
 
 
-class ServiceTranslationViewSet(NestedTranslationViewSet):
+class ServiceTranslationViewSet(AuditedTranslationViewSetMixin, NestedTranslationViewSet):
     parent_model = Service
     parent_url_kwarg = "service_pk"
     parent_fk = "service"
@@ -772,6 +927,39 @@ class AppointmentViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelView
     queryset = Appointment.objects.all()
     serializer_class = AppointmentSerializer
     http_method_names = ["get", "patch", "delete", "head", "options"]
+
+
+class AuditLogViewSet(ReadOnlyModelViewSet):
+    """Read-only audit log scoped to the active workspace. Admin only."""
+    serializer_class = AuditLogSerializer
+    permission_classes = [IsTenantAdmin]
+
+    def get_queryset(self):
+        qs = AuditLog.objects.select_related("user", "workspace").all()
+        workspace = getattr(self.request, "workspace", None)
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
+        elif self.request.user and self.request.user.is_staff:
+            workspace_id = self.request.query_params.get("workspace")
+            if workspace_id:
+                qs = qs.filter(workspace_id=workspace_id)
+        else:
+            return AuditLog.objects.none()
+
+        params = self.request.query_params
+        if params.get("model_name"):
+            qs = qs.filter(model_name=params["model_name"])
+        if params.get("object_id"):
+            qs = qs.filter(object_id=params["object_id"])
+        if params.get("user"):
+            qs = qs.filter(user_id=params["user"])
+        if params.get("action"):
+            qs = qs.filter(action=params["action"])
+        if params.get("since"):
+            qs = qs.filter(timestamp__gte=params["since"])
+        if params.get("until"):
+            qs = qs.filter(timestamp__lte=params["until"])
+        return qs
 
 
 class PublicBookingViewSet(ModelViewSet):
