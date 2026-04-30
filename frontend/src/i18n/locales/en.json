@@ -824,7 +824,7 @@
     }
   },
   "settings": {
-    "title": "{{tenant}} configuration",
+    "title": "Configuration",
     "subtitle": "Workspace settings, archived workspaces, and tenant-wide configuration.",
     "tabs": {
       "workspace": "Workspace · {{name}}",

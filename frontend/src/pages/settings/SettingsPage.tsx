@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Archive, AlertTriangle, Check, Globe, Pencil, Plus, Settings, Trash, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Building2, Check, Globe, Pencil, Plus, Settings, Trash, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -198,10 +198,7 @@ export function SettingsPage() {
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">
-            {t('settings.title', {
-              tenant: user?.tenant_name ?? 'Botlya',
-              defaultValue: '{{tenant}} configuration',
-            })}
+            {t('settings.title', { defaultValue: 'Configuration' })}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t('settings.subtitle', {
@@ -220,7 +217,7 @@ export function SettingsPage() {
               })}
             </TabsTrigger>
             <TabsTrigger value="platform">
-              <Archive className="h-4 w-4" />
+              <Building2 className="h-4 w-4" />
               {t('settings.tabs.platform', { defaultValue: 'Platform' })}
             </TabsTrigger>
           </TabsList>

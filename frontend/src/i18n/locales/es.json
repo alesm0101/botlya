@@ -830,7 +830,7 @@
     }
   },
   "settings": {
-    "title": "Configuración de {{tenant}}",
+    "title": "Configuración",
     "subtitle": "Ajustes del workspace, workspaces archivados y configuración a nivel tenant.",
     "tabs": {
       "workspace": "Workspace · {{name}}",
