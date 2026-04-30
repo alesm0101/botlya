@@ -174,7 +174,7 @@ AXES_LOCKOUT_CALLABLE = "api.views_auth.axes_lockout_response"
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 ACCOUNT_EMAIL_VERIFICATION = "none"
-SOCIALACCOUNT_AUTO_SIGNUP = True
+SOCIALACCOUNT_AUTO_SIGNUP = False
 SOCIALACCOUNT_LOGIN_ON_GET = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
@@ -190,8 +190,12 @@ SOCIALACCOUNT_PROVIDERS = {
         "AUTH_PARAMS": {"access_type": "online"},
     },
 }
-LOGIN_REDIRECT_URL = "http://localhost:5173/"
-ACCOUNT_LOGOUT_REDIRECT_URL = "http://localhost:5173/login"
+# Public URL of the SPA. Used by the social-account adapter to bounce
+# unknown-email Google logins back to /login with an error param. Override
+# via env var in non-dev environments.
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
+LOGIN_REDIRECT_URL = f"{FRONTEND_URL}/"
+ACCOUNT_LOGOUT_REDIRECT_URL = f"{FRONTEND_URL}/login"
 
 # Email (console backend for dev — emails print to Django logs)
 

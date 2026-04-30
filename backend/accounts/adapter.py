@@ -1,10 +1,22 @@
+from urllib.parse import urljoin
+
+from allauth.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
+from django.conf import settings
+from django.shortcuts import redirect
 
 
 class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
     """
-    Custom adapter that prevents Google OAuth from overwriting
-    existing user data (username, password) when linking accounts.
+    Custom Allauth adapter.
+
+    - Prevents Google OAuth from overwriting existing user data (username,
+      password) when linking accounts.
+    - Restricts social signup to users that already exist in the system. A
+      visitor logging in via Google with an unknown email is bounced back to
+      the SPA login with `?error=not_invited` instead of being silently
+      auto-provisioned. Pairs with `SOCIALACCOUNT_AUTO_SIGNUP=False` in
+      settings.
     """
 
     def populate_user(self, request, sociallogin, data):
@@ -28,3 +40,42 @@ class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
             pass
 
         return user
+
+    def is_open_for_signup(self, request, sociallogin):
+        """Allow new-User creation only when the email matches an existing
+        User (account-link path) or, in the future, a pending Invite.
+        """
+        # Local import keeps the adapter loadable when accounts.User isn't
+        # ready yet (e.g. during early migrations).
+        from accounts.models import User
+
+        email = (getattr(sociallogin.user, "email", "") or "").lower()
+        if not email:
+            return False
+        if User.objects.filter(email__iexact=email).exists():
+            return True
+        # Future (depends on team-management ticket 86c9dh1wt):
+        # from accounts.models import Invite
+        # if Invite.objects.filter(email__iexact=email, status="pending").exists():
+        #     return True
+        return False
+
+    def pre_social_login(self, request, sociallogin):
+        """If the visitor's Google email isn't registered, redirect them
+        back to the SPA login with `?error=not_invited`. Beats Allauth's
+        default plain-HTML "Signup closed" page.
+        """
+        from accounts.models import User
+
+        email = (getattr(sociallogin.user, "email", "") or "").lower()
+        if not email:
+            return
+        if User.objects.filter(email__iexact=email).exists():
+            return
+        # Future (depends on team-management ticket 86c9dh1wt):
+        # from accounts.models import Invite
+        # if Invite.objects.filter(email__iexact=email, status="pending").exists():
+        #     return
+
+        login_url = urljoin(settings.FRONTEND_URL, "/login?error=not_invited")
+        raise ImmediateHttpResponse(redirect(login_url))

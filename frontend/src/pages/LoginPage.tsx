@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -28,6 +28,10 @@ export function LoginPage() {
   const { user, login, error, loading, clearError, fetchUser, initializing } = useAuthStore()
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(false)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [signupErrorCode, setSignupErrorCode] = useState<string | null>(
+    searchParams.get('error'),
+  )
 
   const schema = z.object({
     email: z.string().email(t('auth.validation.emailInvalid')),
@@ -44,6 +48,17 @@ export function LoginPage() {
   useEffect(() => {
     fetchUser()
   }, [fetchUser])
+
+  useEffect(() => {
+    // Strip the ?error param from the URL after first read so the message
+    // disappears on a subsequent navigation. Local state keeps it for render.
+    if (searchParams.get('error')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('error')
+      setSearchParams(next, { replace: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   if (initializing) return null
   if (user) return <Navigate to="/" replace />
@@ -63,6 +78,26 @@ export function LoginPage() {
     <>
       <h1 className="text-[28px] font-bold text-foreground">{t('auth.login.title')}</h1>
       <p className="mb-6 text-sm text-muted-foreground">{t('auth.login.subtitle')}</p>
+
+      {signupErrorCode === 'not_invited' && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertCircle />
+          <AlertDescription className="flex items-center justify-between gap-2">
+            <span>
+              {t('auth.login.notInvited', {
+                defaultValue: 'This email is not invited. Contact your administrator to request access.',
+              })}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSignupErrorCode(null)}
+              className="shrink-0 text-xs underline hover:no-underline"
+            >
+              {t('common.dismiss', { defaultValue: 'Dismiss' })}
+            </button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {error && (
         <Alert variant="destructive" className="mb-4">
@@ -130,14 +165,14 @@ export function LoginPage() {
             )}
           />
 
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <div className="flex items-center gap-2">
               <Switch id="remember" checked={remember} onCheckedChange={setRemember} />
               <Label htmlFor="remember" className="text-sm font-normal">
                 {t('auth.login.keepLoggedIn')}
               </Label>
             </div>
-            <Link to="/forgot-password" className="text-sm text-primary hover:underline">
+            <Link to="/forgot-password" className="ml-auto text-sm text-primary hover:underline">
               {t('auth.login.forgotPassword')}
             </Link>
           </div>
