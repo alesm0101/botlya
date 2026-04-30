@@ -528,6 +528,15 @@
     "title": "Servicios",
     "subtitle": "Gestioná los servicios de {{workspace}}",
     "trashLink": "Papelera",
+    "moveUp": "Mover arriba",
+    "moveDown": "Mover abajo",
+    "uncategorized": "Sin categoría",
+    "featured": {
+      "mark": "Marcar como destacado",
+      "unmark": "Quitar destacado",
+      "markedToast": "Marcado como destacado",
+      "unmarkedToast": "Destacado quitado"
+    },
     "trash": {
       "title": "Papelera de servicios",
       "subtitle": "Servicios eliminados. Se borran definitivamente después de {{days}} días.",

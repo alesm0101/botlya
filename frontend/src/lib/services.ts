@@ -58,6 +58,8 @@ export interface Service {
   status: ServiceStatus
   auto_confirm: boolean
   hero_image: string
+  is_featured: boolean
+  order: number
   translations: ServiceTranslation[]
   availabilities: Availability[]
   landing_page_id: string | null
@@ -76,6 +78,8 @@ export interface ServiceWritable {
   capacity?: number | null
   status?: ServiceStatus
   auto_confirm?: boolean
+  is_featured?: boolean
+  order?: number
 }
 
 export interface ServiceTranslationWritable {

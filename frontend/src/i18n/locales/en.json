@@ -528,6 +528,15 @@
     "title": "Services",
     "subtitle": "Manage the services of {{workspace}}",
     "trashLink": "Trash",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "uncategorized": "Without category",
+    "featured": {
+      "mark": "Mark as featured",
+      "unmark": "Unmark as featured",
+      "markedToast": "Marked as featured",
+      "unmarkedToast": "Unmarked as featured"
+    },
     "trash": {
       "title": "Services trash",
       "subtitle": "Soft-deleted services. Permanently removed after {{days}} days.",

@@ -97,12 +97,26 @@ class Service(SoftDeleteMixin, WorkspaceMixin, TimeStampedMixin):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
     auto_confirm = models.BooleanField(default=True)
     hero_image = models.ImageField(upload_to="services/", blank=True)
+    is_featured = models.BooleanField(default=False)
+    order = models.PositiveIntegerField(default=0)
 
     objects = SoftDeleteManager()
     all_objects = AllObjectsManager()
 
     class Meta:
-        ordering = ["created_at"]
+        # Group services by their category's manual order (from
+        # ServiceCategory.order), then within each category: featured first,
+        # then per-service manual order, then created_at as stable tie-break.
+        # Services without a category sort after categorized ones (NULL last
+        # in PostgreSQL ASC). Drives both admin list and public catalog
+        # rendering.
+        ordering = [
+            "category__order",
+            "category__created_at",
+            "-is_featured",
+            "order",
+            "created_at",
+        ]
 
     def __str__(self):
         tr = self.translations.first()

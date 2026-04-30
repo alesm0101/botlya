@@ -302,7 +302,7 @@ class ServiceSerializer(serializers.ModelSerializer):
             "id", "workspace", "category",
             "price", "price_max", "price_type",
             "duration_minutes", "buffer_minutes", "capacity", "status",
-            "auto_confirm", "hero_image",
+            "auto_confirm", "hero_image", "is_featured", "order",
             "translations", "availabilities", "landing_page_id",
             "created_at", "updated_at", "deleted_at",
         ]
