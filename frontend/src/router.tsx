@@ -14,7 +14,6 @@ import { ServiceCategoryEditorPage } from '@/pages/services/ServiceCategoryEdito
 import { ServicesTrashPage } from '@/pages/services/ServicesTrashPage'
 import { PagesTrashPage } from '@/pages/pages/PagesTrashPage'
 import { SettingsPage } from '@/pages/settings/SettingsPage'
-import { WorkspacesTrashPage } from '@/pages/settings/WorkspacesTrashPage'
 import { ProfilePage } from '@/pages/settings/ProfilePage'
 import { PagesLayout } from '@/pages/pages/PagesLayout'
 import { PagesEmptyState } from '@/pages/pages/PagesEmptyState'
@@ -54,7 +53,6 @@ export function AppRouter() {
             <Route path="/bookings/appointments" element={<PlaceholderPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/settings/workspaces/trash" element={<WorkspacesTrashPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Route>

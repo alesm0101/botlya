@@ -824,8 +824,13 @@
     }
   },
   "settings": {
-    "title": "Botlya configuration",
-    "subtitle": "Workspace settings, languages, and personal preferences. Tenant-wide and global settings will live here too as they are added.",
+    "title": "{{tenant}} configuration",
+    "subtitle": "Workspace settings, archived workspaces, and tenant-wide configuration.",
+    "tabs": {
+      "workspace": "Workspace · {{name}}",
+      "platform": "Platform",
+      "platformForbidden": "Tenant-level settings will live here. Available to tenant owners only."
+    },
     "save": "Save changes",
     "saving": "Saving...",
     "general": {
@@ -867,7 +872,7 @@
     "danger": {
       "title": "Danger zone",
       "description": "Deleting moves the workspace to trash. You have 30 days to restore it before all its content is permanently removed.",
-      "viewTrash": "View workspaces trash",
+      "viewTrash": "View archived workspaces",
       "deleteAction": "Delete workspace",
       "deletedToast": "Workspace {{name}} moved to trash",
       "deleteError": "Could not delete the workspace",
@@ -876,10 +881,14 @@
       "confirmTypePrompt": "Type \"{{name}}\" to confirm"
     },
     "workspacesTrash": {
-      "title": "Workspaces trash",
-      "subtitle": "Soft-deleted workspaces. Permanently removed after {{days}} days. Permanently deleting also removes all the workspace's content.",
-      "backToSettings": "Back to settings",
-      "loadError": "Could not load workspaces trash",
+      "subtitle": "Manage paused (inactive) and trashed workspaces. Inactive ones can be reactivated anytime; trashed ones are purged permanently after {{days}} days.",
+      "loadError": "Could not load archived workspaces",
+      "inactiveSection": "Inactive (paused)",
+      "inactiveEmpty": "No inactive workspaces.",
+      "deactivatedAt": "Last updated {{date}}",
+      "reactivate": "Reactivate",
+      "reactivated": "Workspace {{name}} reactivated",
+      "trashSection": "Trash",
       "empty": "Trash is empty.",
       "deletedAt": "Deleted {{date}}",
       "purgeImminent": "will be purged on next run",
@@ -890,8 +899,7 @@
       "permanent": "Delete forever",
       "permanentlyDeleted": "Workspace {{name}} permanently deleted",
       "confirmPermanentTitle": "Permanently delete this workspace?",
-      "confirmPermanentDescription": "This cannot be undone. ALL the workspace's content (pages, services, products, posts, memberships, API keys, audit log refs) will be removed from the database immediately.",
-      "forbidden": "Only tenant owners can manage the workspaces trash."
+      "confirmPermanentDescription": "This cannot be undone. ALL the workspace's content (pages, services, products, posts, memberships, API keys, audit log refs) will be removed from the database immediately."
     },
     "preferences": {
       "title": "Preferences",

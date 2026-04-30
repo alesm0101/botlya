@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
-import { AlertTriangle, Check, Globe, Pencil, Plus, Settings, Trash, Trash2, X } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router'
+import { Archive, AlertTriangle, Check, Globe, Pencil, Plus, Settings, Trash, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -15,6 +15,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { WorkspacesArchive } from '@/components/workspace/WorkspacesArchive'
 import {
   Select,
   SelectContent,
@@ -50,6 +52,17 @@ export function SettingsPage() {
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
   const canDeleteWorkspace = isTenantOwner(user)
+
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = searchParams.get('tab') === 'platform' ? 'platform' : 'workspace'
+  const setTab = useCallback((value: string) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (value === 'workspace') next.delete('tab')
+      else next.set('tab', value)
+      return next
+    })
+  }, [setSearchParams])
 
   const [supported, setSupported] = useState<string[]>([])
   const [defaultLocale, setDefaultLocale] = useState('es')
@@ -185,14 +198,34 @@ export function SettingsPage() {
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">
-            {t('settings.title', { defaultValue: 'Botlya configuration' })}
+            {t('settings.title', {
+              tenant: user?.tenant_name ?? 'Botlya',
+              defaultValue: '{{tenant}} configuration',
+            })}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t('settings.subtitle', {
-              defaultValue: 'Workspace settings, languages, and personal preferences. Tenant-wide and global settings will live here too as they are added.',
+              defaultValue: 'Workspace settings, archived workspaces, and tenant-wide configuration.',
             })}
           </p>
         </div>
+
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList variant="line" className="border-b border-border">
+            <TabsTrigger value="workspace">
+              <Settings className="h-4 w-4" />
+              {t('settings.tabs.workspace', {
+                name: workspace.name,
+                defaultValue: 'Workspace · {{name}}',
+              })}
+            </TabsTrigger>
+            <TabsTrigger value="platform">
+              <Archive className="h-4 w-4" />
+              {t('settings.tabs.platform', { defaultValue: 'Platform' })}
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="workspace" className="mt-6 flex flex-col gap-6">
 
         <Card className="gap-6 p-6">
           <div className="flex items-center gap-3">
@@ -357,9 +390,9 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => navigate('/settings/workspaces/trash')}>
+              <Button variant="outline" onClick={() => setTab('platform')}>
                 <Trash className="mr-1 h-4 w-4" />
-                {t('settings.danger.viewTrash', { defaultValue: 'View workspaces trash' })}
+                {t('settings.danger.viewTrash', { defaultValue: 'View archived workspaces' })}
               </Button>
               <Button variant="destructive" onClick={() => { setDeleteConfirmName(''); setDeleteOpen(true) }}>
                 <Trash2 className="mr-1 h-4 w-4" />
@@ -368,6 +401,20 @@ export function SettingsPage() {
             </div>
           </Card>
         )}
+          </TabsContent>
+
+          <TabsContent value="platform" className="mt-6 flex flex-col gap-6">
+            {canDeleteWorkspace ? (
+              <WorkspacesArchive />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {t('settings.tabs.platformForbidden', {
+                  defaultValue: 'Tenant-level settings will live here. Available to tenant owners only.',
+                })}
+              </p>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
 
       <EditWorkspaceDialog

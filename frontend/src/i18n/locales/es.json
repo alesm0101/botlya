@@ -830,8 +830,13 @@
     }
   },
   "settings": {
-    "title": "Configuración de Botlya",
-    "subtitle": "Ajustes del workspace, idiomas y preferencias personales. Acá vamos a sumar también los ajustes a nivel tenant y globales.",
+    "title": "Configuración de {{tenant}}",
+    "subtitle": "Ajustes del workspace, workspaces archivados y configuración a nivel tenant.",
+    "tabs": {
+      "workspace": "Workspace · {{name}}",
+      "platform": "Plataforma",
+      "platformForbidden": "Acá van a vivir los ajustes a nivel tenant. Disponible solo para dueños del tenant."
+    },
     "save": "Guardar cambios",
     "saving": "Guardando...",
     "general": {
@@ -873,7 +878,7 @@
     "danger": {
       "title": "Zona de peligro",
       "description": "Eliminar mueve el workspace a la papelera. Tenés 30 días para restaurarlo antes de que se borre todo su contenido permanentemente.",
-      "viewTrash": "Ver papelera de workspaces",
+      "viewTrash": "Ver workspaces archivados",
       "deleteAction": "Eliminar workspace",
       "deletedToast": "Workspace {{name}} movido a la papelera",
       "deleteError": "No se pudo eliminar el workspace",
@@ -882,10 +887,14 @@
       "confirmTypePrompt": "Escribí \"{{name}}\" para confirmar"
     },
     "workspacesTrash": {
-      "title": "Papelera de workspaces",
-      "subtitle": "Workspaces eliminados. Se borran permanentemente después de {{days}} días. Eliminar permanentemente también borra todo el contenido del workspace.",
-      "backToSettings": "Volver a configuración",
-      "loadError": "No se pudo cargar la papelera de workspaces",
+      "subtitle": "Gestioná workspaces pausados (inactivos) y eliminados. Los inactivos se pueden reactivar cuando quieras; los eliminados se purgan permanentemente a los {{days}} días.",
+      "loadError": "No se pudieron cargar los workspaces archivados",
+      "inactiveSection": "Inactivos (pausados)",
+      "inactiveEmpty": "No hay workspaces inactivos.",
+      "deactivatedAt": "Última edición {{date}}",
+      "reactivate": "Reactivar",
+      "reactivated": "Workspace {{name}} reactivado",
+      "trashSection": "Papelera",
       "empty": "La papelera está vacía.",
       "deletedAt": "Eliminado {{date}}",
       "purgeImminent": "se purgará en la próxima corrida",
@@ -896,8 +905,7 @@
       "permanent": "Eliminar para siempre",
       "permanentlyDeleted": "Workspace {{name}} eliminado permanentemente",
       "confirmPermanentTitle": "¿Eliminar este workspace para siempre?",
-      "confirmPermanentDescription": "Esto no se puede deshacer. TODO el contenido del workspace (páginas, servicios, productos, posts, memberships, API keys, refs del audit log) se borra de la base de datos inmediatamente.",
-      "forbidden": "Solo los dueños del tenant pueden gestionar la papelera de workspaces."
+      "confirmPermanentDescription": "Esto no se puede deshacer. TODO el contenido del workspace (páginas, servicios, productos, posts, memberships, API keys, refs del audit log) se borra de la base de datos inmediatamente."
     },
     "preferences": {
       "title": "Preferencias",

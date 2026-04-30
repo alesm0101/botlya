@@ -52,6 +52,10 @@ export async function listWorkspacesTrash(): Promise<Workspace[]> {
   return apiFetch<Workspace[]>('/workspaces/trash/')
 }
 
+export async function listInactiveWorkspaces(): Promise<Workspace[]> {
+  return apiFetch<Workspace[]>('/workspaces/inactive/')
+}
+
 export async function restoreWorkspace(id: string): Promise<Workspace> {
   return apiFetch<Workspace>(`/workspaces/${id}/restore/`, { method: 'POST' })
 }

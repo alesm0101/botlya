@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ArrowLeft, RotateCcw, Trash2 } from 'lucide-react'
+import { Pause, Play, RotateCcw, Trash2 } from 'lucide-react'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -10,11 +9,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
-import { isTenantOwner } from '@/lib/permissions'
 import {
-  listWorkspacesTrash, permanentlyDeleteWorkspace, restoreWorkspace,
-  type Workspace,
+  listInactiveWorkspaces, listWorkspacesTrash, permanentlyDeleteWorkspace,
+  restoreWorkspace, updateWorkspace, type Workspace,
 } from '@/lib/workspaces'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -32,15 +29,19 @@ function daysUntilPurge(iso: string, retentionDays: number): number {
   return Math.max(0, retentionDays - days)
 }
 
-export function WorkspacesTrashPage() {
+/**
+ * Two sections rendered side-by-side: inactive (paused) workspaces with a
+ * Reactivate button, and trashed (soft-deleted) workspaces with Restore +
+ * Delete-forever buttons. Designed to live inside a tab on /settings.
+ */
+export function WorkspacesArchive() {
   const { t, i18n } = useTranslation()
-  const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
-  const canManage = isTenantOwner(user)
   const retentionDays = user?.purge_retention_days ?? 30
 
-  const [items, setItems] = useState<Workspace[]>([])
+  const [trashed, setTrashed] = useState<Workspace[]>([])
+  const [inactive, setInactive] = useState<Workspace[]>([])
   const [loading, setLoading] = useState(true)
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
   const [pendingPermanent, setPendingPermanent] = useState<Workspace | null>(null)
@@ -49,10 +50,15 @@ export function WorkspacesTrashPage() {
   const refetch = useCallback(async () => {
     setLoading(true)
     try {
-      setItems(await listWorkspacesTrash())
+      const [trash, inact] = await Promise.all([
+        listWorkspacesTrash(),
+        listInactiveWorkspaces(),
+      ])
+      setTrashed(trash)
+      setInactive(inact)
     } catch {
       toast.error(t('settings.workspacesTrash.loadError', {
-        defaultValue: 'Could not load workspaces trash',
+        defaultValue: 'Could not load archived workspaces',
       }))
     } finally {
       setLoading(false)
@@ -69,12 +75,30 @@ export function WorkspacesTrashPage() {
       return next
     })
 
+  const handleReactivate = async (workspace: Workspace) => {
+    markBusy(workspace.id, true)
+    try {
+      await updateWorkspace(workspace.id, { active: true })
+      await fetchWorkspaces()
+      setInactive((prev) => prev.filter((w) => w.id !== workspace.id))
+      toast.success(t('settings.workspacesTrash.reactivated', {
+        name: workspace.name,
+        defaultValue: 'Workspace {{name}} reactivated',
+      }))
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }))
+    } finally {
+      markBusy(workspace.id, false)
+    }
+  }
+
   const handleRestore = async (workspace: Workspace) => {
     markBusy(workspace.id, true)
     try {
       await restoreWorkspace(workspace.id)
       await fetchWorkspaces()
-      setItems((prev) => prev.filter((w) => w.id !== workspace.id))
+      setTrashed((prev) => prev.filter((w) => w.id !== workspace.id))
       toast.success(t('settings.workspacesTrash.restored', {
         name: workspace.name,
         defaultValue: 'Workspace {{name}} restored',
@@ -92,7 +116,7 @@ export function WorkspacesTrashPage() {
     markBusy(pendingPermanent.id, true)
     try {
       await permanentlyDeleteWorkspace(pendingPermanent.id)
-      setItems((prev) => prev.filter((w) => w.id !== pendingPermanent.id))
+      setTrashed((prev) => prev.filter((w) => w.id !== pendingPermanent.id))
       toast.success(t('settings.workspacesTrash.permanentlyDeleted', {
         name: pendingPermanent.name,
         defaultValue: 'Workspace {{name}} permanently deleted',
@@ -106,55 +130,89 @@ export function WorkspacesTrashPage() {
     }
   }
 
-  if (!canManage) {
-    return (
-      <div className="p-6">
-        <p className="text-sm text-muted-foreground">
-          {t('settings.workspacesTrash.forbidden', {
-            defaultValue: 'Only tenant owners can manage the workspaces trash.',
-          })}
-        </p>
-      </div>
-    )
-  }
-
   const permanentCanProceed =
     pendingPermanent != null && permanentConfirm === pendingPermanent.name
 
   return (
-    <div>
-      <MobileBreadcrumbBar />
-      <div className="space-y-6 p-4 lg:p-6">
-        <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate('/settings')}>
-          <ArrowLeft className="mr-1 h-4 w-4" />
-          {t('settings.workspacesTrash.backToSettings', { defaultValue: 'Back to settings' })}
-        </Button>
+    <div className="space-y-6">
+      <p className="text-sm text-muted-foreground">
+        {t('settings.workspacesTrash.subtitle', {
+          days: retentionDays,
+          defaultValue: 'Manage paused (inactive) and trashed workspaces. Inactive ones can be reactivated anytime; trashed ones are purged permanently after {{days}} days.',
+        })}
+      </p>
 
-        <div>
-          <h1 className="text-xl font-bold text-foreground">
-            {t('settings.workspacesTrash.title', { defaultValue: 'Workspaces trash' })}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t('settings.workspacesTrash.subtitle', {
-              days: retentionDays,
-              defaultValue: 'Soft-deleted workspaces. Permanently removed after {{days}} days. Permanently deleting also removes all the workspace\'s content.',
-            })}
-          </p>
+      {/* Inactive workspaces — paused, no expiry */}
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <Pause className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            {t('settings.workspacesTrash.inactiveSection', { defaultValue: 'Inactive (paused)' })}
+          </h2>
         </div>
-
         <div className="rounded-lg border border-border bg-card">
           {loading ? (
             <div className="space-y-2 p-4">
               <Skeleton className="h-12" />
+            </div>
+          ) : inactive.length === 0 ? (
+            <div className="p-6 text-center text-sm text-muted-foreground">
+              {t('settings.workspacesTrash.inactiveEmpty', {
+                defaultValue: 'No inactive workspaces.',
+              })}
+            </div>
+          ) : (
+            <ul className="divide-y divide-border">
+              {inactive.map((w) => {
+                const busy = busyIds.has(w.id)
+                return (
+                  <li key={w.id} className="flex items-center gap-3 p-3">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
+                      <p className="truncate text-xs font-mono text-muted-foreground">/{w.slug}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {t('settings.workspacesTrash.deactivatedAt', {
+                          date: formatDate(w.updated_at, i18n.language),
+                          defaultValue: 'Last updated {{date}}',
+                        })}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm" variant="outline"
+                      disabled={busy}
+                      onClick={() => handleReactivate(w)}
+                    >
+                      <Play className="mr-1 h-4 w-4" />
+                      {t('settings.workspacesTrash.reactivate', { defaultValue: 'Reactivate' })}
+                    </Button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      {/* Trash — soft-deleted, will be purged */}
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <Trash2 className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            {t('settings.workspacesTrash.trashSection', { defaultValue: 'Trash' })}
+          </h2>
+        </div>
+        <div className="rounded-lg border border-border bg-card">
+          {loading ? (
+            <div className="space-y-2 p-4">
               <Skeleton className="h-12" />
             </div>
-          ) : items.length === 0 ? (
-            <div className="p-8 text-center text-sm text-muted-foreground">
+          ) : trashed.length === 0 ? (
+            <div className="p-6 text-center text-sm text-muted-foreground">
               {t('settings.workspacesTrash.empty', { defaultValue: 'Trash is empty.' })}
             </div>
           ) : (
             <ul className="divide-y divide-border">
-              {items.map((w) => {
+              {trashed.map((w) => {
                 const remaining = w.deleted_at ? daysUntilPurge(w.deleted_at, retentionDays) : 0
                 const busy = busyIds.has(w.id)
                 return (
@@ -204,7 +262,7 @@ export function WorkspacesTrashPage() {
             </ul>
           )}
         </div>
-      </div>
+      </section>
 
       <AlertDialog
         open={pendingPermanent !== null}

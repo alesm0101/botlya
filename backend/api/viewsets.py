@@ -150,7 +150,7 @@ class WorkspaceViewSet(ModelViewSet):
         # (PATCH: rename, slug, active toggle, locales) require either tenant
         # owner OR workspace admin — owners shouldn't need a per-workspace
         # membership to manage their tenant's workspaces.
-        if self.action in ("create", "destroy", "restore", "permanent", "trash"):
+        if self.action in ("create", "destroy", "restore", "permanent", "trash", "inactive"):
             return [IsTenantOwner()]
         if self.action in ("update", "partial_update"):
             return [IsTenantOwnerOrWorkspaceAdmin()]
@@ -228,6 +228,19 @@ class WorkspaceViewSet(ModelViewSet):
         qs = (
             Workspace.all_objects.filter(tenant=tenant, deleted_at__isnull=False)
             .order_by("-deleted_at")
+        )
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(methods=["get"], detail=False, url_path="inactive")
+    def inactive(self, request):
+        """List workspaces that are deactivated (active=False) but NOT
+        soft-deleted. Distinct from trash: no expiry, reversible anytime."""
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            raise PermissionDenied("You must belong to a tenant.")
+        qs = (
+            Workspace.objects.filter(tenant=tenant, active=False)
+            .order_by("-updated_at")
         )
         return Response(self.get_serializer(qs, many=True).data)
 
