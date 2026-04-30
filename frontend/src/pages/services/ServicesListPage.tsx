@@ -497,19 +497,20 @@ export function ServicesListPage() {
                   groups.push([null, groupedMap.get(null) as Service[]])
                 }
 
-                return groups.map(([catId, rows]) => {
+                return groups.map(([catId, rows], groupIdx) => {
                   const category = catId ? categoriesById[catId] : null
                   const groupLabel = category
                     ? categoryName(category, defaultLocale)
                     : t('services.uncategorized', { defaultValue: 'Without category' })
                   return (
-                    <div key={catId ?? '__none__'}>
-                      <div className="flex items-center gap-2 border-b border-t border-border bg-muted/30 px-3 py-2 first:border-t-0">
-                        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <div key={catId ?? '__none__'} className={groupIdx > 0 ? 'mt-3' : ''}>
+                      <div className="flex items-center gap-2 border-y border-border bg-indigo-500/10 px-3 py-2.5">
+                        <span aria-hidden className="h-4 w-1 rounded-full bg-indigo-500" />
+                        <h3 className="text-sm font-semibold text-foreground">
                           {groupLabel}
                         </h3>
-                        <span className="text-xs text-muted-foreground">
-                          ({rows.length})
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {rows.length}
                         </span>
                       </div>
                       <ul className="divide-y divide-border">
