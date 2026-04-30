@@ -679,7 +679,9 @@
       "categoryName": "Category name",
       "metaTitle": "SEO title",
       "metaDescription": "SEO description",
-      "advancedSettings": "Advanced settings"
+      "advancedSettings": "Advanced settings",
+      "featuredLabel": "Featured",
+      "featuredHint": "Show this service first within its category, on the public site and in the admin list."
     },
     "categories": {
       "title": "Service Categories",

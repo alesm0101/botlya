@@ -34,6 +34,7 @@ const schema = z.object({
   name: z.string().max(255),
   slug: z.string().regex(/^[a-z0-9-]*$/, 'Only lowercase letters, numbers and hyphens').max(255),
   status: z.enum(['draft', 'active', 'archived']),
+  is_featured: z.boolean(),
   category: z.string(),
   price_type: z.enum(['', 'fixed', 'from', 'free', 'range']),
   price: z.string().optional().or(z.literal('')),
@@ -73,6 +74,7 @@ export function ServiceDialog({
       return {
         name: '', slug: '',
         status: 'draft',
+        is_featured: false,
         category: NO_CATEGORY,
         price_type: '',
         price: '', price_max: '',
@@ -84,6 +86,7 @@ export function ServiceDialog({
       name: '',
       slug: '',
       status: s.status,
+      is_featured: s.is_featured,
       category: s.category ?? NO_CATEGORY,
       price_type: s.price_type ?? '',
       price: s.price ?? '',
@@ -117,6 +120,7 @@ export function ServiceDialog({
 
     const canonical = {
       status: values.status,
+      is_featured: values.is_featured,
       category: values.category === NO_CATEGORY ? null : values.category,
       price_type: values.price_type,
       price: stringOrNull(values.price),
@@ -156,6 +160,7 @@ export function ServiceDialog({
     try {
       const diff: Record<string, unknown> = {}
       if (canonical.status !== s.status) diff.status = canonical.status
+      if (canonical.is_featured !== s.is_featured) diff.is_featured = canonical.is_featured
       if (canonical.category !== s.category) diff.category = canonical.category
       if (canonical.price_type !== s.price_type) diff.price_type = canonical.price_type
       if (canonical.price !== s.price) diff.price = canonical.price
@@ -321,6 +326,29 @@ export function ServiceDialog({
                     </FormItem>
                   )
                 }}
+              />
+
+              <FormField
+                control={form.control} name="is_featured"
+                render={({ field }) => (
+                  <FormItem className="flex items-center justify-between gap-3 space-y-0">
+                    <div className="min-w-0">
+                      <FormLabel className="font-medium text-foreground">
+                        {t('services.fields.featuredLabel', { defaultValue: 'Featured' })}
+                      </FormLabel>
+                      <p className="text-xs text-muted-foreground">
+                        {t('services.fields.featuredHint', {
+                          defaultValue: 'Show this service first within its category, on the public site and in the admin list.',
+                        })}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                      aria-label={t('services.fields.featuredLabel', { defaultValue: 'Featured' })}
+                    />
+                  </FormItem>
+                )}
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
