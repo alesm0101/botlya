@@ -149,7 +149,7 @@ class IsTenantAdminTest(PermissionTestBase):
         # User belongs to tenant but has no membership in their active workspace.
         user = User.objects.create_user(
             username="no_membership", password="test",
-            tenant=self.tenant, workspace=self.workspace,
+            tenant=self.tenant, active_workspace=self.workspace,
         )
         request = self._make_request(user)
         self.assertFalse(self.permission.has_permission(request, None))

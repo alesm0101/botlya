@@ -38,7 +38,7 @@ export function useLinkDestinations(): LinkDestination[] {
   const user = useAuthStore((s) => s.user)
   const workspace = useActiveWorkspace()
   const tenantSlug = user?.tenant_slug ?? ''
-  const workspaceSlug = user?.workspace_slug ?? ''
+  const workspaceSlug = user?.active_workspace_slug ?? ''
   const defaultLocale = workspace?.default_locale ?? 'es'
 
   const [pages, setPages] = useState<Page[]>([])

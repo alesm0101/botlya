@@ -187,8 +187,8 @@ class WorkspaceViewSet(ModelViewSet):
                 user=request.user, workspace=workspace
             ).exists():
                 raise PermissionDenied("You are not a member of this workspace.")
-        request.user.workspace = workspace
-        request.user.save(update_fields=["workspace"])
+        request.user.active_workspace = workspace
+        request.user.save(update_fields=["active_workspace"])
         # Re-resolve role for the new active workspace so the response reflects it.
         request.workspace = workspace
         request.role = request.user.role_for(workspace)

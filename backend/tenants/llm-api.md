@@ -20,7 +20,7 @@
 - Request: (empty body)
 - Response 200: `{id, tenant, name, slug, active, created_at, updated_at}` — the activated workspace
 - Response 404: `{"detail": "Not found."}` (workspace not in user's tenant)
-- Notes: Sets `request.user.workspace = <workspace>` and persists. Subsequent API requests will be filtered by the new active workspace via `TenantMiddleware`.
+- Notes: Sets `request.user.active_workspace = <workspace>` and persists. Subsequent API requests will be filtered by the new active workspace via `TenantMiddleware`.
 
 ---
 
@@ -30,10 +30,10 @@ The login (`POST /api/auth/login/`) and me (`GET /api/auth/me/`) endpoints retur
 
 - `tenant_id`: integer or `null`
 - `tenant_slug`: string or `null`
-- `workspace_id`: integer or `null`
-- `workspace_name`: string or `null`
-- `workspace_slug`: string or `null`
+- `active_workspace_id`: string (UUID) or `null`
+- `active_workspace_name`: string or `null`
+- `active_workspace_slug`: string or `null`
 
-`tenant_slug` is used by the frontend to build public URLs (e.g., `/p/<tenant_slug>/<workspace_slug>/services/<slug>`).
+`tenant_slug` is used by the frontend to build public URLs (e.g., `/p/<tenant_slug>/<active_workspace_slug>/services/<slug>`).
 
-If the authenticated user has no `workspace` set but belongs to a tenant, the first active workspace of that tenant is auto-assigned and persisted.
+If the authenticated user has no `active_workspace` set but belongs to a tenant, the first active workspace of that tenant is auto-assigned and persisted. The renamed `User.active_workspace` field is the user's currently selected workspace (UI session state); per-workspace permissions live in `WorkspaceMembership`.

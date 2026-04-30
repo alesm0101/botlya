@@ -25,7 +25,7 @@ function applyUserLocale(user: AuthUser) {
 
 async function bootstrapWorkspaces(user: AuthUser) {
   const { fetchWorkspaces, setActiveId } = useWorkspaceStore.getState()
-  if (user.workspace_id) setActiveId(user.workspace_id)
+  if (user.active_workspace_id) setActiveId(user.active_workspace_id)
   await fetchWorkspaces()
 }
 

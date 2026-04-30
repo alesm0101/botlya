@@ -22,7 +22,7 @@ class TenantAdminMixinTest(TestCase):
         )
         self.tenant_admin = User.objects.create_user(
             username="tenant_admin", password="test",
-            tenant=self.tenant_a, workspace=self.workspace_a,
+            tenant=self.tenant_a, active_workspace=self.workspace_a,
             is_staff=True,
         )
         self.cat_a = Category.objects.create(workspace=self.workspace_a)

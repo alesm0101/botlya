@@ -93,9 +93,9 @@ class WorkspaceActivateTests(WorkspaceAPITestBase):
         # New response shape: {workspace, user}
         self.assertIn("workspace", body)
         self.assertIn("user", body)
-        self.assertEqual(body["user"]["workspace_id"], str(self.workspace_a2.id))
+        self.assertEqual(body["user"]["active_workspace_id"], str(self.workspace_a2.id))
         self.user_a.refresh_from_db()
-        self.assertEqual(self.user_a.workspace_id, self.workspace_a2.id)
+        self.assertEqual(self.user_a.active_workspace_id, self.workspace_a2.id)
 
     def test_user_cannot_activate_workspace_without_membership(self):
         # Drop membership in workspace_a2 first.
@@ -107,14 +107,14 @@ class WorkspaceActivateTests(WorkspaceAPITestBase):
         # workspace_a2 is not in get_queryset for this user -> 404
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
         self.user_a.refresh_from_db()
-        self.assertEqual(self.user_a.workspace_id, self.workspace_a1.id)
+        self.assertEqual(self.user_a.active_workspace_id, self.workspace_a1.id)
 
     def test_user_cannot_activate_other_tenant_workspace(self):
         self.login(self.user_a)
         res = self.client.post(f"/api/workspaces/{self.workspace_b.id}/activate/")
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
         self.user_a.refresh_from_db()
-        self.assertEqual(self.user_a.workspace_id, self.workspace_a1.id)
+        self.assertEqual(self.user_a.active_workspace_id, self.workspace_a1.id)
 
     def test_activate_response_includes_active_role(self):
         self.login(self.user_a)
@@ -211,9 +211,9 @@ class MeIncludesWorkspaceTests(WorkspaceAPITestBase):
         res = self.client.get("/api/auth/me/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         body = res.json()
-        self.assertEqual(body["workspace_id"], str(self.workspace_a1.id))
-        self.assertEqual(body["workspace_name"], self.workspace_a1.name)
-        self.assertEqual(body["workspace_slug"], self.workspace_a1.slug)
+        self.assertEqual(body["active_workspace_id"], str(self.workspace_a1.id))
+        self.assertEqual(body["active_workspace_name"], self.workspace_a1.name)
+        self.assertEqual(body["active_workspace_slug"], self.workspace_a1.slug)
         self.assertEqual(body["role"], "admin")
         self.assertFalse(body["is_tenant_owner"])
 
@@ -222,28 +222,28 @@ class MeIncludesWorkspaceTests(WorkspaceAPITestBase):
         WorkspaceMembership.objects.filter(
             user=self.user_a, workspace=self.workspace_a2
         ).update(role="editor")
-        self.user_a.workspace = self.workspace_a2
-        self.user_a.save(update_fields=["workspace"])
+        self.user_a.active_workspace = self.workspace_a2
+        self.user_a.save(update_fields=["active_workspace"])
         self.login(self.user_a)
         res = self.client.get("/api/auth/me/")
         self.assertEqual(res.json()["role"], "editor")
 
     def test_me_auto_assigns_first_membership_workspace_when_user_has_none(self):
-        self.user_a.workspace = None
-        self.user_a.save(update_fields=["workspace"])
+        self.user_a.active_workspace = None
+        self.user_a.save(update_fields=["active_workspace"])
         self.login(self.user_a)
         res = self.client.get("/api/auth/me/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         body = res.json()
-        self.assertIsNotNone(body["workspace_id"])
+        self.assertIsNotNone(body["active_workspace_id"])
         self.user_a.refresh_from_db()
-        self.assertEqual(str(self.user_a.workspace_id), body["workspace_id"])
+        self.assertEqual(str(self.user_a.active_workspace_id), body["active_workspace_id"])
 
     def test_me_workspace_null_for_user_without_tenant(self):
         self.login(self.user_no_tenant)
         res = self.client.get("/api/auth/me/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         body = res.json()
-        self.assertIsNone(body["workspace_id"])
-        self.assertIsNone(body["workspace_name"])
+        self.assertIsNone(body["active_workspace_id"])
+        self.assertIsNone(body["active_workspace_name"])
         self.assertIsNone(body["role"])

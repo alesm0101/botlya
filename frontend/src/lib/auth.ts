@@ -16,9 +16,10 @@ export interface AuthUser {
   is_tenant_owner: boolean
   tenant_id: string | null
   tenant_slug: string | null
-  workspace_id: string | null
-  workspace_name: string | null
-  workspace_slug: string | null
+  /** Currently selected workspace (UI session state — not a permission). Permissions live per-workspace via WorkspaceMembership. */
+  active_workspace_id: string | null
+  active_workspace_name: string | null
+  active_workspace_slug: string | null
   ui_locale: string | null
   has_password: boolean
 }

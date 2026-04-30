@@ -34,11 +34,11 @@ class WorkspaceViewSetMixinTest(TestCase):
         self.workspace_b = self.tenant_b.tenants_workspace_set.first()
         self.user_a = User.objects.create_user(
             username="user_a", password="test",
-            tenant=self.tenant_a, workspace=self.workspace_a,
+            tenant=self.tenant_a, active_workspace=self.workspace_a,
         )
         self.user_b = User.objects.create_user(
             username="user_b", password="test",
-            tenant=self.tenant_b, workspace=self.workspace_b,
+            tenant=self.tenant_b, active_workspace=self.workspace_b,
         )
         self.user_no_workspace = User.objects.create_user(
             username="no_workspace", password="test"

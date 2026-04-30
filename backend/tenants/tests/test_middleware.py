@@ -21,7 +21,7 @@ class TenantMiddlewareTest(TestCase):
 
     def test_authenticated_user_with_tenant(self):
         user = User.objects.create_user(
-            username="john", password="testpass123", tenant=self.tenant, workspace=self.workspace
+            username="john", password="testpass123", tenant=self.tenant, active_workspace=self.workspace
         )
         request = self.factory.get("/")
         request.user = user

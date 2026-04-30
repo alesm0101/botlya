@@ -18,7 +18,7 @@ class TenantMiddleware:
         request.role = None
         if hasattr(request, "user") and request.user.is_authenticated:
             request.tenant = getattr(request.user, "tenant", None)
-            request.workspace = getattr(request.user, "workspace", None)
+            request.workspace = getattr(request.user, "active_workspace", None)
             if request.workspace is not None:
                 request.role = request.user.role_for(request.workspace)
         return self.get_response(request)
