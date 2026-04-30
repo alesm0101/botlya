@@ -21,9 +21,9 @@ class WorkspaceSerializer(serializers.ModelSerializer):
         fields = [
             "id", "tenant", "name", "slug", "active",
             "default_locale", "supported_locales",
-            "created_at", "updated_at",
+            "created_at", "updated_at", "deleted_at",
         ]
-        read_only_fields = ["tenant", "slug", "created_at", "updated_at"]
+        read_only_fields = ["tenant", "slug", "created_at", "updated_at", "deleted_at"]
 
 
 # -------------------- Generic translation serializers --------------------

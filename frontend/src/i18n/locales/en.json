@@ -827,6 +827,13 @@
     "title": "Settings",
     "save": "Save changes",
     "saving": "Saving...",
+    "general": {
+      "title": "General",
+      "description": "Workspace name and visibility.",
+      "name": "Name",
+      "activeLabel": "Active",
+      "activeHint": "When off, the workspace is hidden from the workspace switcher. Content is preserved and the toggle is reversible."
+    },
     "languages": {
       "title": "Languages",
       "description": "Configure which languages are available for content in this workspace.",
@@ -839,6 +846,35 @@
     "toasts": {
       "saved": "Settings saved",
       "error": "Could not save settings"
+    },
+    "danger": {
+      "title": "Danger zone",
+      "description": "Deleting moves the workspace to trash. You have 30 days to restore it before all its content is permanently removed.",
+      "viewTrash": "View workspaces trash",
+      "deleteAction": "Delete workspace",
+      "deletedToast": "Workspace {{name}} moved to trash",
+      "deleteError": "Could not delete the workspace",
+      "confirmTitle": "Delete this workspace?",
+      "confirmDescription": "This will move \"{{name}}\" to trash. You can restore it within 30 days; after that, all its content (pages, services, products, posts, members) will be permanently deleted.",
+      "confirmTypePrompt": "Type \"{{name}}\" to confirm"
+    },
+    "workspacesTrash": {
+      "title": "Workspaces trash",
+      "subtitle": "Soft-deleted workspaces. Permanently removed after {{days}} days. Permanently deleting also removes all the workspace's content.",
+      "backToSettings": "Back to settings",
+      "loadError": "Could not load workspaces trash",
+      "empty": "Trash is empty.",
+      "deletedAt": "Deleted {{date}}",
+      "purgeImminent": "will be purged on next run",
+      "daysUntilPurge_one": "{{count}} day until permanent deletion",
+      "daysUntilPurge_other": "{{count}} days until permanent deletion",
+      "restore": "Restore",
+      "restored": "Workspace {{name}} restored",
+      "permanent": "Delete forever",
+      "permanentlyDeleted": "Workspace {{name}} permanently deleted",
+      "confirmPermanentTitle": "Permanently delete this workspace?",
+      "confirmPermanentDescription": "This cannot be undone. ALL the workspace's content (pages, services, products, posts, memberships, API keys, audit log refs) will be removed from the database immediately.",
+      "forbidden": "Only tenant owners can manage the workspaces trash."
     },
     "preferences": {
       "title": "Preferences",

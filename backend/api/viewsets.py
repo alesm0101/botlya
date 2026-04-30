@@ -139,12 +139,13 @@ class WorkspaceViewSet(ModelViewSet):
     serializer_class = WorkspaceSerializer
     permission_classes = [IsAuthenticated]
     pagination_class = None
-    http_method_names = ["get", "post", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_permissions(self):
-        # Tenant-level mutations (create new workspace) require tenant owner.
-        # Per-workspace updates (PATCH on settings) require workspace admin.
-        if self.action == "create":
+        # Tenant-level mutations (create / delete / restore / permanent /
+        # trash workspaces) require tenant owner. Per-workspace settings
+        # update (PATCH) require workspace admin.
+        if self.action in ("create", "destroy", "restore", "permanent", "trash"):
             return [IsTenantOwner()]
         if self.action in ("update", "partial_update"):
             return [IsTenantAdmin()]
@@ -176,6 +177,58 @@ class WorkspaceViewSet(ModelViewSet):
             user=self.request.user, workspace=workspace,
             defaults={"role": "admin"},
         )
+
+    def perform_destroy(self, instance):
+        # Refuse to delete the last active+non-deleted workspace of the tenant
+        # so the tenant always has somewhere for users to land.
+        siblings = Workspace.objects.filter(
+            tenant=instance.tenant, active=True,
+        ).exclude(pk=instance.pk).count()
+        if siblings == 0:
+            raise ValidationError({
+                "detail": "Cannot delete the last active workspace of a tenant.",
+            })
+        instance.soft_delete()
+
+    @action(methods=["post"], detail=True)
+    def restore(self, request, pk=None):
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            raise PermissionDenied("You must belong to a tenant.")
+        workspace = Workspace.all_objects.filter(
+            pk=pk, tenant=tenant, deleted_at__isnull=False,
+        ).first()
+        if workspace is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        # Plan limit check on restore: a restored workspace re-enters the count.
+        from billing.limits import check_workspace_limit
+        check_workspace_limit(tenant)
+        workspace.restore()
+        return Response(self.get_serializer(workspace).data)
+
+    @action(methods=["get"], detail=False, url_path="trash")
+    def trash(self, request):
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            raise PermissionDenied("You must belong to a tenant.")
+        qs = (
+            Workspace.all_objects.filter(tenant=tenant, deleted_at__isnull=False)
+            .order_by("-deleted_at")
+        )
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(methods=["delete"], detail=True, url_path="permanent")
+    def permanent(self, request, pk=None):
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            raise PermissionDenied("You must belong to a tenant.")
+        workspace = Workspace.all_objects.filter(
+            pk=pk, tenant=tenant, deleted_at__isnull=False,
+        ).first()
+        if workspace is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        workspace.delete()  # FK CASCADE wipes content, memberships, api keys, etc.
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(methods=["post"], detail=True, url_path="activate")
     def activate(self, request, pk=None):

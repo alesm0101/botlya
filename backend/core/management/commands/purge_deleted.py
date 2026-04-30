@@ -17,10 +17,12 @@ from django.utils import timezone
 
 from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
 from services.models import Service, ServiceTranslation
+from tenants.models import Workspace
 
 
 # (Model, friendly name, default-window override flag dest, default days)
 TARGETS = [
+    (Workspace, "workspaces", "workspace_days", None),
     (Page, "pages", "page_days", None),
     (Service, "services", "service_days", None),
     (PageTranslation, "page_translations", "translation_days", None),
@@ -40,6 +42,12 @@ class Command(BaseCommand):
         parser.add_argument(
             "--days", type=int, default=30,
             help="Default retention window in days (default 30).",
+        )
+        parser.add_argument(
+            "--workspace-days", type=int, default=None,
+            help="Override window for Workspace rows. Hard-deleting a workspace "
+                 "cascades to ALL its content (pages, services, posts, products, "
+                 "memberships, api keys, etc.) via FK CASCADE.",
         )
         parser.add_argument(
             "--page-days", type=int, default=None,

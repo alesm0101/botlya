@@ -205,6 +205,79 @@ class WorkspaceCreateTests(WorkspaceAPITestBase):
         self.assertIn("limit", res.json()["detail"].lower())
 
 
+class WorkspaceLifecycleTests(WorkspaceAPITestBase):
+    """Soft-delete + restore + permanent + trash + last-workspace guard."""
+
+    def setUp(self):
+        super().setUp()
+        self.user_a.is_tenant_owner = True
+        self.user_a.save(update_fields=["is_tenant_owner"])
+        self.login(self.user_a)
+
+    def test_destroy_soft_deletes_workspace(self):
+        res = self.client.delete(f"/api/workspaces/{self.workspace_a2.id}/")
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.workspace_a2.refresh_from_db()
+        self.assertIsNotNone(self.workspace_a2.deleted_at)
+        # Default queryset hides it
+        ids = {w.id for w in Workspace.objects.filter(tenant=self.tenant_a)}
+        self.assertNotIn(self.workspace_a2.id, ids)
+
+    def test_destroy_blocks_last_active_workspace(self):
+        # Soft-delete a2 first; a1 is now the last → blocked
+        self.client.delete(f"/api/workspaces/{self.workspace_a2.id}/")
+        res = self.client.delete(f"/api/workspaces/{self.workspace_a1.id}/")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("last active", res.json()["detail"].lower())
+
+    def test_destroy_requires_tenant_owner(self):
+        self.user_a.is_tenant_owner = False
+        self.user_a.save(update_fields=["is_tenant_owner"])
+        res = self.client.delete(f"/api/workspaces/{self.workspace_a2.id}/")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_trash_lists_soft_deleted(self):
+        self.client.delete(f"/api/workspaces/{self.workspace_a2.id}/")
+        res = self.client.get("/api/workspaces/trash/")
+        self.assertEqual(res.status_code, 200)
+        ids = {w["id"] for w in res.json()}
+        self.assertEqual(ids, {str(self.workspace_a2.id)})
+
+    def test_restore_undoes_soft_delete(self):
+        self.client.delete(f"/api/workspaces/{self.workspace_a2.id}/")
+        res = self.client.post(f"/api/workspaces/{self.workspace_a2.id}/restore/")
+        self.assertEqual(res.status_code, 200)
+        self.workspace_a2.refresh_from_db()
+        self.assertIsNone(self.workspace_a2.deleted_at)
+
+    def test_permanent_hard_deletes(self):
+        self.client.delete(f"/api/workspaces/{self.workspace_a2.id}/")
+        res = self.client.delete(
+            f"/api/workspaces/{self.workspace_a2.id}/permanent/",
+        )
+        self.assertEqual(res.status_code, 204)
+        self.assertFalse(
+            Workspace.all_objects.filter(pk=self.workspace_a2.id).exists(),
+        )
+
+    def test_permanent_requires_soft_deleted_first(self):
+        # Workspace a2 is active (not soft-deleted) → 404 from permanent
+        res = self.client.delete(
+            f"/api/workspaces/{self.workspace_a2.id}/permanent/",
+        )
+        self.assertEqual(res.status_code, 404)
+
+    def test_soft_deleted_workspace_excluded_from_plan_count(self):
+        from billing.models import Plan, Subscription
+
+        plan = Plan.objects.create(name="TinyTwo", max_workspaces=2)
+        Subscription.objects.create(tenant=self.tenant_a, plan=plan, status="active")
+        # Soft-delete a2 → count drops to 1 → can create one more
+        self.client.delete(f"/api/workspaces/{self.workspace_a2.id}/")
+        res = self.client.post("/api/workspaces/", {"name": "Replacement"}, format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+
+
 class MeIncludesWorkspaceTests(WorkspaceAPITestBase):
     def test_me_returns_workspace_info(self):
         self.login(self.user_a)

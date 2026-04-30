@@ -833,6 +833,13 @@
     "title": "Configuración",
     "save": "Guardar cambios",
     "saving": "Guardando...",
+    "general": {
+      "title": "General",
+      "description": "Nombre y visibilidad del workspace.",
+      "name": "Nombre",
+      "activeLabel": "Activo",
+      "activeHint": "Cuando está apagado, el workspace queda oculto del switcher. El contenido se preserva y el toggle es reversible."
+    },
     "languages": {
       "title": "Idiomas",
       "description": "Configurá qué idiomas están disponibles para el contenido en este workspace.",
@@ -845,6 +852,35 @@
     "toasts": {
       "saved": "Configuración guardada",
       "error": "No se pudo guardar la configuración"
+    },
+    "danger": {
+      "title": "Zona de peligro",
+      "description": "Eliminar mueve el workspace a la papelera. Tenés 30 días para restaurarlo antes de que se borre todo su contenido permanentemente.",
+      "viewTrash": "Ver papelera de workspaces",
+      "deleteAction": "Eliminar workspace",
+      "deletedToast": "Workspace {{name}} movido a la papelera",
+      "deleteError": "No se pudo eliminar el workspace",
+      "confirmTitle": "¿Eliminar este workspace?",
+      "confirmDescription": "Esto moverá \"{{name}}\" a la papelera. Lo podés restaurar en los próximos 30 días; pasado ese plazo, todo su contenido (páginas, servicios, productos, posts, miembros) se borra permanentemente.",
+      "confirmTypePrompt": "Escribí \"{{name}}\" para confirmar"
+    },
+    "workspacesTrash": {
+      "title": "Papelera de workspaces",
+      "subtitle": "Workspaces eliminados. Se borran permanentemente después de {{days}} días. Eliminar permanentemente también borra todo el contenido del workspace.",
+      "backToSettings": "Volver a configuración",
+      "loadError": "No se pudo cargar la papelera de workspaces",
+      "empty": "La papelera está vacía.",
+      "deletedAt": "Eliminado {{date}}",
+      "purgeImminent": "se purgará en la próxima corrida",
+      "daysUntilPurge_one": "{{count}} día para eliminación permanente",
+      "daysUntilPurge_other": "{{count}} días para eliminación permanente",
+      "restore": "Restaurar",
+      "restored": "Workspace {{name}} restaurado",
+      "permanent": "Eliminar para siempre",
+      "permanentlyDeleted": "Workspace {{name}} eliminado permanentemente",
+      "confirmPermanentTitle": "¿Eliminar este workspace para siempre?",
+      "confirmPermanentDescription": "Esto no se puede deshacer. TODO el contenido del workspace (páginas, servicios, productos, posts, memberships, API keys, refs del audit log) se borra de la base de datos inmediatamente.",
+      "forbidden": "Solo los dueños del tenant pueden gestionar la papelera de workspaces."
     },
     "preferences": {
       "title": "Preferencias",

@@ -3,7 +3,13 @@ import uuid
 from django.db import models
 from django.utils.text import slugify
 
-from core.mixins import TenantMixin, TimeStampedMixin
+from core.mixins import (
+    AllObjectsManager,
+    SoftDeleteManager,
+    SoftDeleteMixin,
+    TenantMixin,
+    TimeStampedMixin,
+)
 
 
 class Tenant(TimeStampedMixin):
@@ -41,13 +47,16 @@ def default_supported_locales():
     return ["es"]
 
 
-class Workspace(TenantMixin, TimeStampedMixin):
+class Workspace(TenantMixin, TimeStampedMixin, SoftDeleteMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, blank=True)
     active = models.BooleanField(default=True)
     default_locale = models.CharField(max_length=10, default="es")
     supported_locales = models.JSONField(default=default_supported_locales, blank=True)
+
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
 
     class Meta:
         ordering = ["name"]
