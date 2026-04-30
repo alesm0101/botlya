@@ -528,6 +528,17 @@
     "title": "Servicios",
     "subtitle": "Gestioná los servicios de {{workspace}}",
     "trashLink": "Papelera",
+    "moveUp": "Mover arriba",
+    "moveDown": "Mover abajo",
+    "uncategorized": "Sin categoría",
+    "archivedToast": "Servicio archivado",
+    "unarchivedToast": "Servicio desarchivado",
+    "featured": {
+      "mark": "Marcar como destacado",
+      "unmark": "Quitar destacado",
+      "markedToast": "Marcado como destacado",
+      "unmarkedToast": "Destacado quitado"
+    },
     "trash": {
       "title": "Papelera de servicios",
       "subtitle": "Servicios eliminados. Se borran definitivamente después de {{days}} días.",
@@ -670,7 +681,9 @@
       "categoryName": "Nombre de la categoría",
       "metaTitle": "Título SEO",
       "metaDescription": "Descripción SEO",
-      "advancedSettings": "Ajustes avanzados"
+      "advancedSettings": "Ajustes avanzados",
+      "featuredLabel": "Destacado",
+      "featuredHint": "Mostrá este servicio primero dentro de su categoría, en el sitio público y en el listado del admin."
     },
     "categories": {
       "title": "Categorías de servicios",
@@ -742,6 +755,8 @@
     "subtitle": "Agrupá servicios en categorías.",
     "newCategory": "Nueva categoría",
     "empty": "Aún no hay categorías.",
+    "moveUp": "Mover arriba",
+    "moveDown": "Mover abajo",
     "backToList": "Volver a categorías",
     "loadError": "No se pudo cargar la categoría",
     "editTranslationAction": "Editar traducción",

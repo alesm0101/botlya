@@ -5,7 +5,8 @@ import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, RefreshCw } from 'lucide-react'
+import { Archive, ArchiveRestore, RefreshCw, Star } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -34,6 +35,7 @@ const schema = z.object({
   name: z.string().max(255),
   slug: z.string().regex(/^[a-z0-9-]*$/, 'Only lowercase letters, numbers and hyphens').max(255),
   status: z.enum(['draft', 'active', 'archived']),
+  is_featured: z.boolean(),
   category: z.string(),
   price_type: z.enum(['', 'fixed', 'from', 'free', 'range']),
   price: z.string().optional().or(z.literal('')),
@@ -73,6 +75,7 @@ export function ServiceDialog({
       return {
         name: '', slug: '',
         status: 'draft',
+        is_featured: false,
         category: NO_CATEGORY,
         price_type: '',
         price: '', price_max: '',
@@ -84,6 +87,7 @@ export function ServiceDialog({
       name: '',
       slug: '',
       status: s.status,
+      is_featured: s.is_featured,
       category: s.category ?? NO_CATEGORY,
       price_type: s.price_type ?? '',
       price: s.price ?? '',
@@ -117,6 +121,7 @@ export function ServiceDialog({
 
     const canonical = {
       status: values.status,
+      is_featured: values.is_featured,
       category: values.category === NO_CATEGORY ? null : values.category,
       price_type: values.price_type,
       price: stringOrNull(values.price),
@@ -156,6 +161,7 @@ export function ServiceDialog({
     try {
       const diff: Record<string, unknown> = {}
       if (canonical.status !== s.status) diff.status = canonical.status
+      if (canonical.is_featured !== s.is_featured) diff.is_featured = canonical.is_featured
       if (canonical.category !== s.category) diff.category = canonical.category
       if (canonical.price_type !== s.price_type) diff.price_type = canonical.price_type
       if (canonical.price !== s.price) diff.price = canonical.price
@@ -288,7 +294,7 @@ export function ServiceDialog({
                       <FormLabel className="w-28 shrink-0">
                         {t('services.fields.status', { defaultValue: 'Status' })}
                       </FormLabel>
-                      <div className="flex flex-1 items-center justify-between gap-3">
+                      <div className="flex flex-1 flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
                           <Switch
                             checked={isActive}
@@ -300,23 +306,60 @@ export function ServiceDialog({
                           />
                           <span className="text-sm text-foreground">{stateLabel}</span>
                         </div>
-                        {isArchived ? (
-                          <Button
-                            type="button" variant="outline" size="sm"
-                            onClick={() => field.onChange('draft')}
-                          >
-                            <ArchiveRestore className="mr-1 h-4 w-4" />
-                            {t('services.status.unarchive', { defaultValue: 'Unarchive' })}
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button" variant="outline" size="sm"
-                            onClick={() => field.onChange('archived')}
-                          >
-                            <Archive className="mr-1 h-4 w-4" />
-                            {t('services.status.archive', { defaultValue: 'Archive' })}
-                          </Button>
-                        )}
+                        <div className="flex items-center gap-2">
+                          <FormField
+                            control={form.control} name="is_featured"
+                            render={({ field: featuredField }) => {
+                              const featuredLabel = t('services.fields.featuredLabel', {
+                                defaultValue: 'Featured',
+                              })
+                              const featuredHint = t('services.fields.featuredHint', {
+                                defaultValue: 'Show this service first within its category, on the public site and in the admin list.',
+                              })
+                              return (
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    render={
+                                      <Button
+                                        type="button"
+                                        variant={featuredField.value ? 'default' : 'outline'}
+                                        size="sm"
+                                        onClick={() => featuredField.onChange(!featuredField.value)}
+                                        aria-pressed={featuredField.value}
+                                        aria-label={featuredLabel}
+                                      >
+                                        <Star className={featuredField.value
+                                          ? 'mr-1 h-4 w-4 fill-current'
+                                          : 'mr-1 h-4 w-4'} />
+                                        {featuredLabel}
+                                      </Button>
+                                    }
+                                  />
+                                  <TooltipContent side="top">
+                                    {featuredHint}
+                                  </TooltipContent>
+                                </Tooltip>
+                              )
+                            }}
+                          />
+                          {isArchived ? (
+                            <Button
+                              type="button" variant="outline" size="sm"
+                              onClick={() => field.onChange('draft')}
+                            >
+                              <ArchiveRestore className="mr-1 h-4 w-4" />
+                              {t('services.status.unarchive', { defaultValue: 'Unarchive' })}
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button" variant="outline" size="sm"
+                              onClick={() => field.onChange('archived')}
+                            >
+                              <Archive className="mr-1 h-4 w-4" />
+                              {t('services.status.archive', { defaultValue: 'Archive' })}
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     </FormItem>
                   )

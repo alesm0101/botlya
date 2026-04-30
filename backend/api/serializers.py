@@ -116,7 +116,7 @@ class CategorySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Category
-        fields = ["id", "workspace", "translations", "created_at", "updated_at"]
+        fields = ["id", "workspace", "order", "translations", "created_at", "updated_at"]
         read_only_fields = ["workspace", "created_at", "updated_at"]
 
 
@@ -287,7 +287,7 @@ class ServiceCategorySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ServiceCategory
-        fields = ["id", "workspace", "translations", "created_at", "updated_at"]
+        fields = ["id", "workspace", "order", "translations", "created_at", "updated_at"]
         read_only_fields = ["workspace", "created_at", "updated_at"]
 
 
@@ -302,7 +302,7 @@ class ServiceSerializer(serializers.ModelSerializer):
             "id", "workspace", "category",
             "price", "price_max", "price_type",
             "duration_minutes", "buffer_minutes", "capacity", "status",
-            "auto_confirm", "hero_image",
+            "auto_confirm", "hero_image", "is_featured", "order",
             "translations", "availabilities", "landing_page_id",
             "created_at", "updated_at", "deleted_at",
         ]

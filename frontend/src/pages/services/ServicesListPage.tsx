@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Activity, Filter, Globe, MoreHorizontal, Pencil, Plus, Search, Trash, Trash2 } from 'lucide-react'
+import { Activity, Archive, ArchiveRestore, ChevronDown, ChevronUp, Filter, Globe, MoreHorizontal, Pencil, Plus, Search, Star, Trash, Trash2 } from 'lucide-react'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -142,6 +142,78 @@ export function ServicesListPage() {
       toast.success(t('common.saved', { defaultValue: 'Saved' }))
     } catch {
       toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    }
+  }
+
+  const handleToggleArchived = async (s: Service) => {
+    const next = s.status === 'archived' ? 'draft' : 'archived'
+    setSavingIds((prev) => { const n = new Set(prev); n.add(s.id); return n })
+    try {
+      const updated = await updateService(s.id, { status: next })
+      setServices((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
+      toast.success(next === 'archived'
+        ? t('services.archivedToast', { defaultValue: 'Service archived' })
+        : t('services.unarchivedToast', { defaultValue: 'Service unarchived' }))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } finally {
+      setSavingIds((prev) => { const n = new Set(prev); n.delete(s.id); return n })
+    }
+  }
+
+  const handleToggleFeatured = async (s: Service) => {
+    setSavingIds((prev) => { const n = new Set(prev); n.add(s.id); return n })
+    try {
+      const updated = await updateService(s.id, { is_featured: !s.is_featured })
+      setServices((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
+      toast.success(updated.is_featured
+        ? t('services.featured.markedToast', { defaultValue: 'Marked as featured' })
+        : t('services.featured.unmarkedToast', { defaultValue: 'Unmarked as featured' }))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } finally {
+      setSavingIds((prev) => { const n = new Set(prev); n.delete(s.id); return n })
+    }
+  }
+
+  const handleMove = async (service: Service, delta: -1 | 1) => {
+    // Manual order applies WITHIN a (category, is_featured) bucket. The
+    // Meta.ordering groups by category first, then featured, then manual
+    // order. Reordering can't move a service across categories or buckets.
+    const bucket = services
+      .filter((s) => s.category === service.category && s.is_featured === service.is_featured)
+      .sort(
+        (a, b) =>
+          a.order - b.order ||
+          (a.created_at < b.created_at ? -1 : 1),
+      )
+    const idx = bucket.findIndex((s) => s.id === service.id)
+    const targetIdx = idx + delta
+    if (targetIdx < 0 || targetIdx >= bucket.length) return
+
+    const reordered = [...bucket]
+    ;[reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]]
+    const updates = reordered
+      .map((s, i) => ({ service: s, newOrder: i }))
+      .filter((u) => u.service.order !== u.newOrder)
+
+    const affectedIds = new Set(updates.map((u) => u.service.id))
+    setSavingIds((prev) => new Set([...prev, ...affectedIds]))
+    try {
+      const results = await Promise.all(
+        updates.map((u) => updateService(u.service.id, { order: u.newOrder })),
+      )
+      const byId = new Map(results.map((r) => [r.id, r]))
+      setServices((prev) => prev.map((s) => byId.get(s.id) ?? s))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+      void refetch()
+    } finally {
+      setSavingIds((prev) => {
+        const n = new Set(prev)
+        affectedIds.forEach((id) => n.delete(id))
+        return n
+      })
     }
   }
 
@@ -407,19 +479,72 @@ export function ServicesListPage() {
               })}
             </div>
           ) : (
-            <ul className="divide-y divide-border">
+            <div>
               {filtered && (
-                <li className="px-3 py-2 text-xs text-muted-foreground">
+                <p className="px-3 py-2 text-xs text-muted-foreground">
                   {t('services.filterCount', {
                     shown: filteredServices.length,
                     total: services.length,
                     defaultValue: 'Showing {{shown}} of {{total}}',
                   })}
-                </li>
+                </p>
               )}
-              {filteredServices.map((s) => {
+              {(() => {
+                // Group filteredServices by category. Categories appear in
+                // their manual order (categories.sort by .order/created_at);
+                // services without a category go in the trailing "Sin categoría"
+                // group.
+                const groupedMap = new Map<string | null, Service[]>()
+                for (const s of filteredServices) {
+                  const key = s.category ?? null
+                  const list = groupedMap.get(key) ?? []
+                  list.push(s)
+                  groupedMap.set(key, list)
+                }
+                // Sort group keys: real categories first by their order, then null last.
+                const sortedCategoryIds = [...categories]
+                  .sort((a, b) => a.order - b.order || (a.created_at < b.created_at ? -1 : 1))
+                  .map((c) => c.id)
+                  .filter((id) => groupedMap.has(id))
+                const groups: Array<[string | null, Service[]]> = sortedCategoryIds.map(
+                  (id) => [id, groupedMap.get(id) as Service[]],
+                )
+                if (groupedMap.has(null)) {
+                  groups.push([null, groupedMap.get(null) as Service[]])
+                }
+
+                return groups.map(([catId, rows], groupIdx) => {
+                  const category = catId ? categoriesById[catId] : null
+                  const groupLabel = category
+                    ? categoryName(category, defaultLocale)
+                    : t('services.uncategorized', { defaultValue: 'Without category' })
+                  return (
+                    <div key={catId ?? '__none__'} className={groupIdx > 0 ? 'mt-3' : ''}>
+                      <div className="flex items-center gap-2 border-y border-border bg-indigo-500/10 px-3 py-2.5">
+                        <span aria-hidden className="h-4 w-1 rounded-full bg-indigo-500" />
+                        <h3 className="text-sm font-semibold text-foreground">
+                          {groupLabel}
+                        </h3>
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {rows.length}
+                        </span>
+                      </div>
+                      <ul className="divide-y divide-border">
+                        {rows.map((s) => {
                 const name = serviceName(s, defaultLocale) || '(untitled)'
                 const cat = s.category ? categoriesById[s.category] : null
+                // Reorder is only meaningful when we see the full unfiltered list;
+                // hide the chevrons when search/filter narrows the view.
+                const reorderEnabled = !isFiltering && !search.trim()
+                // Compute first/last within the same (category, is_featured)
+                // bucket since ordering is per-bucket. Reorder can only swap
+                // adjacent siblings within the same bucket.
+                const sameBucket = filteredServices.filter(
+                  (x) => x.category === s.category && x.is_featured === s.is_featured,
+                )
+                const positionInBucket = sameBucket.findIndex((x) => x.id === s.id)
+                const isFirstInBucket = positionInBucket === 0
+                const isLastInBucket = positionInBucket === sameBucket.length - 1
                 const sortedTranslations = [...s.translations].sort((a, b) => {
                   if (a.locale === defaultLocale) return -1
                   if (b.locale === defaultLocale) return 1
@@ -485,6 +610,50 @@ export function ServicesListPage() {
                         </span>
                       </div>
                     )}
+                    {editAllowed && (
+                      <div
+                        className="flex shrink-0 items-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Button
+                          variant="ghost" size="icon-sm"
+                          disabled={savingIds.has(s.id)}
+                          onClick={() => handleToggleFeatured(s)}
+                          aria-label={s.is_featured
+                            ? t('services.featured.unmark', { defaultValue: 'Unmark as featured' })
+                            : t('services.featured.mark', { defaultValue: 'Mark as featured' })}
+                          title={s.is_featured
+                            ? t('services.featured.unmark', { defaultValue: 'Unmark as featured' })
+                            : t('services.featured.mark', { defaultValue: 'Mark as featured' })}
+                        >
+                          <Star
+                            className={s.is_featured
+                              ? 'h-4 w-4 fill-amber-400 text-amber-400'
+                              : 'h-4 w-4 text-muted-foreground'}
+                          />
+                        </Button>
+                        {reorderEnabled && (
+                          <>
+                            <Button
+                              variant="ghost" size="icon-sm"
+                              disabled={isFirstInBucket || savingIds.has(s.id)}
+                              onClick={() => handleMove(s, -1)}
+                              aria-label={t('services.moveUp', { defaultValue: 'Move up' })}
+                            >
+                              <ChevronUp className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost" size="icon-sm"
+                              disabled={isLastInBucket || savingIds.has(s.id)}
+                              onClick={() => handleMove(s, 1)}
+                              aria-label={t('services.moveDown', { defaultValue: 'Move down' })}
+                            >
+                              <ChevronDown className="h-4 w-4" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    )}
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         render={
@@ -514,6 +683,16 @@ export function ServicesListPage() {
                             {t('audit.viewActivity', { defaultValue: 'View activity' })}
                           </DropdownMenuItem>
                         )}
+                        {editAllowed && (
+                          <DropdownMenuItem
+                            onClick={(e) => { e.stopPropagation(); void handleToggleArchived(s) }}
+                          >
+                            {s.status === 'archived' ? <ArchiveRestore /> : <Archive />}
+                            {s.status === 'archived'
+                              ? t('services.status.unarchive', { defaultValue: 'Unarchive' })
+                              : t('services.status.archive', { defaultValue: 'Archive' })}
+                          </DropdownMenuItem>
+                        )}
                         {deleteAllowed && (
                           <DropdownMenuItem
                             variant="destructive"
@@ -528,7 +707,12 @@ export function ServicesListPage() {
                   </li>
                 )
               })}
-            </ul>
+                      </ul>
+                    </div>
+                  )
+                })
+              })()}
+            </div>
           )}
         </div>
       </div>
