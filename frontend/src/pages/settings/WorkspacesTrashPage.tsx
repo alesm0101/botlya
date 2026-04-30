@@ -19,8 +19,6 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 
-const PURGE_WINDOW_DAYS = 30
-
 function formatDate(iso: string, locale: string): string {
   return new Date(iso).toLocaleDateString(locale, {
     year: 'numeric', month: 'short', day: '2-digit',
@@ -28,10 +26,10 @@ function formatDate(iso: string, locale: string): string {
   })
 }
 
-function daysUntilPurge(iso: string): number {
+function daysUntilPurge(iso: string, retentionDays: number): number {
   const ms = Date.now() - new Date(iso).getTime()
   const days = Math.floor(ms / (1000 * 60 * 60 * 24))
-  return Math.max(0, PURGE_WINDOW_DAYS - days)
+  return Math.max(0, retentionDays - days)
 }
 
 export function WorkspacesTrashPage() {
@@ -40,6 +38,7 @@ export function WorkspacesTrashPage() {
   const user = useAuthStore((s) => s.user)
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const canManage = isTenantOwner(user)
+  const retentionDays = user?.purge_retention_days ?? 30
 
   const [items, setItems] = useState<Workspace[]>([])
   const [loading, setLoading] = useState(true)
@@ -137,7 +136,7 @@ export function WorkspacesTrashPage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t('settings.workspacesTrash.subtitle', {
-              days: PURGE_WINDOW_DAYS,
+              days: retentionDays,
               defaultValue: 'Soft-deleted workspaces. Permanently removed after {{days}} days. Permanently deleting also removes all the workspace\'s content.',
             })}
           </p>
@@ -156,7 +155,7 @@ export function WorkspacesTrashPage() {
           ) : (
             <ul className="divide-y divide-border">
               {items.map((w) => {
-                const remaining = w.deleted_at ? daysUntilPurge(w.deleted_at) : 0
+                const remaining = w.deleted_at ? daysUntilPurge(w.deleted_at, retentionDays) : 0
                 const busy = busyIds.has(w.id)
                 return (
                   <li key={w.id} className="flex items-center gap-3 p-3">

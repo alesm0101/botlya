@@ -22,6 +22,10 @@ export interface AuthUser {
   active_workspace_slug: string | null
   ui_locale: string | null
   has_password: boolean
+  /** Days a soft-deleted row stays in trash before purge_deleted hard-deletes it.
+   *  Mirrored from settings.PURGE_RETENTION_DAYS so the UI countdown stays in
+   *  sync with the actual policy. */
+  purge_retention_days: number
 }
 
 export interface LoginPayload {

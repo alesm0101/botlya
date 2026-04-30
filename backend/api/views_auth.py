@@ -32,6 +32,7 @@ def _user_payload(user):
     (per WorkspaceMembership), not a global field. `is_tenant_owner` is
     surfaced separately so the frontend can gate tenant-level UI.
     """
+    from django.conf import settings as django_settings
     from tenants.models import Workspace, WorkspaceMembership
 
     workspace = user.active_workspace
@@ -75,6 +76,7 @@ def _user_payload(user):
         "active_workspace_slug": workspace.slug if workspace else None,
         "ui_locale": user.ui_locale or None,
         "has_password": user.has_usable_password(),
+        "purge_retention_days": django_settings.PURGE_RETENTION_DAYS,
     }
 
 
@@ -109,6 +111,7 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "active_workspace_slug": serializers.CharField(allow_null=True),
             "ui_locale": serializers.CharField(allow_null=True),
             "has_password": serializers.BooleanField(),
+            "purge_retention_days": serializers.IntegerField(),
         }),
         400: OpenApiResponse(description="Missing fields"),
         401: OpenApiResponse(description="Invalid credentials"),
@@ -185,6 +188,7 @@ def logout_view(request):
             "active_workspace_slug": serializers.CharField(allow_null=True),
             "ui_locale": serializers.CharField(allow_null=True),
             "has_password": serializers.BooleanField(),
+            "purge_retention_days": serializers.IntegerField(),
         }),
         400: OpenApiResponse(description="Validation error"),
         403: OpenApiResponse(description="Not authenticated"),
