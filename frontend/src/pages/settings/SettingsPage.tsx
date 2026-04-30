@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
-import { AlertTriangle, Building2, Check, Globe, Pencil, Plus, Settings, Trash, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Building2, Check, Globe, Pencil, Plus, Settings, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -387,10 +387,6 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => setTab('platform')}>
-                <Trash className="mr-1 h-4 w-4" />
-                {t('settings.danger.viewTrash', { defaultValue: 'View archived workspaces' })}
-              </Button>
               <Button variant="destructive" onClick={() => { setDeleteConfirmName(''); setDeleteOpen(true) }}>
                 <Trash2 className="mr-1 h-4 w-4" />
                 {t('settings.danger.deleteAction', { defaultValue: 'Delete workspace' })}
