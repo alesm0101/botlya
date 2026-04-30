@@ -143,9 +143,16 @@ export function SettingsPage() {
     <div>
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
-        <h1 className="text-2xl font-semibold text-foreground">
-          {t('settings.title', { defaultValue: 'Settings' })}
-        </h1>
+        <div>
+          <h1 className="text-2xl font-semibold text-foreground">
+            {t('settings.title', { defaultValue: 'Botlya configuration' })}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t('settings.subtitle', {
+              defaultValue: 'Workspace settings, languages, and personal preferences. Tenant-wide and global settings will live here too as they are added.',
+            })}
+          </p>
+        </div>
 
         <Card className="gap-6 p-6">
           <div className="flex items-center gap-3">

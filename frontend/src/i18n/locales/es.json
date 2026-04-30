@@ -830,7 +830,8 @@
     }
   },
   "settings": {
-    "title": "Configuración",
+    "title": "Configuración de Botlya",
+    "subtitle": "Ajustes del workspace, idiomas y preferencias personales. Acá vamos a sumar también los ajustes a nivel tenant y globales.",
     "save": "Guardar cambios",
     "saving": "Guardando...",
     "general": {
