@@ -27,7 +27,7 @@ class PostModelTest(TestCase):
         self.category = PostCategory.objects.create(workspace=self.workspace)
         self.user = User.objects.create_user(
             username="author", password="testpass123",
-            tenant=self.tenant, workspace=self.workspace,
+            tenant=self.tenant, active_workspace=self.workspace,
         )
 
     def _create(self, title="Hello", **extra):

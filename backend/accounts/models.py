@@ -21,12 +21,16 @@ class User(AbstractUser):
             "WorkspaceMembership."
         ),
     )
-    workspace = models.ForeignKey(
+    active_workspace = models.ForeignKey(
         "tenants.Workspace",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="users",
+        related_name="active_users",
+        help_text=(
+            "Currently active workspace for this user (UI session state — what "
+            "they see when they log in). Permissions live in WorkspaceMembership."
+        ),
     )
     branch = models.ForeignKey(
         "tenants.TenantBranch",

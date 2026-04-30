@@ -16,7 +16,10 @@ from services.models import (
 )
 from core.audit import diff_changed_fields, log_action
 from core.models import AuditLog
-from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantOwner, IsTenantViewer
+from core.permissions import (
+    IsTenantAdmin, IsTenantEditor, IsTenantOwner, IsTenantOwnerOrWorkspaceAdmin,
+    IsTenantViewer,
+)
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from django.forms.models import model_to_dict
 from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
@@ -139,15 +142,18 @@ class WorkspaceViewSet(ModelViewSet):
     serializer_class = WorkspaceSerializer
     permission_classes = [IsAuthenticated]
     pagination_class = None
-    http_method_names = ["get", "post", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_permissions(self):
-        # Tenant-level mutations (create new workspace) require tenant owner.
-        # Per-workspace updates (PATCH on settings) require workspace admin.
-        if self.action == "create":
+        # Tenant-level mutations (create / delete / restore / permanent /
+        # trash workspaces) require tenant owner. Workspace settings update
+        # (PATCH: rename, slug, active toggle, locales) require either tenant
+        # owner OR workspace admin — owners shouldn't need a per-workspace
+        # membership to manage their tenant's workspaces.
+        if self.action in ("create", "destroy", "restore", "permanent", "trash", "inactive"):
             return [IsTenantOwner()]
         if self.action in ("update", "partial_update"):
-            return [IsTenantAdmin()]
+            return [IsTenantOwnerOrWorkspaceAdmin()]
         return [IsAuthenticated()]
 
     def get_queryset(self):
@@ -156,16 +162,100 @@ class WorkspaceViewSet(ModelViewSet):
             return Workspace.objects.all()
         if not (user and user.is_authenticated):
             return Workspace.objects.none()
+        # List view: only show active workspaces the user is a member of (so the
+        # rail and switcher don't expose ones they can't reach). For
+        # detail/PATCH actions, also include workspaces of their tenant when
+        # they're a tenant owner — owners can edit any workspace in their
+        # tenant without needing a per-workspace membership.
+        is_owner = bool(getattr(user, "is_tenant_owner", False))
+        tenant = getattr(self.request, "tenant", None)
+        if self.action in ("retrieve", "update", "partial_update", "activate") and is_owner and tenant is not None:
+            return Workspace.objects.filter(tenant=tenant)
         return (
             Workspace.objects.filter(memberships__user=user, active=True)
             .distinct()
         )
 
     def perform_create(self, serializer):
+        from billing.limits import check_workspace_limit
+        from tenants.models import WorkspaceMembership
+
         tenant = getattr(self.request, "tenant", None)
         if tenant is None:
             raise PermissionDenied("You must belong to a tenant to create a workspace.")
-        serializer.save(tenant=tenant)
+        check_workspace_limit(tenant)
+        workspace = serializer.save(tenant=tenant)
+        # Auto-assign the creator as admin of the new workspace so it shows up
+        # immediately in their workspace list (get_queryset filters by membership).
+        WorkspaceMembership.objects.get_or_create(
+            user=self.request.user, workspace=workspace,
+            defaults={"role": "admin"},
+        )
+
+    def perform_destroy(self, instance):
+        # Refuse to delete the last active+non-deleted workspace of the tenant
+        # so the tenant always has somewhere for users to land.
+        siblings = Workspace.objects.filter(
+            tenant=instance.tenant, active=True,
+        ).exclude(pk=instance.pk).count()
+        if siblings == 0:
+            raise ValidationError({
+                "detail": "Cannot delete the last active workspace of a tenant.",
+            })
+        instance.soft_delete()
+
+    @action(methods=["post"], detail=True)
+    def restore(self, request, pk=None):
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            raise PermissionDenied("You must belong to a tenant.")
+        workspace = Workspace.all_objects.filter(
+            pk=pk, tenant=tenant, deleted_at__isnull=False,
+        ).first()
+        if workspace is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        # Plan limit check on restore: a restored workspace re-enters the count.
+        from billing.limits import check_workspace_limit
+        check_workspace_limit(tenant)
+        workspace.restore()
+        return Response(self.get_serializer(workspace).data)
+
+    @action(methods=["get"], detail=False, url_path="trash")
+    def trash(self, request):
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            raise PermissionDenied("You must belong to a tenant.")
+        qs = (
+            Workspace.all_objects.filter(tenant=tenant, deleted_at__isnull=False)
+            .order_by("-deleted_at")
+        )
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(methods=["get"], detail=False, url_path="inactive")
+    def inactive(self, request):
+        """List workspaces that are deactivated (active=False) but NOT
+        soft-deleted. Distinct from trash: no expiry, reversible anytime."""
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            raise PermissionDenied("You must belong to a tenant.")
+        qs = (
+            Workspace.objects.filter(tenant=tenant, active=False)
+            .order_by("-updated_at")
+        )
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(methods=["delete"], detail=True, url_path="permanent")
+    def permanent(self, request, pk=None):
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            raise PermissionDenied("You must belong to a tenant.")
+        workspace = Workspace.all_objects.filter(
+            pk=pk, tenant=tenant, deleted_at__isnull=False,
+        ).first()
+        if workspace is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        workspace.delete()  # FK CASCADE wipes content, memberships, api keys, etc.
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(methods=["post"], detail=True, url_path="activate")
     def activate(self, request, pk=None):
@@ -177,8 +267,8 @@ class WorkspaceViewSet(ModelViewSet):
                 user=request.user, workspace=workspace
             ).exists():
                 raise PermissionDenied("You are not a member of this workspace.")
-        request.user.workspace = workspace
-        request.user.save(update_fields=["workspace"])
+        request.user.active_workspace = workspace
+        request.user.save(update_fields=["active_workspace"])
         # Re-resolve role for the new active workspace so the response reflects it.
         request.workspace = workspace
         request.role = request.user.role_for(workspace)

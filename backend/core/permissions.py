@@ -79,6 +79,31 @@ class IsTenantAdmin(BasePermission):
         )
 
 
+class IsTenantOwnerOrWorkspaceAdmin(BasePermission):
+    """Tenant owner OR workspace admin for the active workspace.
+
+    Used for workspace-level mutations (rename, slug, activate/deactivate,
+    locale settings) that a tenant owner should be allowed to perform on any
+    workspace in their tenant — even without a WorkspaceMembership row — and
+    that a workspace admin should also be allowed to perform on the workspace
+    they're admin of.
+
+    Backed by `User.is_tenant_owner` OR `request.role == 'admin'`. Staff
+    users bypass.
+    """
+
+    def has_permission(self, request, view):
+        if _is_staff(request):
+            return True
+        if not (request.user and request.user.is_authenticated):
+            return False
+        if getattr(request, "tenant", None) is None:
+            return False
+        if bool(getattr(request.user, "is_tenant_owner", False)):
+            return True
+        return getattr(request, "role", None) == "admin"
+
+
 class IsTenantEditor(BasePermission):
     """
     Workspace editor or admin: role for the active workspace is `admin` or `editor`.

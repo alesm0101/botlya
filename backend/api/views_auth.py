@@ -32,9 +32,14 @@ def _user_payload(user):
     (per WorkspaceMembership), not a global field. `is_tenant_owner` is
     surfaced separately so the frontend can gate tenant-level UI.
     """
+    from django.conf import settings as django_settings
     from tenants.models import Workspace, WorkspaceMembership
 
-    workspace = user.workspace
+    workspace = user.active_workspace
+    # If the active workspace was deactivated (by the user via /settings or
+    # by an admin), drop it so we re-assign to a still-active one below.
+    if workspace is not None and not workspace.active:
+        workspace = None
     # Auto-assign first workspace where the user has a membership, if none active yet.
     if workspace is None:
         membership = (
@@ -45,8 +50,8 @@ def _user_payload(user):
         )
         if membership is not None:
             workspace = membership.workspace
-            user.workspace = workspace
-            user.save(update_fields=["workspace"])
+            user.active_workspace = workspace
+            user.save(update_fields=["active_workspace"])
     # Staff fallback: a staff user with a tenant but no membership can still land somewhere.
     if workspace is None and user.is_staff and user.tenant_id is not None:
         workspace = (
@@ -55,8 +60,8 @@ def _user_payload(user):
             .first()
         )
         if workspace is not None:
-            user.workspace = workspace
-            user.save(update_fields=["workspace"])
+            user.active_workspace = workspace
+            user.save(update_fields=["active_workspace"])
 
     tenant = user.tenant
     role = user.role_for(workspace) if workspace else None
@@ -69,12 +74,14 @@ def _user_payload(user):
         "role": role,
         "is_tenant_owner": user.is_tenant_owner,
         "tenant_id": user.tenant_id,
+        "tenant_name": tenant.name if tenant else None,
         "tenant_slug": tenant.slug if tenant else None,
-        "workspace_id": workspace.id if workspace else None,
-        "workspace_name": workspace.name if workspace else None,
-        "workspace_slug": workspace.slug if workspace else None,
+        "active_workspace_id": workspace.id if workspace else None,
+        "active_workspace_name": workspace.name if workspace else None,
+        "active_workspace_slug": workspace.slug if workspace else None,
         "ui_locale": user.ui_locale or None,
         "has_password": user.has_usable_password(),
+        "purge_retention_days": django_settings.PURGE_RETENTION_DAYS,
     }
 
 
@@ -103,12 +110,14 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "role": serializers.CharField(allow_null=True),
             "is_tenant_owner": serializers.BooleanField(),
             "tenant_id": serializers.IntegerField(allow_null=True),
+            "tenant_name": serializers.CharField(allow_null=True),
             "tenant_slug": serializers.CharField(allow_null=True),
-            "workspace_id": serializers.IntegerField(allow_null=True),
-            "workspace_name": serializers.CharField(allow_null=True),
-            "workspace_slug": serializers.CharField(allow_null=True),
+            "active_workspace_id": serializers.IntegerField(allow_null=True),
+            "active_workspace_name": serializers.CharField(allow_null=True),
+            "active_workspace_slug": serializers.CharField(allow_null=True),
             "ui_locale": serializers.CharField(allow_null=True),
             "has_password": serializers.BooleanField(),
+            "purge_retention_days": serializers.IntegerField(),
         }),
         400: OpenApiResponse(description="Missing fields"),
         401: OpenApiResponse(description="Invalid credentials"),
@@ -179,12 +188,14 @@ def logout_view(request):
             "role": serializers.CharField(allow_null=True),
             "is_tenant_owner": serializers.BooleanField(),
             "tenant_id": serializers.IntegerField(allow_null=True),
+            "tenant_name": serializers.CharField(allow_null=True),
             "tenant_slug": serializers.CharField(allow_null=True),
-            "workspace_id": serializers.IntegerField(allow_null=True),
-            "workspace_name": serializers.CharField(allow_null=True),
-            "workspace_slug": serializers.CharField(allow_null=True),
+            "active_workspace_id": serializers.IntegerField(allow_null=True),
+            "active_workspace_name": serializers.CharField(allow_null=True),
+            "active_workspace_slug": serializers.CharField(allow_null=True),
             "ui_locale": serializers.CharField(allow_null=True),
             "has_password": serializers.BooleanField(),
+            "purge_retention_days": serializers.IntegerField(),
         }),
         400: OpenApiResponse(description="Validation error"),
         403: OpenApiResponse(description="Not authenticated"),

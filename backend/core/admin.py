@@ -71,15 +71,15 @@ class WorkspaceAdminMixin:
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
-        if request.user.is_staff and getattr(request.user, "workspace", None) is None:
+        if request.user.is_staff and getattr(request.user, "active_workspace", None) is None:
             return qs
-        workspace = getattr(request.user, "workspace", None)
+        workspace = getattr(request.user, "active_workspace", None)
         if workspace is not None:
             return qs.filter(workspace=workspace)
         return qs
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        workspace = getattr(request.user, "workspace", None)
+        workspace = getattr(request.user, "active_workspace", None)
         if workspace is not None:
             model = db_field.related_model
             if hasattr(model, "workspace"):
@@ -88,7 +88,7 @@ class WorkspaceAdminMixin:
 
     def save_model(self, request, obj, form, change):
         if not change and not getattr(obj, "workspace_id", None):
-            workspace = getattr(request.user, "workspace", None)
+            workspace = getattr(request.user, "active_workspace", None)
             if workspace is not None:
                 obj.workspace = workspace
         super().save_model(request, obj, form, change)

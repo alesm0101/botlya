@@ -15,12 +15,18 @@ export interface AuthUser {
   /** Cross-workspace authority within the tenant: create/delete workspaces, billing, invite users. */
   is_tenant_owner: boolean
   tenant_id: string | null
+  tenant_name: string | null
   tenant_slug: string | null
-  workspace_id: string | null
-  workspace_name: string | null
-  workspace_slug: string | null
+  /** Currently selected workspace (UI session state — not a permission). Permissions live per-workspace via WorkspaceMembership. */
+  active_workspace_id: string | null
+  active_workspace_name: string | null
+  active_workspace_slug: string | null
   ui_locale: string | null
   has_password: boolean
+  /** Days a soft-deleted row stays in trash before purge_deleted hard-deletes it.
+   *  Mirrored from settings.PURGE_RETENTION_DAYS so the UI countdown stays in
+   *  sync with the actual policy. */
+  purge_retention_days: number
 }
 
 export interface LoginPayload {

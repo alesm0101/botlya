@@ -160,7 +160,14 @@
     "toasts": {
       "switched": "Switched to {{name}}",
       "switchError": "Could not switch workspace"
-    }
+    },
+    "create": "Create workspace",
+    "createHint": "Pick a clear, short name. You can change it later.",
+    "name": "Name",
+    "namePlaceholder": "e.g. Marketing site",
+    "createdToast": "Workspace {{name}} created",
+    "createError": "Could not create the workspace",
+    "limitReached": "Your plan does not allow more workspaces. Upgrade to add another."
   },
   "header": {
     "notifications": "Notifications",
@@ -817,9 +824,38 @@
     }
   },
   "settings": {
-    "title": "Settings",
+    "title": "Configuration",
+    "subtitle": "Workspace settings, archived workspaces, and tenant-wide configuration.",
+    "tabs": {
+      "workspace": "Workspace · {{name}}",
+      "platform": "Platform",
+      "platformForbidden": "Tenant-level settings will live here. Available to tenant owners only."
+    },
     "save": "Save changes",
     "saving": "Saving...",
+    "general": {
+      "title": "General",
+      "description": "Workspace name and visibility.",
+      "identityLabel": "Workspace identity",
+      "edit": "Edit",
+      "editTitle": "Edit workspace",
+      "editHint": "Name is shown across the app. Slug is part of public URLs (/p/<tenant>/<slug>/...).",
+      "name": "Name",
+      "slug": "Slug",
+      "slugHint": "Lowercase letters, numbers, hyphens. Used in public URLs — changing it breaks shared links.",
+      "slugInvalid": "Only lowercase letters, numbers and hyphens are allowed.",
+      "slugConfirmTitle": "Confirm URL change",
+      "slugConfirmDescription": "Changing the slug rewrites the workspace's public URLs. Shared links, bookmarks, sitemaps, and integrations using the old URL will stop working.",
+      "slugConfirmAction": "Change URL and save",
+      "activeLabel": "Active",
+      "activeHint": "When off, the workspace is hidden from the workspace switcher and the public site returns 404. Content is preserved and the toggle is reversible.",
+      "deactivateTitle": "Deactivate this workspace?",
+      "deactivateDescription": "The workspace will be hidden from the switcher and its public URLs (/p/...) will return 404. Content is preserved and you can reactivate it later. After deactivating, you will be moved to \"{{next}}\".",
+      "deactivateAction": "Deactivate",
+      "deactivatedToast": "Workspace deactivated. Switched to {{next}}.",
+      "activatedToast": "Workspace activated",
+      "lastActiveBlocked": "You cannot deactivate your only active workspace."
+    },
     "languages": {
       "title": "Languages",
       "description": "Configure which languages are available for content in this workspace.",
@@ -832,6 +868,38 @@
     "toasts": {
       "saved": "Settings saved",
       "error": "Could not save settings"
+    },
+    "danger": {
+      "title": "Danger zone",
+      "description": "Deleting moves the workspace to trash. You have 30 days to restore it before all its content is permanently removed.",
+      "viewTrash": "View archived workspaces",
+      "deleteAction": "Delete workspace",
+      "deletedToast": "Workspace {{name}} moved to trash",
+      "deleteError": "Could not delete the workspace",
+      "confirmTitle": "Delete this workspace?",
+      "confirmDescription": "This will move \"{{name}}\" to trash. You can restore it within 30 days; after that, all its content (pages, services, products, posts, members) will be permanently deleted.",
+      "confirmTypePrompt": "Type \"{{name}}\" to confirm"
+    },
+    "workspacesTrash": {
+      "subtitle": "Manage paused (inactive) and trashed workspaces. Inactive ones can be reactivated anytime; trashed ones are purged permanently after {{days}} days.",
+      "loadError": "Could not load archived workspaces",
+      "inactiveSection": "Inactive (paused)",
+      "inactiveEmpty": "No inactive workspaces.",
+      "deactivatedAt": "Last updated {{date}}",
+      "reactivate": "Reactivate",
+      "reactivated": "Workspace {{name}} reactivated",
+      "trashSection": "Trash",
+      "empty": "Trash is empty.",
+      "deletedAt": "Deleted {{date}}",
+      "purgeImminent": "will be purged on next run",
+      "daysUntilPurge_one": "{{count}} day until permanent deletion",
+      "daysUntilPurge_other": "{{count}} days until permanent deletion",
+      "restore": "Restore",
+      "restored": "Workspace {{name}} restored",
+      "permanent": "Delete forever",
+      "permanentlyDeleted": "Workspace {{name}} permanently deleted",
+      "confirmPermanentTitle": "Permanently delete this workspace?",
+      "confirmPermanentDescription": "This cannot be undone. ALL the workspace's content (pages, services, products, posts, memberships, API keys, audit log refs) will be removed from the database immediately."
     },
     "preferences": {
       "title": "Preferences",

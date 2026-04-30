@@ -12,10 +12,10 @@ class UserModelTest(TestCase):
     def test_create_user_with_tenant(self):
         user = User.objects.create_user(
             username="john", password="testpass123",
-            tenant=self.tenant, workspace=self.workspace,
+            tenant=self.tenant, active_workspace=self.workspace,
         )
         self.assertEqual(user.tenant, self.tenant)
-        self.assertEqual(user.workspace, self.workspace)
+        self.assertEqual(user.active_workspace, self.workspace)
         self.assertFalse(user.is_tenant_owner)
         self.assertIsNone(user.role_for(self.workspace))
         self.assertIsNone(user.branch)
@@ -34,7 +34,7 @@ class UserModelTest(TestCase):
     def test_role_for_returns_membership_role(self):
         user = User.objects.create_user(
             username="editor", password="testpass123",
-            tenant=self.tenant, workspace=self.workspace,
+            tenant=self.tenant, active_workspace=self.workspace,
         )
         WorkspaceMembership.objects.create(
             user=user, workspace=self.workspace, role="editor"
@@ -44,7 +44,7 @@ class UserModelTest(TestCase):
     def test_role_for_returns_none_without_membership(self):
         user = User.objects.create_user(
             username="orphan", password="testpass123",
-            tenant=self.tenant, workspace=self.workspace,
+            tenant=self.tenant, active_workspace=self.workspace,
         )
         self.assertIsNone(user.role_for(self.workspace))
 
@@ -64,7 +64,7 @@ class UserModelTest(TestCase):
             username="salesperson",
             password="testpass123",
             tenant=self.tenant,
-            workspace=self.workspace,
+            active_workspace=self.workspace,
             branch=branch,
         )
         self.assertEqual(user.branch, branch)
@@ -77,7 +77,7 @@ class UserModelTest(TestCase):
             username="worker",
             password="testpass123",
             tenant=self.tenant,
-            workspace=self.workspace,
+            active_workspace=self.workspace,
             branch=branch,
         )
         branch.delete()
@@ -91,11 +91,11 @@ class UserModelTest(TestCase):
     def test_tenant_users_related_name(self):
         User.objects.create_user(
             username="user1", password="testpass123",
-            tenant=self.tenant, workspace=self.workspace,
+            tenant=self.tenant, active_workspace=self.workspace,
         )
         User.objects.create_user(
             username="user2", password="testpass123",
-            tenant=self.tenant, workspace=self.workspace,
+            tenant=self.tenant, active_workspace=self.workspace,
         )
         self.assertEqual(self.tenant.users.count(), 2)
 
@@ -106,7 +106,7 @@ class WorkspaceMembershipTest(TestCase):
         self.workspace = self.tenant.tenants_workspace_set.first()
         self.user = User.objects.create_user(
             username="member", password="testpass123",
-            tenant=self.tenant, workspace=self.workspace,
+            tenant=self.tenant, active_workspace=self.workspace,
         )
 
     def test_create_membership(self):

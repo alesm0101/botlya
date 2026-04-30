@@ -205,3 +205,9 @@ CSRF_TRUSTED_ORIGINS = ["http://localhost:5173"]
 
 DEEPL_API_KEY = env("DEEPL_API_KEY", default="")
 os.environ.setdefault("DEEPL_API_KEY", DEEPL_API_KEY)
+
+# Soft-delete retention window (days). After this period the `purge_deleted`
+# management command hard-deletes soft-deleted rows. Used as the default for
+# `--days` AND surfaced to the frontend via /api/auth/me/ so the trash UI
+# countdown stays in sync with the actual policy.
+PURGE_RETENTION_DAYS = env.int("PURGE_RETENTION_DAYS", default=30)

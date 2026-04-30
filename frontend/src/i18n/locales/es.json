@@ -160,7 +160,14 @@
     "toasts": {
       "switched": "Cambiado a {{name}}",
       "switchError": "No se pudo cambiar de workspace"
-    }
+    },
+    "create": "Crear workspace",
+    "createHint": "Elegí un nombre claro y corto. Lo podés cambiar después.",
+    "name": "Nombre",
+    "namePlaceholder": "ej. Sitio de marketing",
+    "createdToast": "Workspace {{name}} creado",
+    "createError": "No se pudo crear el workspace",
+    "limitReached": "Tu plan no permite crear más workspaces. Mejorá tu plan para sumar otro."
   },
   "header": {
     "notifications": "Notificaciones",
@@ -824,8 +831,37 @@
   },
   "settings": {
     "title": "Configuración",
+    "subtitle": "Ajustes del workspace, workspaces archivados y configuración a nivel tenant.",
+    "tabs": {
+      "workspace": "Workspace · {{name}}",
+      "platform": "Plataforma",
+      "platformForbidden": "Acá van a vivir los ajustes a nivel tenant. Disponible solo para dueños del tenant."
+    },
     "save": "Guardar cambios",
     "saving": "Guardando...",
+    "general": {
+      "title": "General",
+      "description": "Nombre y visibilidad del workspace.",
+      "identityLabel": "Identidad del workspace",
+      "edit": "Editar",
+      "editTitle": "Editar workspace",
+      "editHint": "El nombre aparece en toda la app. El slug forma parte de las URLs públicas (/p/<tenant>/<slug>/...).",
+      "name": "Nombre",
+      "slug": "Slug",
+      "slugHint": "Letras minúsculas, números y guiones. Se usa en las URLs públicas — cambiarlo rompe los links compartidos.",
+      "slugInvalid": "Solo se permiten letras minúsculas, números y guiones.",
+      "slugConfirmTitle": "Confirmar cambio de URL",
+      "slugConfirmDescription": "Cambiar el slug reescribe las URLs públicas del workspace. Links compartidos, marcadores, sitemaps e integraciones que usen la URL anterior dejan de funcionar.",
+      "slugConfirmAction": "Cambiar URL y guardar",
+      "activeLabel": "Activo",
+      "activeHint": "Cuando está apagado, el workspace queda oculto del switcher y el sitio público devuelve 404. El contenido se preserva y el toggle es reversible.",
+      "deactivateTitle": "¿Desactivar este workspace?",
+      "deactivateDescription": "El workspace queda oculto del switcher y sus URLs públicas (/p/...) devuelven 404. El contenido se preserva y lo podés reactivar después. Al desactivarlo te vamos a mover a \"{{next}}\".",
+      "deactivateAction": "Desactivar",
+      "deactivatedToast": "Workspace desactivado. Te movimos a {{next}}.",
+      "activatedToast": "Workspace activado",
+      "lastActiveBlocked": "No podés desactivar tu único workspace activo."
+    },
     "languages": {
       "title": "Idiomas",
       "description": "Configurá qué idiomas están disponibles para el contenido en este workspace.",
@@ -838,6 +874,38 @@
     "toasts": {
       "saved": "Configuración guardada",
       "error": "No se pudo guardar la configuración"
+    },
+    "danger": {
+      "title": "Zona de peligro",
+      "description": "Eliminar mueve el workspace a la papelera. Tenés 30 días para restaurarlo antes de que se borre todo su contenido permanentemente.",
+      "viewTrash": "Ver workspaces archivados",
+      "deleteAction": "Eliminar workspace",
+      "deletedToast": "Workspace {{name}} movido a la papelera",
+      "deleteError": "No se pudo eliminar el workspace",
+      "confirmTitle": "¿Eliminar este workspace?",
+      "confirmDescription": "Esto moverá \"{{name}}\" a la papelera. Lo podés restaurar en los próximos 30 días; pasado ese plazo, todo su contenido (páginas, servicios, productos, posts, miembros) se borra permanentemente.",
+      "confirmTypePrompt": "Escribí \"{{name}}\" para confirmar"
+    },
+    "workspacesTrash": {
+      "subtitle": "Gestioná workspaces pausados (inactivos) y eliminados. Los inactivos se pueden reactivar cuando quieras; los eliminados se purgan permanentemente a los {{days}} días.",
+      "loadError": "No se pudieron cargar los workspaces archivados",
+      "inactiveSection": "Inactivos (pausados)",
+      "inactiveEmpty": "No hay workspaces inactivos.",
+      "deactivatedAt": "Última edición {{date}}",
+      "reactivate": "Reactivar",
+      "reactivated": "Workspace {{name}} reactivado",
+      "trashSection": "Papelera",
+      "empty": "La papelera está vacía.",
+      "deletedAt": "Eliminado {{date}}",
+      "purgeImminent": "se purgará en la próxima corrida",
+      "daysUntilPurge_one": "{{count}} día para eliminación permanente",
+      "daysUntilPurge_other": "{{count}} días para eliminación permanente",
+      "restore": "Restaurar",
+      "restored": "Workspace {{name}} restaurado",
+      "permanent": "Eliminar para siempre",
+      "permanentlyDeleted": "Workspace {{name}} eliminado permanentemente",
+      "confirmPermanentTitle": "¿Eliminar este workspace para siempre?",
+      "confirmPermanentDescription": "Esto no se puede deshacer. TODO el contenido del workspace (páginas, servicios, productos, posts, memberships, API keys, refs del audit log) se borra de la base de datos inmediatamente."
     },
     "preferences": {
       "title": "Preferencias",

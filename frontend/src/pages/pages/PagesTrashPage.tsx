@@ -19,8 +19,6 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 
-const PURGE_WINDOW_DAYS = 30
-
 interface AssociationError {
   status?: number
   error?: string
@@ -43,10 +41,10 @@ function relativeTime(iso: string, t: ReturnType<typeof useTranslation>['t']): s
   return t('common.daysAgo', { count: days, defaultValue: '{{count}} days ago' })
 }
 
-function daysUntilPurge(iso: string): number {
+function daysUntilPurge(iso: string, retentionDays: number): number {
   const ms = Date.now() - new Date(iso).getTime()
   const days = Math.floor(ms / (1000 * 60 * 60 * 24))
-  return Math.max(0, PURGE_WINDOW_DAYS - days)
+  return Math.max(0, retentionDays - days)
 }
 
 export function PagesTrashPage() {
@@ -58,6 +56,7 @@ export function PagesTrashPage() {
   const workspace = useActiveWorkspace()
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
   const defaultLocale = workspace?.default_locale ?? 'es'
+  const retentionDays = user?.purge_retention_days ?? 30
 
   const [items, setItems] = useState<Page[]>([])
   const [loading, setLoading] = useState(true)
@@ -137,7 +136,7 @@ export function PagesTrashPage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t('pages.trash.subtitle', {
-              days: PURGE_WINDOW_DAYS,
+              days: retentionDays,
               defaultValue: 'Soft-deleted pages. Permanently removed after {{days}} days.',
             })}
           </p>
@@ -157,7 +156,7 @@ export function PagesTrashPage() {
             <ul className="divide-y divide-border">
               {items.map((p) => {
                 const title = pageTitle(p, defaultLocale)
-                const remaining = p.deleted_at ? daysUntilPurge(p.deleted_at) : 0
+                const remaining = p.deleted_at ? daysUntilPurge(p.deleted_at, retentionDays) : 0
                 const busy = busyIds.has(p.id)
                 return (
                   <li key={p.id} className="flex items-center gap-3 p-3">

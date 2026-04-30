@@ -12,15 +12,18 @@ When Celery is added to the project, wire this as a periodic task instead.
 """
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
 from services.models import Service, ServiceTranslation
+from tenants.models import Workspace
 
 
 # (Model, friendly name, default-window override flag dest, default days)
 TARGETS = [
+    (Workspace, "workspaces", "workspace_days", None),
     (Page, "pages", "page_days", None),
     (Service, "services", "service_days", None),
     (PageTranslation, "page_translations", "translation_days", None),
@@ -38,8 +41,18 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--days", type=int, default=30,
-            help="Default retention window in days (default 30).",
+            "--days", type=int, default=None,
+            help=(
+                "Default retention window in days. "
+                "When omitted, falls back to settings.PURGE_RETENTION_DAYS "
+                "(env PURGE_RETENTION_DAYS, default 30)."
+            ),
+        )
+        parser.add_argument(
+            "--workspace-days", type=int, default=None,
+            help="Override window for Workspace rows. Hard-deleting a workspace "
+                 "cascades to ALL its content (pages, services, posts, products, "
+                 "memberships, api keys, etc.) via FK CASCADE.",
         )
         parser.add_argument(
             "--page-days", type=int, default=None,
@@ -63,7 +76,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **opts):
-        default_days = opts["days"]
+        default_days = opts["days"] if opts["days"] is not None else settings.PURGE_RETENTION_DAYS
         dry_run = opts["dry_run"]
         now = timezone.now()
         total = 0
