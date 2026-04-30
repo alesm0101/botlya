@@ -16,6 +16,8 @@ from tenants.models import Workspace
 # Workspaces
 
 class WorkspaceSerializer(serializers.ModelSerializer):
+    slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+
     class Meta:
         model = Workspace
         fields = [
@@ -23,7 +25,7 @@ class WorkspaceSerializer(serializers.ModelSerializer):
             "default_locale", "supported_locales",
             "created_at", "updated_at", "deleted_at",
         ]
-        read_only_fields = ["tenant", "slug", "created_at", "updated_at", "deleted_at"]
+        read_only_fields = ["tenant", "created_at", "updated_at", "deleted_at"]
 
 
 # -------------------- Generic translation serializers --------------------

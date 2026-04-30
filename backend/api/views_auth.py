@@ -36,6 +36,10 @@ def _user_payload(user):
     from tenants.models import Workspace, WorkspaceMembership
 
     workspace = user.active_workspace
+    # If the active workspace was deactivated (by the user via /settings or
+    # by an admin), drop it so we re-assign to a still-active one below.
+    if workspace is not None and not workspace.active:
+        workspace = None
     # Auto-assign first workspace where the user has a membership, if none active yet.
     if workspace is None:
         membership = (

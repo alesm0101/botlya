@@ -831,9 +831,25 @@
     "general": {
       "title": "General",
       "description": "Workspace name and visibility.",
+      "identityLabel": "Workspace identity",
+      "edit": "Edit",
+      "editTitle": "Edit workspace",
+      "editHint": "Name is shown across the app. Slug is part of public URLs (/p/<tenant>/<slug>/...).",
       "name": "Name",
+      "slug": "Slug",
+      "slugHint": "Lowercase letters, numbers, hyphens. Used in public URLs — changing it breaks shared links.",
+      "slugInvalid": "Only lowercase letters, numbers and hyphens are allowed.",
+      "slugConfirmTitle": "Confirm URL change",
+      "slugConfirmDescription": "Changing the slug rewrites the workspace's public URLs. Shared links, bookmarks, sitemaps, and integrations using the old URL will stop working.",
+      "slugConfirmAction": "Change URL and save",
       "activeLabel": "Active",
-      "activeHint": "When off, the workspace is hidden from the workspace switcher. Content is preserved and the toggle is reversible."
+      "activeHint": "When off, the workspace is hidden from the workspace switcher and the public site returns 404. Content is preserved and the toggle is reversible.",
+      "deactivateTitle": "Deactivate this workspace?",
+      "deactivateDescription": "The workspace will be hidden from the switcher and its public URLs (/p/...) will return 404. Content is preserved and you can reactivate it later. After deactivating, you will be moved to \"{{next}}\".",
+      "deactivateAction": "Deactivate",
+      "deactivatedToast": "Workspace deactivated. Switched to {{next}}.",
+      "activatedToast": "Workspace activated",
+      "lastActiveBlocked": "You cannot deactivate your only active workspace."
     },
     "languages": {
       "title": "Languages",

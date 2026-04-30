@@ -837,9 +837,25 @@
     "general": {
       "title": "General",
       "description": "Nombre y visibilidad del workspace.",
+      "identityLabel": "Identidad del workspace",
+      "edit": "Editar",
+      "editTitle": "Editar workspace",
+      "editHint": "El nombre aparece en toda la app. El slug forma parte de las URLs públicas (/p/<tenant>/<slug>/...).",
       "name": "Nombre",
+      "slug": "Slug",
+      "slugHint": "Letras minúsculas, números y guiones. Se usa en las URLs públicas — cambiarlo rompe los links compartidos.",
+      "slugInvalid": "Solo se permiten letras minúsculas, números y guiones.",
+      "slugConfirmTitle": "Confirmar cambio de URL",
+      "slugConfirmDescription": "Cambiar el slug reescribe las URLs públicas del workspace. Links compartidos, marcadores, sitemaps e integraciones que usen la URL anterior dejan de funcionar.",
+      "slugConfirmAction": "Cambiar URL y guardar",
       "activeLabel": "Activo",
-      "activeHint": "Cuando está apagado, el workspace queda oculto del switcher. El contenido se preserva y el toggle es reversible."
+      "activeHint": "Cuando está apagado, el workspace queda oculto del switcher y el sitio público devuelve 404. El contenido se preserva y el toggle es reversible.",
+      "deactivateTitle": "¿Desactivar este workspace?",
+      "deactivateDescription": "El workspace queda oculto del switcher y sus URLs públicas (/p/...) devuelven 404. El contenido se preserva y lo podés reactivar después. Al desactivarlo te vamos a mover a \"{{next}}\".",
+      "deactivateAction": "Desactivar",
+      "deactivatedToast": "Workspace desactivado. Te movimos a {{next}}.",
+      "activatedToast": "Workspace activado",
+      "lastActiveBlocked": "No podés desactivar tu único workspace activo."
     },
     "languages": {
       "title": "Idiomas",
