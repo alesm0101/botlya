@@ -165,14 +165,17 @@ export function LoginPage() {
             )}
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
               <Switch id="remember" checked={remember} onCheckedChange={setRemember} />
-              <Label htmlFor="remember" className="text-sm font-normal">
+              <Label htmlFor="remember" className="truncate text-sm font-normal">
                 {t('auth.login.keepLoggedIn')}
               </Label>
             </div>
-            <Link to="/forgot-password" className="ml-auto text-sm text-primary hover:underline">
+            <Link
+              to="/forgot-password"
+              className="shrink-0 whitespace-nowrap text-sm text-primary hover:underline"
+            >
               {t('auth.login.forgotPassword')}
             </Link>
           </div>
