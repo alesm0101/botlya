@@ -531,6 +531,8 @@
     "moveUp": "Move up",
     "moveDown": "Move down",
     "uncategorized": "Without category",
+    "archivedToast": "Service archived",
+    "unarchivedToast": "Service unarchived",
     "featured": {
       "mark": "Mark as featured",
       "unmark": "Unmark as featured",

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Activity, ChevronDown, ChevronUp, Filter, Globe, MoreHorizontal, Pencil, Plus, Search, Star, Trash, Trash2 } from 'lucide-react'
+import { Activity, Archive, ArchiveRestore, ChevronDown, ChevronUp, Filter, Globe, MoreHorizontal, Pencil, Plus, Search, Star, Trash, Trash2 } from 'lucide-react'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -142,6 +142,22 @@ export function ServicesListPage() {
       toast.success(t('common.saved', { defaultValue: 'Saved' }))
     } catch {
       toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    }
+  }
+
+  const handleToggleArchived = async (s: Service) => {
+    const next = s.status === 'archived' ? 'draft' : 'archived'
+    setSavingIds((prev) => { const n = new Set(prev); n.add(s.id); return n })
+    try {
+      const updated = await updateService(s.id, { status: next })
+      setServices((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
+      toast.success(next === 'archived'
+        ? t('services.archivedToast', { defaultValue: 'Service archived' })
+        : t('services.unarchivedToast', { defaultValue: 'Service unarchived' }))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } finally {
+      setSavingIds((prev) => { const n = new Set(prev); n.delete(s.id); return n })
     }
   }
 
@@ -665,6 +681,16 @@ export function ServicesListPage() {
                           >
                             <Activity />
                             {t('audit.viewActivity', { defaultValue: 'View activity' })}
+                          </DropdownMenuItem>
+                        )}
+                        {editAllowed && (
+                          <DropdownMenuItem
+                            onClick={(e) => { e.stopPropagation(); void handleToggleArchived(s) }}
+                          >
+                            {s.status === 'archived' ? <ArchiveRestore /> : <Archive />}
+                            {s.status === 'archived'
+                              ? t('services.status.unarchive', { defaultValue: 'Unarchive' })
+                              : t('services.status.archive', { defaultValue: 'Archive' })}
                           </DropdownMenuItem>
                         )}
                         {deleteAllowed && (

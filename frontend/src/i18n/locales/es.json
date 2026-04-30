@@ -531,6 +531,8 @@
     "moveUp": "Mover arriba",
     "moveDown": "Mover abajo",
     "uncategorized": "Sin categoría",
+    "archivedToast": "Servicio archivado",
+    "unarchivedToast": "Servicio desarchivado",
     "featured": {
       "mark": "Marcar como destacado",
       "unmark": "Quitar destacado",
