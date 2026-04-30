@@ -16,7 +16,10 @@ from services.models import (
 )
 from core.audit import diff_changed_fields, log_action
 from core.models import AuditLog
-from core.permissions import IsTenantAdmin, IsTenantEditor, IsTenantOwner, IsTenantViewer
+from core.permissions import (
+    IsTenantAdmin, IsTenantEditor, IsTenantOwner, IsTenantOwnerOrWorkspaceAdmin,
+    IsTenantViewer,
+)
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from django.forms.models import model_to_dict
 from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
@@ -143,12 +146,14 @@ class WorkspaceViewSet(ModelViewSet):
 
     def get_permissions(self):
         # Tenant-level mutations (create / delete / restore / permanent /
-        # trash workspaces) require tenant owner. Per-workspace settings
-        # update (PATCH) require workspace admin.
+        # trash workspaces) require tenant owner. Workspace settings update
+        # (PATCH: rename, slug, active toggle, locales) require either tenant
+        # owner OR workspace admin — owners shouldn't need a per-workspace
+        # membership to manage their tenant's workspaces.
         if self.action in ("create", "destroy", "restore", "permanent", "trash"):
             return [IsTenantOwner()]
         if self.action in ("update", "partial_update"):
-            return [IsTenantAdmin()]
+            return [IsTenantOwnerOrWorkspaceAdmin()]
         return [IsAuthenticated()]
 
     def get_queryset(self):
@@ -157,6 +162,15 @@ class WorkspaceViewSet(ModelViewSet):
             return Workspace.objects.all()
         if not (user and user.is_authenticated):
             return Workspace.objects.none()
+        # List view: only show active workspaces the user is a member of (so the
+        # rail and switcher don't expose ones they can't reach). For
+        # detail/PATCH actions, also include workspaces of their tenant when
+        # they're a tenant owner — owners can edit any workspace in their
+        # tenant without needing a per-workspace membership.
+        is_owner = bool(getattr(user, "is_tenant_owner", False))
+        tenant = getattr(self.request, "tenant", None)
+        if self.action in ("retrieve", "update", "partial_update", "activate") and is_owner and tenant is not None:
+            return Workspace.objects.filter(tenant=tenant)
         return (
             Workspace.objects.filter(memberships__user=user, active=True)
             .distinct()

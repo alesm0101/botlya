@@ -205,6 +205,47 @@ class WorkspaceCreateTests(WorkspaceAPITestBase):
         self.assertIn("limit", res.json()["detail"].lower())
 
 
+class WorkspacePatchPermissionTests(WorkspaceAPITestBase):
+    """PATCH should accept tenant owner OR workspace admin."""
+
+    def test_tenant_owner_without_membership_can_patch(self):
+        # Drop user_a's membership in workspace_a1, then mark them as
+        # is_tenant_owner. They should still be able to PATCH workspace_a1.
+        WorkspaceMembership.objects.filter(
+            user=self.user_a, workspace=self.workspace_a1,
+        ).delete()
+        self.user_a.is_tenant_owner = True
+        # active_workspace would resolve to None (no membership) — set explicitly
+        # so the middleware loads workspace_a1 as request.workspace.
+        self.user_a.active_workspace = self.workspace_a1
+        self.user_a.save(update_fields=["is_tenant_owner", "active_workspace"])
+        self.login(self.user_a)
+        res = self.client.patch(
+            f"/api/workspaces/{self.workspace_a1.id}/",
+            {"name": "Renamed by owner"}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+
+    def test_workspace_admin_without_owner_can_patch(self):
+        self.login(self.user_a)
+        res = self.client.patch(
+            f"/api/workspaces/{self.workspace_a1.id}/",
+            {"name": "Renamed by admin"}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+
+    def test_editor_cannot_patch(self):
+        WorkspaceMembership.objects.filter(
+            user=self.user_a, workspace=self.workspace_a1,
+        ).update(role="editor")
+        self.login(self.user_a)
+        res = self.client.patch(
+            f"/api/workspaces/{self.workspace_a1.id}/",
+            {"name": "Editor try"}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+
 class WorkspaceLifecycleTests(WorkspaceAPITestBase):
     """Soft-delete + restore + permanent + trash + last-workspace guard."""
 
