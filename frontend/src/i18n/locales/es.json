@@ -742,6 +742,8 @@
     "subtitle": "Agrupá servicios en categorías.",
     "newCategory": "Nueva categoría",
     "empty": "Aún no hay categorías.",
+    "moveUp": "Mover arriba",
+    "moveDown": "Mover abajo",
     "backToList": "Volver a categorías",
     "loadError": "No se pudo cargar la categoría",
     "editTranslationAction": "Editar traducción",

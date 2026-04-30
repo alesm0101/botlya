@@ -30,6 +30,7 @@ export interface ServiceCategoryTranslation {
 export interface ServiceCategory {
   id: string
   workspace: string
+  order: number
   translations: ServiceCategoryTranslation[]
   created_at: string
   updated_at: string
@@ -209,6 +210,16 @@ export async function createServiceCategory(): Promise<ServiceCategory> {
 
 export async function deleteServiceCategory(id: string): Promise<void> {
   await apiFetch<void>(`/services/categories/${id}/`, { method: 'DELETE' })
+}
+
+export async function updateServiceCategory(
+  id: string,
+  data: Partial<Pick<ServiceCategory, 'order'>>,
+): Promise<ServiceCategory> {
+  return apiFetch<ServiceCategory>(`/services/categories/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  })
 }
 
 export async function listServiceCategoryTranslations(categoryId: string): Promise<ServiceCategoryTranslation[]> {

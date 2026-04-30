@@ -736,6 +736,8 @@
     "subtitle": "Group services into categories.",
     "newCategory": "New category",
     "empty": "No categories yet.",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
     "backToList": "Back to categories",
     "loadError": "Could not load category",
     "editTranslationAction": "Edit translation",

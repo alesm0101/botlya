@@ -28,10 +28,11 @@ TRANSLATION_STATUS_CHOICES = [
 class ServiceCategory(WorkspaceMixin, TimeStampedMixin):
     """Canonical, locale-agnostic ServiceCategory. Name + slug live in translations."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    order = models.PositiveIntegerField(default=0)
 
     class Meta:
         verbose_name_plural = "service categories"
-        ordering = ["created_at"]
+        ordering = ["order", "created_at"]
 
     def __str__(self):
         tr = self.translations.first()

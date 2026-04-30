@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -17,7 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useUrlFlag } from '@/hooks/useUrlFlag'
 import { canDelete, canEdit } from '@/lib/permissions'
 import {
-  deleteServiceCategory, listServiceCategories,
+  deleteServiceCategory, listServiceCategories, updateServiceCategory,
   type ServiceCategory,
 } from '@/lib/services'
 import { useAuthStore } from '@/stores/auth'
@@ -46,6 +46,7 @@ export function ServiceCategoriesPage() {
   const [items, setItems] = useState<ServiceCategory[]>([])
   const [loading, setLoading] = useState(true)
   const [pendingDelete, setPendingDelete] = useState<ServiceCategory | null>(null)
+  const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
 
   const newModal = useUrlFlag('new')
 
@@ -59,6 +60,42 @@ export function ServiceCategoriesPage() {
   }, [])
 
   useEffect(() => { void refetch() }, [refetch, activeWorkspaceId])
+
+  const handleMove = async (category: ServiceCategory, delta: -1 | 1) => {
+    const sorted = [...items].sort(
+      (a, b) =>
+        a.order - b.order ||
+        (a.created_at < b.created_at ? -1 : 1),
+    )
+    const idx = sorted.findIndex((c) => c.id === category.id)
+    const targetIdx = idx + delta
+    if (targetIdx < 0 || targetIdx >= sorted.length) return
+
+    const reordered = [...sorted]
+    ;[reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]]
+    const updates = reordered
+      .map((c, i) => ({ category: c, newOrder: i }))
+      .filter((u) => u.category.order !== u.newOrder)
+
+    const affectedIds = new Set(updates.map((u) => u.category.id))
+    setBusyIds((prev) => new Set([...prev, ...affectedIds]))
+    try {
+      const results = await Promise.all(
+        updates.map((u) => updateServiceCategory(u.category.id, { order: u.newOrder })),
+      )
+      const byId = new Map(results.map((r) => [r.id, r]))
+      setItems((prev) => prev.map((c) => byId.get(c.id) ?? c))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not update' }))
+      void refetch()
+    } finally {
+      setBusyIds((prev) => {
+        const next = new Set(prev)
+        affectedIds.forEach((id) => next.delete(id))
+        return next
+      })
+    }
+  }
 
   const handleDelete = async () => {
     if (!pendingDelete) return
@@ -107,9 +144,18 @@ export function ServiceCategoriesPage() {
             </div>
           ) : (
             <ul className="divide-y divide-border">
-              {items.map((c) => {
+              {[...items]
+                .sort(
+                  (a, b) =>
+                    a.order - b.order ||
+                    (a.created_at < b.created_at ? -1 : 1),
+                )
+                .map((c, idx, sorted) => {
                 const name = categoryName(c, defaultLocale) || '(untitled)'
                 const slug = categorySlug(c, defaultLocale)
+                const isFirst = idx === 0
+                const isLast = idx === sorted.length - 1
+                const busy = busyIds.has(c.id)
                 const sortedTranslations = [...c.translations].sort((a, b) => {
                   if (a.locale === defaultLocale) return -1
                   if (b.locale === defaultLocale) return 1
@@ -134,6 +180,29 @@ export function ServiceCategoriesPage() {
                         </Badge>
                       ))}
                     </div>
+                    {editAllowed && (
+                      <div
+                        className="flex shrink-0 items-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Button
+                          variant="ghost" size="icon-sm"
+                          disabled={isFirst || busy}
+                          onClick={() => handleMove(c, -1)}
+                          aria-label={t('serviceCategories.moveUp', { defaultValue: 'Move up' })}
+                        >
+                          <ChevronUp className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost" size="icon-sm"
+                          disabled={isLast || busy}
+                          onClick={() => handleMove(c, 1)}
+                          aria-label={t('serviceCategories.moveDown', { defaultValue: 'Move down' })}
+                        >
+                          <ChevronDown className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    )}
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         render={
