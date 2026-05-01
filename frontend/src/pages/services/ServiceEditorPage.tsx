@@ -28,12 +28,14 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useUrlFlag } from '@/hooks/useUrlFlag'
 import { useUrlModal } from '@/hooks/useUrlModal'
+import { canEdit } from '@/lib/permissions'
 import { cn, slugify } from '@/lib/utils'
 import {
   createServiceTranslation, getService, listServiceCategories,
   translateService, updateServiceTranslation,
   type Service, type ServiceCategory, type ServiceTranslation,
 } from '@/lib/services'
+import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace } from '@/stores/workspace'
 import { ServiceDialog } from './components/ServiceDialog'
 
@@ -64,6 +66,8 @@ export function ServiceEditorPage() {
   const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const editAllowed = canEdit(user)
   const workspace = useActiveWorkspace()
   const defaultLocale = workspace?.default_locale ?? 'es'
   const supportedLocales = ((workspace?.supported_locales ?? []).filter(Boolean) as string[])
@@ -149,10 +153,12 @@ export function ServiceEditorPage() {
               {service.duration_minutes != null && <span>· {service.duration_minutes} min</span>}
             </div>
           </div>
-          <Button onClick={() => editModal.openFlag()}>
-            <Pencil className="mr-1 h-4 w-4" />
-            {t('services.editor.editTitle', { defaultValue: 'Edit service' })}
-          </Button>
+          {editAllowed && (
+            <Button onClick={() => editModal.openFlag()}>
+              <Pencil className="mr-1 h-4 w-4" />
+              {t('services.editor.editTitle', { defaultValue: 'Edit service' })}
+            </Button>
+          )}
         </div>
 
         <Tabs value={activeLocale} onValueChange={setActiveLocale}>
@@ -172,7 +178,7 @@ export function ServiceEditorPage() {
                 )
               })}
             </TabsList>
-            {availableToAdd.length > 0 && (
+            {editAllowed && availableToAdd.length > 0 && (
               <>
                 <span className="mx-1 h-5 border-l border-border" aria-hidden />
                 {availableToAdd.map((loc) => (
@@ -202,6 +208,7 @@ export function ServiceEditorPage() {
         {currentTr && (
           <TranslationPreview
             translation={currentTr}
+            canEdit={editAllowed}
             onEdit={() => editTranslationModal.openModal({ modalId: activeLocale })}
             onToggleStatus={async (next) => {
               try {
@@ -292,9 +299,10 @@ export function ServiceEditorPage() {
 }
 
 function TranslationPreview({
-  translation, onEdit, onToggleStatus,
+  translation, canEdit, onEdit, onToggleStatus,
 }: {
   translation: ServiceTranslation
+  canEdit: boolean
   onEdit: () => void
   onToggleStatus: (next: 'draft' | 'published') => Promise<void> | void
 }) {
@@ -329,24 +337,26 @@ function TranslationPreview({
             })}
           </Badge>
         </div>
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              if (isPublished) setConfirmUnpublishOpen(true)
-              else void onToggleStatus('published')
-            }}
-          >
-            {isPublished
-              ? t('services.unpublishTranslation', { defaultValue: 'Unpublish' })
-              : t('services.publishTranslation', { defaultValue: 'Publish' })}
-          </Button>
-          <Button size="sm" onClick={onEdit}>
-            <Pencil className="mr-1 h-4 w-4" />
-            {t('services.editor.editTranslation', { defaultValue: 'Edit translation' })}
-          </Button>
-        </div>
+        {canEdit && (
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (isPublished) setConfirmUnpublishOpen(true)
+                else void onToggleStatus('published')
+              }}
+            >
+              {isPublished
+                ? t('services.unpublishTranslation', { defaultValue: 'Unpublish' })
+                : t('services.publishTranslation', { defaultValue: 'Publish' })}
+            </Button>
+            <Button size="sm" onClick={onEdit}>
+              <Pencil className="mr-1 h-4 w-4" />
+              {t('services.editor.editTranslation', { defaultValue: 'Edit translation' })}
+            </Button>
+          </div>
+        )}
       </div>
       {isStale && (
         <Alert className="border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300">
@@ -358,9 +368,11 @@ function TranslationPreview({
                   'The source translation has changed since this one was published. Review the content and mark it as up to date.',
               })}
             </span>
-            <Button size="sm" variant="outline" onClick={() => void onToggleStatus('published')}>
-              {t('services.markUpToDate', { defaultValue: 'Mark as up to date' })}
-            </Button>
+            {canEdit && (
+              <Button size="sm" variant="outline" onClick={() => void onToggleStatus('published')}>
+                {t('services.markUpToDate', { defaultValue: 'Mark as up to date' })}
+              </Button>
+            )}
           </AlertDescription>
         </Alert>
       )}

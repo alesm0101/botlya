@@ -60,10 +60,11 @@ interface Props {
   pageId: string
   locale: string
   blocks: PageBlock[]
+  canEdit: boolean
   onBlocksChange: (blocks: PageBlock[]) => void
 }
 
-export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props) {
+export function BlocksSection({ pageId, locale, blocks, canEdit, onBlocksChange }: Props) {
   const { t } = useTranslation()
   const editModal = useUrlModal('edit-block')
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -175,10 +176,12 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
         <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           {t('pages.editor.blocks', { defaultValue: 'Content blocks' })}
         </h3>
-        <Button size="sm" onClick={() => setPickerOpen(true)}>
-          <Plus className="mr-1 h-4 w-4" />
-          {t('pages.blocks.add', { defaultValue: 'Add block' })}
-        </Button>
+        {canEdit && (
+          <Button size="sm" onClick={() => setPickerOpen(true)}>
+            <Plus className="mr-1 h-4 w-4" />
+            {t('pages.blocks.add', { defaultValue: 'Add block' })}
+          </Button>
+        )}
       </div>
 
       {sorted.length === 0 ? (
@@ -212,47 +215,49 @@ export function BlocksSection({ pageId, locale, blocks, onBlocksChange }: Props)
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-1">
-                  <Switch
-                    checked={!(block.disabled_locales ?? []).includes(locale)}
-                    onCheckedChange={(on) => handleToggleVisibility(block, on)}
-                    disabled={saving}
-                    aria-label={t('pages.blocks.visibleInLocale', {
-                      locale: locale.toUpperCase(),
-                      defaultValue: 'Visible in {{locale}}',
-                    })}
-                  />
-                  <Button
-                    variant="ghost" size="icon-sm"
-                    disabled={saving || idx === 0}
-                    onClick={() => handleMove(block, 'up')}
-                    aria-label={t('pages.editor.moveUp', { defaultValue: 'Move up' })}
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost" size="icon-sm"
-                    disabled={saving || idx === sorted.length - 1}
-                    onClick={() => handleMove(block, 'down')}
-                    aria-label={t('pages.editor.moveDown', { defaultValue: 'Move down' })}
-                  >
-                    <ArrowDown className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost" size="icon-sm"
-                    onClick={() => openEdit(block)}
-                    aria-label={t('pages.editor.edit', { defaultValue: 'Edit' })}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost" size="icon-sm"
-                    onClick={() => setPendingDelete(block)}
-                    aria-label={t('common.delete', { defaultValue: 'Delete' })}
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                </div>
+                {canEdit && (
+                  <div className="flex items-center gap-1">
+                    <Switch
+                      checked={!(block.disabled_locales ?? []).includes(locale)}
+                      onCheckedChange={(on) => handleToggleVisibility(block, on)}
+                      disabled={saving}
+                      aria-label={t('pages.blocks.visibleInLocale', {
+                        locale: locale.toUpperCase(),
+                        defaultValue: 'Visible in {{locale}}',
+                      })}
+                    />
+                    <Button
+                      variant="ghost" size="icon-sm"
+                      disabled={saving || idx === 0}
+                      onClick={() => handleMove(block, 'up')}
+                      aria-label={t('pages.editor.moveUp', { defaultValue: 'Move up' })}
+                    >
+                      <ArrowUp className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost" size="icon-sm"
+                      disabled={saving || idx === sorted.length - 1}
+                      onClick={() => handleMove(block, 'down')}
+                      aria-label={t('pages.editor.moveDown', { defaultValue: 'Move down' })}
+                    >
+                      <ArrowDown className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost" size="icon-sm"
+                      onClick={() => openEdit(block)}
+                      aria-label={t('pages.editor.edit', { defaultValue: 'Edit' })}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost" size="icon-sm"
+                      onClick={() => setPendingDelete(block)}
+                      aria-label={t('common.delete', { defaultValue: 'Delete' })}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </div>
+                )}
               </li>
             )
           })}
