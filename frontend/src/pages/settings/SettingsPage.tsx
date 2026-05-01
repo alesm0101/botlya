@@ -25,7 +25,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
-import { isTenantOwner } from '@/lib/permissions'
+import { canManageWorkspace, isTenantOwner } from '@/lib/permissions'
 import { deleteWorkspace, updateWorkspace } from '@/lib/workspaces'
 import { fetchMe } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth'
@@ -52,6 +52,7 @@ export function SettingsPage() {
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
   const canDeleteWorkspace = isTenantOwner(user)
+  const manageAllowed = canManageWorkspace(user)
 
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = searchParams.get('tab') === 'platform' ? 'platform' : 'workspace'
@@ -247,10 +248,12 @@ export function SettingsPage() {
               <p className="truncate text-sm font-medium text-foreground">{workspace.name}</p>
               <p className="truncate text-xs font-mono text-muted-foreground">/{workspace.slug}</p>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-              <Pencil className="mr-1 h-4 w-4" />
-              {t('settings.general.edit', { defaultValue: 'Edit' })}
-            </Button>
+            {manageAllowed && (
+              <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+                <Pencil className="mr-1 h-4 w-4" />
+                {t('settings.general.edit', { defaultValue: 'Edit' })}
+              </Button>
+            )}
           </div>
 
           <div className="flex items-center justify-between rounded-lg border border-border p-4">
@@ -267,7 +270,7 @@ export function SettingsPage() {
             <Switch
               checked={workspace.active}
               onCheckedChange={handleToggleActive}
-              disabled={togglingActive}
+              disabled={togglingActive || !manageAllowed}
               aria-label={t('settings.general.activeLabel', { defaultValue: 'Active' })}
             />
           </div>
@@ -302,18 +305,20 @@ export function SettingsPage() {
                       {code === defaultLocale && (
                         <Check className="h-3 w-3 text-emerald-500" />
                       )}
-                      <button
-                        type="button"
-                        className="ml-1 rounded-full p-0.5 hover:bg-slate-200"
-                        onClick={() => handleRemoveLocale(code)}
-                        aria-label={`Remove ${code}`}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
+                      {manageAllowed && (
+                        <button
+                          type="button"
+                          className="ml-1 rounded-full p-0.5 hover:bg-slate-200"
+                          onClick={() => handleRemoveLocale(code)}
+                          aria-label={`Remove ${code}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
                     </Badge>
                   )
                 })}
-                {availableToAdd.length > 0 && (
+                {manageAllowed && availableToAdd.length > 0 && (
                   <Select onValueChange={handleAddLocale}>
                     <SelectTrigger className="h-8 w-auto gap-1 border-dashed px-2 text-xs">
                       <Plus className="h-3 w-3" />
@@ -336,7 +341,7 @@ export function SettingsPage() {
                 <p className="mb-2 text-sm font-medium text-foreground">
                   {t('settings.languages.default', { defaultValue: 'Default language' })}
                 </p>
-                <Select value={defaultLocale} onValueChange={setDefaultLocale}>
+                <Select value={defaultLocale} onValueChange={setDefaultLocale} disabled={!manageAllowed}>
                   <SelectTrigger className="w-48">
                     <SelectValue />
                   </SelectTrigger>
@@ -359,7 +364,7 @@ export function SettingsPage() {
           </div>
         </Card>
 
-        {localesChanged && (
+        {manageAllowed && localesChanged && (
           <div className="flex justify-end">
             <Button onClick={saveLocales} disabled={savingLocales}>
               {savingLocales

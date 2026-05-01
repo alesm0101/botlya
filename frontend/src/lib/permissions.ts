@@ -49,3 +49,12 @@ export function canDelete(user: PermissionUser | null | undefined): boolean {
 export function isTenantOwner(user: PermissionUser | null | undefined): boolean {
   return Boolean(user?.is_tenant_owner)
 }
+
+/**
+ * Workspace-management capabilities (rename, locale settings, activate/deactivate).
+ * Mirrors the backend IsTenantOwnerOrWorkspaceAdmin permission.
+ */
+export function canManageWorkspace(user: PermissionUser | null | undefined): boolean {
+  if (!user) return false
+  return isTenantOwner(user) || user.role === 'admin'
+}
