@@ -861,7 +861,8 @@
     "tabs": {
       "workspace": "Workspace · {{name}}",
       "platform": "Plataforma",
-      "platformForbidden": "Acá van a vivir los ajustes a nivel tenant. Disponible solo para dueños del tenant."
+      "platformForbidden": "Acá van a vivir los ajustes a nivel tenant. Disponible solo para dueños del tenant.",
+      "platformStaffNoTenant": "Los workspaces archivados están scopeados a un tenant. Usá Hijack desde /admin para actuar como miembro del tenant y manejar su archivo."
     },
     "save": "Guardar cambios",
     "saving": "Guardando...",

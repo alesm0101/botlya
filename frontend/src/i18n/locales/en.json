@@ -855,7 +855,8 @@
     "tabs": {
       "workspace": "Workspace · {{name}}",
       "platform": "Platform",
-      "platformForbidden": "Tenant-level settings will live here. Available to tenant owners only."
+      "platformForbidden": "Tenant-level settings will live here. Available to tenant owners only.",
+      "platformStaffNoTenant": "Archived workspaces are scoped to a tenant. Use Hijack from /admin to act as a tenant member and manage that tenant’s archive."
     },
     "save": "Save changes",
     "saving": "Saving...",
