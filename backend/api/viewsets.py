@@ -506,12 +506,15 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
 
     @action(methods=["post"], detail=True, permission_classes=[IsTenantAdmin])
     def restore(self, request, pk=None):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
+        from core.viewsets import _resolve_workspace
+
+        workspace, is_staff = _resolve_workspace(request)
+        if workspace is None and not is_staff:
             raise PermissionDenied("You must belong to a workspace.")
-        page = Page.all_objects.filter(
-            pk=pk, workspace=workspace, deleted_at__isnull=False,
-        ).first()
+        qs = Page.all_objects.filter(pk=pk, deleted_at__isnull=False)
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
+        page = qs.first()
         if page is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         page.restore()
@@ -556,13 +559,15 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     )
     def permanent(self, request, pk=None):
         from .lifecycle import page_hard_delete_blockers
+        from core.viewsets import _resolve_workspace
 
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
+        workspace, is_staff = _resolve_workspace(request)
+        if workspace is None and not is_staff:
             raise PermissionDenied("You must belong to a workspace.")
-        page = Page.all_objects.filter(
-            pk=pk, workspace=workspace, deleted_at__isnull=False,
-        ).first()
+        qs = Page.all_objects.filter(pk=pk, deleted_at__isnull=False)
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
+        page = qs.first()
         if page is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         blockers = page_hard_delete_blockers(page)
@@ -579,10 +584,15 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
 
     @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
+        from core.viewsets import _resolve_workspace
+
+        workspace, is_staff = _resolve_workspace(request)
+        if workspace is None and not is_staff:
             raise PermissionDenied("You must belong to a workspace.")
-        page = Page.objects.filter(workspace=workspace, pk=pk).first()
+        qs = Page.objects.filter(pk=pk)
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
+        page = qs.first()
         if page is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         result = perform_page_translate(request=request, page=page)
@@ -591,7 +601,7 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
                 user=request.user, action="translate", instance=page,
                 metadata={
                     "target_locale": request.data.get("locale"),
-                    "source_locale": workspace.default_locale,
+                    "source_locale": page.workspace.default_locale,
                     "via": "skip" if request.data.get("skip_translation") else "deepl",
                     "blocks_translated": page.blocks.count(),
                 },
