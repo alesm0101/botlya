@@ -520,14 +520,16 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
 
     @action(methods=["get"], detail=False, url_path="trash", permission_classes=[IsTenantViewer])
     def trash(self, request):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
+        from core.viewsets import _resolve_workspace
+
+        workspace, is_staff = _resolve_workspace(request)
+        if workspace is None and not is_staff:
             raise PermissionDenied("You must belong to a workspace.")
         # Soft-deleting a Page cascade-soft-deletes its translations and blocks,
         # so the default related managers return empty. Prefetch from
         # *_objects to surface the deleted children for display.
         qs = (
-            Page.all_objects.filter(workspace=workspace, deleted_at__isnull=False)
+            Page.all_objects.filter(deleted_at__isnull=False)
             .prefetch_related(
                 Prefetch("translations", queryset=PageTranslation.all_objects.all()),
                 Prefetch(
@@ -542,6 +544,10 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             )
             .order_by("-deleted_at")
         )
+        # Tenant-bound users see their own workspace; staff sees everything,
+        # narrowable via ?workspace=<id> (already resolved by _resolve_workspace).
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
         return Response(self.get_serializer(qs, many=True).data)
 
     @action(
