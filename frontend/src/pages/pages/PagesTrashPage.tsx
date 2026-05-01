@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { canDelete, canEdit } from '@/lib/permissions'
 import {
@@ -62,7 +63,14 @@ export function PagesTrashPage() {
   const [loading, setLoading] = useState(true)
   const [pendingPermanent, setPendingPermanent] = useState<Page | null>(null)
   const [permanentError, setPermanentError] = useState<AssociationError | null>(null)
+  const [permanentConfirm, setPermanentConfirm] = useState('')
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
+
+  const pendingPermanentName = pendingPermanent
+    ? pageTitle(pendingPermanent, defaultLocale)
+    : ''
+  const permanentCanProceed =
+    pendingPermanent != null && permanentConfirm === pendingPermanentName
 
   const refetch = useCallback(async () => {
     setLoading(true)
@@ -106,6 +114,7 @@ export function PagesTrashPage() {
       setItems((prev) => prev.filter((p) => p.id !== pendingPermanent.id))
       toast.success(t('pages.trash.permanentlyDeleted', { defaultValue: 'Page permanently deleted' }))
       setPendingPermanent(null)
+      setPermanentConfirm('')
     } catch (err: unknown) {
       const e = err as AssociationError
       if (e.status === 409 && e.error === 'has_associations') {
@@ -113,6 +122,7 @@ export function PagesTrashPage() {
       } else {
         toast.error(t('common.deleteError', { defaultValue: 'Could not delete' }))
         setPendingPermanent(null)
+        setPermanentConfirm('')
       }
     } finally {
       if (pendingPermanent) markBusy(pendingPermanent.id, false)
@@ -197,7 +207,7 @@ export function PagesTrashPage() {
                       <Button
                         size="sm" variant="destructive"
                         disabled={busy}
-                        onClick={() => setPendingPermanent(p)}
+                        onClick={() => { setPermanentConfirm(''); setPendingPermanent(p) }}
                       >
                         <Trash2 className="mr-1 h-4 w-4" />
                         {t('pages.trash.permanent', { defaultValue: 'Delete forever' })}
@@ -213,7 +223,7 @@ export function PagesTrashPage() {
 
       <AlertDialog
         open={pendingPermanent !== null && !permanentError}
-        onOpenChange={(o) => { if (!o) setPendingPermanent(null) }}
+        onOpenChange={(o) => { if (!o) { setPendingPermanent(null); setPermanentConfirm('') } }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -226,9 +236,29 @@ export function PagesTrashPage() {
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {pendingPermanent && (
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-foreground" htmlFor="page-perm-confirm">
+                {t('settings.danger.confirmTypePrompt', {
+                  name: pendingPermanentName,
+                  defaultValue: 'Type "{{name}}" to confirm',
+                })}
+              </label>
+              <Input
+                id="page-perm-confirm"
+                value={permanentConfirm}
+                onChange={(e) => setPermanentConfirm(e.target.value)}
+                autoFocus
+              />
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
-            <AlertDialogAction onClick={handlePermanent}>
+            <AlertDialogAction
+              onClick={handlePermanent}
+              disabled={!permanentCanProceed}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
               {t('pages.trash.permanent', { defaultValue: 'Delete forever' })}
             </AlertDialogAction>
           </AlertDialogFooter>
