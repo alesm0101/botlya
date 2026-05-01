@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { useUrlModal } from '@/hooks/useUrlModal'
+import { isTenantOwner } from '@/lib/permissions'
 import { activateWorkspace, createWorkspace } from '@/lib/workspaces'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -36,7 +37,9 @@ export function CreateWorkspaceDialog() {
   const modal = useUrlModal('create-workspace')
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const setActiveId = useWorkspaceStore((s) => s.setActiveId)
+  const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
+  const canCreate = isTenantOwner(user)
   const [saving, setSaving] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
 
@@ -86,6 +89,8 @@ export function CreateWorkspaceDialog() {
       setSaving(false)
     }
   }
+
+  if (!canCreate) return null
 
   return (
     <Dialog open={modal.open} onOpenChange={(v) => !v && handleClose()}>

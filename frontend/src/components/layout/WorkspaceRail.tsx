@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Plus } from 'lucide-react'
+import { isTenantOwner } from '@/lib/permissions'
+import { useAuthStore } from '@/stores/auth'
 import {
   Tooltip,
   TooltipContent,
@@ -81,6 +83,8 @@ export function WorkspaceRail() {
   const activeId = useWorkspaceStore((s) => s.activeId)
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
   const createModal = useUrlModal('create-workspace')
+  const user = useAuthStore((s) => s.user)
+  const canCreateWorkspace = isTenantOwner(user)
 
   return (
     <div className="flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
@@ -113,13 +117,15 @@ export function WorkspaceRail() {
             </div>
           )
         })}
-        <RailButton
-          label={t('nav.addWorkspace')}
-          onClick={() => createModal.openModal()}
-          className="border-2 border-dashed border-white/30 hover:border-white/50"
-        >
-          <Plus className="h-[18px] w-[18px] text-white/50" />
-        </RailButton>
+        {canCreateWorkspace && (
+          <RailButton
+            label={t('nav.addWorkspace')}
+            onClick={() => createModal.openModal()}
+            className="border-2 border-dashed border-white/30 hover:border-white/50"
+          >
+            <Plus className="h-[18px] w-[18px] text-white/50" />
+          </RailButton>
+        )}
       </div>
       <div className="flex flex-col items-center">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
