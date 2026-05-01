@@ -168,17 +168,21 @@ Tenant-level actions (gated by `User.is_tenant_owner`, **not** by workspace role
 
 - `IsSuperAdmin` — platform staff (`is_staff=True AND tenant=None`).
 - `IsTenantOwner` — `User.is_tenant_owner=True`. Used for tenant-scoped mutations (workspace CRUD, billing, member invites).
-- `IsTenantAdmin` / `IsTenantEditor` / `IsTenantViewer` — workspace-level gates that read `request.role`. Drop the legacy `superadmin` value: `IsTenantAdmin` allows only `admin`, etc.
+- `IsTenantAdmin` / `IsTenantEditor` / `IsTenantViewer` — workspace-level gates. Drop the legacy `superadmin` value: `IsTenantAdmin` allows only `admin`, etc.
 - `IsTenantMember` — any authenticated user with a tenant.
 - Staff users bypass all tenant/workspace checks.
 - **Tenant owners bypass workspace-level checks too** (`IsTenantViewer/Editor/Admin`) — they have authority over every workspace in their tenant without needing a per-workspace `WorkspaceMembership`. The `tenants/0004_backfill_owner_memberships` data migration also adds explicit admin memberships for every (tenant_owner × active workspace) pair as a defense-in-depth.
+- **Two-layer auth**: `has_permission` reads `request.role` (the active workspace's role) — used for list / create. `has_object_permission` reads the *instance's* workspace via `_obj_workspace(obj)` (which walks `.workspace` directly, or hops through `.page` / `.service` / `.product` / `.post` / `.block` for nested rows, and recognizes a `Workspace` passed as `obj`) and consults `WorkspaceMembership` for that workspace — used for retrieve / update / destroy / custom actions. Staff and tenant_owner bypasses apply at both layers.
 
 ### ViewSet Mixins (core/viewsets.py)
 
 - **`TenantViewSetMixin`** — enforces tenant isolation. Filters by `request.tenant`, auto-sets tenant on create. Used for tenant-scoped models (TenantBranch, Subscription).
-- **`WorkspaceViewSetMixin`** — enforces workspace isolation. Filters by `request.workspace`, auto-sets workspace on create. Used for all content models.
+- **`WorkspaceViewSetMixin`** — splits behavior by action:
+  - **list**: filters by `request.workspace` (the active workspace, modulo `?workspace=<id>` overrides). The SPA is one-workspace-at-a-time by design.
+  - **detail / custom actions**: returns the queryset unfiltered; access is gated by `has_object_permission` against the row's workspace, so multi-workspace users can act on a resource in any workspace they belong to without first switching active workspace.
+- Both mixins use `_resolve_workspace(request)` / `_resolve_tenant(request)` which accept a `?workspace=<id>` / `?tenant=<id>` query param: **any caller** (staff, tenant_owner of the workspace's tenant, or a member with a `WorkspaceMembership`) can pin a request to a specific workspace; foreign IDs are rejected with a `ValidationError` so non-staff cannot fish for arbitrary workspace data.
 
-Staff users can bypass both mixins and optionally filter via `?tenant=<id>` or `?workspace=<id>` query params.
+Custom @action methods that operate on a single instance (e.g. `restore`, `permanent`, `translate` on Page/Service/Block/Category/Product/Post) look up the row by pk only and call `self.check_object_permissions(request, instance)` to invoke `has_object_permission` against the row. Listing-style actions (`trash`) keep the list-scope semantics described above.
 
 ### Environment Configuration
 
@@ -239,6 +243,8 @@ All sensitive and environment-specific values are read via `django-environ` from
 | Staff platform mode in SPA + StaffBanner | `_user_payload` exposes `is_staff` to the frontend. `canView/canEdit/canDelete/canManageWorkspace` and `isTenantOwner` all return `true` for staff users (god-mode in the SPA). A persistent amber `<StaffBanner>` rendered in `DashboardLayout` makes the elevated session visible at all times |
 | django-hijack for staff impersonation | `superusers_and_staff` permission check; `hijack.contrib.admin` adds the Hijack button on the User changelist; `/hijack/acquire/` and `/hijack/release/` endpoints land users in the SPA / back in admin via `HIJACK_LOGIN_REDIRECT_URL` and `HIJACK_LOGOUT_REDIRECT_URL`. `core/signals.py` connects `hijack_started`/`hijack_ended` to `core.AuditLog` so every impersonation leaves a row attributed to the hijacker. `_user_payload` reads `request.session["hijack_history"]` and surfaces `is_hijacked`, `hijacker_id`, `hijacker_email`; the frontend renders a destructive-tinted `<HijackBanner>` with a Stop impersonating button (POST to `/hijack/release/`). StaffBanner suppresses itself during a hijacked session so the two strips don't stack |
 | Tenant owner bypass on workspace permission classes | `IsTenantViewer/Editor/Admin.has_permission` short-circuit when `request.user.is_tenant_owner=True`. Owners get full content authority across every workspace in their tenant without per-workspace memberships. Backfill migration (`tenants/0004_backfill_owner_memberships`) also creates explicit admin memberships idempotently |
+| Object-level permissions for cross-workspace acts | `IsTenantViewer/Editor/Admin/IsTenantOwnerOrWorkspaceAdmin` expose `has_object_permission` that reads the row's workspace (via `_obj_workspace`) and checks `WorkspaceMembership` for that workspace, instead of `request.role` from the active workspace. Multi-workspace users (admin in A and editor in B with active=A) can update / restore / permanent / translate a resource in B without first switching active workspace; under the old model they got a misleading 404. `WorkspaceViewSetMixin.get_queryset` filters list by active workspace but returns unfiltered for detail/action so DRF's `check_object_permissions` can gate per-row. Custom @actions (`restore`, `permanent`, `translate`) on Page/Service/Block/Category/Product/Post and the four nested viewsets (`ProductImage`, `PageBlock`, `Availability`, `AvailabilityOverride`) do `self.check_object_permissions(request, parent_or_row)` after a pk-only lookup |
+| `?workspace=<id>` for any caller | `_resolve_workspace` accepts the query param from staff (any workspace), tenant owners (any workspace in their tenant), and regular members (only workspaces they belong to). Foreign IDs raise `ValidationError`. Lets multi-workspace users pin a listing or a cross-workspace action to a specific workspace without switching active. `AuditLogViewSet` uses the helper directly |
 | Tenant.plan moved to Subscription model | Plan is now a FK via Subscription (OneToOne to Tenant), not a CharField on Tenant |
 | APIKeyAuthentication (Bearer token) | API keys authenticate requests and set request.tenant from the key's tenant |
 | PlanRateThrottle | Throttles API requests per month based on tenant's subscription plan limits |
