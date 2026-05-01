@@ -136,15 +136,12 @@ export function WorkspacesArchive() {
     }
   }
 
-  // Type-name confirmation is a safety net for tenant owners deleting their
-  // own workspace by mistake. Platform staff already act on a god-mode
-  // session and the hijack alternative exists for tenant-perspective work,
-  // so skip the typing barrier for them — the modal still asks for explicit
-  // confirmation, just without typing the name.
-  const isStaff = Boolean(user?.is_staff)
+  // Type-name confirmation is a safety net for an irreversible operation
+  // (full DB wipe of the workspace's content). Apply it uniformly: a staff
+  // god-mode session is exactly when accidental clicks are most damaging,
+  // so the typing barrier protects them too.
   const permanentCanProceed =
-    pendingPermanent != null
-    && (isStaff || permanentConfirm === pendingPermanent.name)
+    pendingPermanent != null && permanentConfirm === pendingPermanent.name
 
   return (
     <div className="space-y-6">
@@ -308,7 +305,7 @@ export function WorkspacesArchive() {
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {pendingPermanent && !isStaff && (
+          {pendingPermanent && (
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-foreground" htmlFor="ws-perm-confirm">
                 {t('settings.danger.confirmTypePrompt', {
