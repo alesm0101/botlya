@@ -187,7 +187,11 @@ SOCIALACCOUNT_PROVIDERS = {
             "secret": env("GOOGLE_CLIENT_SECRET", default=""),
         },
         "SCOPE": ["profile", "email"],
-        "AUTH_PARAMS": {"access_type": "online"},
+        # `prompt=select_account` forces Google to always show the account
+        # chooser — important when the previous attempt was rejected (e.g.
+        # not_invited), so the user can try again with a different account
+        # without manually logging out of Google first.
+        "AUTH_PARAMS": {"access_type": "online", "prompt": "select_account"},
     },
 }
 # Public URL of the SPA. Used by the social-account adapter to bounce
