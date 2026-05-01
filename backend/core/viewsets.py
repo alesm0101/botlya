@@ -28,21 +28,49 @@ def _resolve_tenant(request):
 
 def _resolve_workspace(request):
     """
-    Resolve workspace from request. For staff users without a workspace,
-    optionally filter by ?workspace=<id> query param.
-    Returns (workspace, is_staff_bypass) tuple.
+    Resolve the workspace context for a request.
+
+    Returns (workspace, is_staff_bypass).
+
+    Resolution order:
+    1. `request.workspace` set by TenantMiddleware (the user's active
+       workspace, modulo `?workspace=<id>` overrides handled below) wins
+       when present.
+    2. `?workspace=<id>` query param: any caller — staff, tenant owner, or
+       a regular member with a WorkspaceMembership — can pin a request to
+       a specific workspace. Membership is validated for non-staff (staff
+       has god-mode and tenant_owner sees every workspace of their tenant);
+       a non-allowed workspace_id raises ValidationError so the caller
+       can't fish for arbitrary workspaces.
+    3. Staff with no `request.workspace` and no `?workspace=` falls
+       through to the cross-workspace bypass (returns None, True) — used
+       by /api/workspaces/trash/ and similar god-mode listings.
+    4. Anything else returns (None, False) and the mixin raises 403.
     """
+    user = request.user
+
+    workspace_id = request.query_params.get("workspace")
+    if workspace_id:
+        try:
+            workspace = Workspace.objects.get(pk=workspace_id)
+        except (Workspace.DoesNotExist, ValueError, DjangoValidationError):
+            raise ValidationError({"workspace": f"Workspace with id '{workspace_id}' not found."})
+        if user and user.is_staff:
+            return workspace, True
+        if user and user.is_authenticated:
+            if bool(getattr(user, "is_tenant_owner", False)) and workspace.tenant_id == user.tenant_id:
+                return workspace, False
+            from tenants.models import WorkspaceMembership
+
+            if WorkspaceMembership.objects.filter(user=user, workspace=workspace).exists():
+                return workspace, False
+        raise ValidationError({"workspace": f"You don't have access to workspace '{workspace_id}'."})
+
     workspace = getattr(request, "workspace", None)
     if workspace is not None:
         return workspace, False
 
-    if request.user and request.user.is_staff:
-        workspace_id = request.query_params.get("workspace")
-        if workspace_id:
-            try:
-                return Workspace.objects.get(pk=workspace_id), True
-            except (Workspace.DoesNotExist, ValueError, DjangoValidationError):
-                raise ValidationError({"workspace": f"Workspace with id '{workspace_id}' not found."})
+    if user and user.is_staff:
         return None, True
 
     return None, False
