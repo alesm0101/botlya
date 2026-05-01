@@ -88,7 +88,8 @@
       "Bash(pnpm vite *)",
       "Bash(git -C /Users/alex/dev-projects/botlya diff .claude/settings.local.json)",
       "Bash(git -C /Users/alex/dev-projects/botlya add backend/api/serializers.py backend/api/urls.py backend/api/views_public.py backend/api/tests/test_public_api.py backend/pages/llm-api.md backend/services/llm-api.md docs/ARCHITECTURE.md docs/plans/86c9e56q1.md .claude/commands/_backend-guide.md .claude/settings.local.json frontend/src/lib/public-services.ts frontend/src/lib/public-pages.ts frontend/src/pages/public/PublicServicesListPage.tsx)",
-      "Bash(git *)"
+      "Bash(git *)",
+      "Read(//private/tmp/**)"
     ]
   },
   "enableAllProjectMcpServers": true,

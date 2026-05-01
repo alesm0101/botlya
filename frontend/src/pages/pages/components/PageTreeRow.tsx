@@ -182,58 +182,60 @@ export function PageTreeRow({
           aria-label={t('pages.fields.active', { defaultValue: 'Active' })}
         />
 
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="ghost" size="icon-sm" aria-label={t('pages.tree.actions', { defaultValue: 'Actions' })}>
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="end" sideOffset={6} className="w-44">
-            {canEdit && (
-              <DropdownMenuGroup>
-                <DropdownMenuItem onClick={() => navigate(`/pages/${page.id}?edit=1`)}>
-                  <Pencil />
-                  {t('pages.editPage', { defaultValue: 'Edit page' })}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onAddChild(page)}>
-                  <Plus />
-                  {t('pages.tree.addChild', { defaultValue: 'Add child page' })}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onMoveUp(page)}
-                  disabled={isFirstSibling || saving}
-                >
-                  <ArrowUp />
-                  {t('pages.editor.moveUp', { defaultValue: 'Move up' })}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onMoveDown(page)}
-                  disabled={isLastSibling || saving}
-                >
-                  <ArrowDown />
-                  {t('pages.editor.moveDown', { defaultValue: 'Move down' })}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onShowActivity(page)}>
-                  <Activity />
-                  {t('audit.viewActivity', { defaultValue: 'View activity' })}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            )}
-            {canDelete && (
-              <>
-                <DropdownMenuSeparator />
+        {(canEdit || canDelete) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button variant="ghost" size="icon-sm" aria-label={t('pages.tree.actions', { defaultValue: 'Actions' })}>
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end" sideOffset={6} className="w-44">
+              {canEdit && (
                 <DropdownMenuGroup>
-                  <DropdownMenuItem variant="destructive" onClick={() => onDelete(page)}>
-                    <Trash2 />
-                    {t('pages.editor.delete', { defaultValue: 'Delete' })}
+                  <DropdownMenuItem onClick={() => navigate(`/pages/${page.id}?edit=1`)}>
+                    <Pencil />
+                    {t('pages.editPage', { defaultValue: 'Edit page' })}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onAddChild(page)}>
+                    <Plus />
+                    {t('pages.tree.addChild', { defaultValue: 'Add child page' })}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => onMoveUp(page)}
+                    disabled={isFirstSibling || saving}
+                  >
+                    <ArrowUp />
+                    {t('pages.editor.moveUp', { defaultValue: 'Move up' })}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => onMoveDown(page)}
+                    disabled={isLastSibling || saving}
+                  >
+                    <ArrowDown />
+                    {t('pages.editor.moveDown', { defaultValue: 'Move down' })}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onShowActivity(page)}>
+                    <Activity />
+                    {t('audit.viewActivity', { defaultValue: 'View activity' })}
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              )}
+              {canDelete && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem variant="destructive" onClick={() => onDelete(page)}>
+                      <Trash2 />
+                      {t('pages.editor.delete', { defaultValue: 'Delete' })}
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
 
       </div>
 

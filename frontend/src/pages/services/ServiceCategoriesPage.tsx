@@ -203,38 +203,40 @@ export function ServiceCategoriesPage() {
                         </Button>
                       </div>
                     )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="ghost" size="icon-sm"
-                            aria-label={t('common.actions', { defaultValue: 'Actions' })}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        }
-                      />
-                      <DropdownMenuContent align="end" sideOffset={6} className="w-44">
-                        {editAllowed && (
-                          <DropdownMenuItem
-                            onClick={(e) => { e.stopPropagation(); navigate(`/services/categories/${c.id}`) }}
-                          >
-                            <Pencil />
-                            {t('common.edit', { defaultValue: 'Edit' })}
-                          </DropdownMenuItem>
-                        )}
-                        {deleteAllowed && (
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={(e) => { e.stopPropagation(); setPendingDelete(c) }}
-                          >
-                            <Trash2 />
-                            {t('common.delete', { defaultValue: 'Delete' })}
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {(editAllowed || deleteAllowed) && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost" size="icon-sm"
+                              aria-label={t('common.actions', { defaultValue: 'Actions' })}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end" sideOffset={6} className="w-44">
+                          {editAllowed && (
+                            <DropdownMenuItem
+                              onClick={(e) => { e.stopPropagation(); navigate(`/services/categories/${c.id}`) }}
+                            >
+                              <Pencil />
+                              {t('common.edit', { defaultValue: 'Edit' })}
+                            </DropdownMenuItem>
+                          )}
+                          {deleteAllowed && (
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={(e) => { e.stopPropagation(); setPendingDelete(c) }}
+                            >
+                              <Trash2 />
+                              {t('common.delete', { defaultValue: 'Delete' })}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </li>
                 )
               })}

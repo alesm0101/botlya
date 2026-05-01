@@ -654,56 +654,58 @@ export function ServicesListPage() {
                         )}
                       </div>
                     )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="ghost" size="icon-sm"
-                            aria-label={t('common.actions', { defaultValue: 'Actions' })}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        }
-                      />
-                      <DropdownMenuContent align="end" sideOffset={6} className="w-44">
-                        {editAllowed && (
-                          <DropdownMenuItem
-                            onClick={(e) => { e.stopPropagation(); navigate(`/services/${s.id}?edit=1`) }}
-                          >
-                            <Pencil />
-                            {t('common.edit', { defaultValue: 'Edit' })}
-                          </DropdownMenuItem>
-                        )}
-                        {editAllowed && (
-                          <DropdownMenuItem
-                            onClick={(e) => { e.stopPropagation(); activityModal.openModal({ modalId: s.id }) }}
-                          >
-                            <Activity />
-                            {t('audit.viewActivity', { defaultValue: 'View activity' })}
-                          </DropdownMenuItem>
-                        )}
-                        {editAllowed && (
-                          <DropdownMenuItem
-                            onClick={(e) => { e.stopPropagation(); void handleToggleArchived(s) }}
-                          >
-                            {s.status === 'archived' ? <ArchiveRestore /> : <Archive />}
-                            {s.status === 'archived'
-                              ? t('services.status.unarchive', { defaultValue: 'Unarchive' })
-                              : t('services.status.archive', { defaultValue: 'Archive' })}
-                          </DropdownMenuItem>
-                        )}
-                        {deleteAllowed && (
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={(e) => { e.stopPropagation(); setPendingDelete(s) }}
-                          >
-                            <Trash2 />
-                            {t('common.delete', { defaultValue: 'Delete' })}
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {(editAllowed || deleteAllowed) && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost" size="icon-sm"
+                              aria-label={t('common.actions', { defaultValue: 'Actions' })}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end" sideOffset={6} className="w-44">
+                          {editAllowed && (
+                            <DropdownMenuItem
+                              onClick={(e) => { e.stopPropagation(); navigate(`/services/${s.id}?edit=1`) }}
+                            >
+                              <Pencil />
+                              {t('common.edit', { defaultValue: 'Edit' })}
+                            </DropdownMenuItem>
+                          )}
+                          {editAllowed && (
+                            <DropdownMenuItem
+                              onClick={(e) => { e.stopPropagation(); activityModal.openModal({ modalId: s.id }) }}
+                            >
+                              <Activity />
+                              {t('audit.viewActivity', { defaultValue: 'View activity' })}
+                            </DropdownMenuItem>
+                          )}
+                          {editAllowed && (
+                            <DropdownMenuItem
+                              onClick={(e) => { e.stopPropagation(); void handleToggleArchived(s) }}
+                            >
+                              {s.status === 'archived' ? <ArchiveRestore /> : <Archive />}
+                              {s.status === 'archived'
+                                ? t('services.status.unarchive', { defaultValue: 'Unarchive' })
+                                : t('services.status.archive', { defaultValue: 'Archive' })}
+                            </DropdownMenuItem>
+                          )}
+                          {deleteAllowed && (
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={(e) => { e.stopPropagation(); setPendingDelete(s) }}
+                            >
+                              <Trash2 />
+                              {t('common.delete', { defaultValue: 'Delete' })}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </li>
                 )
               })}
