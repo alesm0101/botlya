@@ -451,28 +451,24 @@ class ProductImageViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = ProductImageSerializer
     pagination_class = None
 
+    def _get_parent_product(self):
+        from django.http import Http404
+
+        product = Product.objects.filter(pk=self.kwargs["product_pk"]).first()
+        if product is None:
+            raise Http404
+        # has_object_permission walks .product.workspace and checks the role.
+        self.check_object_permissions(self.request, product)
+        return product
+
     def get_queryset(self):
         qs = ProductImage.objects.filter(product_id=self.kwargs["product_pk"])
-        workspace = getattr(self.request, "workspace", None)
-        if workspace is not None:
-            return qs.filter(product__workspace=workspace)
-        if self.request.user and self.request.user.is_staff:
-            workspace_id = self.request.query_params.get("workspace")
-            if workspace_id:
-                return qs.filter(product__workspace_id=workspace_id)
-            return qs
-        return qs.none()
+        if self.action == "list":
+            self._get_parent_product()
+        return qs
 
     def perform_create(self, serializer):
-        workspace = getattr(self.request, "workspace", None)
-        filters = {"pk": self.kwargs["product_pk"]}
-        if workspace is not None:
-            filters["workspace"] = workspace
-        elif self.request.user and self.request.user.is_staff:
-            workspace_id = self.request.query_params.get("workspace")
-            if workspace_id:
-                filters["workspace_id"] = workspace_id
-        product = Product.objects.get(**filters)
+        product = self._get_parent_product()
         serializer.save(product=product)
 
 
@@ -602,39 +598,37 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = PageBlockSerializer
     pagination_class = None
 
+    def _get_page(self):
+        from django.http import Http404
+
+        page = Page.objects.filter(pk=self.kwargs["page_pk"]).first()
+        if page is None:
+            raise Http404
+        # Guards both list and create — for detail/update/destroy DRF's
+        # check_object_permissions on the PageBlock itself walks .page.workspace.
+        self.check_object_permissions(self.request, page)
+        return page
+
     def get_queryset(self):
         qs = PageBlock.objects.filter(page_id=self.kwargs["page_pk"]).prefetch_related("translations")
-        workspace = getattr(self.request, "workspace", None)
-        if workspace is not None:
-            return qs.filter(page__workspace=workspace)
-        if self.request.user and self.request.user.is_staff:
-            workspace_id = self.request.query_params.get("workspace")
-            if workspace_id:
-                return qs.filter(page__workspace_id=workspace_id)
-            return qs
-        return qs.none()
-
-    def _get_page(self):
-        workspace = getattr(self.request, "workspace", None)
-        filters = {"pk": self.kwargs["page_pk"]}
-        if workspace is not None:
-            filters["workspace"] = workspace
-        elif self.request.user and self.request.user.is_staff:
-            workspace_id = self.request.query_params.get("workspace")
-            if workspace_id:
-                filters["workspace_id"] = workspace_id
-        return Page.objects.get(**filters)
+        if self.action == "list":
+            self._get_page()
+        return qs
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
-        try:
-            context["page_instance"] = self._get_page()
-        except Page.DoesNotExist:
-            pass
+        # Best-effort: surface the parent page for serializer use without
+        # tripping the permission check (the page may not be visible to a
+        # tenant_owner viewer using the serializer for a public response,
+        # but the permission gate already ran for the action that called us).
+        page = Page.objects.filter(pk=self.kwargs["page_pk"]).first()
+        if page is not None:
+            context["page_instance"] = page
         return context
 
     def perform_create(self, serializer):
-        serializer.save(page=self._get_page())
+        page = self._get_page()
+        serializer.save(page=page)
         log_action(
             user=self.request.user, action="create", instance=serializer.instance,
             workspace=getattr(serializer.instance.page, "workspace", None),
@@ -980,21 +974,23 @@ class AvailabilityViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = AvailabilitySerializer
     pagination_class = None
 
+    def _get_parent_service(self):
+        from django.http import Http404
+
+        service = Service.objects.filter(pk=self.kwargs["service_pk"]).first()
+        if service is None:
+            raise Http404
+        self.check_object_permissions(self.request, service)
+        return service
+
     def get_queryset(self):
         qs = Availability.objects.filter(service_id=self.kwargs["service_pk"])
-        workspace = getattr(self.request, "workspace", None)
-        if workspace is not None:
-            return qs.filter(service__workspace=workspace)
-        if self.request.user and self.request.user.is_staff:
-            return qs
-        return qs.none()
+        if self.action == "list":
+            self._get_parent_service()
+        return qs
 
     def perform_create(self, serializer):
-        workspace = getattr(self.request, "workspace", None)
-        filters = {"pk": self.kwargs["service_pk"]}
-        if workspace is not None:
-            filters["workspace"] = workspace
-        service = Service.objects.get(**filters)
+        service = self._get_parent_service()
         serializer.save(service=service)
 
 
@@ -1002,21 +998,23 @@ class AvailabilityOverrideViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = AvailabilityOverrideSerializer
     pagination_class = None
 
+    def _get_parent_service(self):
+        from django.http import Http404
+
+        service = Service.objects.filter(pk=self.kwargs["service_pk"]).first()
+        if service is None:
+            raise Http404
+        self.check_object_permissions(self.request, service)
+        return service
+
     def get_queryset(self):
         qs = AvailabilityOverride.objects.filter(service_id=self.kwargs["service_pk"])
-        workspace = getattr(self.request, "workspace", None)
-        if workspace is not None:
-            return qs.filter(service__workspace=workspace)
-        if self.request.user and self.request.user.is_staff:
-            return qs
-        return qs.none()
+        if self.action == "list":
+            self._get_parent_service()
+        return qs
 
     def perform_create(self, serializer):
-        workspace = getattr(self.request, "workspace", None)
-        filters = {"pk": self.kwargs["service_pk"]}
-        if workspace is not None:
-            filters["workspace"] = workspace
-        service = Service.objects.get(**filters)
+        service = self._get_parent_service()
         serializer.save(service=service)
 
 
@@ -1077,16 +1075,16 @@ class AuditLogViewSet(ReadOnlyModelViewSet):
         return qs.filter(model_name=parent_model, object_id=parent_id)
 
     def get_queryset(self):
+        from core.viewsets import _resolve_workspace
+
         qs = AuditLog.objects.select_related("user", "workspace").all()
-        workspace = getattr(self.request, "workspace", None)
+        workspace, is_staff = _resolve_workspace(self.request)
+        if workspace is None and not is_staff:
+            return AuditLog.objects.none()
         if workspace is not None:
             qs = qs.filter(workspace=workspace)
-        elif self.request.user and self.request.user.is_staff:
-            workspace_id = self.request.query_params.get("workspace")
-            if workspace_id:
-                qs = qs.filter(workspace_id=workspace_id)
-        else:
-            return AuditLog.objects.none()
+        # Staff with no workspace context sees the audit log of every tenant
+        # (god-mode); narrowable via ?workspace=<id> resolved by the helper.
 
         params = self.request.query_params
         if params.get("related_to"):
