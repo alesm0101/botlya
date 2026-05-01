@@ -409,7 +409,7 @@ class ProductViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
     queryset = Product.objects.prefetch_related("translations", "images").all()
     serializer_class = ProductSerializer
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
         workspace = getattr(request, "workspace", None)
         if workspace is None:
@@ -483,7 +483,7 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         instance.soft_delete()
         log_action(user=self.request.user, action="delete", instance=instance)
 
-    @action(methods=["post"], detail=True)
+    @action(methods=["post"], detail=True, permission_classes=[IsTenantAdmin])
     def restore(self, request, pk=None):
         workspace = getattr(request, "workspace", None)
         if workspace is None:
@@ -550,7 +550,7 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         page.delete()  # real hard-delete; FK CASCADE removes blocks/translations
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
         workspace = getattr(request, "workspace", None)
         if workspace is None:
@@ -632,7 +632,7 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
         )
         super().perform_destroy(instance)
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, page_pk=None, pk=None):
         workspace = getattr(request, "workspace", None)
         if workspace is None:
@@ -760,7 +760,7 @@ class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         serializer = self.get_serializer(posts, many=True)
         return Response(serializer.data)
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
         workspace = getattr(request, "workspace", None)
         if workspace is None:
@@ -825,7 +825,7 @@ class ServiceCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, Model
     serializer_class = ServiceCategorySerializer
     pagination_class = None
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
         workspace = getattr(request, "workspace", None)
         if workspace is None:
@@ -882,7 +882,7 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         slots = get_available_slots(service, date)
         return Response(slots)
 
-    @action(methods=["post"], detail=True)
+    @action(methods=["post"], detail=True, permission_classes=[IsTenantAdmin])
     def restore(self, request, pk=None):
         workspace = getattr(request, "workspace", None)
         if workspace is None:
@@ -938,7 +938,7 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         service.delete()  # real hard-delete; FK CASCADE removes translations + bookings
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
         workspace = getattr(request, "workspace", None)
         if workspace is None:
