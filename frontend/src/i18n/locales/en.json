@@ -176,6 +176,9 @@
     "createHint": "Pick a clear, short name. You can change it later.",
     "name": "Name",
     "namePlaceholder": "e.g. Marketing site",
+    "tenantLabel": "Tenant",
+    "tenantPlaceholder": "Pick a tenant",
+    "tenantRequired": "Pick a tenant to create the workspace in.",
     "createdToast": "Workspace {{name}} created",
     "createError": "Could not create the workspace",
     "limitReached": "Your plan does not allow more workspaces. Upgrade to add another."

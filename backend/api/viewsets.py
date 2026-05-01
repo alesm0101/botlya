@@ -178,19 +178,36 @@ class WorkspaceViewSet(ModelViewSet):
 
     def perform_create(self, serializer):
         from billing.limits import check_workspace_limit
-        from tenants.models import WorkspaceMembership
+        from tenants.models import Tenant, WorkspaceMembership
 
         tenant = getattr(self.request, "tenant", None)
         if tenant is None:
-            raise PermissionDenied("You must belong to a tenant to create a workspace.")
+            # Platform staff with no tenant context can create a workspace in
+            # any tenant by passing the target tenant id in the body — that's
+            # how cross-tenant god-mode reaches the create flow.
+            if self.request.user and self.request.user.is_staff:
+                target_tenant_id = self.request.data.get("tenant")
+                if not target_tenant_id:
+                    raise ValidationError({
+                        "tenant": "Pick a tenant to create the workspace in.",
+                    })
+                tenant = Tenant.objects.filter(pk=target_tenant_id).first()
+                if tenant is None:
+                    raise ValidationError({"tenant": "Tenant not found."})
+            else:
+                raise PermissionDenied("You must belong to a tenant to create a workspace.")
         check_workspace_limit(tenant)
         workspace = serializer.save(tenant=tenant)
         # Auto-assign the creator as admin of the new workspace so it shows up
-        # immediately in their workspace list (get_queryset filters by membership).
-        WorkspaceMembership.objects.get_or_create(
-            user=self.request.user, workspace=workspace,
-            defaults={"role": "admin"},
-        )
+        # immediately in their workspace list (get_queryset filters by
+        # membership). Skip for cross-tenant staff creates: the staff doesn't
+        # belong to the target tenant and shouldn't be added as a member —
+        # they can manage the workspace via the platform tab + hijack.
+        if not (self.request.user and self.request.user.is_staff and self.request.user.tenant_id is None):
+            WorkspaceMembership.objects.get_or_create(
+                user=self.request.user, workspace=workspace,
+                defaults={"role": "admin"},
+            )
 
     def perform_destroy(self, instance):
         # Refuse to delete the last active+non-deleted workspace of the tenant
