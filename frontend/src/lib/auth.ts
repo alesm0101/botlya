@@ -14,6 +14,8 @@ export interface AuthUser {
   role: WorkspaceRole | null
   /** Cross-workspace authority within the tenant: create/delete workspaces, billing, invite users. */
   is_tenant_owner: boolean
+  /** Django platform staff. Surfaces here so the SPA can grant god-mode + show the StaffBanner. */
+  is_staff: boolean
   tenant_id: string | null
   tenant_name: string | null
   tenant_slug: string | null

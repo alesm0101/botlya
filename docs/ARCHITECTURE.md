@@ -171,6 +171,7 @@ Tenant-level actions (gated by `User.is_tenant_owner`, **not** by workspace role
 - `IsTenantAdmin` / `IsTenantEditor` / `IsTenantViewer` — workspace-level gates that read `request.role`. Drop the legacy `superadmin` value: `IsTenantAdmin` allows only `admin`, etc.
 - `IsTenantMember` — any authenticated user with a tenant.
 - Staff users bypass all tenant/workspace checks.
+- **Tenant owners bypass workspace-level checks too** (`IsTenantViewer/Editor/Admin`) — they have authority over every workspace in their tenant without needing a per-workspace `WorkspaceMembership`. The `tenants/0004_backfill_owner_memberships` data migration also adds explicit admin memberships for every (tenant_owner × active workspace) pair as a defense-in-depth.
 
 ### ViewSet Mixins (core/viewsets.py)
 
@@ -235,6 +236,8 @@ All sensitive and environment-specific values are read via `django-environ` from
 | IsSuperAdmin = platform staff without tenant | Reserved for the Botlya team operating the platform; distinct from per-tenant authority (`User.is_tenant_owner`) and per-workspace roles (`WorkspaceMembership.role`) |
 | TenantViewSetMixin for all tenant-scoped ViewSets | Centralizes tenant filtering and auto-assignment, prevents data leaks |
 | Staff bypass on permissions and viewsets | `is_staff` users bypass tenant checks; see all data or filter by `?tenant=<id>` |
+| Staff platform mode in SPA + StaffBanner | `_user_payload` exposes `is_staff` to the frontend. `canView/canEdit/canDelete/canManageWorkspace` and `isTenantOwner` all return `true` for staff users (god-mode in the SPA). A persistent amber `<StaffBanner>` rendered in `DashboardLayout` makes the elevated session visible at all times. Foundation for `django-hijack` impersonation that lands later on the same ticket |
+| Tenant owner bypass on workspace permission classes | `IsTenantViewer/Editor/Admin.has_permission` short-circuit when `request.user.is_tenant_owner=True`. Owners get full content authority across every workspace in their tenant without per-workspace memberships. Backfill migration (`tenants/0004_backfill_owner_memberships`) also creates explicit admin memberships idempotently |
 | Tenant.plan moved to Subscription model | Plan is now a FK via Subscription (OneToOne to Tenant), not a CharField on Tenant |
 | APIKeyAuthentication (Bearer token) | API keys authenticate requests and set request.tenant from the key's tenant |
 | PlanRateThrottle | Throttles API requests per month based on tenant's subscription plan limits |

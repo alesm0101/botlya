@@ -63,7 +63,8 @@ class IsTenantAdmin(BasePermission):
     """
     Workspace admin: role for the active workspace is `admin`.
     Resolved from request.role (set by TenantMiddleware from WorkspaceMembership).
-    Staff users bypass this check.
+    Staff users bypass this check. Tenant owners (`User.is_tenant_owner`)
+    also bypass — they have authority over all content in their tenant.
     """
 
     ALLOWED_ROLES = ("admin",)
@@ -71,12 +72,13 @@ class IsTenantAdmin(BasePermission):
     def has_permission(self, request, view):
         if _is_staff(request):
             return True
-        return (
-            request.user
-            and request.user.is_authenticated
-            and getattr(request, "tenant", None) is not None
-            and getattr(request, "role", None) in self.ALLOWED_ROLES
-        )
+        if not (request.user and request.user.is_authenticated):
+            return False
+        if getattr(request, "tenant", None) is None:
+            return False
+        if bool(getattr(request.user, "is_tenant_owner", False)):
+            return True
+        return getattr(request, "role", None) in self.ALLOWED_ROLES
 
 
 class IsTenantOwnerOrWorkspaceAdmin(BasePermission):
@@ -108,7 +110,8 @@ class IsTenantEditor(BasePermission):
     """
     Workspace editor or admin: role for the active workspace is `admin` or `editor`.
     Resolved from request.role (set by TenantMiddleware from WorkspaceMembership).
-    Staff users bypass this check.
+    Staff users bypass this check. Tenant owners (`User.is_tenant_owner`)
+    also bypass — they have authority over all content in their tenant.
     """
 
     ALLOWED_ROLES = ("admin", "editor")
@@ -116,19 +119,21 @@ class IsTenantEditor(BasePermission):
     def has_permission(self, request, view):
         if _is_staff(request):
             return True
-        return (
-            request.user
-            and request.user.is_authenticated
-            and getattr(request, "tenant", None) is not None
-            and getattr(request, "role", None) in self.ALLOWED_ROLES
-        )
+        if not (request.user and request.user.is_authenticated):
+            return False
+        if getattr(request, "tenant", None) is None:
+            return False
+        if bool(getattr(request.user, "is_tenant_owner", False)):
+            return True
+        return getattr(request, "role", None) in self.ALLOWED_ROLES
 
 
 class IsTenantViewer(BasePermission):
     """
     Workspace viewer or above: any active-workspace role (admin, editor, viewer).
     Resolved from request.role (set by TenantMiddleware from WorkspaceMembership).
-    Staff users bypass this check.
+    Staff users bypass this check. Tenant owners (`User.is_tenant_owner`)
+    also bypass — they have authority over all content in their tenant.
     """
 
     ALLOWED_ROLES = ("admin", "editor", "viewer")
@@ -136,9 +141,10 @@ class IsTenantViewer(BasePermission):
     def has_permission(self, request, view):
         if _is_staff(request):
             return True
-        return (
-            request.user
-            and request.user.is_authenticated
-            and getattr(request, "tenant", None) is not None
-            and getattr(request, "role", None) in self.ALLOWED_ROLES
-        )
+        if not (request.user and request.user.is_authenticated):
+            return False
+        if getattr(request, "tenant", None) is None:
+            return False
+        if bool(getattr(request.user, "is_tenant_owner", False)):
+            return True
+        return getattr(request, "role", None) in self.ALLOWED_ROLES

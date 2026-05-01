@@ -158,6 +158,10 @@
     "upgradePro": "Mejorar a Pro",
     "upgradeProSubtitle": "Desbloquea workspaces ilimitados y más funciones"
   },
+  "staffBanner": {
+    "title": "Sesión de staff de la plataforma",
+    "body": "Tenés acceso completo a todos los tenants. Cada cambio queda atribuido a tu cuenta — usalo solo para arreglos rápidos; la impersonación va a llegar después."
+  },
   "workspace": {
     "toasts": {
       "switched": "Cambiado a {{name}}",

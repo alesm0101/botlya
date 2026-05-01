@@ -158,6 +158,10 @@
     "upgradePro": "Upgrade to Pro",
     "upgradeProSubtitle": "Unlock unlimited workspaces & features"
   },
+  "staffBanner": {
+    "title": "Platform staff session",
+    "body": "You have full edit access on every tenant. Every change is attributed to your account — use this only for quick fixes; impersonation will land in a follow-up."
+  },
   "workspace": {
     "toasts": {
       "switched": "Switched to {{name}}",
