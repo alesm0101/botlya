@@ -80,19 +80,35 @@ class WorkspaceViewSetMixin:
     """
     Mixin for DRF ViewSets that enforces workspace isolation.
 
-    - get_queryset() filters by request.workspace
-    - perform_create() auto-sets workspace on new objects
-    - Raises 403 if the user has no workspace
-    - Staff users without workspace: see all data or filter by ?workspace=<id>
+    - LIST queryset is scoped to request.workspace (the active workspace).
+      Non-staff without a workspace get 403; staff sees all rows or narrows
+      via ?workspace=<id>.
+    - DETAIL / CUSTOM actions return rows from every workspace and rely on
+      the permission classes' has_object_permission to gate access against
+      the instance's workspace. This unblocks multi-workspace users acting
+      on a resource outside their currently selected workspace, which the
+      old "filter by request.workspace" behavior turned into a misleading
+      404. The auth ladder still enforces denial for users without rights;
+      it just lives in has_object_permission now.
+    - perform_create() auto-sets workspace on new objects from
+      request.workspace (or the staff-supplied ?workspace=<id>).
     """
 
     def get_queryset(self):
-        workspace, is_staff = _resolve_workspace(self.request)
-        if workspace is None and not is_staff:
-            raise PermissionDenied("You must belong to a workspace to access this resource.")
         qs = super().get_queryset()
-        if workspace is not None:
-            return qs.filter(workspace=workspace)
+        # For LIST: keep the active-workspace scope. The SPA shows one
+        # workspace at a time, so listings are intentionally narrow.
+        if getattr(self, "action", None) == "list":
+            workspace, is_staff = _resolve_workspace(self.request)
+            if workspace is None and not is_staff:
+                raise PermissionDenied(
+                    "You must belong to a workspace to access this resource.",
+                )
+            if workspace is not None:
+                return qs.filter(workspace=workspace)
+            return qs
+        # DETAIL / CUSTOM ACTIONS: return everything; has_object_permission
+        # gates access against the instance's workspace.
         return qs
 
     def perform_create(self, serializer):
