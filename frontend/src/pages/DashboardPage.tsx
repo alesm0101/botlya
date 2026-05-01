@@ -10,6 +10,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react'
+import { canEdit } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
@@ -116,6 +117,7 @@ export function DashboardPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
+  const editAllowed = canEdit(user)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
 
   const [stats, setStats] = useState<DashboardStats | null>(null)
@@ -194,7 +196,13 @@ export function DashboardPage() {
           })}
         </div>
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
+        <div
+          className={
+            editAllowed
+              ? 'grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]'
+              : 'grid grid-cols-1 gap-4'
+          }
+        >
           <Card className="gap-4 p-6">
             <h2 className="text-base font-semibold text-foreground">
               {t('dashboard.recentActivity.title')}
@@ -227,24 +235,26 @@ export function DashboardPage() {
             )}
           </Card>
 
-          <Card className="gap-3 p-6">
-            <h2 className="text-base font-semibold text-foreground">
-              {t('dashboard.quickActions.title')}
-            </h2>
-            <div className="flex flex-col gap-2">
-              {QUICK_ACTIONS.map((action, idx) => (
-                <Button
-                  key={action.to}
-                  variant={idx === 0 ? 'default' : 'outline'}
-                  className="w-full justify-center"
-                  onClick={() => navigate(action.to)}
-                >
-                  <Plus className="h-4 w-4" />
-                  {t(action.labelKey)}
-                </Button>
-              ))}
-            </div>
-          </Card>
+          {editAllowed && (
+            <Card className="gap-3 p-6">
+              <h2 className="text-base font-semibold text-foreground">
+                {t('dashboard.quickActions.title')}
+              </h2>
+              <div className="flex flex-col gap-2">
+                {QUICK_ACTIONS.map((action, idx) => (
+                  <Button
+                    key={action.to}
+                    variant={idx === 0 ? 'default' : 'outline'}
+                    className="w-full justify-center"
+                    onClick={() => navigate(action.to)}
+                  >
+                    <Plus className="h-4 w-4" />
+                    {t(action.labelKey)}
+                  </Button>
+                ))}
+              </div>
+            </Card>
+          )}
         </div>
       </div>
     </div>
