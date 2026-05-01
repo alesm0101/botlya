@@ -14,6 +14,9 @@ export function StaffBanner() {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
   if (!isPlatformStaff(user)) return null
+  // Hide when impersonating: HijackBanner takes over with the more urgent
+  // "you're acting as someone else" framing, no need to stack two strips.
+  if (user?.is_hijacked) return null
 
   return (
     <div

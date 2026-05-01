@@ -4,12 +4,14 @@ import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { MobileBottomNav } from './MobileBottomNav'
 import { MobileFullscreenMenu } from './MobileFullscreenMenu'
+import { HijackBanner } from './HijackBanner'
 import { StaffBanner } from './StaffBanner'
 import { CreateWorkspaceDialog } from '@/components/workspace/CreateWorkspaceDialog'
 
 export function DashboardLayout() {
   return (
     <div className="flex h-screen flex-col bg-background">
+      <HijackBanner />
       <StaffBanner />
       <div className="flex min-h-0 flex-1">
         {/* Desktop sidebar area (sticky, full height) */}

@@ -40,6 +40,8 @@ INSTALLED_APPS = [
     "allauth.account",
     "allauth.socialaccount",
     "allauth.socialaccount.providers.google",
+    "hijack",
+    "hijack.contrib.admin",
     # Local
     "core",
     "tenants",
@@ -69,6 +71,10 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # django-hijack must come AFTER AuthenticationMiddleware so request.user is
+    # already resolved to the hijacked target by the time TenantMiddleware
+    # below reads `request.user.tenant` / `active_workspace`.
+    "hijack.middleware.HijackUserMiddleware",
     "tenants.middleware.TenantMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -200,6 +206,13 @@ SOCIALACCOUNT_PROVIDERS = {
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
 LOGIN_REDIRECT_URL = f"{FRONTEND_URL}/"
 ACCOUNT_LOGOUT_REDIRECT_URL = f"{FRONTEND_URL}/login"
+
+# django-hijack: who can impersonate, and where to land on hijack/release.
+HIJACK_PERMISSION_CHECK = "hijack.permissions.superusers_and_staff"
+# After hijacking, drop the staff user into the SPA as the impersonated user.
+HIJACK_LOGIN_REDIRECT_URL = f"{FRONTEND_URL}/"
+# After release, return to the Django admin user list so the staff can pick another.
+HIJACK_LOGOUT_REDIRECT_URL = "/admin/accounts/user/"
 
 # Email (console backend for dev — emails print to Django logs)
 

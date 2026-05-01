@@ -160,7 +160,12 @@
   },
   "staffBanner": {
     "title": "Sesión de staff de la plataforma",
-    "body": "Tenés acceso completo a todos los tenants. Cada cambio queda atribuido a tu cuenta — usalo solo para arreglos rápidos; la impersonación va a llegar después."
+    "body": "Tenés acceso completo a todos los tenants. Cada cambio queda atribuido a tu cuenta. Usá Login as user desde /admin para impersonar a un miembro del tenant."
+  },
+  "hijackBanner": {
+    "title": "Estás impersonando a",
+    "from": "como {{email}}",
+    "release": "Dejar de impersonar"
   },
   "workspace": {
     "toasts": {

@@ -275,7 +275,7 @@ class WorkspaceViewSet(ModelViewSet):
         from .views_auth import _user_payload
         return Response({
             "workspace": self.get_serializer(workspace).data,
-            "user": _user_payload(request.user),
+            "user": _user_payload(request.user, request=request),
         })
 
 
