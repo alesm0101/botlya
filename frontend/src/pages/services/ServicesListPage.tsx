@@ -719,7 +719,7 @@ export function ServicesListPage() {
         </div>
       </div>
 
-      {newModal.open && (
+      {editAllowed && newModal.open && (
         <ServiceDialog
           open
           onClose={() => newModal.closeFlag()}

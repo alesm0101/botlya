@@ -146,7 +146,7 @@ export function ServiceCategoryEditorPage() {
         )}
       </div>
 
-      {editModal.open && editingLocale && (
+      {editAllowed && editModal.open && editingLocale && (
         <ServiceCategoryDialog
           open
           onClose={() => editModal.closeFlag(['locale'])}
@@ -157,7 +157,7 @@ export function ServiceCategoryEditorPage() {
       )}
 
       <AddCategoryTranslationDialog
-        open={addLocaleOpen}
+        open={editAllowed && addLocaleOpen}
         onOpenChange={(open) => {
           setAddLocaleOpen(open)
           if (!open) setAddLocalePreset(null)

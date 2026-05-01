@@ -238,7 +238,7 @@ export function ServiceEditorPage() {
         </p>
       </div>
 
-      {editModal.open && defaultTr && (
+      {editAllowed && editModal.open && defaultTr && (
         <ServiceDialog
           open
           onClose={async () => { editModal.closeFlag(); await refetch() }}
@@ -249,7 +249,7 @@ export function ServiceEditorPage() {
         />
       )}
 
-      {editTranslationModal.open && currentTr && editTranslationModal.modalId === currentTr.locale && (
+      {editAllowed && editTranslationModal.open && currentTr && editTranslationModal.modalId === currentTr.locale && (
         <EditServiceTranslationDialog
           onClose={editTranslationModal.closeModal}
           service={service}
@@ -270,7 +270,7 @@ export function ServiceEditorPage() {
       )}
 
       <AddServiceTranslationDialog
-        open={addLocaleOpen}
+        open={editAllowed && addLocaleOpen}
         onOpenChange={(open) => {
           setAddLocaleOpen(open)
           if (!open) setAddLocalePreset(null)

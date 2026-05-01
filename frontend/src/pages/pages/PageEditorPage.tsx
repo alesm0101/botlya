@@ -236,7 +236,7 @@ export function PageEditorPage() {
         }}
       />
 
-      {editTranslationModal.open && currentTr && editTranslationModal.modalId === currentTr.locale && (
+      {editAllowed && editTranslationModal.open && currentTr && editTranslationModal.modalId === currentTr.locale && (
         <EditTranslationDialog
           onClose={editTranslationModal.closeModal}
           page={page}
@@ -259,7 +259,7 @@ export function PageEditorPage() {
         />
       )}
 
-      {editPageModal.open && defaultTr && (
+      {editAllowed && editPageModal.open && defaultTr && (
         <PageDialog
           open
           onClose={() => editPageModal.closeFlag()}
@@ -268,7 +268,7 @@ export function PageEditorPage() {
       )}
 
       <AddTranslationDialog
-        open={addLocaleOpen}
+        open={editAllowed && addLocaleOpen}
         onOpenChange={(open) => {
           setAddLocaleOpen(open)
           if (!open) setAddLocalePreset(null)

@@ -245,7 +245,7 @@ export function ServiceCategoriesPage() {
         </div>
       </div>
 
-      {newModal.open && (
+      {editAllowed && newModal.open && (
         <ServiceCategoryDialog
           open
           onClose={() => newModal.closeFlag()}

@@ -76,7 +76,7 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, onBlocksChange 
   const sorted = [...blocks].sort((a, b) => a.order - b.order)
 
   const target: BlockEditTarget | null = (() => {
-    if (!editModal.open || !editModal.modalId) return null
+    if (!canEdit || !editModal.open || !editModal.modalId) return null
     const id = editModal.modalId
     if (id.startsWith('new:')) {
       return { kind: 'new', type: id.slice(4) as BlockType }
