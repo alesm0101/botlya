@@ -6,6 +6,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -39,6 +40,11 @@ export function WorkspacesArchive() {
   const user = useAuthStore((s) => s.user)
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const retentionDays = user?.purge_retention_days ?? 30
+  // Staff with no tenant context land here in god-mode and the API returns
+  // workspaces across every tenant. Surface the tenant per row so they can
+  // tell rows apart; tenant-bound users see a single tenant so the badge
+  // would be redundant noise.
+  const showTenantBadge = !user?.tenant_id
 
   const [trashed, setTrashed] = useState<Workspace[]>([])
   const [inactive, setInactive] = useState<Workspace[]>([])
@@ -168,7 +174,14 @@ export function WorkspacesArchive() {
                 return (
                   <li key={w.id} className="flex items-center gap-3 p-3">
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
+                        {showTenantBadge && (
+                          <Badge variant="secondary" className="text-xs font-normal">
+                            {w.tenant_name || w.tenant_slug}
+                          </Badge>
+                        )}
+                      </div>
                       <p className="truncate text-xs font-mono text-muted-foreground">/{w.slug}</p>
                       <p className="text-xs text-muted-foreground">
                         {t('settings.workspacesTrash.deactivatedAt', {
@@ -218,7 +231,14 @@ export function WorkspacesArchive() {
                 return (
                   <li key={w.id} className="flex items-center gap-3 p-3">
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
+                        {showTenantBadge && (
+                          <Badge variant="secondary" className="text-xs font-normal">
+                            {w.tenant_name || w.tenant_slug}
+                          </Badge>
+                        )}
+                      </div>
                       <p className="truncate text-xs font-mono text-muted-foreground">/{w.slug}</p>
                       <p className="text-xs text-muted-foreground">
                         {w.deleted_at && (

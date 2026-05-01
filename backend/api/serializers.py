@@ -17,11 +17,14 @@ from tenants.models import Workspace
 
 class WorkspaceSerializer(serializers.ModelSerializer):
     slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
+    tenant_slug = serializers.CharField(source="tenant.slug", read_only=True)
+    tenant_name = serializers.CharField(source="tenant.name", read_only=True)
 
     class Meta:
         model = Workspace
         fields = [
-            "id", "tenant", "name", "slug", "active",
+            "id", "tenant", "tenant_slug", "tenant_name",
+            "name", "slug", "active",
             "default_locale", "supported_locales",
             "created_at", "updated_at", "deleted_at",
         ]

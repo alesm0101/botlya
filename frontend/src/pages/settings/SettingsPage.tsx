@@ -53,12 +53,6 @@ export function SettingsPage() {
   const setUser = useAuthStore((s) => s.setUser)
   const canDeleteWorkspace = isTenantOwner(user)
   const manageAllowed = canManageWorkspace(user)
-  // The archive endpoints (/api/workspaces/trash/, /inactive/) require
-  // request.tenant. Staff users (is_tenant_owner=true via the SPA bypass)
-  // without a tenant land on this tab but the API would 403 — show them a
-  // hijack hint instead of mounting the broken archive.
-  const showArchive = canDeleteWorkspace && Boolean(user?.tenant_id)
-  const platformStaffWithoutTenant = Boolean(user?.is_staff) && !user?.tenant_id
 
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = searchParams.get('tab') === 'platform' ? 'platform' : 'workspace'
@@ -380,7 +374,7 @@ export function SettingsPage() {
           </div>
         )}
 
-        {canDeleteWorkspace && Boolean(user?.tenant_id) && (
+        {canDeleteWorkspace && Boolean(workspace?.tenant) && (
           <Card className="gap-4 border-destructive/50 p-6">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-destructive/10">
@@ -408,14 +402,8 @@ export function SettingsPage() {
           </TabsContent>
 
           <TabsContent value="platform" className="mt-6 flex flex-col gap-6">
-            {showArchive ? (
+            {canDeleteWorkspace ? (
               <WorkspacesArchive />
-            ) : platformStaffWithoutTenant ? (
-              <p className="text-sm text-muted-foreground">
-                {t('settings.tabs.platformStaffNoTenant', {
-                  defaultValue: 'Archived workspaces are scoped to a tenant. Use Hijack from /admin to act as a tenant member and manage that tenant’s archive.',
-                })}
-              </p>
             ) : (
               <p className="text-sm text-muted-foreground">
                 {t('settings.tabs.platformForbidden', {

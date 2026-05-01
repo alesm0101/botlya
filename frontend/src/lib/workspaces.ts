@@ -4,6 +4,8 @@ import type { AuthUser } from './auth'
 export interface Workspace {
   id: string
   tenant: string
+  tenant_slug: string
+  tenant_name: string
   name: string
   slug: string
   active: boolean

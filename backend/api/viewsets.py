@@ -204,54 +204,58 @@ class WorkspaceViewSet(ModelViewSet):
             })
         instance.soft_delete()
 
+    def _scope_workspace_qs(self, request, base_qs):
+        """Tenant-scope a Workspace queryset for the request.
+
+        Tenant owners and members see only their own tenant's rows. Platform
+        staff without a tenant context see all rows across tenants (god-mode
+        for the archive view). An optional `?tenant=<id>` query param lets
+        staff narrow the view to a single tenant.
+        """
+        tenant = getattr(request, "tenant", None)
+        if tenant is not None:
+            return base_qs.filter(tenant=tenant)
+        if request.user and request.user.is_staff:
+            tenant_id = request.query_params.get("tenant")
+            if tenant_id:
+                return base_qs.filter(tenant_id=tenant_id)
+            return base_qs
+        raise PermissionDenied("You must belong to a tenant.")
+
     @action(methods=["post"], detail=True)
     def restore(self, request, pk=None):
-        tenant = getattr(request, "tenant", None)
-        if tenant is None:
-            raise PermissionDenied("You must belong to a tenant.")
-        workspace = Workspace.all_objects.filter(
-            pk=pk, tenant=tenant, deleted_at__isnull=False,
-        ).first()
+        qs = Workspace.all_objects.filter(pk=pk, deleted_at__isnull=False)
+        workspace = self._scope_workspace_qs(request, qs).first()
         if workspace is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         # Plan limit check on restore: a restored workspace re-enters the count.
         from billing.limits import check_workspace_limit
-        check_workspace_limit(tenant)
+        check_workspace_limit(workspace.tenant)
         workspace.restore()
         return Response(self.get_serializer(workspace).data)
 
     @action(methods=["get"], detail=False, url_path="trash")
     def trash(self, request):
-        tenant = getattr(request, "tenant", None)
-        if tenant is None:
-            raise PermissionDenied("You must belong to a tenant.")
-        qs = (
-            Workspace.all_objects.filter(tenant=tenant, deleted_at__isnull=False)
-            .order_by("-deleted_at")
-        )
+        qs = self._scope_workspace_qs(
+            request,
+            Workspace.all_objects.filter(deleted_at__isnull=False),
+        ).order_by("-deleted_at")
         return Response(self.get_serializer(qs, many=True).data)
 
     @action(methods=["get"], detail=False, url_path="inactive")
     def inactive(self, request):
         """List workspaces that are deactivated (active=False) but NOT
         soft-deleted. Distinct from trash: no expiry, reversible anytime."""
-        tenant = getattr(request, "tenant", None)
-        if tenant is None:
-            raise PermissionDenied("You must belong to a tenant.")
-        qs = (
-            Workspace.objects.filter(tenant=tenant, active=False)
-            .order_by("-updated_at")
-        )
+        qs = self._scope_workspace_qs(
+            request,
+            Workspace.objects.filter(active=False),
+        ).order_by("-updated_at")
         return Response(self.get_serializer(qs, many=True).data)
 
     @action(methods=["delete"], detail=True, url_path="permanent")
     def permanent(self, request, pk=None):
-        tenant = getattr(request, "tenant", None)
-        if tenant is None:
-            raise PermissionDenied("You must belong to a tenant.")
-        workspace = Workspace.all_objects.filter(
-            pk=pk, tenant=tenant, deleted_at__isnull=False,
-        ).first()
+        qs = Workspace.all_objects.filter(pk=pk, deleted_at__isnull=False)
+        workspace = self._scope_workspace_qs(request, qs).first()
         if workspace is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         workspace.delete()  # FK CASCADE wipes content, memberships, api keys, etc.
