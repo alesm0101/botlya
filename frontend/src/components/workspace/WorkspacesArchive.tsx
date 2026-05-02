@@ -161,6 +161,10 @@ export function WorkspacesArchive() {
         </div>
       )}
 
+      {/* When the API fails to load, hide both lists — the destructive
+          banner above already explains why the page is empty. */}
+      {!loadError && (<>
+
       {/* Inactive workspaces — paused, no expiry */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
@@ -174,8 +178,6 @@ export function WorkspacesArchive() {
             <div className="space-y-2 p-4">
               <Skeleton className="h-12" />
             </div>
-          ) : loadError ? (
-            <div className="p-6 text-center text-sm text-muted-foreground">—</div>
           ) : inactive.length === 0 ? (
             <div className="p-6 text-center text-sm text-muted-foreground">
               {t('settings.workspacesTrash.inactiveEmpty', {
@@ -234,8 +236,6 @@ export function WorkspacesArchive() {
             <div className="space-y-2 p-4">
               <Skeleton className="h-12" />
             </div>
-          ) : loadError ? (
-            <div className="p-6 text-center text-sm text-muted-foreground">—</div>
           ) : trashed.length === 0 ? (
             <div className="p-6 text-center text-sm text-muted-foreground">
               {t('settings.workspacesTrash.empty', { defaultValue: 'Trash is empty.' })}
@@ -300,6 +300,8 @@ export function WorkspacesArchive() {
           )}
         </div>
       </section>
+
+      </>)}
 
       <AlertDialog
         open={pendingPermanent !== null}

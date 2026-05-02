@@ -325,11 +325,11 @@ export function PagesTreeSidebar() {
             <Skeleton className="h-10" />
           </div>
         ) : error ? (
-          // The Alert above already shows the error; render a neutral
-          // placeholder here instead of the "No pages yet" empty state,
-          // which would mislead the user into thinking the workspace is
-          // empty when actually the API call was rejected (403, 500, etc).
-          <p className="p-6 text-sm text-muted-foreground">—</p>
+          // The Alert above already shows the error — render nothing here
+          // instead of the "No pages yet" empty state, which would
+          // mislead the user into thinking the workspace is empty when
+          // actually the API call was rejected (403, 500, etc).
+          null
         ) : tree.length === 0 ? (
           <p className="p-6 text-sm text-muted-foreground">
             {search.trim()
