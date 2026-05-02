@@ -23,6 +23,7 @@ export interface PermissionUser {
   role?: WorkspaceRole | null
   is_tenant_owner?: boolean
   is_staff?: boolean
+  tenant_id?: string | null
 }
 
 const ROLE_RANK: Record<WorkspaceRole, number> = {
@@ -36,10 +37,23 @@ function rank(role: WorkspaceRole | null | undefined): number {
   return ROLE_RANK[role] ?? 0
 }
 
+// Mirrors the backend IsTenant* permission classes which require
+// `request.tenant` (= user.tenant) to be set before checking the role.
+// Without this guard a user with a workspace membership but no tenant
+// would see the buttons in the SPA (because role is poblated) and then
+// hit a 403 on every API call. Bypass for staff and tenant owners
+// (the backend bypasses them at this layer too).
+function hasTenantContext(user: PermissionUser): boolean {
+  return user.is_staff
+    || user.is_tenant_owner
+    || Boolean(user.tenant_id)
+}
+
 export function canView(user: PermissionUser | null | undefined): boolean {
   if (!user) return false
   if (user.is_staff) return true
   if (user.is_tenant_owner) return true
+  if (!hasTenantContext(user)) return false
   return rank(user.role) >= ROLE_RANK.viewer
 }
 
@@ -47,6 +61,7 @@ export function canEdit(user: PermissionUser | null | undefined): boolean {
   if (!user) return false
   if (user.is_staff) return true
   if (user.is_tenant_owner) return true
+  if (!hasTenantContext(user)) return false
   return rank(user.role) >= ROLE_RANK.editor
 }
 
@@ -54,6 +69,7 @@ export function canDelete(user: PermissionUser | null | undefined): boolean {
   if (!user) return false
   if (user.is_staff) return true
   if (user.is_tenant_owner) return true
+  if (!hasTenantContext(user)) return false
   return rank(user.role) >= ROLE_RANK.admin
 }
 
@@ -69,7 +85,9 @@ export function isTenantOwner(user: PermissionUser | null | undefined): boolean 
 export function canManageWorkspace(user: PermissionUser | null | undefined): boolean {
   if (!user) return false
   if (user.is_staff) return true
-  return isTenantOwner(user) || user.role === 'admin'
+  if (isTenantOwner(user)) return true
+  if (!hasTenantContext(user)) return false
+  return user.role === 'admin'
 }
 
 /** True when the active session is a platform staff user (Django is_staff). */
