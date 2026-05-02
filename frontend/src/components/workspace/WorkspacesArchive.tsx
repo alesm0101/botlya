@@ -49,12 +49,14 @@ export function WorkspacesArchive() {
   const [trashed, setTrashed] = useState<Workspace[]>([])
   const [inactive, setInactive] = useState<Workspace[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
   const [pendingPermanent, setPendingPermanent] = useState<Workspace | null>(null)
   const [permanentConfirm, setPermanentConfirm] = useState('')
 
   const refetch = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const [trash, inact] = await Promise.all([
         listWorkspacesTrash(),
@@ -62,8 +64,9 @@ export function WorkspacesArchive() {
       ])
       setTrashed(trash)
       setInactive(inact)
-    } catch {
-      toast.error(t('settings.workspacesTrash.loadError', {
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      setLoadError(apiError.detail ?? t('settings.workspacesTrash.loadError', {
         defaultValue: 'Could not load archived workspaces',
       }))
     } finally {
@@ -152,6 +155,12 @@ export function WorkspacesArchive() {
         })}
       </p>
 
+      {loadError && (
+        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+          {loadError}
+        </div>
+      )}
+
       {/* Inactive workspaces — paused, no expiry */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
@@ -165,6 +174,8 @@ export function WorkspacesArchive() {
             <div className="space-y-2 p-4">
               <Skeleton className="h-12" />
             </div>
+          ) : loadError ? (
+            <div className="p-6 text-center text-sm text-muted-foreground">—</div>
           ) : inactive.length === 0 ? (
             <div className="p-6 text-center text-sm text-muted-foreground">
               {t('settings.workspacesTrash.inactiveEmpty', {
@@ -223,6 +234,8 @@ export function WorkspacesArchive() {
             <div className="space-y-2 p-4">
               <Skeleton className="h-12" />
             </div>
+          ) : loadError ? (
+            <div className="p-6 text-center text-sm text-muted-foreground">—</div>
           ) : trashed.length === 0 ? (
             <div className="p-6 text-center text-sm text-muted-foreground">
               {t('settings.workspacesTrash.empty', { defaultValue: 'Trash is empty.' })}

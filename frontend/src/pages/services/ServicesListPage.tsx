@@ -73,6 +73,7 @@ export function ServicesListPage() {
   const [services, setServices] = useState<Service[]>([])
   const [categories, setCategories] = useState<ServiceCategory[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Service | null>(null)
   const [pendingDeactivate, setPendingDeactivate] = useState<Service | null>(null)
   const [pendingActivate, setPendingActivate] = useState<Service | null>(null)
@@ -89,14 +90,21 @@ export function ServicesListPage() {
 
   const refetch = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const [s, c] = await Promise.all([listServices(), listServiceCategories()])
       setServices(s)
       setCategories(c)
+    } catch (err: unknown) {
+      // Surface the backend error (typically a localized 403 from apiFetch)
+      // instead of falling through to the "no services yet" empty state,
+      // which would mislead the user about why the list is empty.
+      const apiError = err as { detail?: string }
+      setLoadError(apiError.detail ?? t('services.loadError', { defaultValue: 'Could not load services' }))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => { void refetch() }, [refetch, activeWorkspaceId])
 
@@ -468,6 +476,8 @@ export function ServicesListPage() {
               <Skeleton className="h-12" />
               <Skeleton className="h-12" />
             </div>
+          ) : loadError ? (
+            <div className="p-8 text-center text-sm text-destructive">{loadError}</div>
           ) : services.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
               {t('services.empty', { defaultValue: 'No services yet. Create your first one.' })}

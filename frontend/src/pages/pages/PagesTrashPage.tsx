@@ -61,6 +61,7 @@ export function PagesTrashPage() {
 
   const [items, setItems] = useState<Page[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [pendingPermanent, setPendingPermanent] = useState<Page | null>(null)
   const [permanentError, setPermanentError] = useState<AssociationError | null>(null)
   const [permanentConfirm, setPermanentConfirm] = useState('')
@@ -74,10 +75,12 @@ export function PagesTrashPage() {
 
   const refetch = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       setItems(await listPagesTrash())
-    } catch {
-      toast.error(t('pages.trash.loadError', { defaultValue: 'Could not load trash' }))
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      setLoadError(apiError.detail ?? t('pages.trash.loadError', { defaultValue: 'Could not load trash' }))
     } finally {
       setLoading(false)
     }
@@ -158,6 +161,8 @@ export function PagesTrashPage() {
               <Skeleton className="h-12" />
               <Skeleton className="h-12" />
             </div>
+          ) : loadError ? (
+            <div className="p-8 text-center text-sm text-destructive">{loadError}</div>
           ) : stats.total === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
               {t('pages.trash.empty', { defaultValue: 'Trash is empty.' })}

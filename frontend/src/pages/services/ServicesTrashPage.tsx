@@ -74,6 +74,7 @@ export function ServicesTrashPage() {
 
   const [items, setItems] = useState<Service[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [pendingPermanent, setPendingPermanent] = useState<Service | null>(null)
   const [permanentError, setPermanentError] = useState<AssociationError | null>(null)
   const [permanentConfirm, setPermanentConfirm] = useState('')
@@ -87,10 +88,12 @@ export function ServicesTrashPage() {
 
   const refetch = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       setItems(await listServicesTrash())
-    } catch {
-      toast.error(t('services.trash.loadError', { defaultValue: 'Could not load trash' }))
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      setLoadError(apiError.detail ?? t('services.trash.loadError', { defaultValue: 'Could not load trash' }))
     } finally {
       setLoading(false)
     }
@@ -171,6 +174,8 @@ export function ServicesTrashPage() {
               <Skeleton className="h-12" />
               <Skeleton className="h-12" />
             </div>
+          ) : loadError ? (
+            <div className="p-8 text-center text-sm text-destructive">{loadError}</div>
           ) : stats.total === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
               {t('services.trash.empty', { defaultValue: 'Trash is empty.' })}

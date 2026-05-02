@@ -45,6 +45,7 @@ export function ServiceCategoriesPage() {
 
   const [items, setItems] = useState<ServiceCategory[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<ServiceCategory | null>(null)
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
 
@@ -52,12 +53,16 @@ export function ServiceCategoriesPage() {
 
   const refetch = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       setItems(await listServiceCategories())
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      setLoadError(apiError.detail ?? t('serviceCategories.loadError', { defaultValue: 'Could not load categories' }))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => { void refetch() }, [refetch, activeWorkspaceId])
 
@@ -138,6 +143,8 @@ export function ServiceCategoriesPage() {
               <Skeleton className="h-12" />
               <Skeleton className="h-12" />
             </div>
+          ) : loadError ? (
+            <div className="p-8 text-center text-sm text-destructive">{loadError}</div>
           ) : items.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
               {t('serviceCategories.empty', { defaultValue: 'No categories yet.' })}
