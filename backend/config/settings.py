@@ -214,10 +214,15 @@ ACCOUNT_LOGOUT_REDIRECT_URL = f"{FRONTEND_URL}/login"
 
 # django-hijack: who can impersonate, and where to land on hijack/release.
 HIJACK_PERMISSION_CHECK = "hijack.permissions.superusers_and_staff"
-# After hijacking, drop the staff user into the SPA as the impersonated user.
-HIJACK_LOGIN_REDIRECT_URL = f"{FRONTEND_URL}/"
-# After release, return to the Django admin user list so the staff can pick another.
-HIJACK_LOGOUT_REDIRECT_URL = "/admin/accounts/user/"
+# django-hijack v3.x reads `LOGIN_REDIRECT_URL` for acquire and
+# `LOGOUT_REDIRECT_URL` for release (NOT `HIJACK_LOGIN/LOGOUT_REDIRECT_URL`
+# — those don't exist in the package, despite what older docs suggest).
+# `LOGIN_REDIRECT_URL` already points at the SPA above, so acquire lands
+# the staff in `<FRONTEND_URL>/` as the impersonated user. After release,
+# return to the Django admin user list so the staff can pick another.
+# Our custom DRF `logout_view` (api/views_auth.py) doesn't read
+# `LOGOUT_REDIRECT_URL`, so this setting is effectively hijack-only.
+LOGOUT_REDIRECT_URL = "/admin/accounts/user/"
 
 # Email (console backend for dev — emails print to Django logs)
 
