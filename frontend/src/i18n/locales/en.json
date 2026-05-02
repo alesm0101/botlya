@@ -82,6 +82,10 @@
     "moveUp": "Move up",
     "moveDown": "Move down"
   },
+  "errors": {
+    "forbidden403": "Your role does not allow this action in the active workspace. Switch to a workspace where you have edit access, or ask an admin for the right role.",
+    "unauthorized": "Your session expired. Please log in again."
+  },
   "auth": {
     "login": {
       "title": "Login",
