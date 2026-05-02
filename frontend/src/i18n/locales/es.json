@@ -83,7 +83,7 @@
     "moveDown": "Bajar"
   },
   "errors": {
-    "forbidden403": "Tu rol no permite esta acción en el workspace activo. Cambiá a un workspace donde tengas acceso de edición, o pedile a un admin que te asigne el rol correcto.",
+    "forbidden403": "Tu rol no tiene acceso a este recurso en el workspace activo. Cambiá a un workspace donde seas miembro, o pedile a un admin que te asigne el rol correcto.",
     "unauthorized": "Tu sesión expiró. Inicia sesión de nuevo."
   },
   "auth": {
