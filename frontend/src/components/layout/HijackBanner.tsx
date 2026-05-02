@@ -42,9 +42,14 @@ export function HijackBanner() {
           </>
         )}
       </p>
+      {/* No `next` field — django-hijack would treat the SPA's relative
+          pathname (e.g. `/pages`) as a path on the *backend* origin
+          (localhost:8000) and redirect there, not into the SPA. Letting
+          `HIJACK_LOGOUT_REDIRECT_URL` take over (settings.py points it at
+          /admin/accounts/user/) lands the staff back where they started
+          the hijack. */}
       <form action={releaseUrl} method="post" className="shrink-0">
         <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken ?? ''} />
-        <input type="hidden" name="next" value={window.location.pathname} />
         <button
           type="submit"
           className="rounded-md border border-destructive/50 bg-destructive/20 px-3 py-1 text-xs font-medium text-destructive hover:bg-destructive/30 dark:text-red-100"
