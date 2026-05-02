@@ -152,7 +152,11 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def login_view(request):
-    email = request.data.get("email", "").strip()
+    # Email is the USERNAME_FIELD on User, but Django's `authenticate` always
+    # accepts `username=...` — passing the lowercased email here matches the
+    # storage normalization in `User.save()` and avoids a case-sensitivity
+    # mismatch on lookup.
+    email = request.data.get("email", "").strip().lower()
     password = request.data.get("password", "")
 
     if not email or not password:
@@ -318,7 +322,7 @@ class ForgotPasswordThrottle(AnonRateThrottle):
 @permission_classes([AllowAny])
 @throttle_classes([ForgotPasswordThrottle])
 def forgot_password_view(request):
-    email = request.data.get("email", "").strip()
+    email = request.data.get("email", "").strip().lower()
     if not email:
         return Response(
             {"detail": "Email is required."},
