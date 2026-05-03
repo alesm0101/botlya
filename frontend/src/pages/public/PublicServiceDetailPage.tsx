@@ -88,6 +88,7 @@ export function PublicServiceDetailPage() {
   useEffect(() => {
     if (!tenantSlug || !workspaceSlug || !slug) return
     let cancelled = false
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data-fetch loading state
     setLoading(true)
     getPublicService(tenantSlug, workspaceSlug, slug, locale)
       .then((data) => {

@@ -125,6 +125,7 @@ export function DashboardPage() {
 
   useEffect(() => {
     let cancelled = false
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data-fetch loading state
     setLoading(true)
     getDashboardStats()
       .then((data) => {
