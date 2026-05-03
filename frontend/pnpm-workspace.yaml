@@ -1,0 +1,28 @@
+# Supply-chain hardening. See: docs/how-to/development/frontend-supply-chain-hardening.md
+
+# Allowlist for packages whose lifecycle scripts may run.
+# true  = allow (native binary / real build step)
+# false = deny and silence warning (cosmetic / self-safe)
+allowBuilds:
+  msw: false # transitive via shadcn; postinstall is not needed
+
+# Block transitive deps from using exotic sources (git, tarballs)
+blockExoticSubdeps: true
+
+# Fail install if a dep tries to run a script that is not in allowBuilds
+strictDepBuilds: true
+
+# 14-day cooldown before installing recent package versions
+minimumReleaseAge: 20160
+
+# Per-package bypass for the 14-day cooldown.
+# Add entries as `<pkg>  # reason — remove after YYYY-MM-DD` and prune them
+# when their reason expires.
+minimumReleaseAgeExclude: []
+
+# Reject upgrades whose provenance is weaker than the installed version
+trustPolicy: no-downgrade
+
+# Per-package bypass for the no-downgrade policy.
+# Add entries as `<pkg>  # reason (was @<previous-version>)`.
+trustPolicyExclude: []

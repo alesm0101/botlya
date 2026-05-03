@@ -90,7 +90,21 @@
       "Bash(git -C /Users/alex/dev-projects/botlya add backend/api/serializers.py backend/api/urls.py backend/api/views_public.py backend/api/tests/test_public_api.py backend/pages/llm-api.md backend/services/llm-api.md docs/ARCHITECTURE.md docs/plans/86c9e56q1.md .claude/commands/_backend-guide.md .claude/settings.local.json frontend/src/lib/public-services.ts frontend/src/lib/public-pages.ts frontend/src/pages/public/PublicServicesListPage.tsx)",
       "Bash(git *)",
       "Read(//private/tmp/**)",
-      "Bash(awk '/^class .*\\(ViewSet|Mixin\\)/{cls=$2} /@action\\\\\\(/{ getline; line=NR; print cls\" line \"line\": \"$0 }' /Users/alex/dev-projects/botlya/backend/api/viewsets.py)"
+      "Bash(awk '/^class .*\\(ViewSet|Mixin\\)/{cls=$2} /@action\\\\\\(/{ getline; line=NR; print cls\" line \"line\": \"$0 }' /Users/alex/dev-projects/botlya/backend/api/viewsets.py)",
+      "mcp__context7__resolve-library-id",
+      "mcp__context7__query-docs",
+      "WebFetch(domain:www.affinity.studio)",
+      "WebFetch(domain:web.archive.org)",
+      "WebFetch(domain:claude.ai)",
+      "WebFetch(domain:www.canva.com)",
+      "Read(//tmp/**)",
+      "WebFetch(domain:composio.dev)",
+      "WebFetch(domain:www.anthropic.com)",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(json.dumps\\({k:v for k,v in d.items\\(\\) if 'workspace' in k or 'tenant' in k or 'staff' in k or 'email' in k or 'hijack' in k}, indent=2\\)\\)\")",
+      "Bash(awk '/^class .*\\(ViewSet|Mixin\\)/{cls=$2; print NR\": \"cls}' /Users/alex/dev-projects/botlya/backend/api/viewsets.py)",
+      "Bash(tmutil status *)",
+      "Bash(tmutil listbackups *)",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(f'PR #{d[\\\\\"number\\\\\"]}: {d[\\\\\"title\\\\\"]}'\\); print\\(f'Branch: {d[\\\\\"headRefName\\\\\"]}'\\); import re; m=re.search\\(r'app\\\\.clickup\\\\.com/t/\\([a-z0-9]+\\)', d['body']\\); print\\(f'ClickUp task: {m.group\\(1\\) if m else \\\\\"NOT FOUND\\\\\"}'\\)\")"
     ]
   },
   "enableAllProjectMcpServers": true,
