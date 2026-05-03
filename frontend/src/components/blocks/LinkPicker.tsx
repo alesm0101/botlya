@@ -51,13 +51,14 @@ export function LinkPicker({
 
   const activeDest = destinations.find((d) => d.type === mode)
 
-  const handleModeChange = (newMode: string) => {
+  const handleModeChange = (newMode: string | null) => {
+    if (!newMode) return
     setMode(newMode)
     onValueChange('')
   }
 
-  const handleItemSelect = (itemId: string) => {
-    if (!activeDest || itemId === 'none') {
+  const handleItemSelect = (itemId: string | null) => {
+    if (!activeDest || !itemId || itemId === 'none') {
       onValueChange('')
       return
     }
