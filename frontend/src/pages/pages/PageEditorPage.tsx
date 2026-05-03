@@ -79,6 +79,7 @@ export function PageEditorPage() {
 
   useEffect(() => {
     if (!id) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data-fetch loading state
     setLoading(true)
     getPage(id)
       .then((p) => {
@@ -95,6 +96,7 @@ export function PageEditorPage() {
   // (toggle active, move up/down, rename, etc.) reflect immediately here.
   useEffect(() => {
     const fresh = pages.find((p) => p.id === id)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync local state with context
     if (fresh) setPage(fresh)
   }, [pages, id])
 

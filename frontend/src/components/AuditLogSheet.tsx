@@ -112,6 +112,7 @@ export function AuditLogSheet({
 
   // Reset filters whenever a different entity is opened.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional reset on objectId change
     setTimePreset('all')
     setActionFilter(new Set())
     setModelFilter(new Set())
@@ -121,6 +122,7 @@ export function AuditLogSheet({
   useEffect(() => {
     if (!open || !objectId) return
     let cancelled = false
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data-fetch loading state
     setLoading(true)
     setError(null)
     listAuditLog({

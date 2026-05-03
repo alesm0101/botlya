@@ -20,7 +20,7 @@ import {
 import { useUrlModal } from '@/hooks/useUrlModal'
 import {
   deleteBlock, updateBlock,
-  type BlockType, type PageBlock, type PageBlockTranslation,
+  type BlockType, type PageBlock,
 } from '@/lib/pages'
 import { BlockEditDialog, type BlockEditTarget } from './BlockEditDialog'
 

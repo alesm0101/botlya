@@ -319,7 +319,7 @@ export function SettingsPage() {
                   )
                 })}
                 {manageAllowed && availableToAdd.length > 0 && (
-                  <Select onValueChange={handleAddLocale}>
+                  <Select onValueChange={(value: string | null) => { if (value) handleAddLocale(value) }}>
                     <SelectTrigger className="h-8 w-auto gap-1 border-dashed px-2 text-xs">
                       <Plus className="h-3 w-3" />
                       <SelectValue placeholder={t('settings.languages.add', { defaultValue: 'Add' })} />
@@ -341,7 +341,7 @@ export function SettingsPage() {
                 <p className="mb-2 text-sm font-medium text-foreground">
                   {t('settings.languages.default', { defaultValue: 'Default language' })}
                 </p>
-                <Select value={defaultLocale} onValueChange={setDefaultLocale} disabled={!manageAllowed}>
+                <Select value={defaultLocale} onValueChange={(value) => value && setDefaultLocale(value)} disabled={!manageAllowed}>
                   <SelectTrigger className="w-48">
                     <SelectValue />
                   </SelectTrigger>

@@ -40,7 +40,7 @@ export async function activateWorkspace(id: string): Promise<ActivateWorkspaceRe
 
 export async function updateWorkspace(
   id: string,
-  data: Partial<Pick<Workspace, 'name' | 'active' | 'default_locale' | 'supported_locales'>>,
+  data: Partial<Pick<Workspace, 'name' | 'slug' | 'active' | 'default_locale' | 'supported_locales'>>,
 ): Promise<Workspace> {
   return apiFetch<Workspace>(`/workspaces/${id}/`, {
     method: 'PATCH',
