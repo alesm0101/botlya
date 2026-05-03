@@ -212,6 +212,13 @@ FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
 LOGIN_REDIRECT_URL = f"{FRONTEND_URL}/"
 ACCOUNT_LOGOUT_REDIRECT_URL = f"{FRONTEND_URL}/login"
 
+# Path prefix for the Django admin. Defense-in-depth on top of django-axes:
+# moving the admin off the default `/admin/` slug cuts the noise from
+# automated bot/scanner traffic. Production should override with a long,
+# random, non-guessable value (e.g. `staff-2f7c9a1b/`). The trailing slash
+# is required.
+DJANGO_ADMIN_URL = env("DJANGO_ADMIN_URL", default="admin/")
+
 # django-hijack: who can impersonate, and where to land on hijack/release.
 HIJACK_PERMISSION_CHECK = "hijack.permissions.superusers_and_staff"
 # django-hijack v3.x reads `LOGIN_REDIRECT_URL` for acquire and
@@ -219,10 +226,12 @@ HIJACK_PERMISSION_CHECK = "hijack.permissions.superusers_and_staff"
 # — those don't exist in the package, despite what older docs suggest).
 # `LOGIN_REDIRECT_URL` already points at the SPA above, so acquire lands
 # the staff in `<FRONTEND_URL>/` as the impersonated user. After release,
-# return to the Django admin user list so the staff can pick another.
-# Our custom DRF `logout_view` (api/views_auth.py) doesn't read
-# `LOGOUT_REDIRECT_URL`, so this setting is effectively hijack-only.
-LOGOUT_REDIRECT_URL = "/admin/accounts/user/"
+# return to the Django admin user list so the staff can pick another. The
+# path is derived from `DJANGO_ADMIN_URL` so it follows the configured
+# admin slug (default `/admin/accounts/user/`). Our custom DRF
+# `logout_view` (api/views_auth.py) doesn't read `LOGOUT_REDIRECT_URL`,
+# so this setting is effectively hijack-only.
+LOGOUT_REDIRECT_URL = f"/{DJANGO_ADMIN_URL}accounts/user/"
 
 # Email (console backend for dev — emails print to Django logs)
 
