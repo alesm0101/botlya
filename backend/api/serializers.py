@@ -29,6 +29,26 @@ class WorkspaceSerializer(serializers.ModelSerializer):
             "created_at", "updated_at", "deleted_at",
         ]
         read_only_fields = ["tenant", "created_at", "updated_at", "deleted_at"]
+        # Replace DRF's auto UniqueTogetherValidator (which emits the slug
+        # collision under non_field_errors) with the field-level check below.
+        validators = []
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        slug = attrs.get("slug")
+        if not slug:
+            return attrs
+        tenant = self.instance.tenant if self.instance else attrs.get("tenant")
+        if tenant is None:
+            return attrs
+        qs = Workspace.objects.filter(tenant=tenant, slug=slug)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError(
+                {"slug": "A workspace with this slug already exists in this tenant."}
+            )
+        return attrs
 
 
 # -------------------- Generic translation serializers --------------------

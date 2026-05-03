@@ -246,6 +246,46 @@ class WorkspacePatchPermissionTests(WorkspaceAPITestBase):
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
 
+class WorkspaceSlugValidationTests(WorkspaceAPITestBase):
+    """Renaming to a slug already in use within the tenant must surface the
+    error under the `slug` field key, not under non_field_errors. The frontend
+    edit-workspace modal reads err.slug to render the inline message."""
+
+    def test_patch_duplicate_slug_returns_400_with_slug_field_error(self):
+        self.login(self.user_a)
+        # workspace_a2.slug is "second" by default; try to set workspace_a1.slug
+        # to the same value within tenant_a.
+        res = self.client.patch(
+            f"/api/workspaces/{self.workspace_a1.id}/",
+            {"slug": self.workspace_a2.slug}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+        self.assertIn("slug", res.data)
+        self.assertNotIn("non_field_errors", res.data)
+
+    def test_patch_same_slug_is_noop_not_collision(self):
+        # PATCH'ing the workspace with its own slug should not be flagged as a
+        # collision with itself.
+        self.login(self.user_a)
+        res = self.client.patch(
+            f"/api/workspaces/{self.workspace_a1.id}/",
+            {"slug": self.workspace_a1.slug}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+
+    def test_same_slug_allowed_across_tenants(self):
+        # Slug uniqueness is scoped per-tenant: workspace_b can share a slug
+        # with a workspace in tenant_a.
+        self.user_b.is_tenant_owner = True
+        self.user_b.save(update_fields=["is_tenant_owner"])
+        self.login(self.user_b)
+        res = self.client.patch(
+            f"/api/workspaces/{self.workspace_b.id}/",
+            {"slug": self.workspace_a2.slug}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+
+
 class WorkspaceLifecycleTests(WorkspaceAPITestBase):
     """Soft-delete + restore + permanent + trash + last-workspace guard."""
 

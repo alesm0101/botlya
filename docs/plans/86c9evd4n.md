@@ -6,9 +6,11 @@
 
 ## Summary
 
-Promote the existing `EditWorkspaceDialog` (today: state-based, accessible only from `/settings`) to a **URL-driven shared modal** that's reachable from both the WorkspaceRail (any workspace, gated by role) and the existing `/settings` Edit button. Form keeps the current dual-input shape (`name` + `slug` editable, slug regex-validated, manual control). Add a destructive `Alert` at the top of the modal for **disclosure upfront** that renaming changes public URLs; keep the existing `AlertDialog` **confirm a posteriori** that fires when the slug actually changes.
+**Plan C** — minimal scope: edit `name` and `slug` only from `/settings`, no new entry points elsewhere.
 
-Backend stays mostly untouched — slug is editable end-to-end today; uniqueness on `(tenant, slug)` already returns 400 on collision; PATCH permission `IsTenantOwnerOrWorkspaceAdmin` already covers admin-or-owner. No new model logic needed.
+Promote the existing `EditWorkspaceDialog` (today: state-based, accessible only from `/settings`) to a **URL-driven shared modal**. Reachable only from the existing `/settings` Edit button. Form keeps the current dual-input shape (`name` + `slug` editable, slug regex-validated, manual control). Add a destructive `Alert` at the top of the modal for **disclosure upfront** that renaming changes public URLs; keep the existing `AlertDialog` **confirm a posteriori** that fires when the slug actually changes.
+
+Backend stays untouched on model logic — slug is editable end-to-end today; PATCH permission `IsTenantOwnerOrWorkspaceAdmin` already covers admin-or-owner. The only backend change is in `WorkspaceSerializer`: surface duplicate-slug as a field-level error (`{"slug": "..."}`) instead of `non_field_errors`, so the modal can render it inline next to the slug input.
 
 ## Why this scope (deviation from ticket)
 
@@ -19,14 +21,21 @@ The ticket described a single-field auto-slug flow. We chose to keep the manual 
 
 ## Backend
 
-**No changes.** Verify-and-document only:
+Minimal change: surface the slug-collision error under the `slug` field key instead of `non_field_errors`, so the frontend modal can render it inline next to the input.
 
-- `WorkspaceViewSet` PATCH already gated by `IsTenantOwnerOrWorkspaceAdmin` (covered by `WorkspacePatchPermissionTests`).
-- `WorkspaceSerializer` exposes `name` and `slug` as writable.
-- `Workspace.Meta.unique_together = ["tenant", "slug"]` → DB-level uniqueness, surfaces as 400 from DRF.
-- `_audit_update` (existing) tracks both `name` and `slug` field changes when present.
+- `WorkspaceSerializer.Meta.validators = []` — disable DRF's auto `UniqueTogetherValidator` (which emits `non_field_errors`).
+- `WorkspaceSerializer.validate()` — manual check that re-raises with `{"slug": "..."}`. Excludes `self.instance.pk` so PATCH'ing a workspace with its own slug is a no-op.
+- Cross-tenant collisions are still allowed (uniqueness is scoped per-tenant).
 
-Optional extra test (cheap insurance, recommended): assert that PATCH'ing a duplicate slug returns 400 with a per-field error key. Already implicit via the unique constraint, but no test pins it today.
+Verified (no change required):
+- `WorkspaceViewSet` PATCH gated by `IsTenantOwnerOrWorkspaceAdmin` (covered by `WorkspacePatchPermissionTests`).
+- `Workspace.Meta.unique_together = ["tenant", "slug"]` — DB-level uniqueness still in place as a backstop.
+- `_audit_update` tracks both `name` and `slug` field changes when present.
+
+New tests in `WorkspaceSlugValidationTests`:
+1. PATCH with a duplicate slug → 400 with `slug` key (and no `non_field_errors`).
+2. PATCH with the workspace's own slug → 200 (no false-positive self-collision).
+3. Slug shared across different tenants → 200 (per-tenant scoping holds).
 
 ## Frontend
 
@@ -69,12 +78,11 @@ Mount `<EditWorkspaceModal />` once next to `<CreateWorkspaceDialog />`. Both ar
 
 ### i18n
 
-Add to `frontend/src/i18n/locales/{en,es}.json` under a new `workspaces.editName` section:
-- `title` → "Edit workspace"
-- `description` → existing `settings.general.editHint` copy ("Name is shown across the app. Slug is part of public URLs.")
-- `urlWarning` → **new** disclosure-upfront Alert body
-- `nameLabel`, `slugLabel`, `slugHint`, `slugInvalid`, `save`, `cancel`, `success`, `editAction` (rail menu item)
-- Confirm dialog reuses existing keys: `settings.general.slugConfirmTitle`, `slugConfirmDescription`, `slugConfirmAction`.
+Add to `frontend/src/i18n/locales/{en,es}.json` under the existing `settings.general` section:
+- `urlWarningTitle` → disclosure-upfront Alert title
+- `urlWarning` → disclosure-upfront Alert body
+
+Reuses existing keys: `settings.general.edit*`, `nameLabel`, `slug`, `slugHint`, `slugInvalid`, `slugConfirmTitle`, `slugConfirmDescription`, `slugConfirmAction`, `toasts.saved`, `toasts.error`. No rail entry / dropdown action — so no `editAction` key needed.
 
 ## Files to create / modify
 
@@ -85,9 +93,10 @@ Add to `frontend/src/i18n/locales/{en,es}.json` under a new `workspaces.editName
 **Modified:**
 - `frontend/src/components/layout/DashboardLayout.tsx` — mount the modal
 - `frontend/src/pages/settings/SettingsPage.tsx` — delete inline dialog, route Edit button to URL modal
-- `frontend/src/i18n/locales/en.json`, `es.json` — new keys
-
-**No backend changes.**
+- `frontend/src/lib/workspaces.ts` — add `slug` to `updateWorkspace` payload type
+- `frontend/src/i18n/locales/en.json`, `es.json` — `urlWarningTitle`, `urlWarning`
+- `backend/api/serializers.py` — surface duplicate-slug under `slug` field key
+- `backend/api/tests/test_workspaces_api.py` — `WorkspaceSlugValidationTests` (3 tests)
 
 ## Dependencies
 
@@ -107,6 +116,6 @@ None. All shadcn primitives already available.
 - [ ] Form validates via zod (name 1..255, slug regex), submit disabled when invalid or unchanged.
 - [ ] Slug change triggers the existing confirm `AlertDialog` with old/new path preview before persisting.
 - [ ] PATCH success → toast + workspace store refresh + URL clears `?modal=`.
-- [ ] PATCH duplicate-slug → 400 surfaces inline next to the slug input.
+- [ ] PATCH duplicate-slug → 400 with `slug` field key, surfaces inline next to the slug input (covered by `WorkspaceSlugValidationTests`).
 - [ ] Editor / viewer roles: opening `?modal=edit-workspace&modal_id=…` directly via URL respects the gate (modal returns null) — defense-in-depth on top of the backend 403.
-- [ ] Existing tests pass; no backend test changes required.
+- [ ] Full backend test suite passes (existing tests + 3 new in `WorkspaceSlugValidationTests`).
