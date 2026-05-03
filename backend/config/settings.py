@@ -40,6 +40,8 @@ INSTALLED_APPS = [
     "allauth.account",
     "allauth.socialaccount",
     "allauth.socialaccount.providers.google",
+    "hijack",
+    "hijack.contrib.admin",
     # Local
     "core",
     "tenants",
@@ -69,6 +71,10 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # django-hijack must come AFTER AuthenticationMiddleware so request.user is
+    # already resolved to the hijacked target by the time TenantMiddleware
+    # below reads `request.user.tenant` / `active_workspace`.
+    "hijack.middleware.HijackUserMiddleware",
     "tenants.middleware.TenantMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -174,6 +180,11 @@ AXES_LOCKOUT_CALLABLE = "api.views_auth.axes_lockout_response"
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 ACCOUNT_EMAIL_VERIFICATION = "none"
+# allauth login resolves users by email so the SPA's email-only form works
+# without us having to write a custom backend or rely on a coincidence
+# between username and email values.
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 SOCIALACCOUNT_AUTO_SIGNUP = False
 SOCIALACCOUNT_LOGIN_ON_GET = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
@@ -200,6 +211,18 @@ SOCIALACCOUNT_PROVIDERS = {
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
 LOGIN_REDIRECT_URL = f"{FRONTEND_URL}/"
 ACCOUNT_LOGOUT_REDIRECT_URL = f"{FRONTEND_URL}/login"
+
+# django-hijack: who can impersonate, and where to land on hijack/release.
+HIJACK_PERMISSION_CHECK = "hijack.permissions.superusers_and_staff"
+# django-hijack v3.x reads `LOGIN_REDIRECT_URL` for acquire and
+# `LOGOUT_REDIRECT_URL` for release (NOT `HIJACK_LOGIN/LOGOUT_REDIRECT_URL`
+# — those don't exist in the package, despite what older docs suggest).
+# `LOGIN_REDIRECT_URL` already points at the SPA above, so acquire lands
+# the staff in `<FRONTEND_URL>/` as the impersonated user. After release,
+# return to the Django admin user list so the staff can pick another.
+# Our custom DRF `logout_view` (api/views_auth.py) doesn't read
+# `LOGOUT_REDIRECT_URL`, so this setting is effectively hijack-only.
+LOGOUT_REDIRECT_URL = "/admin/accounts/user/"
 
 # Email (console backend for dev — emails print to Django logs)
 

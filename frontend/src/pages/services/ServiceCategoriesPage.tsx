@@ -45,6 +45,7 @@ export function ServiceCategoriesPage() {
 
   const [items, setItems] = useState<ServiceCategory[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<ServiceCategory | null>(null)
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
 
@@ -52,12 +53,16 @@ export function ServiceCategoriesPage() {
 
   const refetch = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       setItems(await listServiceCategories())
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      setLoadError(apiError.detail ?? t('serviceCategories.loadError', { defaultValue: 'Could not load categories' }))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => { void refetch() }, [refetch, activeWorkspaceId])
 
@@ -138,6 +143,8 @@ export function ServiceCategoriesPage() {
               <Skeleton className="h-12" />
               <Skeleton className="h-12" />
             </div>
+          ) : loadError ? (
+            <div className="p-8 text-center text-sm text-destructive">{loadError}</div>
           ) : items.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
               {t('serviceCategories.empty', { defaultValue: 'No categories yet.' })}
@@ -203,38 +210,40 @@ export function ServiceCategoriesPage() {
                         </Button>
                       </div>
                     )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="ghost" size="icon-sm"
-                            aria-label={t('common.actions', { defaultValue: 'Actions' })}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        }
-                      />
-                      <DropdownMenuContent align="end" sideOffset={6} className="w-44">
-                        {editAllowed && (
-                          <DropdownMenuItem
-                            onClick={(e) => { e.stopPropagation(); navigate(`/services/categories/${c.id}`) }}
-                          >
-                            <Pencil />
-                            {t('common.edit', { defaultValue: 'Edit' })}
-                          </DropdownMenuItem>
-                        )}
-                        {deleteAllowed && (
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={(e) => { e.stopPropagation(); setPendingDelete(c) }}
-                          >
-                            <Trash2 />
-                            {t('common.delete', { defaultValue: 'Delete' })}
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {(editAllowed || deleteAllowed) && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost" size="icon-sm"
+                              aria-label={t('common.actions', { defaultValue: 'Actions' })}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end" sideOffset={6} className="w-44">
+                          {editAllowed && (
+                            <DropdownMenuItem
+                              onClick={(e) => { e.stopPropagation(); navigate(`/services/categories/${c.id}`) }}
+                            >
+                              <Pencil />
+                              {t('common.edit', { defaultValue: 'Edit' })}
+                            </DropdownMenuItem>
+                          )}
+                          {deleteAllowed && (
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={(e) => { e.stopPropagation(); setPendingDelete(c) }}
+                            >
+                              <Trash2 />
+                              {t('common.delete', { defaultValue: 'Delete' })}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </li>
                 )
               })}
@@ -243,7 +252,7 @@ export function ServiceCategoriesPage() {
         </div>
       </div>
 
-      {newModal.open && (
+      {editAllowed && newModal.open && (
         <ServiceCategoryDialog
           open
           onClose={() => newModal.closeFlag()}

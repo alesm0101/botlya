@@ -4,6 +4,8 @@ import type { AuthUser } from './auth'
 export interface Workspace {
   id: string
   tenant: string
+  tenant_slug: string
+  tenant_name: string
   name: string
   slug: string
   active: boolean
@@ -23,7 +25,9 @@ export async function listWorkspaces(): Promise<Workspace[]> {
   return apiFetch<Workspace[]>('/workspaces/')
 }
 
-export async function createWorkspace(data: { name: string }): Promise<Workspace> {
+export async function createWorkspace(
+  data: { name: string; tenant?: string },
+): Promise<Workspace> {
   return apiFetch<Workspace>('/workspaces/', {
     method: 'POST',
     body: JSON.stringify(data),

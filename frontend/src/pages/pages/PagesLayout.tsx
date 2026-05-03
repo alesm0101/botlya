@@ -3,7 +3,9 @@ import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { listPages, type Page } from '@/lib/pages'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { useUrlFlag } from '@/hooks/useUrlFlag'
+import { canEdit } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import { PagesContext, type PagesContextValue } from './pages-context'
 import { PagesTreeSidebar } from './components/PagesTreeSidebar'
@@ -15,6 +17,8 @@ export function PagesLayout() {
   const isAtRoot = location.pathname === '/pages' || location.pathname === '/pages/'
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
   const workspace = useActiveWorkspace()
+  const user = useAuthStore((s) => s.user)
+  const editAllowed = canEdit(user)
   const supportedLocales = (workspace?.supported_locales ?? []).filter(Boolean) as string[]
   const defaultLocale = workspace?.default_locale ?? 'es'
 
@@ -96,7 +100,7 @@ export function PagesLayout() {
         </main>
       </div>
 
-      {newPageModal.open && (
+      {editAllowed && newPageModal.open && (
         <PageDialog
           open
           onClose={() => newPageModal.closeFlag(['parent'])}

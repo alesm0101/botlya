@@ -28,21 +28,49 @@ def _resolve_tenant(request):
 
 def _resolve_workspace(request):
     """
-    Resolve workspace from request. For staff users without a workspace,
-    optionally filter by ?workspace=<id> query param.
-    Returns (workspace, is_staff_bypass) tuple.
+    Resolve the workspace context for a request.
+
+    Returns (workspace, is_staff_bypass).
+
+    Resolution order:
+    1. `request.workspace` set by TenantMiddleware (the user's active
+       workspace, modulo `?workspace=<id>` overrides handled below) wins
+       when present.
+    2. `?workspace=<id>` query param: any caller — staff, tenant owner, or
+       a regular member with a WorkspaceMembership — can pin a request to
+       a specific workspace. Membership is validated for non-staff (staff
+       has god-mode and tenant_owner sees every workspace of their tenant);
+       a non-allowed workspace_id raises ValidationError so the caller
+       can't fish for arbitrary workspaces.
+    3. Staff with no `request.workspace` and no `?workspace=` falls
+       through to the cross-workspace bypass (returns None, True) — used
+       by /api/workspaces/trash/ and similar god-mode listings.
+    4. Anything else returns (None, False) and the mixin raises 403.
     """
+    user = request.user
+
+    workspace_id = request.query_params.get("workspace")
+    if workspace_id:
+        try:
+            workspace = Workspace.objects.get(pk=workspace_id)
+        except (Workspace.DoesNotExist, ValueError, DjangoValidationError):
+            raise ValidationError({"workspace": f"Workspace with id '{workspace_id}' not found."})
+        if user and user.is_staff:
+            return workspace, True
+        if user and user.is_authenticated:
+            if bool(getattr(user, "is_tenant_owner", False)) and workspace.tenant_id == user.tenant_id:
+                return workspace, False
+            from tenants.models import WorkspaceMembership
+
+            if WorkspaceMembership.objects.filter(user=user, workspace=workspace).exists():
+                return workspace, False
+        raise ValidationError({"workspace": f"You don't have access to workspace '{workspace_id}'."})
+
     workspace = getattr(request, "workspace", None)
     if workspace is not None:
         return workspace, False
 
-    if request.user and request.user.is_staff:
-        workspace_id = request.query_params.get("workspace")
-        if workspace_id:
-            try:
-                return Workspace.objects.get(pk=workspace_id), True
-            except (Workspace.DoesNotExist, ValueError, DjangoValidationError):
-                raise ValidationError({"workspace": f"Workspace with id '{workspace_id}' not found."})
+    if user and user.is_staff:
         return None, True
 
     return None, False
@@ -80,19 +108,35 @@ class WorkspaceViewSetMixin:
     """
     Mixin for DRF ViewSets that enforces workspace isolation.
 
-    - get_queryset() filters by request.workspace
-    - perform_create() auto-sets workspace on new objects
-    - Raises 403 if the user has no workspace
-    - Staff users without workspace: see all data or filter by ?workspace=<id>
+    - LIST queryset is scoped to request.workspace (the active workspace).
+      Non-staff without a workspace get 403; staff sees all rows or narrows
+      via ?workspace=<id>.
+    - DETAIL / CUSTOM actions return rows from every workspace and rely on
+      the permission classes' has_object_permission to gate access against
+      the instance's workspace. This unblocks multi-workspace users acting
+      on a resource outside their currently selected workspace, which the
+      old "filter by request.workspace" behavior turned into a misleading
+      404. The auth ladder still enforces denial for users without rights;
+      it just lives in has_object_permission now.
+    - perform_create() auto-sets workspace on new objects from
+      request.workspace (or the staff-supplied ?workspace=<id>).
     """
 
     def get_queryset(self):
-        workspace, is_staff = _resolve_workspace(self.request)
-        if workspace is None and not is_staff:
-            raise PermissionDenied("You must belong to a workspace to access this resource.")
         qs = super().get_queryset()
-        if workspace is not None:
-            return qs.filter(workspace=workspace)
+        # For LIST: keep the active-workspace scope. The SPA shows one
+        # workspace at a time, so listings are intentionally narrow.
+        if getattr(self, "action", None) == "list":
+            workspace, is_staff = _resolve_workspace(self.request)
+            if workspace is None and not is_staff:
+                raise PermissionDenied(
+                    "You must belong to a workspace to access this resource.",
+                )
+            if workspace is not None:
+                return qs.filter(workspace=workspace)
+            return qs
+        # DETAIL / CUSTOM ACTIONS: return everything; has_object_permission
+        # gates access against the instance's workspace.
         return qs
 
     def perform_create(self, serializer):

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Bell, Check, ChevronsUpDown, LogOut, Plus, Settings, User as UserIcon } from 'lucide-react'
 import { useUrlModal } from '@/hooks/useUrlModal'
+import { isTenantOwner } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore, type Workspace } from '@/stores/workspace'
 import { Breadcrumb } from './Breadcrumb'
@@ -58,6 +59,8 @@ function MobileWorkspaceSwitcher() {
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
   const active = useActiveWorkspace()
   const createModal = useUrlModal('create-workspace')
+  const user = useAuthStore((s) => s.user)
+  const canCreateWorkspace = isTenantOwner(user)
   const [open, setOpen] = useState(false)
 
   const handleSwitch = async (ws: { id: string; name: string }) => {
@@ -121,18 +124,20 @@ function MobileWorkspaceSwitcher() {
             </button>
           ))}
         </div>
-        <div className="mt-1 border-t border-border pt-1">
-          <button
-            onClick={() => {
-              setOpen(false)
-              createModal.openModal()
-            }}
-            className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-sm text-indigo-500 hover:bg-indigo-50"
-          >
-            <Plus className="h-4 w-4" />
-            {t('nav.addWorkspace')}
-          </button>
-        </div>
+        {canCreateWorkspace && (
+          <div className="mt-1 border-t border-border pt-1">
+            <button
+              onClick={() => {
+                setOpen(false)
+                createModal.openModal()
+              }}
+              className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-sm text-indigo-500 hover:bg-indigo-50"
+            >
+              <Plus className="h-4 w-4" />
+              {t('nav.addWorkspace')}
+            </button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   )

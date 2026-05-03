@@ -82,6 +82,10 @@
     "moveUp": "Move up",
     "moveDown": "Move down"
   },
+  "errors": {
+    "forbidden403": "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
+    "unauthorized": "Your session expired. Please log in again."
+  },
   "auth": {
     "login": {
       "title": "Login",
@@ -158,6 +162,15 @@
     "upgradePro": "Upgrade to Pro",
     "upgradeProSubtitle": "Unlock unlimited workspaces & features"
   },
+  "staffBanner": {
+    "title": "Platform staff session",
+    "body": "You have full edit access on every tenant. Every change is attributed to your account. Use Login as user from /admin to impersonate a tenant member instead."
+  },
+  "hijackBanner": {
+    "title": "You are impersonating",
+    "from": "as {{email}}",
+    "release": "Stop impersonating"
+  },
   "workspace": {
     "toasts": {
       "switched": "Switched to {{name}}",
@@ -167,6 +180,9 @@
     "createHint": "Pick a clear, short name. You can change it later.",
     "name": "Name",
     "namePlaceholder": "e.g. Marketing site",
+    "tenantLabel": "Tenant",
+    "tenantPlaceholder": "Pick a tenant",
+    "tenantRequired": "Pick a tenant to create the workspace in.",
     "createdToast": "Workspace {{name}} created",
     "createError": "Could not create the workspace",
     "limitReached": "Your plan does not allow more workspaces. Upgrade to add another."
@@ -846,7 +862,8 @@
     "tabs": {
       "workspace": "Workspace · {{name}}",
       "platform": "Platform",
-      "platformForbidden": "Tenant-level settings will live here. Available to tenant owners only."
+      "platformForbidden": "Tenant-level settings will live here. Available to tenant owners only.",
+      "platformStaffNoTenant": "Archived workspaces are scoped to a tenant. Use Hijack from /admin to act as a tenant member and manage that tenant’s archive."
     },
     "save": "Save changes",
     "saving": "Saving...",

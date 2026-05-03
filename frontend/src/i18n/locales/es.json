@@ -82,6 +82,10 @@
     "moveUp": "Subir",
     "moveDown": "Bajar"
   },
+  "errors": {
+    "forbidden403": "Tu rol no tiene acceso a este recurso en el workspace activo. Cambiá a un workspace donde seas miembro, o pedile a un admin que te asigne el rol correcto.",
+    "unauthorized": "Tu sesión expiró. Inicia sesión de nuevo."
+  },
   "auth": {
     "login": {
       "title": "Iniciar sesión",
@@ -158,6 +162,15 @@
     "upgradePro": "Mejorar a Pro",
     "upgradeProSubtitle": "Desbloquea workspaces ilimitados y más funciones"
   },
+  "staffBanner": {
+    "title": "Sesión de staff de la plataforma",
+    "body": "Tenés acceso completo a todos los tenants. Cada cambio queda atribuido a tu cuenta. Usá Login as user desde /admin para impersonar a un miembro del tenant."
+  },
+  "hijackBanner": {
+    "title": "Estás impersonando a",
+    "from": "como {{email}}",
+    "release": "Dejar de impersonar"
+  },
   "workspace": {
     "toasts": {
       "switched": "Cambiado a {{name}}",
@@ -167,6 +180,9 @@
     "createHint": "Elegí un nombre claro y corto. Lo podés cambiar después.",
     "name": "Nombre",
     "namePlaceholder": "ej. Sitio de marketing",
+    "tenantLabel": "Tenant",
+    "tenantPlaceholder": "Elegí un tenant",
+    "tenantRequired": "Elegí un tenant para crear el workspace.",
     "createdToast": "Workspace {{name}} creado",
     "createError": "No se pudo crear el workspace",
     "limitReached": "Tu plan no permite crear más workspaces. Mejorá tu plan para sumar otro."
@@ -852,7 +868,8 @@
     "tabs": {
       "workspace": "Workspace · {{name}}",
       "platform": "Plataforma",
-      "platformForbidden": "Acá van a vivir los ajustes a nivel tenant. Disponible solo para dueños del tenant."
+      "platformForbidden": "Acá van a vivir los ajustes a nivel tenant. Disponible solo para dueños del tenant.",
+      "platformStaffNoTenant": "Los workspaces archivados están scopeados a un tenant. Usá Hijack desde /admin para actuar como miembro del tenant y manejar su archivo."
     },
     "save": "Guardar cambios",
     "saving": "Guardando...",

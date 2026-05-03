@@ -126,3 +126,43 @@ class WorkspaceViewSetMixinTest(TestCase):
             "get", self.staff_user, query_params={"workspace": 99999},
         ))
         self.assertEqual(response.status_code, 400)
+
+    def test_member_can_pin_listing_to_their_workspace_via_query_param(self):
+        # Non-staff user with membership at workspace A. Default would
+        # filter by their active_workspace; ?workspace= acts as override
+        # but must point to a workspace they actually belong to.
+        from tenants.models import WorkspaceMembership
+        WorkspaceMembership.objects.create(user=self.user_a, workspace=self.workspace_a, role="admin")
+        view = WorkspaceCategoryViewSet.as_view({"get": "list"})
+        response = view(self._make_request(
+            "get", self.user_a, query_params={"workspace": self.workspace_a.id},
+        ))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 2)
+
+    def test_member_pinning_to_foreign_workspace_returns_400(self):
+        # user_a only has access to workspace A; passing workspace_b's id
+        # must not leak rows from B (or any other workspace).
+        from tenants.models import WorkspaceMembership
+        WorkspaceMembership.objects.create(user=self.user_a, workspace=self.workspace_a, role="admin")
+        view = WorkspaceCategoryViewSet.as_view({"get": "list"})
+        response = view(self._make_request(
+            "get", self.user_a, query_params={"workspace": self.workspace_b.id},
+        ))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("workspace", response.data)
+
+    def test_tenant_owner_can_pin_to_any_workspace_in_their_tenant(self):
+        # Tenant owner has implicit access to every workspace of their
+        # tenant — no membership row required.
+        owner = User.objects.create_user(
+            username="owner", password="x",
+            tenant=self.tenant_a, is_tenant_owner=True,
+            active_workspace=self.workspace_a,
+        )
+        view = WorkspaceCategoryViewSet.as_view({"get": "list"})
+        response = view(self._make_request(
+            "get", owner, query_params={"workspace": self.workspace_a.id},
+        ))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 2)

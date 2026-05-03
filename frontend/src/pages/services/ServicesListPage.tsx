@@ -73,6 +73,7 @@ export function ServicesListPage() {
   const [services, setServices] = useState<Service[]>([])
   const [categories, setCategories] = useState<ServiceCategory[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Service | null>(null)
   const [pendingDeactivate, setPendingDeactivate] = useState<Service | null>(null)
   const [pendingActivate, setPendingActivate] = useState<Service | null>(null)
@@ -89,14 +90,21 @@ export function ServicesListPage() {
 
   const refetch = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const [s, c] = await Promise.all([listServices(), listServiceCategories()])
       setServices(s)
       setCategories(c)
+    } catch (err: unknown) {
+      // Surface the backend error (typically a localized 403 from apiFetch)
+      // instead of falling through to the "no services yet" empty state,
+      // which would mislead the user about why the list is empty.
+      const apiError = err as { detail?: string }
+      setLoadError(apiError.detail ?? t('services.loadError', { defaultValue: 'Could not load services' }))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => { void refetch() }, [refetch, activeWorkspaceId])
 
@@ -468,6 +476,8 @@ export function ServicesListPage() {
               <Skeleton className="h-12" />
               <Skeleton className="h-12" />
             </div>
+          ) : loadError ? (
+            <div className="p-8 text-center text-sm text-destructive">{loadError}</div>
           ) : services.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
               {t('services.empty', { defaultValue: 'No services yet. Create your first one.' })}
@@ -654,56 +664,58 @@ export function ServicesListPage() {
                         )}
                       </div>
                     )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="ghost" size="icon-sm"
-                            aria-label={t('common.actions', { defaultValue: 'Actions' })}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        }
-                      />
-                      <DropdownMenuContent align="end" sideOffset={6} className="w-44">
-                        {editAllowed && (
-                          <DropdownMenuItem
-                            onClick={(e) => { e.stopPropagation(); navigate(`/services/${s.id}?edit=1`) }}
-                          >
-                            <Pencil />
-                            {t('common.edit', { defaultValue: 'Edit' })}
-                          </DropdownMenuItem>
-                        )}
-                        {editAllowed && (
-                          <DropdownMenuItem
-                            onClick={(e) => { e.stopPropagation(); activityModal.openModal({ modalId: s.id }) }}
-                          >
-                            <Activity />
-                            {t('audit.viewActivity', { defaultValue: 'View activity' })}
-                          </DropdownMenuItem>
-                        )}
-                        {editAllowed && (
-                          <DropdownMenuItem
-                            onClick={(e) => { e.stopPropagation(); void handleToggleArchived(s) }}
-                          >
-                            {s.status === 'archived' ? <ArchiveRestore /> : <Archive />}
-                            {s.status === 'archived'
-                              ? t('services.status.unarchive', { defaultValue: 'Unarchive' })
-                              : t('services.status.archive', { defaultValue: 'Archive' })}
-                          </DropdownMenuItem>
-                        )}
-                        {deleteAllowed && (
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={(e) => { e.stopPropagation(); setPendingDelete(s) }}
-                          >
-                            <Trash2 />
-                            {t('common.delete', { defaultValue: 'Delete' })}
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {(editAllowed || deleteAllowed) && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost" size="icon-sm"
+                              aria-label={t('common.actions', { defaultValue: 'Actions' })}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end" sideOffset={6} className="w-44">
+                          {editAllowed && (
+                            <DropdownMenuItem
+                              onClick={(e) => { e.stopPropagation(); navigate(`/services/${s.id}?edit=1`) }}
+                            >
+                              <Pencil />
+                              {t('common.edit', { defaultValue: 'Edit' })}
+                            </DropdownMenuItem>
+                          )}
+                          {editAllowed && (
+                            <DropdownMenuItem
+                              onClick={(e) => { e.stopPropagation(); activityModal.openModal({ modalId: s.id }) }}
+                            >
+                              <Activity />
+                              {t('audit.viewActivity', { defaultValue: 'View activity' })}
+                            </DropdownMenuItem>
+                          )}
+                          {editAllowed && (
+                            <DropdownMenuItem
+                              onClick={(e) => { e.stopPropagation(); void handleToggleArchived(s) }}
+                            >
+                              {s.status === 'archived' ? <ArchiveRestore /> : <Archive />}
+                              {s.status === 'archived'
+                                ? t('services.status.unarchive', { defaultValue: 'Unarchive' })
+                                : t('services.status.archive', { defaultValue: 'Archive' })}
+                            </DropdownMenuItem>
+                          )}
+                          {deleteAllowed && (
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={(e) => { e.stopPropagation(); setPendingDelete(s) }}
+                            >
+                              <Trash2 />
+                              {t('common.delete', { defaultValue: 'Delete' })}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </li>
                 )
               })}
@@ -717,7 +729,7 @@ export function ServicesListPage() {
         </div>
       </div>
 
-      {newModal.open && (
+      {editAllowed && newModal.open && (
         <ServiceDialog
           open
           onClose={() => newModal.closeFlag()}

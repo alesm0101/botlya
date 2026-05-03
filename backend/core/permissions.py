@@ -10,6 +10,72 @@ def _is_staff(request):
     )
 
 
+def _obj_workspace(obj):
+    """Resolve the workspace for a model instance.
+
+    The instance itself may be a Workspace (WorkspaceViewSet detail).
+    Most resources have a direct `workspace` FK. Nested rows (translations,
+    blocks) point to a parent that has the FK. We walk a small allow-list
+    of attribute paths so a single helper covers every model.
+    """
+    from tenants.models import Workspace
+
+    if isinstance(obj, Workspace):
+        return obj
+    workspace = getattr(obj, "workspace", None)
+    if workspace is not None:
+        return workspace
+    for parent_attr in ("page", "service", "category", "product", "post", "block"):
+        parent = getattr(obj, parent_attr, None)
+        if parent is not None:
+            workspace = getattr(parent, "workspace", None)
+            if workspace is not None:
+                return workspace
+            # One more hop: PageBlockTranslation -> block -> page -> workspace.
+            for grand_attr in ("page", "service"):
+                grandparent = getattr(parent, grand_attr, None)
+                if grandparent is not None:
+                    workspace = getattr(grandparent, "workspace", None)
+                    if workspace is not None:
+                        return workspace
+    return None
+
+
+def _user_role_at_workspace(user, workspace):
+    """User's WorkspaceMembership role at the given workspace, or None."""
+    if user is None or not user.is_authenticated or workspace is None:
+        return None
+    from tenants.models import WorkspaceMembership
+
+    membership = (
+        WorkspaceMembership.objects.filter(user=user, workspace=workspace)
+        .only("role")
+        .first()
+    )
+    return membership.role if membership else None
+
+
+def _has_object_role(request, obj, allowed_roles):
+    """Object-level role check used by has_object_permission overrides.
+
+    Returns True if the request's user has any of the allowed roles on the
+    object's workspace, OR is a tenant owner of the workspace's tenant, OR
+    is a platform staff. Mirrors the bypass ladder used in has_permission
+    but reads the workspace off the instance instead of the active session.
+    """
+    if _is_staff(request):
+        return True
+    user = request.user
+    if user is None or not user.is_authenticated:
+        return False
+    workspace = _obj_workspace(obj)
+    if workspace is None:
+        return False
+    if bool(getattr(user, "is_tenant_owner", False)) and workspace.tenant_id == user.tenant_id:
+        return True
+    return _user_role_at_workspace(user, workspace) in allowed_roles
+
+
 class IsSuperAdmin(BasePermission):
     """
     Platform-level superadmin: staff user without a tenant.
@@ -63,7 +129,12 @@ class IsTenantAdmin(BasePermission):
     """
     Workspace admin: role for the active workspace is `admin`.
     Resolved from request.role (set by TenantMiddleware from WorkspaceMembership).
-    Staff users bypass this check.
+    Staff users bypass this check. Tenant owners (`User.is_tenant_owner`)
+    also bypass — they have authority over all content in their tenant.
+
+    has_object_permission additionally checks the role on the *instance's*
+    workspace (via WorkspaceMembership) so multi-workspace users can act on
+    a resource without first switching their active workspace.
     """
 
     ALLOWED_ROLES = ("admin",)
@@ -71,12 +142,21 @@ class IsTenantAdmin(BasePermission):
     def has_permission(self, request, view):
         if _is_staff(request):
             return True
-        return (
-            request.user
-            and request.user.is_authenticated
-            and getattr(request, "tenant", None) is not None
-            and getattr(request, "role", None) in self.ALLOWED_ROLES
-        )
+        if not (request.user and request.user.is_authenticated):
+            return False
+        if getattr(request, "tenant", None) is None:
+            # No active tenant — defer judgement to has_object_permission for
+            # detail/action endpoints. List/create still need the active
+            # workspace context, so callers without that context will still
+            # fail when get_queryset enforces it for list, or when
+            # has_object_permission denies the row for detail.
+            return True
+        if bool(getattr(request.user, "is_tenant_owner", False)):
+            return True
+        return getattr(request, "role", None) in self.ALLOWED_ROLES
+
+    def has_object_permission(self, request, view, obj):
+        return _has_object_role(request, obj, self.ALLOWED_ROLES)
 
 
 class IsTenantOwnerOrWorkspaceAdmin(BasePermission):
@@ -89,7 +169,8 @@ class IsTenantOwnerOrWorkspaceAdmin(BasePermission):
     they're admin of.
 
     Backed by `User.is_tenant_owner` OR `request.role == 'admin'`. Staff
-    users bypass.
+    users bypass. Object-level check applies the same logic against the
+    instance's workspace.
     """
 
     def has_permission(self, request, view):
@@ -103,12 +184,19 @@ class IsTenantOwnerOrWorkspaceAdmin(BasePermission):
             return True
         return getattr(request, "role", None) == "admin"
 
+    def has_object_permission(self, request, view, obj):
+        return _has_object_role(request, obj, ("admin",))
+
 
 class IsTenantEditor(BasePermission):
     """
     Workspace editor or admin: role for the active workspace is `admin` or `editor`.
     Resolved from request.role (set by TenantMiddleware from WorkspaceMembership).
-    Staff users bypass this check.
+    Staff users bypass this check. Tenant owners (`User.is_tenant_owner`)
+    also bypass — they have authority over all content in their tenant.
+
+    has_object_permission additionally checks the role on the *instance's*
+    workspace.
     """
 
     ALLOWED_ROLES = ("admin", "editor")
@@ -116,19 +204,27 @@ class IsTenantEditor(BasePermission):
     def has_permission(self, request, view):
         if _is_staff(request):
             return True
-        return (
-            request.user
-            and request.user.is_authenticated
-            and getattr(request, "tenant", None) is not None
-            and getattr(request, "role", None) in self.ALLOWED_ROLES
-        )
+        if not (request.user and request.user.is_authenticated):
+            return False
+        if getattr(request, "tenant", None) is None:
+            return False
+        if bool(getattr(request.user, "is_tenant_owner", False)):
+            return True
+        return getattr(request, "role", None) in self.ALLOWED_ROLES
+
+    def has_object_permission(self, request, view, obj):
+        return _has_object_role(request, obj, self.ALLOWED_ROLES)
 
 
 class IsTenantViewer(BasePermission):
     """
     Workspace viewer or above: any active-workspace role (admin, editor, viewer).
     Resolved from request.role (set by TenantMiddleware from WorkspaceMembership).
-    Staff users bypass this check.
+    Staff users bypass this check. Tenant owners (`User.is_tenant_owner`)
+    also bypass — they have authority over all content in their tenant.
+
+    has_object_permission additionally checks the role on the *instance's*
+    workspace.
     """
 
     ALLOWED_ROLES = ("admin", "editor", "viewer")
@@ -136,9 +232,13 @@ class IsTenantViewer(BasePermission):
     def has_permission(self, request, view):
         if _is_staff(request):
             return True
-        return (
-            request.user
-            and request.user.is_authenticated
-            and getattr(request, "tenant", None) is not None
-            and getattr(request, "role", None) in self.ALLOWED_ROLES
-        )
+        if not (request.user and request.user.is_authenticated):
+            return False
+        if getattr(request, "tenant", None) is None:
+            return False
+        if bool(getattr(request.user, "is_tenant_owner", False)):
+            return True
+        return getattr(request, "role", None) in self.ALLOWED_ROLES
+
+    def has_object_permission(self, request, view, obj):
+        return _has_object_role(request, obj, self.ALLOWED_ROLES)

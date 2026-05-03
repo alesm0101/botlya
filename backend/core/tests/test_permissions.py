@@ -7,11 +7,13 @@ from core.permissions import (
     IsTenantEditor,
     IsTenantMember,
     IsTenantOwner,
+    IsTenantOwnerOrWorkspaceAdmin,
     IsTenantViewer,
 )
 from core.tests.factories import create_user_with_membership
+from pages.models import Page
 from tenants.middleware import TenantMiddleware
-from tenants.models import Tenant
+from tenants.models import Tenant, Workspace, WorkspaceMembership
 
 
 class PermissionTestBase(TestCase):
@@ -161,6 +163,16 @@ class IsTenantAdminTest(PermissionTestBase):
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
 
+    def test_tenant_owner_without_membership_bypasses(self):
+        # Owner of the tenant but no WorkspaceMembership row in their active workspace.
+        user = User.objects.create_user(
+            username="owner_no_ws_membership", password="test",
+            tenant=self.tenant, active_workspace=self.workspace,
+            is_tenant_owner=True,
+        )
+        request = self._make_request(user)
+        self.assertTrue(self.permission.has_permission(request, None))
+
 
 class IsTenantEditorTest(PermissionTestBase):
     def setUp(self):
@@ -198,6 +210,15 @@ class IsTenantEditorTest(PermissionTestBase):
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
 
+    def test_tenant_owner_without_membership_bypasses(self):
+        user = User.objects.create_user(
+            username="owner_no_ws_membership", password="test",
+            tenant=self.tenant, active_workspace=self.workspace,
+            is_tenant_owner=True,
+        )
+        request = self._make_request(user)
+        self.assertTrue(self.permission.has_permission(request, None))
+
 
 class IsTenantViewerTest(PermissionTestBase):
     def setUp(self):
@@ -227,3 +248,135 @@ class IsTenantViewerTest(PermissionTestBase):
         )
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
+
+    def test_tenant_owner_without_membership_bypasses(self):
+        user = User.objects.create_user(
+            username="owner_no_ws_membership", password="test",
+            tenant=self.tenant, active_workspace=self.workspace,
+            is_tenant_owner=True,
+        )
+        request = self._make_request(user)
+        self.assertTrue(self.permission.has_permission(request, None))
+
+
+class HasObjectPermissionTests(TestCase):
+    """Object-level checks rely on the *instance's* workspace, not the
+    request's active workspace. This unblocks multi-workspace users acting
+    on a resource outside their currently selected workspace.
+    """
+
+    def setUp(self):
+        self.factory = RequestFactory()
+        self.middleware = TenantMiddleware(lambda request: request)
+        self.tenant = Tenant.objects.create(name="Acme")
+        self.workspace_a = self.tenant.tenants_workspace_set.first()
+        self.workspace_b = Workspace.objects.create(tenant=self.tenant, name="B", slug="b")
+        # Page in workspace B (the "other" workspace).
+        self.page_in_b = Page.objects.create(workspace=self.workspace_b, status="active")
+
+    def _make_request(self, user):
+        request = self.factory.get("/")
+        request.user = user
+        self.middleware(request)
+        return request
+
+    def test_admin_in_b_can_act_on_page_in_b_while_active_in_a(self):
+        # User has admin in B, editor in A; active workspace is A.
+        user = create_user_with_membership(
+            workspace=self.workspace_a, role="editor",
+            username="multi", password="x", tenant=self.tenant,
+        )
+        WorkspaceMembership.objects.create(user=user, workspace=self.workspace_b, role="admin")
+        request = self._make_request(user)
+        # Active workspace is A; under the OLD model, IsTenantAdmin.has_permission
+        # would check request.role (= editor of A) and deny. The fix is at the
+        # object level: has_object_permission inspects the page's workspace
+        # (B) and finds the admin role there.
+        self.assertTrue(IsTenantAdmin().has_object_permission(request, None, self.page_in_b))
+        self.assertTrue(IsTenantEditor().has_object_permission(request, None, self.page_in_b))
+        self.assertTrue(IsTenantViewer().has_object_permission(request, None, self.page_in_b))
+
+    def test_no_membership_at_b_denied_even_with_active_in_a(self):
+        # User is admin of A but has no membership in B at all.
+        user = create_user_with_membership(
+            workspace=self.workspace_a, role="admin",
+            username="a_only", password="x", tenant=self.tenant,
+        )
+        request = self._make_request(user)
+        self.assertFalse(IsTenantAdmin().has_object_permission(request, None, self.page_in_b))
+        self.assertFalse(IsTenantEditor().has_object_permission(request, None, self.page_in_b))
+        self.assertFalse(IsTenantViewer().has_object_permission(request, None, self.page_in_b))
+
+    def test_editor_in_b_denied_admin_action_on_page_in_b(self):
+        # User has editor in B; should pass viewer/editor but fail admin gate.
+        user = create_user_with_membership(
+            workspace=self.workspace_a, role="admin",
+            username="editor_b", password="x", tenant=self.tenant,
+        )
+        WorkspaceMembership.objects.create(user=user, workspace=self.workspace_b, role="editor")
+        request = self._make_request(user)
+        self.assertTrue(IsTenantViewer().has_object_permission(request, None, self.page_in_b))
+        self.assertTrue(IsTenantEditor().has_object_permission(request, None, self.page_in_b))
+        self.assertFalse(IsTenantAdmin().has_object_permission(request, None, self.page_in_b))
+
+    def test_tenant_owner_without_membership_bypasses_object_check(self):
+        user = User.objects.create_user(
+            username="owner", password="x",
+            tenant=self.tenant, active_workspace=self.workspace_a,
+            is_tenant_owner=True,
+        )
+        request = self._make_request(user)
+        self.assertTrue(IsTenantAdmin().has_object_permission(request, None, self.page_in_b))
+        self.assertTrue(IsTenantEditor().has_object_permission(request, None, self.page_in_b))
+        self.assertTrue(IsTenantViewer().has_object_permission(request, None, self.page_in_b))
+
+    def test_staff_bypasses_object_check(self):
+        user = User.objects.create_user(
+            username="staff", password="x", is_staff=True,
+        )
+        request = self._make_request(user)
+        self.assertTrue(IsTenantAdmin().has_object_permission(request, None, self.page_in_b))
+        self.assertTrue(IsTenantEditor().has_object_permission(request, None, self.page_in_b))
+        self.assertTrue(IsTenantViewer().has_object_permission(request, None, self.page_in_b))
+
+    def test_owner_or_workspace_admin_object_check(self):
+        # Tenant owner of the page's tenant → True.
+        owner = User.objects.create_user(
+            username="o", password="x",
+            tenant=self.tenant, is_tenant_owner=True,
+        )
+        request = self._make_request(owner)
+        self.assertTrue(
+            IsTenantOwnerOrWorkspaceAdmin().has_object_permission(request, None, self.page_in_b)
+        )
+        # Workspace admin of B (no tenant_owner flag) → True.
+        ws_admin = User.objects.create_user(
+            username="wa", password="x", tenant=self.tenant,
+        )
+        WorkspaceMembership.objects.create(user=ws_admin, workspace=self.workspace_b, role="admin")
+        request = self._make_request(ws_admin)
+        self.assertTrue(
+            IsTenantOwnerOrWorkspaceAdmin().has_object_permission(request, None, self.page_in_b)
+        )
+        # Workspace editor of B → False (admin-or-owner only).
+        editor = User.objects.create_user(username="e", password="x", tenant=self.tenant)
+        WorkspaceMembership.objects.create(user=editor, workspace=self.workspace_b, role="editor")
+        request = self._make_request(editor)
+        self.assertFalse(
+            IsTenantOwnerOrWorkspaceAdmin().has_object_permission(request, None, self.page_in_b)
+        )
+
+    def test_object_with_nested_workspace_resolution(self):
+        # PageTranslation has no .workspace FK; the helper walks .page.workspace.
+        from pages.models import PageTranslation
+        translation = PageTranslation.objects.create(
+            page=self.page_in_b, workspace=self.workspace_b,
+            locale="es", title="t",
+        )
+        # User has admin in B → has access to its translations.
+        user = create_user_with_membership(
+            workspace=self.workspace_b, role="admin",
+            username="b_admin", password="x", tenant=self.tenant,
+        )
+        request = self._make_request(user)
+        self.assertTrue(IsTenantAdmin().has_object_permission(request, None, translation))

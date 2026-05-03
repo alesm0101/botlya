@@ -178,19 +178,36 @@ class WorkspaceViewSet(ModelViewSet):
 
     def perform_create(self, serializer):
         from billing.limits import check_workspace_limit
-        from tenants.models import WorkspaceMembership
+        from tenants.models import Tenant, WorkspaceMembership
 
         tenant = getattr(self.request, "tenant", None)
         if tenant is None:
-            raise PermissionDenied("You must belong to a tenant to create a workspace.")
+            # Platform staff with no tenant context can create a workspace in
+            # any tenant by passing the target tenant id in the body — that's
+            # how cross-tenant god-mode reaches the create flow.
+            if self.request.user and self.request.user.is_staff:
+                target_tenant_id = self.request.data.get("tenant")
+                if not target_tenant_id:
+                    raise ValidationError({
+                        "tenant": "Pick a tenant to create the workspace in.",
+                    })
+                tenant = Tenant.objects.filter(pk=target_tenant_id).first()
+                if tenant is None:
+                    raise ValidationError({"tenant": "Tenant not found."})
+            else:
+                raise PermissionDenied("You must belong to a tenant to create a workspace.")
         check_workspace_limit(tenant)
         workspace = serializer.save(tenant=tenant)
         # Auto-assign the creator as admin of the new workspace so it shows up
-        # immediately in their workspace list (get_queryset filters by membership).
-        WorkspaceMembership.objects.get_or_create(
-            user=self.request.user, workspace=workspace,
-            defaults={"role": "admin"},
-        )
+        # immediately in their workspace list (get_queryset filters by
+        # membership). Skip for cross-tenant staff creates: the staff doesn't
+        # belong to the target tenant and shouldn't be added as a member —
+        # they can manage the workspace via the platform tab + hijack.
+        if not (self.request.user and self.request.user.is_staff and self.request.user.tenant_id is None):
+            WorkspaceMembership.objects.get_or_create(
+                user=self.request.user, workspace=workspace,
+                defaults={"role": "admin"},
+            )
 
     def perform_destroy(self, instance):
         # Refuse to delete the last active+non-deleted workspace of the tenant
@@ -204,54 +221,58 @@ class WorkspaceViewSet(ModelViewSet):
             })
         instance.soft_delete()
 
+    def _scope_workspace_qs(self, request, base_qs):
+        """Tenant-scope a Workspace queryset for the request.
+
+        Tenant owners and members see only their own tenant's rows. Platform
+        staff without a tenant context see all rows across tenants (god-mode
+        for the archive view). An optional `?tenant=<id>` query param lets
+        staff narrow the view to a single tenant.
+        """
+        tenant = getattr(request, "tenant", None)
+        if tenant is not None:
+            return base_qs.filter(tenant=tenant)
+        if request.user and request.user.is_staff:
+            tenant_id = request.query_params.get("tenant")
+            if tenant_id:
+                return base_qs.filter(tenant_id=tenant_id)
+            return base_qs
+        raise PermissionDenied("You must belong to a tenant.")
+
     @action(methods=["post"], detail=True)
     def restore(self, request, pk=None):
-        tenant = getattr(request, "tenant", None)
-        if tenant is None:
-            raise PermissionDenied("You must belong to a tenant.")
-        workspace = Workspace.all_objects.filter(
-            pk=pk, tenant=tenant, deleted_at__isnull=False,
-        ).first()
+        qs = Workspace.all_objects.filter(pk=pk, deleted_at__isnull=False)
+        workspace = self._scope_workspace_qs(request, qs).first()
         if workspace is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         # Plan limit check on restore: a restored workspace re-enters the count.
         from billing.limits import check_workspace_limit
-        check_workspace_limit(tenant)
+        check_workspace_limit(workspace.tenant)
         workspace.restore()
         return Response(self.get_serializer(workspace).data)
 
     @action(methods=["get"], detail=False, url_path="trash")
     def trash(self, request):
-        tenant = getattr(request, "tenant", None)
-        if tenant is None:
-            raise PermissionDenied("You must belong to a tenant.")
-        qs = (
-            Workspace.all_objects.filter(tenant=tenant, deleted_at__isnull=False)
-            .order_by("-deleted_at")
-        )
+        qs = self._scope_workspace_qs(
+            request,
+            Workspace.all_objects.filter(deleted_at__isnull=False),
+        ).order_by("-deleted_at")
         return Response(self.get_serializer(qs, many=True).data)
 
     @action(methods=["get"], detail=False, url_path="inactive")
     def inactive(self, request):
         """List workspaces that are deactivated (active=False) but NOT
         soft-deleted. Distinct from trash: no expiry, reversible anytime."""
-        tenant = getattr(request, "tenant", None)
-        if tenant is None:
-            raise PermissionDenied("You must belong to a tenant.")
-        qs = (
-            Workspace.objects.filter(tenant=tenant, active=False)
-            .order_by("-updated_at")
-        )
+        qs = self._scope_workspace_qs(
+            request,
+            Workspace.objects.filter(active=False),
+        ).order_by("-updated_at")
         return Response(self.get_serializer(qs, many=True).data)
 
     @action(methods=["delete"], detail=True, url_path="permanent")
     def permanent(self, request, pk=None):
-        tenant = getattr(request, "tenant", None)
-        if tenant is None:
-            raise PermissionDenied("You must belong to a tenant.")
-        workspace = Workspace.all_objects.filter(
-            pk=pk, tenant=tenant, deleted_at__isnull=False,
-        ).first()
+        qs = Workspace.all_objects.filter(pk=pk, deleted_at__isnull=False)
+        workspace = self._scope_workspace_qs(request, qs).first()
         if workspace is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         workspace.delete()  # FK CASCADE wipes content, memberships, api keys, etc.
@@ -275,7 +296,7 @@ class WorkspaceViewSet(ModelViewSet):
         from .views_auth import _user_payload
         return Response({
             "workspace": self.get_serializer(workspace).data,
-            "user": _user_payload(request.user),
+            "user": _user_payload(request.user, request=request),
         })
 
 
@@ -409,14 +430,12 @@ class ProductViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
     queryset = Product.objects.prefetch_related("translations", "images").all()
     serializer_class = ProductSerializer
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
-            raise PermissionDenied("You must belong to a workspace.")
-        product = Product.objects.filter(workspace=workspace, pk=pk).first()
+        product = Product.objects.filter(pk=pk).first()
         if product is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        self.check_object_permissions(request, product)
         return perform_product_translate(request=request, product=product)
 
 
@@ -432,28 +451,24 @@ class ProductImageViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = ProductImageSerializer
     pagination_class = None
 
+    def _get_parent_product(self):
+        from django.http import Http404
+
+        product = Product.objects.filter(pk=self.kwargs["product_pk"]).first()
+        if product is None:
+            raise Http404
+        # has_object_permission walks .product.workspace and checks the role.
+        self.check_object_permissions(self.request, product)
+        return product
+
     def get_queryset(self):
         qs = ProductImage.objects.filter(product_id=self.kwargs["product_pk"])
-        workspace = getattr(self.request, "workspace", None)
-        if workspace is not None:
-            return qs.filter(product__workspace=workspace)
-        if self.request.user and self.request.user.is_staff:
-            workspace_id = self.request.query_params.get("workspace")
-            if workspace_id:
-                return qs.filter(product__workspace_id=workspace_id)
-            return qs
-        return qs.none()
+        if self.action == "list":
+            self._get_parent_product()
+        return qs
 
     def perform_create(self, serializer):
-        workspace = getattr(self.request, "workspace", None)
-        filters = {"pk": self.kwargs["product_pk"]}
-        if workspace is not None:
-            filters["workspace"] = workspace
-        elif self.request.user and self.request.user.is_staff:
-            workspace_id = self.request.query_params.get("workspace")
-            if workspace_id:
-                filters["workspace_id"] = workspace_id
-        product = Product.objects.get(**filters)
+        product = self._get_parent_product()
         serializer.save(product=product)
 
 
@@ -483,30 +498,31 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         instance.soft_delete()
         log_action(user=self.request.user, action="delete", instance=instance)
 
-    @action(methods=["post"], detail=True)
+    @action(methods=["post"], detail=True, permission_classes=[IsTenantAdmin])
     def restore(self, request, pk=None):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
-            raise PermissionDenied("You must belong to a workspace.")
-        page = Page.all_objects.filter(
-            pk=pk, workspace=workspace, deleted_at__isnull=False,
-        ).first()
+        page = Page.all_objects.filter(pk=pk, deleted_at__isnull=False).first()
         if page is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        # has_object_permission gates by page.workspace's role, not the
+        # request's active workspace — multi-workspace users no longer need
+        # to switch context to restore something they own.
+        self.check_object_permissions(request, page)
         page.restore()
         log_action(user=request.user, action="restore", instance=page)
         return Response(self.get_serializer(page).data)
 
     @action(methods=["get"], detail=False, url_path="trash", permission_classes=[IsTenantViewer])
     def trash(self, request):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
+        from core.viewsets import _resolve_workspace
+
+        workspace, is_staff = _resolve_workspace(request)
+        if workspace is None and not is_staff:
             raise PermissionDenied("You must belong to a workspace.")
         # Soft-deleting a Page cascade-soft-deletes its translations and blocks,
         # so the default related managers return empty. Prefetch from
         # *_objects to surface the deleted children for display.
         qs = (
-            Page.all_objects.filter(workspace=workspace, deleted_at__isnull=False)
+            Page.all_objects.filter(deleted_at__isnull=False)
             .prefetch_related(
                 Prefetch("translations", queryset=PageTranslation.all_objects.all()),
                 Prefetch(
@@ -521,6 +537,10 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             )
             .order_by("-deleted_at")
         )
+        # Tenant-bound users see their own workspace; staff sees everything,
+        # narrowable via ?workspace=<id> (already resolved by _resolve_workspace).
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
         return Response(self.get_serializer(qs, many=True).data)
 
     @action(
@@ -530,14 +550,10 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     def permanent(self, request, pk=None):
         from .lifecycle import page_hard_delete_blockers
 
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
-            raise PermissionDenied("You must belong to a workspace.")
-        page = Page.all_objects.filter(
-            pk=pk, workspace=workspace, deleted_at__isnull=False,
-        ).first()
+        page = Page.all_objects.filter(pk=pk, deleted_at__isnull=False).first()
         if page is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        self.check_object_permissions(request, page)
         blockers = page_hard_delete_blockers(page)
         if blockers:
             return Response(
@@ -550,21 +566,19 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         page.delete()  # real hard-delete; FK CASCADE removes blocks/translations
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
-            raise PermissionDenied("You must belong to a workspace.")
-        page = Page.objects.filter(workspace=workspace, pk=pk).first()
+        page = Page.objects.filter(pk=pk).first()
         if page is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        self.check_object_permissions(request, page)
         result = perform_page_translate(request=request, page=page)
         if result.status_code == status.HTTP_201_CREATED:
             log_action(
                 user=request.user, action="translate", instance=page,
                 metadata={
                     "target_locale": request.data.get("locale"),
-                    "source_locale": workspace.default_locale,
+                    "source_locale": page.workspace.default_locale,
                     "via": "skip" if request.data.get("skip_translation") else "deepl",
                     "blocks_translated": page.blocks.count(),
                 },
@@ -584,39 +598,37 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = PageBlockSerializer
     pagination_class = None
 
+    def _get_page(self):
+        from django.http import Http404
+
+        page = Page.objects.filter(pk=self.kwargs["page_pk"]).first()
+        if page is None:
+            raise Http404
+        # Guards both list and create — for detail/update/destroy DRF's
+        # check_object_permissions on the PageBlock itself walks .page.workspace.
+        self.check_object_permissions(self.request, page)
+        return page
+
     def get_queryset(self):
         qs = PageBlock.objects.filter(page_id=self.kwargs["page_pk"]).prefetch_related("translations")
-        workspace = getattr(self.request, "workspace", None)
-        if workspace is not None:
-            return qs.filter(page__workspace=workspace)
-        if self.request.user and self.request.user.is_staff:
-            workspace_id = self.request.query_params.get("workspace")
-            if workspace_id:
-                return qs.filter(page__workspace_id=workspace_id)
-            return qs
-        return qs.none()
-
-    def _get_page(self):
-        workspace = getattr(self.request, "workspace", None)
-        filters = {"pk": self.kwargs["page_pk"]}
-        if workspace is not None:
-            filters["workspace"] = workspace
-        elif self.request.user and self.request.user.is_staff:
-            workspace_id = self.request.query_params.get("workspace")
-            if workspace_id:
-                filters["workspace_id"] = workspace_id
-        return Page.objects.get(**filters)
+        if self.action == "list":
+            self._get_page()
+        return qs
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
-        try:
-            context["page_instance"] = self._get_page()
-        except Page.DoesNotExist:
-            pass
+        # Best-effort: surface the parent page for serializer use without
+        # tripping the permission check (the page may not be visible to a
+        # tenant_owner viewer using the serializer for a public response,
+        # but the permission gate already ran for the action that called us).
+        page = Page.objects.filter(pk=self.kwargs["page_pk"]).first()
+        if page is not None:
+            context["page_instance"] = page
         return context
 
     def perform_create(self, serializer):
-        serializer.save(page=self._get_page())
+        page = self._get_page()
+        serializer.save(page=page)
         log_action(
             user=self.request.user, action="create", instance=serializer.instance,
             workspace=getattr(serializer.instance.page, "workspace", None),
@@ -632,22 +644,21 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
         )
         super().perform_destroy(instance)
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, page_pk=None, pk=None):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
-            raise PermissionDenied("You must belong to a workspace.")
-        block = PageBlock.objects.filter(page__workspace=workspace, page_id=page_pk, pk=pk).first()
+        block = PageBlock.objects.filter(page_id=page_pk, pk=pk).first()
         if block is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        self.check_object_permissions(request, block)
+        block_workspace = block.page.workspace
         result = perform_page_block_translate(request=request, block=block)
         if result.status_code == status.HTTP_201_CREATED:
             log_action(
                 user=request.user, action="translate", instance=block,
-                workspace=workspace,
+                workspace=block_workspace,
                 metadata={
                     "target_locale": request.data.get("locale"),
-                    "source_locale": workspace.default_locale,
+                    "source_locale": block_workspace.default_locale,
                     "via": "skip" if request.data.get("skip_translation") else "deepl",
                 },
             )
@@ -760,21 +771,19 @@ class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         serializer = self.get_serializer(posts, many=True)
         return Response(serializer.data)
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
-            raise PermissionDenied("You must belong to a workspace.")
-        post = Post.objects.filter(workspace=workspace, pk=pk).first()
+        post = Post.objects.filter(pk=pk).first()
         if post is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        self.check_object_permissions(request, post)
         result = perform_post_translate(request=request, post=post)
         if result.status_code == status.HTTP_201_CREATED:
             log_action(
                 user=request.user, action="translate", instance=post,
                 metadata={
                     "target_locale": request.data.get("locale"),
-                    "source_locale": workspace.default_locale,
+                    "source_locale": post.workspace.default_locale,
                     "via": "skip" if request.data.get("skip_translation") else "deepl",
                 },
             )
@@ -825,14 +834,12 @@ class ServiceCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, Model
     serializer_class = ServiceCategorySerializer
     pagination_class = None
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
-            raise PermissionDenied("You must belong to a workspace.")
-        category = ServiceCategory.objects.filter(workspace=workspace, pk=pk).first()
+        category = ServiceCategory.objects.filter(pk=pk).first()
         if category is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        self.check_object_permissions(request, category)
         result = perform_category_translate(
             request=request, category=category,
             translation_model=ServiceCategoryTranslation, parent_fk="category",
@@ -882,34 +889,34 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         slots = get_available_slots(service, date)
         return Response(slots)
 
-    @action(methods=["post"], detail=True)
+    @action(methods=["post"], detail=True, permission_classes=[IsTenantAdmin])
     def restore(self, request, pk=None):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
-            raise PermissionDenied("You must belong to a workspace.")
-        service = Service.all_objects.filter(
-            pk=pk, workspace=workspace, deleted_at__isnull=False,
-        ).first()
+        service = Service.all_objects.filter(pk=pk, deleted_at__isnull=False).first()
         if service is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        self.check_object_permissions(request, service)
         service.restore()
         log_action(user=request.user, action="restore", instance=service)
         return Response(self.get_serializer(service).data)
 
     @action(methods=["get"], detail=False, url_path="trash", permission_classes=[IsTenantViewer])
     def trash(self, request):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
+        from core.viewsets import _resolve_workspace
+
+        workspace, is_staff = _resolve_workspace(request)
+        if workspace is None and not is_staff:
             raise PermissionDenied("You must belong to a workspace.")
         # Translations were cascade-soft-deleted with the service; prefetch from
         # all_objects so the row's name shows up in the trash UI.
         qs = (
-            Service.all_objects.filter(workspace=workspace, deleted_at__isnull=False)
+            Service.all_objects.filter(deleted_at__isnull=False)
             .prefetch_related(
                 Prefetch("translations", queryset=ServiceTranslation.all_objects.all()),
             )
             .order_by("-deleted_at")
         )
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
         return Response(self.get_serializer(qs, many=True).data)
 
     @action(
@@ -919,14 +926,10 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
     def permanent(self, request, pk=None):
         from .lifecycle import service_hard_delete_blockers
 
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
-            raise PermissionDenied("You must belong to a workspace.")
-        service = Service.all_objects.filter(
-            pk=pk, workspace=workspace, deleted_at__isnull=False,
-        ).first()
+        service = Service.all_objects.filter(pk=pk, deleted_at__isnull=False).first()
         if service is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        self.check_object_permissions(request, service)
         blockers = service_hard_delete_blockers(service)
         if blockers:
             return Response(
@@ -938,21 +941,19 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         service.delete()  # real hard-delete; FK CASCADE removes translations + bookings
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @action(methods=["post"], detail=True, url_path="translate")
+    @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
-        workspace = getattr(request, "workspace", None)
-        if workspace is None:
-            raise PermissionDenied("You must belong to a workspace.")
-        service = Service.objects.filter(workspace=workspace, pk=pk).first()
+        service = Service.objects.filter(pk=pk).first()
         if service is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        self.check_object_permissions(request, service)
         result = perform_service_translate(request=request, service=service)
         if result.status_code == status.HTTP_201_CREATED:
             log_action(
                 user=request.user, action="translate", instance=service,
                 metadata={
                     "target_locale": request.data.get("locale"),
-                    "source_locale": workspace.default_locale,
+                    "source_locale": service.workspace.default_locale,
                     "via": "skip" if request.data.get("skip_translation") else "deepl",
                 },
             )
@@ -973,21 +974,23 @@ class AvailabilityViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = AvailabilitySerializer
     pagination_class = None
 
+    def _get_parent_service(self):
+        from django.http import Http404
+
+        service = Service.objects.filter(pk=self.kwargs["service_pk"]).first()
+        if service is None:
+            raise Http404
+        self.check_object_permissions(self.request, service)
+        return service
+
     def get_queryset(self):
         qs = Availability.objects.filter(service_id=self.kwargs["service_pk"])
-        workspace = getattr(self.request, "workspace", None)
-        if workspace is not None:
-            return qs.filter(service__workspace=workspace)
-        if self.request.user and self.request.user.is_staff:
-            return qs
-        return qs.none()
+        if self.action == "list":
+            self._get_parent_service()
+        return qs
 
     def perform_create(self, serializer):
-        workspace = getattr(self.request, "workspace", None)
-        filters = {"pk": self.kwargs["service_pk"]}
-        if workspace is not None:
-            filters["workspace"] = workspace
-        service = Service.objects.get(**filters)
+        service = self._get_parent_service()
         serializer.save(service=service)
 
 
@@ -995,21 +998,23 @@ class AvailabilityOverrideViewSet(TenantPermissionMixin, ModelViewSet):
     serializer_class = AvailabilityOverrideSerializer
     pagination_class = None
 
+    def _get_parent_service(self):
+        from django.http import Http404
+
+        service = Service.objects.filter(pk=self.kwargs["service_pk"]).first()
+        if service is None:
+            raise Http404
+        self.check_object_permissions(self.request, service)
+        return service
+
     def get_queryset(self):
         qs = AvailabilityOverride.objects.filter(service_id=self.kwargs["service_pk"])
-        workspace = getattr(self.request, "workspace", None)
-        if workspace is not None:
-            return qs.filter(service__workspace=workspace)
-        if self.request.user and self.request.user.is_staff:
-            return qs
-        return qs.none()
+        if self.action == "list":
+            self._get_parent_service()
+        return qs
 
     def perform_create(self, serializer):
-        workspace = getattr(self.request, "workspace", None)
-        filters = {"pk": self.kwargs["service_pk"]}
-        if workspace is not None:
-            filters["workspace"] = workspace
-        service = Service.objects.get(**filters)
+        service = self._get_parent_service()
         serializer.save(service=service)
 
 
@@ -1070,16 +1075,16 @@ class AuditLogViewSet(ReadOnlyModelViewSet):
         return qs.filter(model_name=parent_model, object_id=parent_id)
 
     def get_queryset(self):
+        from core.viewsets import _resolve_workspace
+
         qs = AuditLog.objects.select_related("user", "workspace").all()
-        workspace = getattr(self.request, "workspace", None)
+        workspace, is_staff = _resolve_workspace(self.request)
+        if workspace is None and not is_staff:
+            return AuditLog.objects.none()
         if workspace is not None:
             qs = qs.filter(workspace=workspace)
-        elif self.request.user and self.request.user.is_staff:
-            workspace_id = self.request.query_params.get("workspace")
-            if workspace_id:
-                qs = qs.filter(workspace_id=workspace_id)
-        else:
-            return AuditLog.objects.none()
+        # Staff with no workspace context sees the audit log of every tenant
+        # (god-mode); narrowable via ?workspace=<id> resolved by the helper.
 
         params = self.request.query_params
         if params.get("related_to"):

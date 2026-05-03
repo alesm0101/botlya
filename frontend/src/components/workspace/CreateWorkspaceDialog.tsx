@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -14,13 +14,18 @@ import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
 import { useUrlModal } from '@/hooks/useUrlModal'
+import { isTenantOwner } from '@/lib/permissions'
 import { activateWorkspace, createWorkspace } from '@/lib/workspaces'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 
 const schema = z.object({
   name: z.string().trim().min(1).max(255),
+  tenant: z.string().optional(),
 })
 type FormValues = z.infer<typeof schema>
 
@@ -34,38 +39,76 @@ export function CreateWorkspaceDialog() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const modal = useUrlModal('create-workspace')
+  const workspaces = useWorkspaceStore((s) => s.workspaces)
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const setActiveId = useWorkspaceStore((s) => s.setActiveId)
+  const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
+  const canCreate = isTenantOwner(user)
+  // Staff with no tenant context need to pick which tenant the new workspace
+  // belongs to. Tenant-bound users always create inside their own tenant, so
+  // request.tenant on the backend covers the assignment for them.
+  const needsTenantPick = Boolean(user?.is_staff) && !user?.tenant_id
+  // Derive the available tenants from the workspaces the user can see (for
+  // staff that's everything thanks to the get_queryset bypass). Dedup by id.
+  const availableTenants = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; slug: string }>()
+    for (const w of workspaces) {
+      if (!map.has(w.tenant)) {
+        map.set(w.tenant, {
+          id: w.tenant,
+          name: w.tenant_name || w.tenant_slug || w.tenant,
+          slug: w.tenant_slug || '',
+        })
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
+  }, [workspaces])
   const [saving, setSaving] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '' },
+    defaultValues: { name: '', tenant: '' },
   })
 
   const handleClose = () => {
-    form.reset({ name: '' })
+    form.reset({ name: '', tenant: '' })
     setServerError(null)
     modal.closeModal()
   }
 
   const onSubmit = async (values: FormValues) => {
+    if (needsTenantPick && !values.tenant) {
+      form.setError('tenant', {
+        message: t('workspace.tenantRequired', {
+          defaultValue: 'Pick a tenant to create the workspace in.',
+        }),
+      })
+      return
+    }
     setSaving(true)
     setServerError(null)
     try {
-      const created = await createWorkspace({ name: values.name })
+      const created = await createWorkspace({
+        name: values.name,
+        ...(needsTenantPick && values.tenant ? { tenant: values.tenant } : {}),
+      })
       await fetchWorkspaces()
-      const activated = await activateWorkspace(created.id)
-      setActiveId(created.id)
-      setUser(activated.user)
+      // Cross-tenant staff creates do NOT auto-add a membership for the
+      // staff (so the workspace stays clean for the target tenant); skip
+      // the activate step in that case since activate requires membership.
+      if (!needsTenantPick) {
+        const activated = await activateWorkspace(created.id)
+        setActiveId(created.id)
+        setUser(activated.user)
+        navigate('/')
+      }
       toast.success(t('workspace.createdToast', {
         name: created.name,
         defaultValue: 'Workspace {{name}} created',
       }))
       handleClose()
-      navigate('/')
     } catch (err: unknown) {
       const apiError = err as { detail?: string; name?: string }
       if (apiError.name) {
@@ -87,6 +130,8 @@ export function CreateWorkspaceDialog() {
     }
   }
 
+  if (!canCreate) return null
+
   return (
     <Dialog open={modal.open} onOpenChange={(v) => !v && handleClose()}>
       <DialogContent className="sm:max-w-md">
@@ -102,6 +147,41 @@ export function CreateWorkspaceDialog() {
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+            {needsTenantPick && (
+              <FormField
+                control={form.control}
+                name="tenant"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>
+                      {t('workspace.tenantLabel', { defaultValue: 'Tenant' })}
+                    </FormLabel>
+                    <FormControl>
+                      <Select value={field.value || ''} onValueChange={field.onChange}>
+                        <SelectTrigger>
+                          <SelectValue placeholder={t('workspace.tenantPlaceholder', {
+                            defaultValue: 'Pick a tenant',
+                          })} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {availableTenants.map((ten) => (
+                            <SelectItem key={ten.id} value={ten.id}>
+                              {ten.name}
+                              {ten.slug && (
+                                <span className="ml-1 text-xs text-muted-foreground">
+                                  /{ten.slug}
+                                </span>
+                              )}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
             <FormField
               control={form.control}
               name="name"

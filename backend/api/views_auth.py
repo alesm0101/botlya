@@ -25,12 +25,16 @@ ME_MAX_NAME_LENGTH = 150
 logger = logging.getLogger(__name__)
 
 
-def _user_payload(user):
+def _user_payload(user, request=None):
     """Builds the user dict returned by login/me endpoints.
 
     `role` is the user's role for the *currently active* workspace
     (per WorkspaceMembership), not a global field. `is_tenant_owner` is
     surfaced separately so the frontend can gate tenant-level UI.
+    `request` is used to detect django-hijack sessions so the SPA can
+    render the impersonation banner — when present, `request.user` is
+    the impersonated target and `request.session["hijack_history"]`
+    holds the original (staff) user PKs.
     """
     from django.conf import settings as django_settings
     from tenants.models import Workspace, WorkspaceMembership
@@ -65,6 +69,19 @@ def _user_payload(user):
 
     tenant = user.tenant
     role = user.role_for(workspace) if workspace else None
+
+    # django-hijack: detect impersonation so the SPA can render the banner
+    # with the hijacker identity and a "Stop impersonating" action.
+    hijacker_id = None
+    hijacker_email = None
+    if request is not None and getattr(request, "session", None) is not None:
+        history = request.session.get("hijack_history", []) or []
+        if history:
+            hijacker_id = history[-1]
+            hijacker = User.objects.filter(pk=hijacker_id).only("email").first()
+            if hijacker is not None:
+                hijacker_email = hijacker.email
+
     return {
         "id": user.id,
         "username": user.username,
@@ -73,6 +90,7 @@ def _user_payload(user):
         "last_name": user.last_name,
         "role": role,
         "is_tenant_owner": user.is_tenant_owner,
+        "is_staff": user.is_staff,
         "tenant_id": user.tenant_id,
         "tenant_name": tenant.name if tenant else None,
         "tenant_slug": tenant.slug if tenant else None,
@@ -82,6 +100,9 @@ def _user_payload(user):
         "ui_locale": user.ui_locale or None,
         "has_password": user.has_usable_password(),
         "purge_retention_days": django_settings.PURGE_RETENTION_DAYS,
+        "is_hijacked": hijacker_id is not None,
+        "hijacker_id": str(hijacker_id) if hijacker_id is not None else None,
+        "hijacker_email": hijacker_email,
     }
 
 
@@ -109,6 +130,10 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "last_name": serializers.CharField(),
             "role": serializers.CharField(allow_null=True),
             "is_tenant_owner": serializers.BooleanField(),
+            "is_staff": serializers.BooleanField(),
+            "is_hijacked": serializers.BooleanField(),
+            "hijacker_id": serializers.CharField(allow_null=True),
+            "hijacker_email": serializers.CharField(allow_null=True),
             "tenant_id": serializers.IntegerField(allow_null=True),
             "tenant_name": serializers.CharField(allow_null=True),
             "tenant_slug": serializers.CharField(allow_null=True),
@@ -127,7 +152,11 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def login_view(request):
-    email = request.data.get("email", "").strip()
+    # Email is the USERNAME_FIELD on User, but Django's `authenticate` always
+    # accepts `username=...` — passing the lowercased email here matches the
+    # storage normalization in `User.save()` and avoids a case-sensitivity
+    # mismatch on lookup.
+    email = request.data.get("email", "").strip().lower()
     password = request.data.get("password", "")
 
     if not email or not password:
@@ -155,7 +184,7 @@ def login_view(request):
         request.session.set_expiry(0)
     else:
         request.session.set_expiry(60 * 60 * 24 * 30)
-    return Response(_user_payload(user))
+    return Response(_user_payload(user, request=request))
 
 
 @extend_schema(
@@ -187,6 +216,10 @@ def logout_view(request):
             "last_name": serializers.CharField(),
             "role": serializers.CharField(allow_null=True),
             "is_tenant_owner": serializers.BooleanField(),
+            "is_staff": serializers.BooleanField(),
+            "is_hijacked": serializers.BooleanField(),
+            "hijacker_id": serializers.CharField(allow_null=True),
+            "hijacker_email": serializers.CharField(allow_null=True),
             "tenant_id": serializers.IntegerField(allow_null=True),
             "tenant_name": serializers.CharField(allow_null=True),
             "tenant_slug": serializers.CharField(allow_null=True),
@@ -227,7 +260,7 @@ def me_view(request):
             for field, value in updates.items():
                 setattr(request.user, field, value)
             request.user.save(update_fields=list(updates.keys()))
-    return Response(_user_payload(request.user))
+    return Response(_user_payload(request.user, request=request))
 
 
 @extend_schema(
@@ -289,7 +322,7 @@ class ForgotPasswordThrottle(AnonRateThrottle):
 @permission_classes([AllowAny])
 @throttle_classes([ForgotPasswordThrottle])
 def forgot_password_view(request):
-    email = request.data.get("email", "").strip()
+    email = request.data.get("email", "").strip().lower()
     if not email:
         return Response(
             {"detail": "Email is required."},

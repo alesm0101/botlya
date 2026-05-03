@@ -18,6 +18,8 @@ class AuditLog(models.Model):
         ("restore", "Restore"),
         ("permanent_delete", "Permanent delete"),
         ("translate", "Translate"),
+        ("hijack_started", "Hijack started"),
+        ("hijack_ended", "Hijack ended"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

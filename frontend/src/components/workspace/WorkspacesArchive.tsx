@@ -6,6 +6,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -39,16 +40,23 @@ export function WorkspacesArchive() {
   const user = useAuthStore((s) => s.user)
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const retentionDays = user?.purge_retention_days ?? 30
+  // Staff with no tenant context land here in god-mode and the API returns
+  // workspaces across every tenant. Surface the tenant per row so they can
+  // tell rows apart; tenant-bound users see a single tenant so the badge
+  // would be redundant noise.
+  const showTenantBadge = !user?.tenant_id
 
   const [trashed, setTrashed] = useState<Workspace[]>([])
   const [inactive, setInactive] = useState<Workspace[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
   const [pendingPermanent, setPendingPermanent] = useState<Workspace | null>(null)
   const [permanentConfirm, setPermanentConfirm] = useState('')
 
   const refetch = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const [trash, inact] = await Promise.all([
         listWorkspacesTrash(),
@@ -56,8 +64,9 @@ export function WorkspacesArchive() {
       ])
       setTrashed(trash)
       setInactive(inact)
-    } catch {
-      toast.error(t('settings.workspacesTrash.loadError', {
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      setLoadError(apiError.detail ?? t('settings.workspacesTrash.loadError', {
         defaultValue: 'Could not load archived workspaces',
       }))
     } finally {
@@ -130,6 +139,10 @@ export function WorkspacesArchive() {
     }
   }
 
+  // Type-name confirmation is a safety net for an irreversible operation
+  // (full DB wipe of the workspace's content). Apply it uniformly: a staff
+  // god-mode session is exactly when accidental clicks are most damaging,
+  // so the typing barrier protects them too.
   const permanentCanProceed =
     pendingPermanent != null && permanentConfirm === pendingPermanent.name
 
@@ -141,6 +154,16 @@ export function WorkspacesArchive() {
           defaultValue: 'Manage paused (inactive) and trashed workspaces. Inactive ones can be reactivated anytime; trashed ones are purged permanently after {{days}} days.',
         })}
       </p>
+
+      {loadError && (
+        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+          {loadError}
+        </div>
+      )}
+
+      {/* When the API fails to load, hide both lists — the destructive
+          banner above already explains why the page is empty. */}
+      {!loadError && (<>
 
       {/* Inactive workspaces — paused, no expiry */}
       <section className="space-y-3">
@@ -168,7 +191,14 @@ export function WorkspacesArchive() {
                 return (
                   <li key={w.id} className="flex items-center gap-3 p-3">
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
+                        {showTenantBadge && (
+                          <Badge variant="secondary" className="text-xs font-normal">
+                            {w.tenant_name || w.tenant_slug}
+                          </Badge>
+                        )}
+                      </div>
                       <p className="truncate text-xs font-mono text-muted-foreground">/{w.slug}</p>
                       <p className="text-xs text-muted-foreground">
                         {t('settings.workspacesTrash.deactivatedAt', {
@@ -218,7 +248,14 @@ export function WorkspacesArchive() {
                 return (
                   <li key={w.id} className="flex items-center gap-3 p-3">
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
+                        {showTenantBadge && (
+                          <Badge variant="secondary" className="text-xs font-normal">
+                            {w.tenant_name || w.tenant_slug}
+                          </Badge>
+                        )}
+                      </div>
                       <p className="truncate text-xs font-mono text-muted-foreground">/{w.slug}</p>
                       <p className="text-xs text-muted-foreground">
                         {w.deleted_at && (
@@ -263,6 +300,8 @@ export function WorkspacesArchive() {
           )}
         </div>
       </section>
+
+      </>)}
 
       <AlertDialog
         open={pendingPermanent !== null}

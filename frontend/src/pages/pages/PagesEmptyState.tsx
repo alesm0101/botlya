@@ -6,7 +6,9 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { canManageWorkspace } from '@/lib/permissions'
 import { updateWorkspace } from '@/lib/workspaces'
+import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import { usePagesContext } from './pages-context'
 
@@ -15,6 +17,8 @@ export function PagesEmptyState() {
   const { pages, loading } = usePagesContext()
   const workspace = useActiveWorkspace()
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
+  const user = useAuthStore((s) => s.user)
+  const manageAllowed = canManageWorkspace(user)
 
   const stats = useMemo(() => {
     const total = pages.length
@@ -77,7 +81,7 @@ export function PagesEmptyState() {
           <Select
             value={defaultLocale}
             onValueChange={handleLocaleChange}
-            disabled={!workspace || supportedLocales.length <= 1}
+            disabled={!workspace || supportedLocales.length <= 1 || !manageAllowed}
           >
             <SelectTrigger className="w-32">
               <SelectValue>{defaultLocale.toUpperCase()}</SelectValue>
