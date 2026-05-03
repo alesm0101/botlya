@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 .vite
+.pnpm-store
 *.local
 
 # Editor directories and files
