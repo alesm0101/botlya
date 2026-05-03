@@ -9,7 +9,7 @@ Botlya is a multi-tenant SaaS — "Backend as a Service for websites." Each clie
 - **Backend:** Django 6.0, Django REST Framework, PostgreSQL 17
 - **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS 4, shadcn/ui, Zustand, React Router 7, react-hook-form + zod (forms)
 - **Infrastructure:** Docker Compose (db, backend, frontend services)
-- **Auth:** Django Allauth + django-axes (brute force protection: 5 attempts/30 min per user+IP)
+- **Auth:** Django Allauth + django-axes (brute force protection: 5 attempts/30 min per user+IP). `User.USERNAME_FIELD = "email"`; `username` is an optional, non-unique display handle.
 
 ## Project Structure
 
@@ -33,7 +33,7 @@ botlya/
 │   │   ├── admin.py      # TenantProfile inline, TenantBranch admin
 │   │   └── tests/
 │   ├── accounts/         # Custom User model
-│   │   ├── models.py     # User (AbstractUser + tenant, workspace, branch, is_tenant_owner)
+│   │   ├── models.py     # User (AbstractUser, USERNAME_FIELD="email") + UserManager
 │   │   ├── admin.py      # UserAdmin + WorkspaceMembershipInline
 │   │   └── tests/
 │   ├── products/         # Products, categories, images

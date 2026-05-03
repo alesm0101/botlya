@@ -1,7 +1,57 @@
-from django.test import TestCase
+from django.contrib.auth import authenticate
+from django.test import RequestFactory, TestCase
 
 from accounts.models import User
 from tenants.models import Tenant, TenantBranch, WorkspaceMembership
+
+
+class UserAuthIdentifierTest(TestCase):
+    """USERNAME_FIELD = 'email' is the modern Django/SaaS convention and
+    silences auth.W004. These tests pin the contract."""
+
+    def setUp(self):
+        # axes requires a real request; supply one for any authenticate() call.
+        self.request = RequestFactory().post("/api/auth/login/")
+
+    def test_username_field_is_email(self):
+        self.assertEqual(User.USERNAME_FIELD, "email")
+        self.assertEqual(User.REQUIRED_FIELDS, [])
+
+    def test_create_user_email_first(self):
+        user = User.objects.create_user(email="ada@example.com", password="x")
+        self.assertEqual(user.email, "ada@example.com")
+        self.assertTrue(user.check_password("x"))
+
+    def test_create_user_legacy_call_still_works(self):
+        # 100+ pre-existing test fixtures pass `username=...` without an
+        # email and rely on User.save()'s placeholder fallback. This keeps
+        # them green without a mass rewrite.
+        user = User.objects.create_user(username="legacy", password="x")
+        self.assertEqual(user.username, "legacy")
+        self.assertTrue(user.email.startswith("placeholder-"))
+        self.assertTrue(user.email.endswith("@test.invalid"))
+
+    def test_create_user_normalizes_email(self):
+        user = User.objects.create_user(email="Ada@Example.COM", password="x")
+        # User.save() lowercases; manager normalizes the domain. Both run.
+        self.assertEqual(user.email, "ada@example.com")
+
+    def test_authenticate_by_email(self):
+        User.objects.create_user(email="grace@example.com", password="hopper")
+        u = authenticate(request=self.request, username="grace@example.com", password="hopper")
+        self.assertIsNotNone(u)
+        self.assertEqual(u.email, "grace@example.com")
+
+    def test_authenticate_wrong_password_returns_none(self):
+        User.objects.create_user(email="alan@example.com", password="turing")
+        u = authenticate(request=self.request, username="alan@example.com", password="wrong")
+        self.assertIsNone(u)
+
+    def test_two_users_can_share_username(self):
+        # Display handle is intentionally non-unique.
+        User.objects.create_user(email="jorge1@example.com", password="x", username="jorge")
+        User.objects.create_user(email="jorge2@example.com", password="x", username="jorge")
+        self.assertEqual(User.objects.filter(username="jorge").count(), 2)
 
 
 class UserModelTest(TestCase):
