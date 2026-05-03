@@ -6,6 +6,21 @@
 ## Dependencias
 - En package.json usar siempre versiones fijas (sin `^` ni `~`). Ejemplo: `"react": "19.1.0"` en vez de `"react": "^19.1.0"`.
 
+### Dependabot / vulns en deps transitivas
+
+Cuando aparezca una vulnerabilidad en una dep (directa o transitiva), seguir este orden — **no usar `pnpm.overrides` salvo último recurso**:
+
+1. **Ver de dónde viene**: `pnpm why <package>`. Identificar qué dep directa la pulls (ej: postcss vía shadcn / vite).
+2. **Probar regenerar el lockfile**: `pnpm install --no-frozen-lockfile`. Si la dep directa ya pide `^X.Y.Z` con un rango que cubre la versión patched, pnpm la levanta solo. Sin override, sin upgrade — el lockfile estaba frozen en una versión vieja, nada más.
+3. **Si el rango no cubre la versión patched**: actualizar la dep directa (subir shadcn / vite / etc.) a una versión cuyo rango sí incluya el fix. Verificar breaking changes antes (CHANGELOG, release notes). Si hay breaking, **avisar al user antes de avanzar** y decidir juntos si vale la pena el upgrade o si hay alternativa.
+4. **Si la versión patched es < 14 días** y se traba en `minimumReleaseAge`: **avisar al user** antes de agregarla a `minimumReleaseAgeExclude` en `pnpm-workspace.yaml`. El cooldown existe a propósito (window para detectar paquetes comprometidos); saltearlo es una decisión consciente, no un default.
+5. **Si no hay otra opción que `pnpm.overrides`**: **avisar al user** explicando por qué (ej: el parent quedó abandonado, breaking changes inviables, fix solo en un fork). El user decide si meter override o aceptar la vuln.
+
+Comando de diagnóstico de release: para confirmar si una versión patched ya superó el cooldown:
+```
+curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['time'].get('<version>', '?'))"
+```
+
 ## Componentes UI (shadcn/ui)
 - **SIEMPRE** preferir componentes de shadcn/ui sobre soluciones custom.
 - Antes de implementar UI manualmente (tooltip, dialog, dropdown, popover, sheet, etc.), verificar si existe en shadcn/ui en https://ui.shadcn.com/docs/components.
