@@ -7,6 +7,7 @@ import { MobileFullscreenMenu } from './MobileFullscreenMenu'
 import { HijackBanner } from './HijackBanner'
 import { StaffBanner } from './StaffBanner'
 import { CreateWorkspaceDialog } from '@/components/workspace/CreateWorkspaceDialog'
+import { EditWorkspaceModal } from '@/components/workspace/EditWorkspaceModal'
 
 export function DashboardLayout() {
   return (
@@ -33,8 +34,9 @@ export function DashboardLayout() {
       <MobileBottomNav />
       <MobileFullscreenMenu />
 
-      {/* URL-driven modals (?modal=create-workspace) */}
+      {/* URL-driven modals (?modal=create-workspace, ?modal=edit-workspace) */}
       <CreateWorkspaceDialog />
+      <EditWorkspaceModal />
     </div>
   )
 }

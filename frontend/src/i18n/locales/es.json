@@ -887,6 +887,8 @@
       "slugConfirmTitle": "Confirmar cambio de URL",
       "slugConfirmDescription": "Cambiar el slug reescribe las URLs públicas del workspace. Links compartidos, marcadores, sitemaps e integraciones que usen la URL anterior dejan de funcionar.",
       "slugConfirmAction": "Cambiar URL y guardar",
+      "urlWarningTitle": "Las URLs públicas pueden cambiar",
+      "urlWarning": "Cambiar el slug rompe cualquier link público compartido a este workspace hasta que se actualice manualmente.",
       "activeLabel": "Activo",
       "activeHint": "Cuando está apagado, el workspace queda oculto del switcher y el sitio público devuelve 404. El contenido se preserva y el toggle es reversible.",
       "deactivateTitle": "¿Desactivar este workspace?",
