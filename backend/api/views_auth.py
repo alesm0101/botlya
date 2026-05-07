@@ -152,10 +152,9 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def login_view(request):
-    # Email is the USERNAME_FIELD on User, but Django's `authenticate` always
-    # accepts `username=...` — passing the lowercased email here matches the
-    # storage normalization in `User.save()` and avoids a case-sensitivity
-    # mismatch on lookup.
+    # USERNAME_FIELD is "email" on User, so we pass `email=...` as the
+    # credentials key throughout (axes' AXES_USERNAME_FORM_FIELD also
+    # defaults to USERNAME_FIELD, so it reads credentials["email"]).
     email = request.data.get("email", "").strip().lower()
     password = request.data.get("password", "")
 
@@ -165,13 +164,13 @@ def login_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if AxesProxyHandler.is_locked(request, credentials={"username": email}):
+    if AxesProxyHandler.is_locked(request, credentials={"email": email}):
         return Response(
             {"detail": "Too many failed login attempts. Please try again in 30 minutes."},
             status=429,
         )
 
-    user = authenticate(request, username=email, password=password)
+    user = authenticate(request, email=email, password=password)
     if user is None:
         return Response(
             {"detail": "Invalid email or password."},

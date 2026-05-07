@@ -1,18 +1,56 @@
 import uuid
 
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 
 
+class UserManager(BaseUserManager):
+    """Email-first manager that pairs with `USERNAME_FIELD = "email"`.
+
+    Tolerates legacy `create_user(username=..., password=...)` calls (no
+    explicit email): `User.save()` injects a placeholder, so test fixtures
+    that pre-date the email-as-USERNAME_FIELD switch keep working.
+    """
+
+    use_in_migrations = True
+
+    def create_user(self, email=None, password=None, **extra_fields):
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        return self._create_user(email, password, **extra_fields)
+
+    def create_superuser(self, email=None, password=None, **extra_fields):
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+        if extra_fields.get("is_staff") is not True:
+            raise ValueError("Superuser must have is_staff=True.")
+        if extra_fields.get("is_superuser") is not True:
+            raise ValueError("Superuser must have is_superuser=True.")
+        return self._create_user(email, password, **extra_fields)
+
+    def _create_user(self, email, password, **extra_fields):
+        normalized = self.normalize_email(email) if email else ""
+        user = self.model(email=normalized, **extra_fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+
 class User(AbstractUser):
+    # Email is the canonical auth identifier — aligned with the SaaS-default
+    # convention. `username` stays as a non-unique display handle (two
+    # "jorge"s with different emails are fine). Axes lockout still keys on
+    # the literal "username" field name (axes' own naming, unrelated to
+    # USERNAME_FIELD) and we pass the email as the value — see
+    # api/views_auth.py:login_view.
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS = []  # createsuperuser only prompts for email + password.
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    # Display name only — collisions are fine (two "jorge"s with different
-    # emails should both be able to sign up). The unique identifier is
-    # `email`, which is what `USERNAME_FIELD` resolves to below.
     username = models.CharField(
         max_length=150,
         blank=True,
-        help_text="Display handle. Not unique; the unique identifier is the email.",
+        help_text="Display handle. Intentionally non-unique; the auth identifier is email.",
     )
     email = models.EmailField(
         unique=True,
@@ -53,14 +91,7 @@ class User(AbstractUser):
     )
     ui_locale = models.CharField(max_length=10, blank=True)
 
-    # Note: Django's USERNAME_FIELD stays "username" (the AbstractUser
-    # default). Setting it to "email" interfered with django-axes' counter
-    # reset on successful login (the AXES_RESET_ON_SUCCESS path looks up
-    # the user by USERNAME_FIELD, and the cross-backend coordination broke
-    # in subtle ways with the email-based field). Login still authenticates
-    # by email — see api/views_auth.py:login_view, which calls
-    # `authenticate(username=email, ...)` with the email payload, and a
-    # custom EmailAuthBackend below makes the lookup case-insensitive.
+    objects = UserManager()
 
     def save(self, *args, **kwargs):
         # Normalize the email to lowercase so the field-level unique
