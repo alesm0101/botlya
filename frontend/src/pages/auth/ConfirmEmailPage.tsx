@@ -45,9 +45,8 @@ export function ConfirmEmailPage() {
       })
       .catch((err: unknown) => {
         if (cancelled) return
-        const apiError = err as { detail?: string; status?: number }
-        const msg = (apiError.detail ?? '').toLowerCase()
-        if (msg.includes('expired')) setStatus({ kind: 'error', key: 'expired' })
+        const apiError = err as { detail?: string; code?: string; status?: number }
+        if (apiError.code === 'expired') setStatus({ kind: 'error', key: 'expired' })
         else if (apiError.status === 409) setStatus({ kind: 'error', key: 'taken' })
         else setStatus({ kind: 'error', key: 'invalid' })
       })

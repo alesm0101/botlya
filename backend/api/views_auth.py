@@ -1,8 +1,10 @@
 import logging
+from urllib.parse import urljoin
 
 from allauth.account.models import EmailAddress, EmailConfirmation, EmailConfirmationHMAC
 from axes.handlers.proxy import AxesProxyHandler
 from core.models import AuditLog
+from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
@@ -496,6 +498,27 @@ def _pending_email_address(user):
     return EmailAddress.objects.filter(user=user, primary=False, verified=False).first()
 
 
+def _log_confirmation_url_for_dev(addr):
+    """Print the confirmation URL on its own line so devs can copy it from
+    Django logs without dealing with the quoted-printable line wrapping
+    of the console email backend (which inserts `=\\n` soft breaks at
+    column 76, splitting the URL across lines in the raw MIME output).
+    Surrounding markers make the line easy to spot/grep.
+    """
+    last = (
+        EmailConfirmation.objects
+        .filter(email_address=addr)
+        .order_by("-sent")
+        .first()
+    )
+    if last is None:
+        return
+    url = urljoin(settings.FRONTEND_URL, f"/confirm-email/{last.key}")
+    logger.info(
+        "\n>>> EMAIL CONFIRMATION URL <<<\n%s\n>>> END URL <<<", url,
+    )
+
+
 class ResendEmailConfirmationThrottle(UserRateThrottle):
     """3 resends per 5 minutes per user — mirrors ForgotPasswordThrottle."""
     rate = "3/min"
@@ -581,6 +604,7 @@ def request_email_change_view(request):
         )
         addr.send_confirmation(request, signup=False)
 
+    _log_confirmation_url_for_dev(addr)
     return Response(
         {"detail": "Confirmation sent.", "pending_email": new_email},
         status=status.HTTP_202_ACCEPTED,
@@ -639,6 +663,7 @@ def resend_email_confirmation_view(request):
             status=status.HTTP_404_NOT_FOUND,
         )
     pending.send_confirmation(request, signup=False)
+    _log_confirmation_url_for_dev(pending)
     return Response({"detail": "Confirmation re-sent."})
 
 
@@ -662,12 +687,12 @@ def confirm_email_view(request, key):
         confirmation = EmailConfirmation.objects.filter(key=key).first()
     if confirmation is None:
         return Response(
-            {"detail": "Invalid or expired confirmation link."},
+            {"detail": "Invalid confirmation link.", "code": "invalid"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     if confirmation.key_expired():
         return Response(
-            {"detail": "This confirmation link has expired."},
+            {"detail": "This confirmation link has expired.", "code": "expired"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
