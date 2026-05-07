@@ -209,8 +209,9 @@ export function SettingsPage() {
               <span className="text-muted-foreground">
                 {t('settings.tenant.customerNumber', { defaultValue: 'Customer number' })}:
               </span>
-              <button
-                type="button"
+              <Badge
+                variant="secondary"
+                className="cursor-pointer gap-1.5 bg-indigo-50 font-mono text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(user.tenant_public_id!)
@@ -219,13 +220,12 @@ export function SettingsPage() {
                     toast.error(t('common.saveError', { defaultValue: 'Could not copy' }))
                   }
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md font-mono text-foreground transition hover:text-indigo-600"
                 title={t('settings.tenant.customerNumberHint', { defaultValue: 'Tenant-level identifier for billing and support.' })}
                 aria-label={t('settings.tenant.customerNumberCopy', { defaultValue: 'Copy customer number' })}
               >
                 {user.tenant_public_id}
-                <Copy className="h-3.5 w-3.5 opacity-60" />
-              </button>
+                <Copy className="h-3 w-3 opacity-70" />
+              </Badge>
             </div>
           )}
         </div>

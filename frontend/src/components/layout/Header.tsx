@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { Bell, Check, ChevronsUpDown, LogOut, Plus, Settings, User as UserIcon } from 'lucide-react'
+import { Bell, Check, ChevronsUpDown, LogOut, Plus, User as UserIcon } from 'lucide-react'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { isTenantOwner } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
@@ -250,10 +250,6 @@ function UserMenu() {
           <DropdownMenuItem onClick={() => navigate('/profile')}>
             <UserIcon className="h-4 w-4" />
             {t('header.profile')}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => navigate('/settings')}>
-            <Settings className="h-4 w-4" />
-            {t('nav.settings')}
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
