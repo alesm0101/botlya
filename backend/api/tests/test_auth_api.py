@@ -70,6 +70,23 @@ class AuthAPITest(TestCase):
         self.assertEqual(response.data["email"], "test@example.com")
         self.assertEqual(response.data["role"], "admin")
 
+    def test_me_payload_includes_public_id(self):
+        self._login_via_api()
+        response = self.client.get("/api/auth/me/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("public_id", response.data)
+        self.assertRegex(response.data["public_id"], r"^BTL-[A-Z2-9]{6}$")
+        self.assertEqual(response.data["public_id"], self.user.public_id)
+
+    def test_login_payload_includes_public_id(self):
+        response = self.client.post("/api/auth/login/", {
+            "email": "test@example.com",
+            "password": "testpass123",
+        })
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("public_id", response.data)
+        self.assertEqual(response.data["public_id"], self.user.public_id)
+
     def test_me_unauthenticated(self):
         response = self.client.get("/api/auth/me/")
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
@@ -184,6 +201,21 @@ class MePatchAPITest(TestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.user.refresh_from_db()
         self.assertEqual(self.user.first_name, "Bob")
+
+    def test_me_patch_ignores_public_id(self):
+        # public_id is immutable; the only PATCH-accepted fields are in
+        # ME_EDITABLE_FIELDS. Sending it in the body must be silently ignored.
+        self.client.force_login(self.user)
+        original = self.user.public_id
+        res = self.client.patch(
+            "/api/auth/me/",
+            {"public_id": "BTL-HACKED", "first_name": "Renamed"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.public_id, original)
+        self.assertEqual(self.user.first_name, "Renamed")
 
     def test_me_patch_ignores_unknown_fields(self):
         self._login()

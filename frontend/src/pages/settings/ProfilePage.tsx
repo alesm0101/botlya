@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { AtSign, Eye, EyeOff, Globe, KeyRound, Mail, Monitor, Moon, Pencil, Sun } from 'lucide-react'
+import { AtSign, Copy, Eye, EyeOff, Globe, Hash, KeyRound, Mail, Monitor, Moon, Pencil, Sun } from 'lucide-react'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -137,6 +137,26 @@ export function ProfilePage() {
                 )}
               </div>
               <p className="truncate text-sm text-muted-foreground">{user?.email}</p>
+              {user?.public_id && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(user.public_id)
+                      toast.success(t('profile.customerNumberCopied'))
+                    } catch {
+                      toast.error(t('common.saveError', { defaultValue: 'Could not copy' }))
+                    }
+                  }}
+                  title={t('profile.customerNumberHint')}
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                  aria-label={t('profile.customerNumberCopy')}
+                >
+                  <Hash className="h-3 w-3" />
+                  {user.public_id}
+                  <Copy className="h-3 w-3 opacity-60" />
+                </button>
+              )}
             </div>
             <Button variant="outline" onClick={() => editNameModal.openModal()}>
               <Pencil className="h-4 w-4" />

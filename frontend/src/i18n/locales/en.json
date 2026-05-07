@@ -952,6 +952,10 @@
   "profile": {
     "title": "Profile",
     "account": "Account",
+    "customerNumber": "Customer number",
+    "customerNumberHint": "Share this with support so we can identify your account quickly. It's stable — it never changes.",
+    "customerNumberCopy": "Copy customer number",
+    "customerNumberCopied": "Customer number copied",
     "accountInfo": "Account info",
     "accountInfoHint": "Edit your first and last name.",
     "accountSaved": "Profile saved",

@@ -1,7 +1,23 @@
+import secrets
 import uuid
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+
+
+# Public-facing identifier alphabet — confusable-free uppercase + digits.
+# `I`, `O`, `1`, `0` are excluded so users transcribing the customer number
+# from screen / phone / handwritten note don't get tripped up.
+PUBLIC_ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+PUBLIC_ID_PREFIX = "BTL-"
+PUBLIC_ID_SUFFIX_LEN = 6
+PUBLIC_ID_MAX_RETRIES = 10
+
+
+def generate_public_id():
+    """Build a fresh `BTL-XXXXXX` candidate. Caller must check uniqueness."""
+    suffix = "".join(secrets.choice(PUBLIC_ID_ALPHABET) for _ in range(PUBLIC_ID_SUFFIX_LEN))
+    return f"{PUBLIC_ID_PREFIX}{suffix}"
 
 
 class UserManager(BaseUserManager):
@@ -56,6 +72,23 @@ class User(AbstractUser):
         unique=True,
         help_text="Primary identifier. Used to authenticate; must be unique.",
     )
+    public_id = models.CharField(
+        max_length=12,
+        unique=True,
+        editable=False,
+        blank=True,
+        # Note: `unique=True` already creates a b-tree index for exact-match
+        # lookups, so we don't add `db_index=True` (it would also create a
+        # `varchar_pattern_ops` index for LIKE queries we never run).
+        help_text=(
+            "Stable, public-facing customer identifier (e.g. BTL-A4F7B2). "
+            "Auto-generated at create-time, never changes. Safe to expose to "
+            "the user, support, and external integrations — opposite to `id` "
+            "which is the internal FK and stays internal. API immutability "
+            "is enforced at the boundary (PATCH /me/ only accepts ME_EDITABLE_FIELDS), "
+            "not at the model level."
+        ),
+    )
     tenant = models.ForeignKey(
         "tenants.Tenant",
         on_delete=models.CASCADE,
@@ -109,6 +142,20 @@ class User(AbstractUser):
             # at __init__ time (UUIDField default), so we use
             # `self._state.adding` to detect new instances.
             self.email = f"placeholder-{uuid.uuid4().hex[:12]}@test.invalid"
+        # Generate public_id once at create-time. Loop with a hard cap so a
+        # misconfigured alphabet/length fails fast instead of hanging.
+        if self._state.adding and not self.public_id:
+            for _ in range(PUBLIC_ID_MAX_RETRIES):
+                candidate = generate_public_id()
+                if not type(self).objects.filter(public_id=candidate).exists():
+                    self.public_id = candidate
+                    break
+            else:
+                raise RuntimeError(
+                    "Could not generate a unique public_id after "
+                    f"{PUBLIC_ID_MAX_RETRIES} attempts; check PUBLIC_ID_ALPHABET "
+                    "and PUBLIC_ID_SUFFIX_LEN."
+                )
         super().save(*args, **kwargs)
 
     def __str__(self):

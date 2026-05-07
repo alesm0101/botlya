@@ -958,6 +958,10 @@
   "profile": {
     "title": "Perfil",
     "account": "Cuenta",
+    "customerNumber": "Número de cliente",
+    "customerNumberHint": "Compartilo con soporte para que identifiquemos tu cuenta rápido. Es estable — no cambia nunca.",
+    "customerNumberCopy": "Copiar número de cliente",
+    "customerNumberCopied": "Número de cliente copiado",
     "accountInfo": "Información de la cuenta",
     "accountInfoHint": "Editá tu nombre y apellido.",
     "accountSaved": "Perfil guardado",

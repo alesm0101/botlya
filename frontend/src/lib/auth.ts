@@ -6,6 +6,10 @@ export type WorkspaceRole = 'admin' | 'editor' | 'viewer'
 
 export interface AuthUser {
   id: string
+  /** Stable, public-facing customer identifier (e.g. `BTL-A4F7B2`).
+   *  System-generated, immutable, safe to display in /profile, share with
+   *  support, or use as a key in external integrations. */
+  public_id: string
   username: string
   email: string
   first_name: string

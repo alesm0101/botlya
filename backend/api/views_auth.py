@@ -90,6 +90,7 @@ def _user_payload(user, request=None):
 
     return {
         "id": user.id,
+        "public_id": user.public_id,
         "username": user.username,
         "email": user.email,
         "first_name": user.first_name,
@@ -129,7 +130,8 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
     }),
     responses={
         200: inline_serializer("LoginResponse", fields={
-            "id": serializers.IntegerField(),
+            "id": serializers.UUIDField(),
+            "public_id": serializers.CharField(),
             "username": serializers.CharField(),
             "email": serializers.EmailField(),
             "first_name": serializers.CharField(),
@@ -214,7 +216,8 @@ def logout_view(request):
     }),
     responses={
         200: inline_serializer("MeResponse", fields={
-            "id": serializers.IntegerField(),
+            "id": serializers.UUIDField(),
+            "public_id": serializers.CharField(),
             "username": serializers.CharField(),
             "email": serializers.EmailField(),
             "first_name": serializers.CharField(),
