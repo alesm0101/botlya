@@ -6,6 +6,10 @@ export type WorkspaceRole = 'admin' | 'editor' | 'viewer'
 
 export interface AuthUser {
   id: string
+  /** Stable, public-facing customer identifier (e.g. `BTL-A4F7B2`).
+   *  System-generated, immutable, safe to display in /profile, share with
+   *  support, or use as a key in external integrations. */
+  public_id: string
   username: string
   email: string
   first_name: string
@@ -24,6 +28,10 @@ export interface AuthUser {
   tenant_id: string | null
   tenant_name: string | null
   tenant_slug: string | null
+  /** Stable, public-facing tenant identifier (e.g. `BTL-T-A4F7B2`). Shown in /settings as
+   *  "Customer number" — the billing/account-level ID, distinct from `public_id`
+   *  (the per-user identifier). Null when the user has no tenant. */
+  tenant_public_id: string | null
   /** Currently selected workspace (UI session state — not a permission). Permissions live per-workspace via WorkspaceMembership. */
   active_workspace_id: string | null
   active_workspace_name: string | null

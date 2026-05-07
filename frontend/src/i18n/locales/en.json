@@ -867,6 +867,12 @@
     },
     "save": "Save changes",
     "saving": "Saving...",
+    "tenant": {
+      "customerNumber": "Customer number",
+      "customerNumberHint": "Tenant-level identifier for billing and support. Stable — never changes.",
+      "customerNumberCopy": "Copy customer number",
+      "customerNumberCopied": "Customer number copied"
+    },
     "general": {
       "title": "General",
       "description": "Workspace name and visibility.",
@@ -952,6 +958,10 @@
   "profile": {
     "title": "Profile",
     "account": "Account",
+    "userId": "User ID",
+    "userIdHint": "Stable identifier for your user account. Share with support to identify you specifically (separate from the tenant-level customer number).",
+    "userIdCopy": "Copy user ID",
+    "userIdCopied": "User ID copied",
     "accountInfo": "Account info",
     "accountInfoHint": "Edit your first and last name.",
     "accountSaved": "Profile saved",

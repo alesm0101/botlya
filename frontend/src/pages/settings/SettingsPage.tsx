@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
-import { AlertTriangle, Building2, Check, Globe, Pencil, Plus, Settings, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Building2, Check, Copy, Globe, Pencil, Plus, Settings, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -193,15 +193,41 @@ export function SettingsPage() {
     <div>
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground">
-            {t('settings.title', { defaultValue: 'Configuration' })}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t('settings.subtitle', {
-              defaultValue: 'Workspace settings, archived workspaces, and tenant-wide configuration.',
-            })}
-          </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+          <div>
+            <h1 className="text-2xl font-semibold text-foreground">
+              {t('settings.title', { defaultValue: 'Configuration' })}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t('settings.subtitle', {
+                defaultValue: 'Workspace settings, archived workspaces, and tenant-wide configuration.',
+              })}
+            </p>
+          </div>
+          {user?.tenant_public_id && (
+            <div className="flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">
+                {t('settings.tenant.customerNumber', { defaultValue: 'Customer number' })}:
+              </span>
+              <Badge
+                variant="secondary"
+                className="cursor-pointer gap-1.5 bg-indigo-50 font-mono text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(user.tenant_public_id!)
+                    toast.success(t('settings.tenant.customerNumberCopied', { defaultValue: 'Customer number copied' }))
+                  } catch {
+                    toast.error(t('common.saveError', { defaultValue: 'Could not copy' }))
+                  }
+                }}
+                title={t('settings.tenant.customerNumberHint', { defaultValue: 'Tenant-level identifier for billing and support.' })}
+                aria-label={t('settings.tenant.customerNumberCopy', { defaultValue: 'Copy customer number' })}
+              >
+                {user.tenant_public_id}
+                <Copy className="h-3 w-3 opacity-70" />
+              </Badge>
+            </div>
+          )}
         </div>
 
         <Tabs value={tab} onValueChange={setTab}>

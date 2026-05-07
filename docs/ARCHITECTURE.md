@@ -140,6 +140,16 @@ Tenant (client/org)
 
 Email is the unique identifier. `User.username` is left as Django's default field but is **not used for authentication** — `api/views_auth.py:login_view` reads the SPA's email field and calls `authenticate(email=email_value, ...)`, which allauth's `AuthenticationBackend` resolves via `ACCOUNT_LOGIN_METHODS = {"email"}`. Two users named "Jorge" can coexist with different emails; the username field is only a display handle.
 
+#### Three IDs on User — when to use which
+
+| Field | Type | Public? | Mutable? | Purpose |
+|---|---|---|---|---|
+| `User.id` | UUID | **No** | No | Internal FK across the schema (memberships, audit log, etc.) |
+| `User.email` | Email | Yes | Yes (verification flow) | Login + identity |
+| `User.public_id` | `BTL-XXXXXX` | **Yes** | No (write-once at create) | Customer number — shown in `/profile`, used by support, embeddable in invoices, future external integrations |
+
+The split exists because the FK ID and the public ID have opposite security requirements: the FK ID needs to stay internal (otherwise enumeration / cross-endpoint pivoting becomes easier), while the public ID is meant to be shared. A separate column for each role keeps both clean. `external_id` is reserved for future integration foreign keys (Stripe customer id, etc.).
+
 ### Email verification
 
 Self-service email change ships as a two-step verification flow built on top of allauth's `EmailAddress` + `EmailConfirmation` models. The same machinery is reused if/when public signup verification is enabled:

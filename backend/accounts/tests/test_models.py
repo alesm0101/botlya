@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.auth import authenticate
 from django.test import RequestFactory, TestCase
 
@@ -52,6 +54,48 @@ class UserAuthIdentifierTest(TestCase):
         User.objects.create_user(email="jorge1@example.com", password="x", username="jorge")
         User.objects.create_user(email="jorge2@example.com", password="x", username="jorge")
         self.assertEqual(User.objects.filter(username="jorge").count(), 2)
+
+
+class PublicIdGenerationTest(TestCase):
+    """User.public_id is the customer-facing stable identifier. System-
+    generated at create-time, immutable thereafter, format-validated, and
+    unique across the table."""
+
+    PATTERN = re.compile(r"^BTL-[A-Z2-9]{6}$")
+
+    def test_public_id_generated_on_create(self):
+        user = User.objects.create_user(email="ada@example.com", password="x")
+        self.assertTrue(user.public_id)
+        self.assertTrue(self.PATTERN.match(user.public_id))
+
+    def test_public_id_format_excludes_confusables(self):
+        # Generate a batch and verify no I/O/0/1 ever leak in.
+        ids = [
+            User.objects.create_user(email=f"user{i}@example.com", password="x").public_id
+            for i in range(20)
+        ]
+        for pid in ids:
+            self.assertNotRegex(pid, r"[IO01]")
+            self.assertTrue(self.PATTERN.match(pid))
+
+    def test_public_id_is_unique(self):
+        from django.db import IntegrityError
+        u1 = User.objects.create_user(email="u1@example.com", password="x")
+        with self.assertRaises(IntegrityError):
+            User.objects.create(email="u2@example.com", public_id=u1.public_id)
+
+    def test_public_id_is_set_on_legacy_create_user_calls(self):
+        # The 100+ legacy create_user(username=...) callers don't pass an
+        # email, but they should still get a valid public_id.
+        user = User.objects.create_user(username="legacy", password="x")
+        self.assertTrue(self.PATTERN.match(user.public_id))
+
+    def test_explicit_public_id_at_create_is_preserved(self):
+        # Internal/management code may want to set a specific public_id (e.g.
+        # custom imports). The save() generator only fires when the field is
+        # blank.
+        user = User.objects.create_user(email="custom@example.com", password="x", public_id="BTL-MYCODE")
+        self.assertEqual(user.public_id, "BTL-MYCODE")
 
 
 class UserModelTest(TestCase):

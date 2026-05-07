@@ -873,6 +873,12 @@
     },
     "save": "Guardar cambios",
     "saving": "Guardando...",
+    "tenant": {
+      "customerNumber": "Número de cliente",
+      "customerNumberHint": "Identificador a nivel tenant para facturación y soporte. Es estable — no cambia nunca.",
+      "customerNumberCopy": "Copiar número de cliente",
+      "customerNumberCopied": "Número de cliente copiado"
+    },
     "general": {
       "title": "General",
       "description": "Nombre y visibilidad del workspace.",
@@ -958,6 +964,10 @@
   "profile": {
     "title": "Perfil",
     "account": "Cuenta",
+    "userId": "ID de usuario",
+    "userIdHint": "Identificador estable de tu cuenta de usuario. Compartilo con soporte para identificarte específicamente (distinto al número de cliente del tenant).",
+    "userIdCopy": "Copiar ID de usuario",
+    "userIdCopied": "ID de usuario copiado",
     "accountInfo": "Información de la cuenta",
     "accountInfoHint": "Editá tu nombre y apellido.",
     "accountSaved": "Perfil guardado",

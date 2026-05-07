@@ -90,6 +90,7 @@ def _user_payload(user, request=None):
 
     return {
         "id": user.id,
+        "public_id": user.public_id,
         "username": user.username,
         "email": user.email,
         "first_name": user.first_name,
@@ -100,6 +101,7 @@ def _user_payload(user, request=None):
         "tenant_id": user.tenant_id,
         "tenant_name": tenant.name if tenant else None,
         "tenant_slug": tenant.slug if tenant else None,
+        "tenant_public_id": tenant.public_id if tenant else None,
         "active_workspace_id": workspace.id if workspace else None,
         "active_workspace_name": workspace.name if workspace else None,
         "active_workspace_slug": workspace.slug if workspace else None,
@@ -129,7 +131,9 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
     }),
     responses={
         200: inline_serializer("LoginResponse", fields={
-            "id": serializers.IntegerField(),
+            "id": serializers.UUIDField(),
+            "public_id": serializers.CharField(),
+            "tenant_public_id": serializers.CharField(allow_null=True),
             "username": serializers.CharField(),
             "email": serializers.EmailField(),
             "first_name": serializers.CharField(),
@@ -214,7 +218,9 @@ def logout_view(request):
     }),
     responses={
         200: inline_serializer("MeResponse", fields={
-            "id": serializers.IntegerField(),
+            "id": serializers.UUIDField(),
+            "public_id": serializers.CharField(),
+            "tenant_public_id": serializers.CharField(allow_null=True),
             "username": serializers.CharField(),
             "email": serializers.EmailField(),
             "first_name": serializers.CharField(),
