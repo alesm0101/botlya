@@ -17,12 +17,14 @@ class WorkspaceMembershipInline(admin.TabularInline):
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     list_display = (
-        "username", "email", "tenant", "active_workspace", "is_tenant_owner", "branch", "is_active",
+        "public_id", "email", "username", "tenant", "active_workspace", "is_tenant_owner", "branch", "is_active",
     )
     list_filter = ("is_tenant_owner", "tenant", "active_workspace", "is_active", "is_staff")
-    search_fields = ("username", "email", "first_name", "last_name")
+    search_fields = ("public_id", "username", "email", "first_name", "last_name")
+    readonly_fields = ("public_id",)
 
     fieldsets = BaseUserAdmin.fieldsets + (
+        ("Identifier", {"fields": ("public_id",)}),
         ("Tenant", {"fields": ("tenant", "is_tenant_owner", "active_workspace", "branch")}),
     )
 

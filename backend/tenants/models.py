@@ -1,3 +1,4 @@
+import secrets
 import uuid
 
 from django.db import models
@@ -12,11 +13,41 @@ from core.mixins import (
 )
 
 
+# Tenant-facing public identifier — distinct prefix from User.public_id
+# (`BTL-`) so a value alone tells you which entity it belongs to.
+# Customer-friendly: "tu número de cliente es BTL-T-A4F7B2".
+TENANT_PUBLIC_ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+TENANT_PUBLIC_ID_PREFIX = "BTL-T-"
+TENANT_PUBLIC_ID_SUFFIX_LEN = 6
+TENANT_PUBLIC_ID_MAX_RETRIES = 10
+
+
+def generate_tenant_public_id():
+    """Build a fresh BTL-T-XXXXXX candidate. Caller must check uniqueness."""
+    suffix = "".join(
+        secrets.choice(TENANT_PUBLIC_ID_ALPHABET) for _ in range(TENANT_PUBLIC_ID_SUFFIX_LEN)
+    )
+    return f"{TENANT_PUBLIC_ID_PREFIX}{suffix}"
+
+
 class Tenant(TimeStampedMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True, blank=True)
     active = models.BooleanField(default=True)
+    public_id = models.CharField(
+        max_length=14,
+        unique=True,
+        editable=False,
+        blank=True,
+        help_text=(
+            "Stable, public-facing customer identifier (e.g. BTL-T-A4F7B2). "
+            "Auto-generated at create-time, never changes. Shown to the user "
+            "in /settings as 'Customer number' and used by support to "
+            "identify the billing account. The `BTL-T-` prefix distinguishes "
+            "tenant IDs from user IDs (`BTL-`) at a glance."
+        ),
+    )
 
     class Meta:
         ordering = ["name"]
@@ -27,6 +58,17 @@ class Tenant(TimeStampedMixin):
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = slugify(self.name)
+        if self._state.adding and not self.public_id:
+            for _ in range(TENANT_PUBLIC_ID_MAX_RETRIES):
+                candidate = generate_tenant_public_id()
+                if not type(self).objects.filter(public_id=candidate).exists():
+                    self.public_id = candidate
+                    break
+            else:
+                raise RuntimeError(
+                    "Could not generate a unique tenant public_id after "
+                    f"{TENANT_PUBLIC_ID_MAX_RETRIES} attempts."
+                )
         super().save(*args, **kwargs)
 
 

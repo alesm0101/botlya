@@ -28,6 +28,10 @@ export interface AuthUser {
   tenant_id: string | null
   tenant_name: string | null
   tenant_slug: string | null
+  /** Stable, public-facing tenant identifier (e.g. `BTL-T-A4F7B2`). Shown in /settings as
+   *  "Customer number" — the billing/account-level ID, distinct from `public_id`
+   *  (the per-user identifier). Null when the user has no tenant. */
+  tenant_public_id: string | null
   /** Currently selected workspace (UI session state — not a permission). Permissions live per-workspace via WorkspaceMembership. */
   active_workspace_id: string | null
   active_workspace_name: string | null

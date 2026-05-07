@@ -143,14 +143,14 @@ export function ProfilePage() {
                   onClick={async () => {
                     try {
                       await navigator.clipboard.writeText(user.public_id)
-                      toast.success(t('profile.customerNumberCopied'))
+                      toast.success(t('profile.userIdCopied'))
                     } catch {
                       toast.error(t('common.saveError', { defaultValue: 'Could not copy' }))
                     }
                   }}
-                  title={t('profile.customerNumberHint')}
+                  title={t('profile.userIdHint')}
                   className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground transition hover:bg-accent hover:text-foreground"
-                  aria-label={t('profile.customerNumberCopy')}
+                  aria-label={t('profile.userIdCopy')}
                 >
                   <Hash className="h-3 w-3" />
                   {user.public_id}
