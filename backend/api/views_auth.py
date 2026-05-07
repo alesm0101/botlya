@@ -682,6 +682,11 @@ def resend_email_confirmation_view(request):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def confirm_email_view(request, key):
+    # Strip quoted-printable soft-break artifacts (`=` mid-key) that may
+    # leak in when the user copies the URL from a raw mail body. Allauth
+    # keys are lowercase letters + digits (HMAC=False) or url-safe base64
+    # without padding (HMAC=True) — neither uses `=`, so stripping is safe.
+    key = key.replace("=", "")
     confirmation = EmailConfirmationHMAC.from_key(key)
     if confirmation is None:
         confirmation = EmailConfirmation.objects.filter(key=key).first()
