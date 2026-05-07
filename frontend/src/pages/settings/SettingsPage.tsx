@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
-import { AlertTriangle, Building2, Check, Copy, Globe, Hash, Pencil, Plus, Settings, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Building2, Check, Copy, Globe, Pencil, Plus, Settings, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -193,15 +193,41 @@ export function SettingsPage() {
     <div>
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground">
-            {t('settings.title', { defaultValue: 'Configuration' })}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t('settings.subtitle', {
-              defaultValue: 'Workspace settings, archived workspaces, and tenant-wide configuration.',
-            })}
-          </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+          <div>
+            <h1 className="text-2xl font-semibold text-foreground">
+              {t('settings.title', { defaultValue: 'Configuration' })}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t('settings.subtitle', {
+                defaultValue: 'Workspace settings, archived workspaces, and tenant-wide configuration.',
+              })}
+            </p>
+          </div>
+          {user?.tenant_public_id && (
+            <div className="flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">
+                {t('settings.tenant.customerNumber', { defaultValue: 'Customer number' })}:
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(user.tenant_public_id!)
+                    toast.success(t('settings.tenant.customerNumberCopied', { defaultValue: 'Customer number copied' }))
+                  } catch {
+                    toast.error(t('common.saveError', { defaultValue: 'Could not copy' }))
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md font-mono text-foreground transition hover:text-indigo-600"
+                title={t('settings.tenant.customerNumberHint', { defaultValue: 'Tenant-level identifier for billing and support.' })}
+                aria-label={t('settings.tenant.customerNumberCopy', { defaultValue: 'Copy customer number' })}
+              >
+                {user.tenant_public_id}
+                <Copy className="h-3.5 w-3.5 opacity-60" />
+              </button>
+            </div>
+          )}
         </div>
 
         <Tabs value={tab} onValueChange={setTab}>
@@ -220,42 +246,6 @@ export function SettingsPage() {
           </TabsList>
 
           <TabsContent value="workspace" className="mt-6 flex flex-col gap-6">
-
-        {user?.tenant_public_id && (
-          <Card className="gap-3 p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-950/30 dark:text-sky-400">
-                <Hash className="h-5 w-5" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <h2 className="text-base font-semibold text-foreground">
-                  {t('settings.tenant.customerNumber', { defaultValue: 'Customer number' })}
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  {t('settings.tenant.customerNumberHint', {
-                    defaultValue: 'Tenant-level identifier for billing and support. Stable — never changes.',
-                  })}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(user.tenant_public_id!)
-                    toast.success(t('settings.tenant.customerNumberCopied', { defaultValue: 'Customer number copied' }))
-                  } catch {
-                    toast.error(t('common.saveError', { defaultValue: 'Could not copy' }))
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 rounded-md bg-muted px-3 py-1.5 font-mono text-sm text-foreground transition hover:bg-accent"
-                aria-label={t('settings.tenant.customerNumberCopy', { defaultValue: 'Copy customer number' })}
-              >
-                {user.tenant_public_id}
-                <Copy className="h-3.5 w-3.5 opacity-60" />
-              </button>
-            </div>
-          </Card>
-        )}
 
         <Card className="gap-6 p-6">
           <div className="flex items-center gap-3">
