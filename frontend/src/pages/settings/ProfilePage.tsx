@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/i18n'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { Eye, EyeOff, Globe, KeyRound, Monitor, Moon, Pencil, Sun } from 'lucide-react'
+import { AtSign, Eye, EyeOff, Globe, KeyRound, Mail, Monitor, Moon, Pencil, Sun } from 'lucide-react'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -37,8 +37,16 @@ import {
 } from '@/components/ui/select'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { useAuthStore } from '@/stores/auth'
-import { changePassword, updateMe, updateUiLocale } from '@/lib/auth'
+import {
+  cancelPendingEmail,
+  changePassword,
+  fetchPendingEmail,
+  resendEmailConfirmation,
+  updateMe,
+  updateUiLocale,
+} from '@/lib/auth'
 import { userDisplayName, userInitials } from '@/lib/user'
+import { ChangeEmailModal } from '@/components/profile/ChangeEmailModal'
 
 const ALL_LOCALES = [
   { code: 'es', label: 'Español' },
@@ -58,6 +66,49 @@ export function ProfilePage() {
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'system')
   const editNameModal = useUrlModal('edit-profile-name')
   const passwordModal = useUrlModal('change-password')
+  const emailModal = useUrlModal('change-email')
+
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null)
+  const [resending, setResending] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+
+  const refreshPending = useCallback(async () => {
+    try {
+      const res = await fetchPendingEmail()
+      setPendingEmail(res.pending_email)
+    } catch {
+      setPendingEmail(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshPending()
+  }, [refreshPending])
+
+  const handleResend = async () => {
+    setResending(true)
+    try {
+      await resendEmailConfirmation()
+      toast.success(t('profile.emailChange.resentToast'))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not resend' }))
+    } finally {
+      setResending(false)
+    }
+  }
+
+  const handleCancelPending = async () => {
+    setCancelling(true)
+    try {
+      await cancelPendingEmail()
+      setPendingEmail(null)
+      toast.success(t('profile.emailChange.cancelledToast'))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not cancel' }))
+    } finally {
+      setCancelling(false)
+    }
+  }
 
   const initial = userInitials(user)
   const displayName = userDisplayName(user)
@@ -99,6 +150,51 @@ export function ProfilePage() {
           <h2 className="text-base font-semibold text-foreground">
             {t('profile.security', { defaultValue: 'Security' })}
           </h2>
+
+          {/* Email change */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-500">
+                <AtSign className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">
+                  {t('profile.email', { defaultValue: 'Email' })}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => emailModal.openModal()}>
+              {t('profile.emailChange.editAction')}
+            </Button>
+          </div>
+
+          {pendingEmail && (
+            <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/30">
+              <div className="flex items-start gap-3">
+                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
+                    {t('profile.emailChange.pendingTitle')}
+                  </p>
+                  <p className="text-xs text-amber-800 dark:text-amber-300">
+                    {t('profile.emailChange.pendingBody', { email: pendingEmail })}
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={handleResend} disabled={resending}>
+                  {resending
+                    ? t('profile.emailChange.resending')
+                    : t('profile.emailChange.resendAction')}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={handleCancelPending} disabled={cancelling}>
+                  {t('profile.emailChange.cancelAction')}
+                </Button>
+              </div>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-500">
@@ -126,6 +222,8 @@ export function ProfilePage() {
             </Button>
           </div>
         </Card>
+
+        <ChangeEmailModal onChangeRequested={refreshPending} />
 
         {/* Preferences */}
         <Card className="gap-4 p-6">

@@ -100,7 +100,7 @@ export function AuditLogSheet({
   const [timePreset, setTimePreset] = useState<TimePreset>('all')
   const [actionFilter, setActionFilter] = useState<Set<AuditAction>>(new Set())
   const [modelFilter, setModelFilter] = useState<Set<string>>(new Set())
-  const [userFilter, setUserFilter] = useState<number | null>(null)
+  const [userFilter, setUserFilter] = useState<string | null>(null)
 
   const availableModels = PARENT_MODEL_DESCENDANTS[modelName] ?? [modelName]
 
@@ -156,10 +156,10 @@ export function AuditLogSheet({
   }, [entries])
 
   const usersInResults = useMemo(() => {
-    const map = new Map<number, string>()
+    const map = new Map<string, string>()
     for (const e of entries) {
       if (e.user && !map.has(e.user.id)) {
-        map.set(e.user.id, e.user.username ?? `#${e.user.id}`)
+        map.set(e.user.id, e.user.username || e.user.email || `#${e.user.id.slice(0, 8)}`)
       }
     }
     return Array.from(map.entries())
@@ -395,7 +395,9 @@ export function AuditLogSheet({
                           <div className="min-w-0 flex-1">
                             <p className="text-sm">
                               <span className="font-medium text-foreground">
-                                {e.user?.username ?? t('audit.systemUser', { defaultValue: 'System' })}
+                                {e.user
+                                  ? (e.user.username || e.user.email || t('audit.systemUser', { defaultValue: 'System' }))
+                                  : t('audit.systemUser', { defaultValue: 'System' })}
                               </span>{' '}
                               <span className="text-muted-foreground">
                                 {t(`audit.action.${e.action}`, { defaultValue: e.action })}

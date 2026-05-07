@@ -9,8 +9,9 @@ export type AuditAction =
   | 'translate'
 
 export interface AuditUser {
-  id: number
+  id: string
   username: string | null
+  email: string | null
 }
 
 export interface AuditWorkspace {
@@ -45,7 +46,7 @@ interface ListAuditLogParams {
    *  PageBlockTranslation rows attached to that page. Mutually exclusive
    *  with objectId. modelName narrows the expansion if both are passed. */
   relatedTo?: string
-  user?: number
+  user?: string
   action?: AuditAction | AuditAction[]
   since?: string
   until?: string

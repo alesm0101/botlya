@@ -540,3 +540,211 @@ class ResetPasswordAPITest(TestCase):
             "new_password": "anotherpass789",
         })
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class EmailChangeAPITest(TestCase):
+    """Two-step verification flow for self-service email change."""
+
+    def setUp(self):
+        axes_reset()
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="alice", email="alice@example.com", password="testpass123",
+        )
+        self.client.force_login(self.user)
+
+    # -- Request --
+
+    def test_request_anonymous_is_forbidden(self):
+        self.client.logout()
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": "new@example.com",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_request_success_creates_pending_and_sends_mail(self):
+        from allauth.account.models import EmailAddress
+        mail.outbox = []
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": "new@example.com",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+        self.assertEqual(res.data["pending_email"], "new@example.com")
+        self.user.refresh_from_db()
+        # User.email is NOT changed yet — verification pending.
+        self.assertEqual(self.user.email, "alice@example.com")
+        # A pending EmailAddress row exists.
+        pending = EmailAddress.objects.get(user=self.user, primary=False, verified=False)
+        self.assertEqual(pending.email, "new@example.com")
+        # Confirmation email was sent.
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("new@example.com", mail.outbox[0].to)
+
+    def test_request_wrong_password_returns_400_with_field_key(self):
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "wrongpass",
+            "new_email": "new@example.com",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("current_password", res.data)
+
+    def test_request_missing_password_returns_400(self):
+        res = self.client.post("/api/auth/me/email/", {
+            "new_email": "new@example.com",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("current_password", res.data)
+
+    def test_request_invalid_email_returns_400(self):
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": "not-an-email",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("new_email", res.data)
+
+    def test_request_same_as_current_email_returns_400(self):
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": "alice@example.com",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("new_email", res.data)
+
+    def test_request_email_in_use_by_another_user_returns_400(self):
+        User.objects.create_user(username="bob", email="bob@example.com", password="x")
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": "bob@example.com",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("new_email", res.data)
+
+    def test_request_overwrites_previous_pending(self):
+        from allauth.account.models import EmailAddress
+        self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": "first-attempt@example.com",
+        }, format="json")
+        self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": "second-attempt@example.com",
+        }, format="json")
+        pending_qs = EmailAddress.objects.filter(user=self.user, verified=False)
+        self.assertEqual(pending_qs.count(), 1)
+        self.assertEqual(pending_qs.first().email, "second-attempt@example.com")
+
+    # -- Pending GET / DELETE --
+
+    def test_pending_get_returns_null_when_none(self):
+        res = self.client.get("/api/auth/me/email/pending/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIsNone(res.data["pending_email"])
+
+    def test_pending_get_returns_address_when_present(self):
+        self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": "pending@example.com",
+        }, format="json")
+        res = self.client.get("/api/auth/me/email/pending/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["pending_email"], "pending@example.com")
+        self.assertIsNotNone(res.data["sent_at"])
+
+    def test_pending_delete_clears_pending(self):
+        from allauth.account.models import EmailAddress, EmailConfirmation
+        self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": "pending@example.com",
+        }, format="json")
+        res = self.client.delete("/api/auth/me/email/pending/")
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(EmailAddress.objects.filter(user=self.user, verified=False).exists())
+        self.assertFalse(EmailConfirmation.objects.filter(email_address__user=self.user).exists())
+
+    # -- Resend --
+
+    def test_resend_404_when_no_pending(self):
+        res = self.client.post("/api/auth/me/email/resend/")
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_resend_sends_another_mail(self):
+        self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": "pending@example.com",
+        }, format="json")
+        mail.outbox = []
+        res = self.client.post("/api/auth/me/email/resend/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 1)
+
+    # -- Confirm --
+
+    def _request_and_get_key(self, new_email):
+        from allauth.account.models import EmailConfirmation
+        self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": new_email,
+        }, format="json")
+        return EmailConfirmation.objects.filter(
+            email_address__user=self.user
+        ).order_by("-sent").first().key
+
+    def test_confirm_swaps_email_and_writes_audit_entry(self):
+        from allauth.account.models import EmailAddress
+        from core.models import AuditLog
+        key = self._request_and_get_key("confirmed@example.com")
+        # Logout to verify confirm is public.
+        self.client.logout()
+        res = self.client.post(f"/api/auth/email/confirm/{key}/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(res.data["email"], "confirmed@example.com")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "confirmed@example.com")
+        # Old EmailAddress rows are gone — only the new primary remains.
+        rows = EmailAddress.objects.filter(user=self.user)
+        self.assertEqual(rows.count(), 1)
+        self.assertTrue(rows.first().primary)
+        self.assertTrue(rows.first().verified)
+        # Audit entry written.
+        entry = AuditLog.objects.get(model_name="User", object_id=str(self.user.pk))
+        self.assertEqual(entry.action, "update")
+        self.assertEqual(
+            entry.metadata["changed_fields"]["email"],
+            {"from": "alice@example.com", "to": "confirmed@example.com"},
+        )
+
+    def test_confirm_invalid_key_returns_400(self):
+        res = self.client.post("/api/auth/email/confirm/not-a-real-key/")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_confirm_email_taken_between_request_and_confirm_returns_409(self):
+        key = self._request_and_get_key("racy@example.com")
+        # Another user grabs the email after the request was made.
+        User.objects.create_user(username="racer", email="racy@example.com", password="x")
+        res = self.client.post(f"/api/auth/email/confirm/{key}/")
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "alice@example.com")  # Unchanged.
+
+    def test_login_with_new_email_works_after_confirm(self):
+        key = self._request_and_get_key("postchange@example.com")
+        self.client.post(f"/api/auth/email/confirm/{key}/")
+        self.client.logout()
+        res = self.client.post("/api/auth/login/", {
+            "email": "postchange@example.com",
+            "password": "testpass123",
+        })
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_login_with_old_email_fails_after_confirm(self):
+        key = self._request_and_get_key("postchange@example.com")
+        self.client.post(f"/api/auth/email/confirm/{key}/")
+        self.client.logout()
+        res = self.client.post("/api/auth/login/", {
+            "email": "alice@example.com",
+            "password": "testpass123",
+        })
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)

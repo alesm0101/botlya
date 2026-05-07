@@ -1,9 +1,23 @@
 from urllib.parse import urljoin
 
+from allauth.account.adapter import DefaultAccountAdapter
 from allauth.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from django.conf import settings
 from django.shortcuts import redirect
+
+
+class BotlyaAccountAdapter(DefaultAccountAdapter):
+    """Custom account adapter.
+
+    - Routes email confirmation links to the SPA (`/confirm-email/<key>`)
+      instead of allauth's server-side HTML view. The same template + URL
+      shape is reused when public signup verification ships later — see
+      docs/ARCHITECTURE.md "Email verification".
+    """
+
+    def get_email_confirmation_url(self, request, emailconfirmation):
+        return urljoin(settings.FRONTEND_URL, f"/confirm-email/{emailconfirmation.key}")
 
 
 class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):

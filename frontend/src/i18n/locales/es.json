@@ -996,7 +996,41 @@
     "themeHint": "Elegí claro, oscuro o seguir el sistema.",
     "themeSystem": "Sistema",
     "themeLight": "Claro",
-    "themeDark": "Oscuro"
+    "themeDark": "Oscuro",
+    "emailChange": {
+      "editAction": "Editar email",
+      "modalTitle": "Cambiar email de inicio de sesión",
+      "urlWarningTitle": "Enviaremos un link de confirmación al nuevo email.",
+      "urlWarning": "Tu email de inicio de sesión no cambia hasta que hagas clic en el link de ese mail. Asegurate de poder recibir mensajes en la nueva dirección.",
+      "currentPassword": "Contraseña actual",
+      "currentPasswordPlaceholder": "Tu contraseña actual",
+      "newEmail": "Nuevo email",
+      "newEmailPlaceholder": "tu@ejemplo.com",
+      "submit": "Enviar confirmación",
+      "submitting": "Enviando…",
+      "successToast": "Confirmación enviada — revisá tu casilla en {{email}}.",
+      "pendingTitle": "Cambio de email pendiente",
+      "pendingBody": "Confirmá en {{email}} para terminar el cambio. El link expira en 3 días.",
+      "resendAction": "Reenviar",
+      "resending": "Reenviando…",
+      "resentToast": "Confirmación reenviada.",
+      "cancelAction": "Cancelar",
+      "cancelledToast": "Cambio pendiente cancelado."
+    }
+  },
+  "confirmEmail": {
+    "loading": "Confirmando tu email…",
+    "successTitle": "Email actualizado",
+    "successBody": "Tu email de inicio de sesión ahora es {{email}}.",
+    "errorExpiredTitle": "Link expirado",
+    "errorExpiredBody": "Este link de confirmación expiró. Pedí uno nuevo desde tu perfil.",
+    "errorInvalidTitle": "Link inválido",
+    "errorInvalidBody": "No encontramos esta confirmación. Puede que el link ya haya sido usado.",
+    "errorTakenTitle": "Email ya en uso",
+    "errorTakenBody": "Otra persona ya usa este email. Pedí uno diferente desde tu perfil.",
+    "goDashboard": "Ir al panel",
+    "goLogin": "Ir al login",
+    "goProfile": "Ir al perfil"
   },
   "locale": {
     "all": "Todos los idiomas",

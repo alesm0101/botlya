@@ -208,6 +208,10 @@ urlpatterns = [
     path("auth/forgot-password/", auth_views.forgot_password_view, name="auth-forgot-password"),
     path("auth/reset-password/", auth_views.reset_password_view, name="auth-reset-password"),
     path("auth/change-password/", auth_views.change_password_view, name="auth-change-password"),
+    path("auth/me/email/", auth_views.request_email_change_view, name="auth-request-email-change"),
+    path("auth/me/email/pending/", auth_views.pending_email_view, name="auth-pending-email"),
+    path("auth/me/email/resend/", auth_views.resend_email_confirmation_view, name="auth-resend-email-confirmation"),
+    path("auth/email/confirm/<str:key>/", auth_views.confirm_email_view, name="auth-confirm-email"),
     # Schema & Docs
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),

@@ -392,6 +392,48 @@ class AuditLogRelatedToTests(AuditLogTestBase):
         self.assertEqual(len(results), 0)
 
 
+class AuditLogUserSerializationTests(AuditLogTestBase):
+    """The audit API exposes the actor as {id, username, email}, reading the
+    user's CURRENT values (not a snapshot). UUIDs are returned as strings."""
+
+    def setUp(self):
+        super().setUp()
+        page = Page.objects.create(workspace=self.workspace, status="active")
+        log_action(user=self.admin, action="create", instance=page)
+        self.login(self.admin)
+
+    def _read_actor(self):
+        res = self.client.get("/api/audit-log/")
+        results = res.data.get("results", res.data)
+        return results[0]["user"]
+
+    def test_actor_payload_shape(self):
+        actor = self._read_actor()
+        self.assertIn("id", actor)
+        self.assertIn("username", actor)
+        self.assertIn("email", actor)
+
+    def test_actor_id_is_uuid_string(self):
+        actor = self._read_actor()
+        self.assertEqual(actor["id"], str(self.admin.pk))
+
+    def test_actor_email_reflects_current_value_not_snapshot(self):
+        # Mutate email AFTER the audit row was written; the API must reflect
+        # the live value, not a snapshot from action time.
+        self.admin.email = "renamed-admin@example.com"
+        self.admin.save(update_fields=["email"])
+        actor = self._read_actor()
+        self.assertEqual(actor["email"], "renamed-admin@example.com")
+
+    def test_actor_username_falls_back_to_none_when_empty(self):
+        self.admin.username = ""
+        self.admin.save(update_fields=["username"])
+        actor = self._read_actor()
+        self.assertIsNone(actor["username"])
+        # Email is still present so the SPA can fall back to it.
+        self.assertTrue(actor["email"])
+
+
 class AuditLogPostPurgeTests(AuditLogTestBase):
     def test_object_repr_survives_hard_delete(self):
         page = Page.objects.create(workspace=self.workspace, status="active")

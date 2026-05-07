@@ -1,0 +1,13 @@
+{% load account %}{% user_display user as user_display %}{% load i18n %}{% autoescape off %}{% blocktrans with site_name="Botlya" %}Hello,
+
+You're receiving this email because someone (hopefully you) requested to set this address as the login email for your {{ site_name }} account.
+
+To confirm, click the link below:
+
+{{ activate_url }}
+
+The link expires in 3 days. If you didn't request this change, you can safely ignore this email — your account is unaffected until the link is clicked.
+
+Thanks,
+{{ site_name }}
+{% endblocktrans %}{% endautoescape %}

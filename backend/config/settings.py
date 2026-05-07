@@ -185,11 +185,17 @@ ACCOUNT_EMAIL_VERIFICATION = "none"
 # between username and email values.
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
+# Persist EmailConfirmation rows so we can track sent_at for the pending
+# email banner and look the row up in tests. Default (HMAC) generates keys
+# without a DB row, which is fine for one-shot signup flows but makes the
+# email-change UX harder to introspect.
+ACCOUNT_EMAIL_CONFIRMATION_HMAC = False
 SOCIALACCOUNT_AUTO_SIGNUP = False
 SOCIALACCOUNT_LOGIN_ON_GET = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
 SOCIALACCOUNT_STORE_TOKENS = False
+ACCOUNT_ADAPTER = "accounts.adapter.BotlyaAccountAdapter"
 SOCIALACCOUNT_ADAPTER = "accounts.adapter.BotlyaSocialAccountAdapter"
 SOCIALACCOUNT_PROVIDERS = {
     "google": {
@@ -236,6 +242,7 @@ LOGOUT_REDIRECT_URL = f"/{DJANGO_ADMIN_URL}accounts/user/"
 # Email (console backend for dev — emails print to Django logs)
 
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@botlya.local")
 
 # CSRF
 
