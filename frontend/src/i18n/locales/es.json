@@ -1002,6 +1002,7 @@
       "modalTitle": "Cambiar email de inicio de sesión",
       "urlWarningTitle": "Enviaremos un link de confirmación al nuevo email.",
       "urlWarning": "Tu email de inicio de sesión no cambia hasta que hagas clic en el link de ese mail. Asegurate de poder recibir mensajes en la nueva dirección.",
+      "currentEmail": "Email actual",
       "currentPassword": "Contraseña actual",
       "currentPasswordPlaceholder": "Tu contraseña actual",
       "newEmail": "Nuevo email",

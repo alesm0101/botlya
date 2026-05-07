@@ -996,6 +996,7 @@
       "modalTitle": "Change login email",
       "urlWarningTitle": "We'll send a confirmation link to the new address.",
       "urlWarning": "Your login email won't change until you click the link in that email. Make sure you can receive mail at the new address.",
+      "currentEmail": "Current email",
       "currentPassword": "Current password",
       "currentPasswordPlaceholder": "Your current password",
       "newEmail": "New email",

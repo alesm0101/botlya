@@ -14,6 +14,7 @@ import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { requestEmailChange } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth'
@@ -91,6 +92,19 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="change-email-current">
+                {t('profile.emailChange.currentEmail', { defaultValue: 'Current email' })}
+              </Label>
+              <Input
+                id="change-email-current"
+                type="email"
+                value={user.email}
+                readOnly
+                disabled
+                aria-readonly="true"
+              />
+            </div>
             <FormField
               control={form.control}
               name="current_password"
