@@ -119,3 +119,52 @@ export async function changePassword(payload: ChangePasswordPayload): Promise<De
     body: JSON.stringify(payload),
   })
 }
+
+// ----- Email change (verification flow) -----
+
+export interface RequestEmailChangePayload {
+  current_password: string
+  new_email: string
+}
+
+export interface RequestEmailChangeResponse {
+  detail: string
+  pending_email: string
+}
+
+export interface PendingEmailResponse {
+  pending_email: string | null
+  sent_at: string | null
+}
+
+export interface ConfirmEmailResponse {
+  detail: string
+  email: string
+}
+
+export async function requestEmailChange(
+  payload: RequestEmailChangePayload,
+): Promise<RequestEmailChangeResponse> {
+  return apiFetch<RequestEmailChangeResponse>('/auth/me/email/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function fetchPendingEmail(): Promise<PendingEmailResponse> {
+  return apiFetch<PendingEmailResponse>('/auth/me/email/pending/')
+}
+
+export async function cancelPendingEmail(): Promise<void> {
+  await apiFetch<void>('/auth/me/email/pending/', { method: 'DELETE' })
+}
+
+export async function resendEmailConfirmation(): Promise<DetailResponse> {
+  return apiFetch<DetailResponse>('/auth/me/email/resend/', { method: 'POST' })
+}
+
+export async function confirmEmailChange(key: string): Promise<ConfirmEmailResponse> {
+  return apiFetch<ConfirmEmailResponse>(`/auth/email/confirm/${encodeURIComponent(key)}/`, {
+    method: 'POST',
+  })
+}

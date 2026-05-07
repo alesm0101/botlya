@@ -990,7 +990,42 @@
     "themeHint": "Choose light, dark, or follow system.",
     "themeSystem": "System",
     "themeLight": "Light",
-    "themeDark": "Dark"
+    "themeDark": "Dark",
+    "emailChange": {
+      "editAction": "Edit email",
+      "modalTitle": "Change login email",
+      "urlWarningTitle": "We'll send a confirmation link to the new address.",
+      "urlWarning": "Your login email won't change until you click the link in that email. Make sure you can receive mail at the new address.",
+      "currentEmail": "Current email",
+      "currentPassword": "Current password",
+      "currentPasswordPlaceholder": "Your current password",
+      "newEmail": "New email",
+      "newEmailPlaceholder": "you@example.com",
+      "submit": "Send confirmation",
+      "submitting": "Sending…",
+      "successToast": "Confirmation sent — check your inbox at {{email}}.",
+      "pendingTitle": "Pending email change",
+      "pendingBody": "Confirm at {{email}} to finish the change. The link expires in 3 days.",
+      "resendAction": "Resend",
+      "resending": "Resending…",
+      "resentToast": "Confirmation re-sent.",
+      "cancelAction": "Cancel",
+      "cancelledToast": "Pending change cancelled."
+    }
+  },
+  "confirmEmail": {
+    "loading": "Confirming your email…",
+    "successTitle": "Email updated",
+    "successBody": "Your login email is now {{email}}.",
+    "errorExpiredTitle": "Link expired",
+    "errorExpiredBody": "This confirmation link has expired. Request a new one from your profile.",
+    "errorInvalidTitle": "Invalid link",
+    "errorInvalidBody": "We couldn't find this confirmation. The link may already have been used.",
+    "errorTakenTitle": "Email already in use",
+    "errorTakenBody": "Someone else now uses this email. Request a different one from your profile.",
+    "goDashboard": "Go to dashboard",
+    "goLogin": "Go to login",
+    "goProfile": "Go to profile"
   },
   "locale": {
     "all": "All languages",

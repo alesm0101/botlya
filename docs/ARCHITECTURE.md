@@ -138,7 +138,18 @@ Tenant (client/org)
 - **A client owns multiple businesses under one billing relationship** (e.g. one owner, three restaurants): one tenant for the client, one workspace per restaurant. The user as the agency / consultant gets a `WorkspaceMembership` (admin) in each workspace.
 - **A user needs access to two unrelated tenants with separate billing** (e.g. agency working for two different clients): not supported at the model layer. The user creates a separate account per tenant. To keep one inbox, use email aliases — `alex+tenant1@example.com`, `alex+tenant2@example.com` deliver to the same `alex@example.com` mailbox but produce distinct `User` rows. The `unique=True` on `User.email` (case-insensitive via `User.save()` lowercasing) enforces one user per email; the `+alias` is the supported workaround.
 
-Email is the unique identifier. `User.username` is left as Django's default field but is **not used for authentication** — `api/views_auth.py:login_view` reads the SPA's email field and calls `authenticate(username=email_value, ...)`, which allauth's `AuthenticationBackend` resolves via `ACCOUNT_LOGIN_METHODS = {"email"}`. Two users named "Jorge" can coexist with different emails; the username field is only a display handle.
+Email is the unique identifier. `User.username` is left as Django's default field but is **not used for authentication** — `api/views_auth.py:login_view` reads the SPA's email field and calls `authenticate(email=email_value, ...)`, which allauth's `AuthenticationBackend` resolves via `ACCOUNT_LOGIN_METHODS = {"email"}`. Two users named "Jorge" can coexist with different emails; the username field is only a display handle.
+
+### Email verification
+
+Self-service email change ships as a two-step verification flow built on top of allauth's `EmailAddress` + `EmailConfirmation` models. The same machinery is reused if/when public signup verification is enabled:
+
+- `POST /api/auth/me/email/` creates a pending (unverified) `EmailAddress` and sends a confirmation email via the template at `backend/templates/account/email/email_confirmation_*.txt`.
+- The mail link points to `<FRONTEND_URL>/confirm-email/<key>/` (overridden via `BotlyaAccountAdapter.get_email_confirmation_url` in `accounts/adapter.py`).
+- `POST /api/auth/email/confirm/<key>/` is public, swaps `EmailAddress.primary`, updates `User.email`, deletes the old `EmailAddress` (no multi-email exposed today), and writes an `AuditLog` entry.
+- `ACCOUNT_EMAIL_CONFIRMATION_HMAC = False` so each confirmation creates a DB row, allowing the SPA's pending banner to surface `sent_at`.
+
+**To enable verification on signup later**: set `ACCOUNT_EMAIL_VERIFICATION = "mandatory"` in `config/settings.py`. The mail template, confirmation endpoint, and `/confirm-email/:key` SPA page are already in place — only an SPA signup form needs to be added.
 
 If demand for cross-tenant agency users emerges in the future, the migration path is: replace `User.tenant` with a `TenantMembership` table (mirrors the existing `WorkspaceMembership` pattern), update `TenantMiddleware` to resolve `request.tenant` from `user.active_workspace.tenant` instead of `user.tenant`, and refactor `IsTenantOwner` / `is_tenant_owner` to be per-tenant rather than a global boolean.
 

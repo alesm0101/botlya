@@ -1,11 +1,17 @@
 import logging
+from urllib.parse import urljoin
 
+from allauth.account.models import EmailAddress, EmailConfirmation, EmailConfirmationHMAC
 from axes.handlers.proxy import AxesProxyHandler
+from core.models import AuditLog
+from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
+from django.core.validators import EmailValidator
+from django.db import transaction
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.utils.encoding import force_bytes, force_str
@@ -15,7 +21,7 @@ from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from accounts.models import User
 
@@ -464,3 +470,264 @@ def reset_password_view(request):
     user.set_password(new_password)
     user.save()
     return Response({"detail": "Password has been reset successfully."})
+
+
+# -------------------- Email change (verification flow) --------------------
+#
+# Two-step: request -> mail with link -> click on the SPA -> swap.
+# Built on top of allauth's EmailAddress + EmailConfirmation so the same
+# building blocks (mail template, confirm endpoint, SPA confirmation page)
+# are reused when public signup verification ships later. See
+# docs/ARCHITECTURE.md "Email verification" for the one-toggle path.
+
+EMAIL_VALIDATOR = EmailValidator()
+
+
+def _audit_email_change(user, old_email, new_email):
+    AuditLog.objects.create(
+        user=user, workspace=None,
+        action="update", model_name="User",
+        object_id=str(user.pk),
+        object_repr=new_email,
+        metadata={"changed_fields": {"email": {"from": old_email, "to": new_email}}},
+    )
+
+
+def _pending_email_address(user):
+    """Return the user's current pending (unverified, non-primary) EmailAddress, or None."""
+    return EmailAddress.objects.filter(user=user, primary=False, verified=False).first()
+
+
+def _log_confirmation_url_for_dev(addr):
+    """Print the confirmation URL on its own line so devs can copy it from
+    Django logs without dealing with the quoted-printable line wrapping
+    of the console email backend (which inserts `=\\n` soft breaks at
+    column 76, splitting the URL across lines in the raw MIME output).
+    Surrounding markers make the line easy to spot/grep.
+    """
+    last = (
+        EmailConfirmation.objects
+        .filter(email_address=addr)
+        .order_by("-sent")
+        .first()
+    )
+    if last is None:
+        return
+    url = urljoin(settings.FRONTEND_URL, f"/confirm-email/{last.key}")
+    logger.info(
+        "\n>>> EMAIL CONFIRMATION URL <<<\n%s\n>>> END URL <<<", url,
+    )
+
+
+class ResendEmailConfirmationThrottle(UserRateThrottle):
+    """3 resends per 5 minutes per user — mirrors ForgotPasswordThrottle."""
+    rate = "3/min"
+
+    def parse_rate(self, rate):
+        num_requests, _ = super().parse_rate(rate)
+        return (num_requests, 300)
+
+    def get_cache_key(self, request, view):
+        if not request.user.is_authenticated:
+            return None
+        return f"resend_email_confirmation_{request.user.pk}"
+
+
+@extend_schema(
+    tags=["Auth"],
+    request=inline_serializer("RequestEmailChangeRequest", fields={
+        "current_password": serializers.CharField(),
+        "new_email": serializers.EmailField(),
+    }),
+    responses={
+        202: inline_serializer("RequestEmailChangeResponse", fields={
+            "detail": serializers.CharField(),
+            "pending_email": serializers.EmailField(),
+        }),
+        400: OpenApiResponse(description="Validation error"),
+        403: OpenApiResponse(description="Not authenticated"),
+    },
+)
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def request_email_change_view(request):
+    user = request.user
+    current = request.data.get("current_password", "")
+    new_email = (request.data.get("new_email", "") or "").strip().lower()
+
+    errors = {}
+    if user.has_usable_password() and not current:
+        errors["current_password"] = "This field is required."
+    if not new_email:
+        errors["new_email"] = "This field is required."
+    if errors:
+        return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
+    if user.has_usable_password() and not user.check_password(current):
+        return Response(
+            {"current_password": "Current password is incorrect."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        EMAIL_VALIDATOR(new_email)
+    except DjangoValidationError:
+        return Response(
+            {"new_email": "Enter a valid email address."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if new_email == user.email:
+        return Response(
+            {"new_email": "New email must differ from the current one."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # Uniqueness: check both User.email (primary identifier) and verified
+    # EmailAddress rows of other users.
+    if User.objects.exclude(pk=user.pk).filter(email=new_email).exists():
+        return Response(
+            {"new_email": "This email is already in use."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if EmailAddress.objects.exclude(user=user).filter(email=new_email, verified=True).exists():
+        return Response(
+            {"new_email": "This email is already in use."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    with transaction.atomic():
+        # A new request supersedes any prior pending row for this user.
+        EmailAddress.objects.filter(user=user, primary=False, verified=False).delete()
+        addr = EmailAddress.objects.create(
+            user=user, email=new_email, primary=False, verified=False,
+        )
+        addr.send_confirmation(request, signup=False)
+
+    _log_confirmation_url_for_dev(addr)
+    return Response(
+        {"detail": "Confirmation sent.", "pending_email": new_email},
+        status=status.HTTP_202_ACCEPTED,
+    )
+
+
+@extend_schema(
+    tags=["Auth"],
+    responses={200: inline_serializer("PendingEmailResponse", fields={
+        "pending_email": serializers.EmailField(allow_null=True),
+        "sent_at": serializers.DateTimeField(allow_null=True),
+    })},
+)
+@api_view(["GET", "DELETE"])
+@permission_classes([IsAuthenticated])
+def pending_email_view(request):
+    pending = _pending_email_address(request.user)
+    if request.method == "DELETE":
+        if pending:
+            EmailConfirmation.objects.filter(email_address=pending).delete()
+            pending.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    if pending is None:
+        return Response({"pending_email": None, "sent_at": None})
+    last = (
+        EmailConfirmation.objects.filter(email_address=pending)
+        .order_by("-sent")
+        .first()
+    )
+    return Response({
+        "pending_email": pending.email,
+        "sent_at": last.sent if last else None,
+    })
+
+
+@extend_schema(
+    tags=["Auth"],
+    request=None,
+    responses={
+        200: inline_serializer("ResendEmailConfirmationResponse", fields={
+            "detail": serializers.CharField(),
+        }),
+        404: OpenApiResponse(description="No pending email change"),
+        429: OpenApiResponse(description="Too many resend requests"),
+    },
+)
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([ResendEmailConfirmationThrottle])
+def resend_email_confirmation_view(request):
+    pending = _pending_email_address(request.user)
+    if pending is None:
+        return Response(
+            {"detail": "No pending email change."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+    pending.send_confirmation(request, signup=False)
+    _log_confirmation_url_for_dev(pending)
+    return Response({"detail": "Confirmation re-sent."})
+
+
+@extend_schema(
+    tags=["Auth"],
+    request=None,
+    responses={
+        200: inline_serializer("ConfirmEmailResponse", fields={
+            "detail": serializers.CharField(),
+            "email": serializers.EmailField(),
+        }),
+        400: OpenApiResponse(description="Invalid or expired key"),
+        409: OpenApiResponse(description="Email already in use by another user"),
+    },
+)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def confirm_email_view(request, key):
+    # Strip quoted-printable soft-break artifacts (`=` mid-key) that may
+    # leak in when the user copies the URL from a raw mail body. Allauth
+    # keys are lowercase letters + digits (HMAC=False) or url-safe base64
+    # without padding (HMAC=True) — neither uses `=`, so stripping is safe.
+    key = key.replace("=", "")
+    confirmation = EmailConfirmationHMAC.from_key(key)
+    if confirmation is None:
+        confirmation = EmailConfirmation.objects.filter(key=key).first()
+    if confirmation is None:
+        return Response(
+            {"detail": "Invalid confirmation link.", "code": "invalid"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if confirmation.key_expired():
+        return Response(
+            {"detail": "This confirmation link has expired.", "code": "expired"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    new_addr = confirmation.email_address
+    user = new_addr.user
+    new_email = new_addr.email
+
+    # Race condition guard: another user could have grabbed this email between
+    # the request and the confirm.
+    if User.objects.exclude(pk=user.pk).filter(email=new_email).exists():
+        return Response(
+            {"detail": "This email is already in use."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    if EmailAddress.objects.exclude(user=user).filter(email=new_email, verified=True).exists():
+        return Response(
+            {"detail": "This email is already in use."},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    with transaction.atomic():
+        old_email = user.email
+        # Drop every prior EmailAddress for this user (we don't expose
+        # multi-email; clean state).
+        EmailAddress.objects.filter(user=user).exclude(pk=new_addr.pk).delete()
+        new_addr.verified = True
+        new_addr.primary = True
+        new_addr.save(update_fields=["verified", "primary"])
+        user.email = new_email
+        user.save(update_fields=["email"])
+        _audit_email_change(user, old_email, new_email)
+
+    return Response({"detail": "Email updated.", "email": new_email})

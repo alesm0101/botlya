@@ -5,6 +5,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout'
 import { LoginPage } from '@/pages/LoginPage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
+import { ConfirmEmailPage } from '@/pages/auth/ConfirmEmailPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { ServicesListPage } from '@/pages/services/ServicesListPage'
@@ -30,6 +31,10 @@ export function AppRouter() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
         </Route>
+        {/* Email confirmation landing — public so the link in the
+            verification email works for both logged-in and logged-out users. */}
+        <Route path="/confirm-email/:key" element={<ConfirmEmailPage />} />
+
         <Route element={<AuthGuard />}>
           <Route element={<DashboardLayout />}>
             <Route path="/" element={<DashboardPage />} />
