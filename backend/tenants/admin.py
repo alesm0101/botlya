@@ -25,7 +25,7 @@ class SubscriptionInline(admin.StackedInline):
 
 @admin.register(Tenant)
 class TenantAdmin(admin.ModelAdmin):
-    list_display = ("public_id", "name", "slug", "active", "created_at")
+    list_display = ("name", "public_id", "slug", "active", "created_at")
     list_filter = ("active",)
     search_fields = ("public_id", "name", "slug")
     readonly_fields = ("public_id",)

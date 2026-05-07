@@ -17,7 +17,7 @@ class WorkspaceMembershipInline(admin.TabularInline):
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     list_display = (
-        "public_id", "email", "username", "tenant", "active_workspace", "is_tenant_owner", "branch", "is_active",
+        "email", "public_id", "username", "tenant", "active_workspace", "is_tenant_owner", "branch", "is_active",
     )
     list_filter = ("is_tenant_owner", "tenant", "active_workspace", "is_active", "is_staff")
     search_fields = ("public_id", "username", "email", "first_name", "last_name")
