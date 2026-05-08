@@ -57,6 +57,17 @@ const ALL_LOCALES = [
   { code: 'it', label: 'Italiano' },
 ]
 
+function formatRelativeShort(iso: string, t: ReturnType<typeof useTranslation>['t']): string {
+  const ms = Date.now() - new Date(iso).getTime()
+  const min = Math.floor(ms / 60000)
+  if (min < 1) return t('audit.justNow', { defaultValue: 'just now' })
+  if (min < 60) return t('audit.minutesAgo', { count: min, defaultValue: '{{count}}m ago' })
+  const hours = Math.floor(min / 60)
+  if (hours < 24) return t('audit.hoursAgo', { count: hours, defaultValue: '{{count}}h ago' })
+  const days = Math.floor(hours / 24)
+  return t('audit.daysAgo', { count: days, defaultValue: '{{count}}d ago' })
+}
+
 export function ProfilePage() {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
@@ -156,6 +167,23 @@ export function ProfilePage() {
                   {user.public_id}
                   <Copy className="h-3 w-3 opacity-60" />
                 </button>
+              )}
+              {user && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t('profile.memberSince', {
+                    date: new Intl.DateTimeFormat(i18n.language, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(user.date_joined)),
+                    defaultValue: 'Member since {{date}}',
+                  })}
+                  {user.last_login && (
+                    <>
+                      {' · '}
+                      {t('profile.lastLogin', {
+                        when: formatRelativeShort(user.last_login, t),
+                        defaultValue: 'Last login {{when}}',
+                      })}
+                    </>
+                  )}
+                </p>
               )}
             </div>
             <Button variant="outline" onClick={() => editNameModal.openModal()}>

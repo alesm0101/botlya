@@ -14,6 +14,10 @@ export interface AuthUser {
   email: string
   first_name: string
   last_name: string
+  /** ISO timestamp; never null (set at create time by Django). */
+  date_joined: string
+  /** ISO timestamp of the most recent successful login; null for accounts that never logged in. */
+  last_login: string | null
   /** Role for the *currently active* workspace (per WorkspaceMembership). null when the user has no membership in the active workspace. */
   role: WorkspaceRole | null
   /** Cross-workspace authority within the tenant: create/delete workspaces, billing, invite users. */

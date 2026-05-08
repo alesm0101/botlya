@@ -962,6 +962,8 @@
     "userIdHint": "Stable identifier for your user account. Share with support to identify you specifically (separate from the tenant-level customer number).",
     "userIdCopy": "Copy user ID",
     "userIdCopied": "User ID copied",
+    "memberSince": "Member since {{date}}",
+    "lastLogin": "Last login {{when}}",
     "accountInfo": "Account info",
     "accountInfoHint": "Edit your first and last name.",
     "accountSaved": "Profile saved",

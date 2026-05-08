@@ -87,6 +87,17 @@ class AuthAPITest(TestCase):
         self.assertIn("public_id", response.data)
         self.assertEqual(response.data["public_id"], self.user.public_id)
 
+    def test_me_payload_includes_date_joined_and_last_login(self):
+        # date_joined comes from AbstractUser, set at create time.
+        # last_login becomes non-null after the first successful login.
+        self._login_via_api()
+        res = self.client.get("/api/auth/me/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn("date_joined", res.data)
+        self.assertIsNotNone(res.data["date_joined"])
+        self.assertIn("last_login", res.data)
+        self.assertIsNotNone(res.data["last_login"])  # we just logged in
+
     def test_me_unauthenticated(self):
         response = self.client.get("/api/auth/me/")
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
