@@ -79,13 +79,23 @@ def revoke_session_view(request, session_id):
     current session — use logout instead. Deletes both the UserSession
     row and the matching django_session row, so the other device gets
     401 on its next request."""
+    current_key = request.session.session_key
+    if not current_key:
+        # Authenticated requests should always have a session_key; bail
+        # defensively so a malformed state can't accidentally let the user
+        # revoke their own row (the row.session_key == None comparison
+        # would be False against a real session_key, allowing the delete).
+        return Response(
+            {"detail": "Current session is not initialized."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     row = UserSession.objects.filter(pk=session_id, user=request.user).first()
     if row is None:
         return Response(
             {"detail": "Session not found."},
             status=status.HTTP_404_NOT_FOUND,
         )
-    if row.session_key == request.session.session_key:
+    if row.session_key == current_key:
         return Response(
             {"detail": "Use logout to end the current session."},
             status=status.HTTP_400_BAD_REQUEST,
@@ -110,6 +120,13 @@ def revoke_session_view(request, session_id):
 def revoke_other_sessions_view(request):
     """Revoke every active session for the user EXCEPT the current one."""
     current_key = request.session.session_key
+    if not current_key:
+        # Without a current key, .exclude(session_key=None) would not
+        # exclude anything → we'd nuke our own session too. Bail.
+        return Response(
+            {"detail": "Current session is not initialized."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     qs = UserSession.objects.filter(user=request.user).exclude(session_key=current_key)
     keys = list(qs.values_list("session_key", flat=True))
     with transaction.atomic():

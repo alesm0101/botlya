@@ -254,8 +254,12 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@botlya.local")
 # window, in-process. See user_sessions/middleware.py.
 USER_SESSION_ACTIVITY_THROTTLE_SECONDS = env.int("USER_SESSION_ACTIVITY_THROTTLE_SECONDS", default=60)
 # Whether to trust X-Forwarded-For when resolving the client IP for new
-# UserSession rows. Set False if the app isn't behind a trusted proxy.
-TRUST_X_FORWARDED_FOR = env.bool("TRUST_X_FORWARDED_FOR", default=True)
+# UserSession rows. **Defaults to False** because clients can spoof the
+# header when nothing strips it. Flip this to True ONLY when the app sits
+# directly behind a proxy that overwrites/sets X-Forwarded-For (nginx,
+# Cloudflare, AWS ALB, etc.). When False we fall back to REMOTE_ADDR,
+# which is the immediate-peer IP — accurate when there's no proxy chain.
+TRUST_X_FORWARDED_FOR = env.bool("TRUST_X_FORWARDED_FOR", default=False)
 
 # CSRF
 
