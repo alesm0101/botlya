@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import i18n from '@/i18n'
 import * as authApi from '@/lib/auth'
-import type { AuthUser } from '@/lib/auth'
+import type { AuthUser, LoginResult } from '@/lib/auth'
 import { applyTheme } from '@/lib/theme'
 import { useWorkspaceStore } from './workspace'
 
@@ -10,7 +10,8 @@ interface AuthState {
   loading: boolean
   initializing: boolean
   error: string | null
-  login: (email: string, password: string, remember?: boolean) => Promise<void>
+  login: (email: string, password: string, remember?: boolean) => Promise<LoginResult>
+  finalizeLogin: (user: AuthUser) => Promise<void>
   logout: () => Promise<void>
   fetchUser: () => Promise<void>
   setUser: (user: AuthUser) => void
@@ -45,16 +46,34 @@ export const useAuthStore = create<AuthState>((set) => ({
   login: async (email, password, remember = false) => {
     set({ error: null, loading: true })
     try {
-      const user = await authApi.login({ email, password, remember })
-      set({ user, loading: false })
-      applyUserLocale(user)
-      applyUserTheme(user)
-      await bootstrapWorkspaces(user)
+      const result = await authApi.login({ email, password, remember })
+      // 2FA branches return a partial response — the caller decides what to
+      // do (OTP step or forced setup). Only set the user when login is
+      // actually complete (full AuthUser shape with `id` field).
+      if (authApi.isOtpChallenge(result) || authApi.isForcedSetup(result)) {
+        set({ loading: false })
+        return result
+      }
+      set({ user: result, loading: false })
+      applyUserLocale(result)
+      applyUserTheme(result)
+      await bootstrapWorkspaces(result)
+      return result
     } catch (err: unknown) {
       const error = err as { detail?: string }
       set({ error: error.detail || 'Login failed', loading: false })
       throw err
     }
+  },
+
+  finalizeLogin: async (user) => {
+    // Used by the OTP step and the forced-setup-then-login flow to seal
+    // the login once the second factor (or setup) is done. Mirrors what
+    // login() does on the success branch.
+    set({ user, loading: false })
+    applyUserLocale(user)
+    applyUserTheme(user)
+    await bootstrapWorkspaces(user)
   },
 
   logout: async () => {

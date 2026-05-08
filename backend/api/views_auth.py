@@ -104,6 +104,7 @@ def _user_payload(user, request=None):
         "tenant_name": tenant.name if tenant else None,
         "tenant_slug": tenant.slug if tenant else None,
         "tenant_public_id": tenant.public_id if tenant else None,
+        "tenant_require_2fa": bool(tenant.require_2fa) if tenant else False,
         "active_workspace_id": workspace.id if workspace else None,
         "active_workspace_name": workspace.name if workspace else None,
         "active_workspace_slug": workspace.slug if workspace else None,
@@ -137,6 +138,7 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "id": serializers.UUIDField(),
             "public_id": serializers.CharField(),
             "tenant_public_id": serializers.CharField(allow_null=True),
+            "tenant_require_2fa": serializers.BooleanField(),
             "username": serializers.CharField(),
             "date_joined": serializers.DateTimeField(),
             "last_login": serializers.DateTimeField(allow_null=True),
@@ -193,6 +195,28 @@ def login_view(request):
             status=status.HTTP_401_UNAUTHORIZED,
         )
 
+    # 2FA gate. Three branches:
+    #   1. User has 2FA → don't create the session yet; ask for OTP.
+    #   2. User has no 2FA but their tenant requires it → forced setup.
+    #   3. Otherwise → normal login.
+    from . import views_2fa
+    if views_2fa._user_has_confirmed_2fa(user):
+        return Response(
+            {
+                "requires_otp": True,
+                "otp_token": views_2fa.generate_otp_token(user),
+            },
+            status=status.HTTP_202_ACCEPTED,
+        )
+    if views_2fa._user_must_setup_2fa(user):
+        return Response(
+            {
+                "requires_2fa_setup": True,
+                "setup_token": views_2fa.generate_setup_token(user),
+            },
+            status=status.HTTP_202_ACCEPTED,
+        )
+
     login(request, user)
     remember = request.data.get("remember", False)
     if not remember:
@@ -227,6 +251,7 @@ def logout_view(request):
             "id": serializers.UUIDField(),
             "public_id": serializers.CharField(),
             "tenant_public_id": serializers.CharField(allow_null=True),
+            "tenant_require_2fa": serializers.BooleanField(),
             "username": serializers.CharField(),
             "date_joined": serializers.DateTimeField(),
             "last_login": serializers.DateTimeField(allow_null=True),

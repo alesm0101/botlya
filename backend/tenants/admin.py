@@ -25,8 +25,8 @@ class SubscriptionInline(admin.StackedInline):
 
 @admin.register(Tenant)
 class TenantAdmin(admin.ModelAdmin):
-    list_display = ("name", "public_id", "slug", "active", "created_at")
-    list_filter = ("active",)
+    list_display = ("name", "public_id", "slug", "active", "require_2fa", "created_at")
+    list_filter = ("active", "require_2fa")
     search_fields = ("public_id", "name", "slug")
     readonly_fields = ("public_id",)
     prepopulated_fields = {"slug": ("name",)}

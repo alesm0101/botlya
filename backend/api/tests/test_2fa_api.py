@@ -1,0 +1,474 @@
+import re
+
+from django_otp.oath import totp
+from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from django.test import TestCase, override_settings
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from accounts.models import User
+from api.views_2fa import generate_otp_token, generate_setup_token
+from tenants.models import Tenant
+
+
+def _current_totp(device: TOTPDevice) -> str:
+    """Compute the current valid 6-digit code for a device — the same way
+    django-otp does internally. Tests can't rely on a pre-baked code."""
+    return f"{totp(device.bin_key, step=device.step, t0=device.t0, digits=device.digits):06d}"
+
+
+class TwoFactorEnableTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="ada@example.com", password="testpass123",
+        )
+        self.client = APIClient()
+        self.client.force_login(self.user)
+
+    def test_setup_returns_otpauth_uri(self):
+        res = self.client.post("/api/auth/me/2fa/setup/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertTrue(res.data["otpauth_uri"].startswith("otpauth://totp/"))
+
+    def test_setup_creates_unconfirmed_device(self):
+        self.client.post("/api/auth/me/2fa/setup/")
+        device = TOTPDevice.objects.get(user=self.user)
+        self.assertFalse(device.confirmed)
+
+    def test_setup_blocked_when_already_enabled(self):
+        TOTPDevice.objects.create(user=self.user, name="default", confirmed=True)
+        res = self.client.post("/api/auth/me/2fa/setup/")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_confirm_with_wrong_code_returns_400(self):
+        self.client.post("/api/auth/me/2fa/setup/")
+        res = self.client.post("/api/auth/me/2fa/confirm/", {"code": "000000"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("code", res.data)
+
+    def test_confirm_with_right_code_returns_recovery_codes(self):
+        self.client.post("/api/auth/me/2fa/setup/")
+        device = TOTPDevice.objects.get(user=self.user, confirmed=False)
+        res = self.client.post(
+            "/api/auth/me/2fa/confirm/",
+            {"code": _current_totp(device)}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(len(res.data["recovery_codes"]), 10)
+        device.refresh_from_db()
+        self.assertTrue(device.confirmed)
+
+    def test_status_reflects_state(self):
+        res = self.client.get("/api/auth/me/2fa/status/")
+        self.assertFalse(res.data["enabled"])
+        # After enabling…
+        self.client.post("/api/auth/me/2fa/setup/")
+        device = TOTPDevice.objects.get(user=self.user, confirmed=False)
+        self.client.post(
+            "/api/auth/me/2fa/confirm/",
+            {"code": _current_totp(device)}, format="json",
+        )
+        res = self.client.get("/api/auth/me/2fa/status/")
+        self.assertTrue(res.data["enabled"])
+        self.assertEqual(res.data["recovery_codes_remaining"], 10)
+
+
+class TwoFactorLoginTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="ada@example.com", password="testpass123",
+        )
+        # Pre-confirm a TOTP device.
+        self.device = TOTPDevice.objects.create(
+            user=self.user, name="default", confirmed=True,
+        )
+        # Pre-confirm a recovery code.
+        self.recovery_device = StaticDevice.objects.create(
+            user=self.user, name="recovery", confirmed=True,
+        )
+        StaticToken.objects.create(device=self.recovery_device, token="ABCDEFGHJK")
+        self.client = APIClient()
+
+    def test_login_with_password_returns_otp_challenge(self):
+        res = self.client.post("/api/auth/login/", {
+            "email": "ada@example.com", "password": "testpass123",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+        self.assertTrue(res.data["requires_otp"])
+        self.assertTrue(res.data["otp_token"])
+        # The user is NOT logged in yet — session may exist (Django creates
+        # an empty one for CSRF), but it has no `_auth_user_id` until the
+        # OTP step completes.
+        self.assertIsNone(self.client.session.get("_auth_user_id"))
+
+    def test_login_otp_invalid_token_returns_400(self):
+        res = self.client.post("/api/auth/login/otp/", {
+            "otp_token": "garbage", "code": "000000",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_login_otp_wrong_code_returns_401(self):
+        res = self.client.post("/api/auth/login/", {
+            "email": "ada@example.com", "password": "testpass123",
+        }, format="json")
+        token = res.data["otp_token"]
+        res = self.client.post("/api/auth/login/otp/", {
+            "otp_token": token, "code": "000000",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_login_otp_with_valid_totp_creates_session(self):
+        res = self.client.post("/api/auth/login/", {
+            "email": "ada@example.com", "password": "testpass123",
+        }, format="json")
+        token = res.data["otp_token"]
+        res = self.client.post("/api/auth/login/otp/", {
+            "otp_token": token, "code": _current_totp(self.device),
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(res.data["email"], "ada@example.com")
+
+    def test_login_otp_with_recovery_code_consumes_it(self):
+        token = generate_otp_token(self.user)
+        # First use → success.
+        res = self.client.post("/api/auth/login/otp/", {
+            "otp_token": token, "code": "ABCDEFGHJK",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        # Same code reused → 401 (consumed).
+        self.client.logout()
+        token2 = generate_otp_token(self.user)
+        res = self.client.post("/api/auth/login/otp/", {
+            "otp_token": token2, "code": "ABCDEFGHJK",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class TwoFactorDisableTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="ada@example.com", password="testpass123",
+        )
+        self.device = TOTPDevice.objects.create(
+            user=self.user, name="default", confirmed=True,
+        )
+        self.client = APIClient()
+        self.client.force_login(self.user)
+
+    def test_disable_wrong_password_returns_400(self):
+        res = self.client.post(
+            "/api/auth/me/2fa/disable/",
+            {"current_password": "wrong", "code": _current_totp(self.device)},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_disable_wrong_code_returns_400(self):
+        res = self.client.post(
+            "/api/auth/me/2fa/disable/",
+            {"current_password": "testpass123", "code": "000000"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_disable_success(self):
+        res = self.client.post(
+            "/api/auth/me/2fa/disable/",
+            {"current_password": "testpass123", "code": _current_totp(self.device)},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT, res.content)
+        self.assertFalse(TOTPDevice.objects.filter(user=self.user).exists())
+
+    def test_disable_blocked_by_tenant_enforcement(self):
+        tenant = Tenant.objects.create(name="Acme", require_2fa=True)
+        self.user.tenant = tenant
+        self.user.save(update_fields=["tenant"])
+        res = self.client.post(
+            "/api/auth/me/2fa/disable/",
+            {"current_password": "testpass123", "code": _current_totp(self.device)},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(TOTPDevice.objects.filter(user=self.user).exists())
+
+
+class TwoFactorRegenerateCodesTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="ada@example.com", password="testpass123",
+        )
+        TOTPDevice.objects.create(user=self.user, name="default", confirmed=True)
+        self.client = APIClient()
+        self.client.force_login(self.user)
+
+    def test_regenerate_returns_10_new_codes(self):
+        res = self.client.post(
+            "/api/auth/me/2fa/regenerate-codes/",
+            {"current_password": "testpass123"}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(len(res.data["recovery_codes"]), 10)
+
+
+class TwoFactorTenantEnforcementTest(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Acme", require_2fa=True)
+        self.user = User.objects.create_user(
+            email="ada@example.com", password="testpass123", tenant=self.tenant,
+        )
+        self.client = APIClient()
+
+    def test_login_returns_setup_challenge_when_tenant_requires(self):
+        res = self.client.post("/api/auth/login/", {
+            "email": "ada@example.com", "password": "testpass123",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+        self.assertTrue(res.data["requires_2fa_setup"])
+        self.assertTrue(res.data["setup_token"])
+
+    def test_setup_with_setup_token_works_anonymous(self):
+        token = generate_setup_token(self.user)
+        res = self.client.post(
+            "/api/auth/me/2fa/setup/", HTTP_X_SETUP_TOKEN=token,
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertTrue(res.data["otpauth_uri"].startswith("otpauth://"))
+
+    def test_confirm_with_setup_token_works_anonymous(self):
+        token = generate_setup_token(self.user)
+        self.client.post("/api/auth/me/2fa/setup/", HTTP_X_SETUP_TOKEN=token)
+        device = TOTPDevice.objects.get(user=self.user, confirmed=False)
+        res = self.client.post(
+            "/api/auth/me/2fa/confirm/",
+            {"code": _current_totp(device)}, format="json",
+            HTTP_X_SETUP_TOKEN=token,
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(len(res.data["recovery_codes"]), 10)
+        # Forced-enrollment path: the response also includes the user
+        # payload because the backend completes the login on behalf of the
+        # user (essential for social-only users who have no password to
+        # retry with).
+        self.assertIn("user", res.data)
+        self.assertEqual(res.data["user"]["email"], self.user.email)
+        # Session is set.
+        self.assertEqual(str(self.client.session.get("_auth_user_id")), str(self.user.pk))
+
+    def test_confirm_in_session_flow_does_NOT_include_user_payload(self):
+        # Regular opt-in: user already has a session; confirm should not
+        # re-issue the user payload (no need; they're already logged in).
+        another_client = APIClient()
+        another_client.force_login(self.user)
+        another_client.post("/api/auth/me/2fa/setup/")
+        device = TOTPDevice.objects.get(user=self.user, confirmed=False)
+        res = another_client.post(
+            "/api/auth/me/2fa/confirm/",
+            {"code": _current_totp(device)}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(len(res.data["recovery_codes"]), 10)
+        self.assertNotIn("user", res.data)
+
+
+class TwoFactorTokenExpiryTest(TestCase):
+    """The signed tokens have a TTL — expired tokens must be rejected."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="ada@example.com", password="testpass123",
+        )
+        TOTPDevice.objects.create(user=self.user, name="default", confirmed=True)
+        self.client = APIClient()
+
+    def test_expired_otp_token_returns_400(self):
+        # Sign a token with a stale timestamp by mocking time.time during
+        # signing — when the view verifies with the default max_age, the
+        # token is already past expiry.
+        import time as time_module
+        from unittest.mock import patch
+        from api.views_2fa import OTP_TOKEN_TTL_SECONDS
+        fake_past = time_module.time() - (OTP_TOKEN_TTL_SECONDS + 60)
+        with patch("django.core.signing.time.time", return_value=fake_past):
+            token = generate_otp_token(self.user)
+        res = self.client.post("/api/auth/login/otp/", {
+            "otp_token": token, "code": "000000",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_expired_setup_token_returns_401_on_setup(self):
+        import time as time_module
+        from unittest.mock import patch
+        from api.views_2fa import SETUP_TOKEN_TTL_SECONDS
+        fake_past = time_module.time() - (SETUP_TOKEN_TTL_SECONDS + 60)
+        with patch("django.core.signing.time.time", return_value=fake_past):
+            token = generate_setup_token(self.user)
+        res = self.client.post(
+            "/api/auth/me/2fa/setup/",
+            HTTP_X_SETUP_TOKEN=token,
+        )
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_garbage_otp_token_returns_400(self):
+        res = self.client.post("/api/auth/login/otp/", {
+            "otp_token": "xxx.yyy.zzz", "code": "000000",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_garbage_setup_token_returns_401_on_setup(self):
+        res = self.client.post(
+            "/api/auth/me/2fa/setup/",
+            HTTP_X_SETUP_TOKEN="garbage",
+        )
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class TwoFactorEdgeCasesTest(TestCase):
+    """Other corners surfaced by the review."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="ada@example.com", password="testpass123",
+        )
+        self.client = APIClient()
+        self.client.force_login(self.user)
+
+    def test_status_when_2fa_disabled(self):
+        res = self.client.get("/api/auth/me/2fa/status/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertFalse(res.data["enabled"])
+        self.assertEqual(res.data["recovery_codes_remaining"], 0)
+        self.assertFalse(res.data["tenant_required"])
+
+    def test_disable_when_not_enabled_returns_400(self):
+        res = self.client.post(
+            "/api/auth/me/2fa/disable/",
+            {"current_password": "testpass123", "code": "000000"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_totp_replay_within_window_blocked(self):
+        # _verify_totp_atomic relies on django-otp persisting `last_t` after
+        # a successful verify, under the row lock. Reusing the same 6-digit
+        # code in a second login attempt within the same 30s window must
+        # be rejected — otherwise an attacker who sniffed one code on the
+        # network could replay it.
+        device = TOTPDevice.objects.create(user=self.user, name="default", confirmed=True)
+        code = _current_totp(device)
+
+        c1 = APIClient()
+        token1 = generate_otp_token(self.user)
+        res = c1.post(
+            "/api/auth/login/otp/",
+            {"otp_token": token1, "code": code}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+
+        c2 = APIClient()
+        token2 = generate_otp_token(self.user)
+        res = c2.post(
+            "/api/auth/login/otp/",
+            {"otp_token": token2, "code": code}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_recovery_code_double_consume_sequential(self):
+        # Set up: confirmed TOTP + one recovery code.
+        TOTPDevice.objects.create(user=self.user, name="default", confirmed=True)
+        recovery = StaticDevice.objects.create(
+            user=self.user, name="recovery", confirmed=True,
+        )
+        StaticToken.objects.create(device=recovery, token="ABCDEFGHJK")
+        # First consume by login.
+        c = APIClient()
+        token = generate_otp_token(self.user)
+        res = c.post("/api/auth/login/otp/", {
+            "otp_token": token, "code": "ABCDEFGHJK",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        # Second use on a fresh login attempt MUST fail (token already
+        # deleted by the first request).
+        c2 = APIClient()
+        token2 = generate_otp_token(self.user)
+        res = c2.post("/api/auth/login/otp/", {
+            "otp_token": token2, "code": "ABCDEFGHJK",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class TwoFactorTenantToggleTest(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Acme")
+        self.owner = User.objects.create_user(
+            email="owner@example.com", password="x",
+            tenant=self.tenant, is_tenant_owner=True,
+        )
+        self.member = User.objects.create_user(
+            email="member@example.com", password="x", tenant=self.tenant,
+        )
+        self.client = APIClient()
+
+    def test_owner_can_toggle(self):
+        self.client.force_login(self.owner)
+        res = self.client.patch(
+            "/api/auth/me/tenant/require-2fa/",
+            {"require_2fa": True}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.tenant.refresh_from_db()
+        self.assertTrue(self.tenant.require_2fa)
+
+    def test_non_owner_cannot_toggle(self):
+        self.client.force_login(self.member)
+        res = self.client.patch(
+            "/api/auth/me/tenant/require-2fa/",
+            {"require_2fa": True}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        self.tenant.refresh_from_db()
+        self.assertFalse(self.tenant.require_2fa)
+
+    def test_no_tenant_returns_404(self):
+        loner = User.objects.create_user(email="loner@example.com", password="x")
+        self.client.force_login(loner)
+        res = self.client.patch(
+            "/api/auth/me/tenant/require-2fa/",
+            {"require_2fa": True}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class TwoFactorHijackBypassTest(TestCase):
+    """Hijack acquire goes through Django's login() directly, bypassing
+    our login_view's 2FA gate. Verify staff can still impersonate users
+    even when the target has 2FA enabled."""
+
+    def setUp(self):
+        from django.test import Client
+        self.staff = User.objects.create_user(
+            email="staff@example.com", password="x",
+            is_staff=True, is_superuser=True,
+        )
+        self.target = User.objects.create_user(
+            email="target@example.com", password="x",
+        )
+        TOTPDevice.objects.create(user=self.target, name="default", confirmed=True)
+        self.client = Client()
+
+    def test_hijack_bypasses_2fa(self):
+        self.client.force_login(self.staff)
+        res = self.client.post("/hijack/acquire/", {"user_pk": self.target.pk})
+        self.assertIn(res.status_code, (200, 302))
+        # Strong assertion: the session has _auth_user_id set IMMEDIATELY
+        # to the target, with no OTP step in between (otherwise login_view's
+        # gate would have intercepted and the session would still be the
+        # staff's, not the target's).
+        self.assertEqual(str(self.client.session.get("_auth_user_id")), str(self.target.pk))
+        # And /me returns the target's data without prompting for OTP.
+        res = self.client.get("/api/auth/me/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["email"], "target@example.com")
+        # The response is the regular user payload, not a 202 OTP challenge.
+        self.assertNotIn("requires_otp", res.data)
