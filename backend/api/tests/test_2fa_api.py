@@ -283,17 +283,31 @@ class TwoFactorTokenExpiryTest(TestCase):
         self.client = APIClient()
 
     def test_expired_otp_token_returns_400(self):
-        # Generate a token bypassing the helper, with a stale timestamp
-        # well outside the TTL.
-        from django.core.signing import TimestampSigner
-        signer = TimestampSigner(salt="2fa.otp")
-        # Sign manually with `dumps` so we can tamper the timestamp via a
-        # negative max_age in the verify side. Easier: lean on max_age=0.
-        token = signer.sign_object({"uid": str(self.user.pk)})
+        # Sign a token with a stale timestamp by mocking time.time during
+        # signing — when the view verifies with the default max_age, the
+        # token is already past expiry.
+        import time as time_module
+        from unittest.mock import patch
+        from api.views_2fa import OTP_TOKEN_TTL_SECONDS
+        fake_past = time_module.time() - (OTP_TOKEN_TTL_SECONDS + 60)
+        with patch("django.core.signing.time.time", return_value=fake_past):
+            token = generate_otp_token(self.user)
         res = self.client.post("/api/auth/login/otp/", {
             "otp_token": token, "code": "000000",
         }, format="json")
-        # Token is fresh, code is wrong → 401, not 400.
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_expired_setup_token_returns_401_on_setup(self):
+        import time as time_module
+        from unittest.mock import patch
+        from api.views_2fa import SETUP_TOKEN_TTL_SECONDS
+        fake_past = time_module.time() - (SETUP_TOKEN_TTL_SECONDS + 60)
+        with patch("django.core.signing.time.time", return_value=fake_past):
+            token = generate_setup_token(self.user)
+        res = self.client.post(
+            "/api/auth/me/2fa/setup/",
+            HTTP_X_SETUP_TOKEN=token,
+        )
         self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_garbage_otp_token_returns_400(self):
@@ -334,6 +348,31 @@ class TwoFactorEdgeCasesTest(TestCase):
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_totp_replay_within_window_blocked(self):
+        # _verify_totp_atomic relies on django-otp persisting `last_t` after
+        # a successful verify, under the row lock. Reusing the same 6-digit
+        # code in a second login attempt within the same 30s window must
+        # be rejected — otherwise an attacker who sniffed one code on the
+        # network could replay it.
+        device = TOTPDevice.objects.create(user=self.user, name="default", confirmed=True)
+        code = _current_totp(device)
+
+        c1 = APIClient()
+        token1 = generate_otp_token(self.user)
+        res = c1.post(
+            "/api/auth/login/otp/",
+            {"otp_token": token1, "code": code}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+
+        c2 = APIClient()
+        token2 = generate_otp_token(self.user)
+        res = c2.post(
+            "/api/auth/login/otp/",
+            {"otp_token": token2, "code": code}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_recovery_code_double_consume_sequential(self):
         # Set up: confirmed TOTP + one recovery code.

@@ -17,8 +17,6 @@ import {
   type ConfirmResponse,
 } from '@/lib/twoFactor'
 
-let lastConfirmResponse: ConfirmResponse | null = null
-
 type Step = 'qr' | 'codes' | 'done'
 
 interface Props {
@@ -41,6 +39,7 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted }: Props)
   const [otpauthUri, setOtpauthUri] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([])
+  const [confirmResponse, setConfirmResponse] = useState<ConfirmResponse | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -51,6 +50,7 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted }: Props)
       setOtpauthUri(null)
       setCode('')
       setRecoveryCodes([])
+      setConfirmResponse(null)
       setAcknowledged(false)
       setError(null)
       return
@@ -68,7 +68,7 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted }: Props)
     try {
       const res: ConfirmResponse = await confirmTwoFactor(code, setupToken)
       setRecoveryCodes(res.recovery_codes)
-      lastConfirmResponse = res
+      setConfirmResponse(res)
       setStep('codes')
     } catch (err: unknown) {
       const apiError = err as { code?: string; detail?: string }
@@ -99,9 +99,9 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted }: Props)
 
   const handleDone = () => {
     setStep('done')
-    if (lastConfirmResponse) {
-      onCompleted?.(lastConfirmResponse)
-      lastConfirmResponse = null
+    if (confirmResponse) {
+      onCompleted?.(confirmResponse)
+      setConfirmResponse(null)
     }
     onClose()
   }
