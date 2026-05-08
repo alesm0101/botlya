@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
 import { Bot } from 'lucide-react'
-import { ThemeToggle } from '@/components/ThemeToggle'
 
 export function AuthLayout() {
   const { t } = useTranslation()
@@ -52,11 +51,6 @@ export function AuthLayout() {
             <span className="text-xl font-bold text-primary">Botlya</span>
           </div>
           <Outlet />
-        </div>
-
-        {/* Theme toggle */}
-        <div className="flex justify-center py-4">
-          <ThemeToggle />
         </div>
       </div>
     </div>
