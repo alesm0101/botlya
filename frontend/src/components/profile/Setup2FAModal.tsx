@@ -1,0 +1,204 @@
+import { useEffect, useState } from 'react'
+import { QRCodeSVG } from 'qrcode.react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { AlertTriangle, Copy, Download, Loader2 } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  confirmTwoFactor,
+  setupTwoFactor,
+  type ConfirmResponse,
+} from '@/lib/twoFactor'
+
+type Step = 'qr' | 'codes' | 'done'
+
+interface Props {
+  open: boolean
+  onClose: () => void
+  /** Optional setup token used during forced enrollment when the user is
+   *  not yet authenticated (tenant.require_2fa flow). For the regular
+   *  opt-in flow (user already logged in), leave it undefined. */
+  setupToken?: string
+  /** Called after the recovery codes step completes successfully. */
+  onCompleted?: () => void
+}
+
+export function Setup2FAModal({ open, onClose, setupToken, onCompleted }: Props) {
+  const { t } = useTranslation()
+  const [step, setStep] = useState<Step>('qr')
+  const [otpauthUri, setOtpauthUri] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([])
+  const [submitting, setSubmitting] = useState(false)
+  const [acknowledged, setAcknowledged] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open) {
+      setStep('qr')
+      setOtpauthUri(null)
+      setCode('')
+      setRecoveryCodes([])
+      setAcknowledged(false)
+      setError(null)
+      return
+    }
+    let cancelled = false
+    setupTwoFactor(setupToken)
+      .then((res) => { if (!cancelled) setOtpauthUri(res.otpauth_uri) })
+      .catch(() => { if (!cancelled) setError(t('profile.twoFactor.setupError', { defaultValue: 'Could not start setup' })) })
+    return () => { cancelled = true }
+  }, [open, setupToken, t])
+
+  const handleConfirm = async () => {
+    setSubmitting(true)
+    setError(null)
+    try {
+      const res: ConfirmResponse = await confirmTwoFactor(code, setupToken)
+      setRecoveryCodes(res.recovery_codes)
+      setStep('codes')
+    } catch (err: unknown) {
+      const apiError = err as { code?: string; detail?: string }
+      setError(apiError.code ?? apiError.detail ?? t('profile.twoFactor.invalidCode', { defaultValue: 'Invalid code' }))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleDownload = () => {
+    const blob = new Blob([recoveryCodes.join('\n') + '\n'], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'botlya-recovery-codes.txt'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(recoveryCodes.join('\n'))
+      toast.success(t('profile.twoFactor.codesCopied', { defaultValue: 'Recovery codes copied' }))
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not copy' }))
+    }
+  }
+
+  const handleDone = () => {
+    setStep('done')
+    onCompleted?.()
+    onClose()
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v && step !== 'codes') onClose() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {step === 'codes'
+              ? t('profile.twoFactor.saveCodesTitle', { defaultValue: 'Save your recovery codes' })
+              : t('profile.twoFactor.setupTitle', { defaultValue: 'Set up two-factor authentication' })}
+          </DialogTitle>
+        </DialogHeader>
+
+        {step === 'qr' && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-muted-foreground">
+              {t('profile.twoFactor.setupBody', {
+                defaultValue: 'Scan the QR with Google Authenticator, Authy, 1Password or any TOTP app. Then enter the 6-digit code below to confirm.',
+              })}
+            </p>
+            <div className="flex justify-center rounded-lg border border-border bg-background p-6">
+              {otpauthUri ? (
+                <QRCodeSVG value={otpauthUri} size={180} level="M" />
+              ) : (
+                <Loader2 className="h-10 w-10 animate-spin text-muted-foreground" />
+              )}
+            </div>
+            <div>
+              <Label htmlFor="totp-code">
+                {t('profile.twoFactor.codeLabel', { defaultValue: '6-digit code' })}
+              </Label>
+              <Input
+                id="totp-code"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                placeholder="123456"
+                autoFocus
+              />
+              {error && <p className="mt-1 text-sm text-destructive">{error}</p>}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose} disabled={submitting}>
+                {t('common.cancel', { defaultValue: 'Cancel' })}
+              </Button>
+              <Button onClick={handleConfirm} disabled={submitting || code.length !== 6}>
+                {submitting
+                  ? t('profile.twoFactor.confirming', { defaultValue: 'Confirming…' })
+                  : t('profile.twoFactor.confirm', { defaultValue: 'Confirm' })}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+
+        {step === 'codes' && (
+          <div className="flex flex-col gap-4">
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertTitle>
+                {t('profile.twoFactor.codesAlertTitle', { defaultValue: 'Save these codes now' })}
+              </AlertTitle>
+              <AlertDescription>
+                {t('profile.twoFactor.codesAlertBody', {
+                  defaultValue: 'These are your only way back in if you lose your phone. They will not be shown again.',
+                })}
+              </AlertDescription>
+            </Alert>
+            <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted p-4 font-mono text-sm">
+              {recoveryCodes.map((c) => (
+                <div key={c} className="text-foreground">{c}</div>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={handleDownload}>
+                <Download className="mr-1 h-4 w-4" />
+                {t('profile.twoFactor.downloadCodes', { defaultValue: 'Download .txt' })}
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleCopy}>
+                <Copy className="mr-1 h-4 w-4" />
+                {t('profile.twoFactor.copyCodes', { defaultValue: 'Copy' })}
+              </Button>
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="ack"
+                checked={acknowledged}
+                onCheckedChange={(v) => setAcknowledged(v === true)}
+              />
+              <Label htmlFor="ack" className="text-sm font-normal">
+                {t('profile.twoFactor.acknowledgement', {
+                  defaultValue: 'I saved my recovery codes',
+                })}
+              </Label>
+            </div>
+            <DialogFooter>
+              <Button onClick={handleDone} disabled={!acknowledged}>
+                {t('profile.twoFactor.done', { defaultValue: 'Done' })}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}

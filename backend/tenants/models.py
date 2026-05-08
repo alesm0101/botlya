@@ -48,6 +48,14 @@ class Tenant(TimeStampedMixin):
             "tenant IDs from user IDs (`BTL-`) at a glance."
         ),
     )
+    require_2fa = models.BooleanField(
+        default=False,
+        help_text=(
+            "When True, every user in this tenant is forced to enroll a TOTP "
+            "device at next login. Tenant owners flip this from /settings; "
+            "Django staff can flip it from /admin/tenants/tenant/."
+        ),
+    )
 
     class Meta:
         ordering = ["name"]

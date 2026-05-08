@@ -21,17 +21,52 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { useAuthStore } from '@/stores/auth'
+import { isForcedSetup, isOtpChallenge } from '@/lib/auth'
+import { loginWithOtp } from '@/lib/twoFactor'
+import { Setup2FAModal } from '@/components/profile/Setup2FAModal'
+
+type Step =
+  | { kind: 'password' }
+  | { kind: 'otp'; otpToken: string }
+  | { kind: 'forcedSetup'; setupToken: string }
 
 export function LoginPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { user, login, error, loading, clearError, fetchUser, initializing } = useAuthStore()
+  const { user, login, finalizeLogin, error, loading, clearError, fetchUser, initializing } = useAuthStore()
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const [signupErrorCode, setSignupErrorCode] = useState<string | null>(
     searchParams.get('error'),
   )
+
+  // Step is normally 'password'. Two ways to land in OTP / forced-setup:
+  //   1. Password login returned a 2FA challenge (set in onSubmit below).
+  //   2. Social adapter redirected back with ?otp_token / ?setup_token.
+  const [step, setStep] = useState<Step>(() => {
+    const otpToken = searchParams.get('otp_token')
+    const setupToken = searchParams.get('setup_token')
+    if (otpToken) return { kind: 'otp', otpToken }
+    if (setupToken) return { kind: 'forcedSetup', setupToken }
+    return { kind: 'password' }
+  })
+
+  const [otpCode, setOtpCode] = useState('')
+  const [otpSubmitting, setOtpSubmitting] = useState(false)
+  const [otpError, setOtpError] = useState<string | null>(null)
+
+  // Strip the 2fa query params after first read so a refresh doesn't
+  // re-trigger the step (the tokens have a 15-min TTL anyway).
+  useEffect(() => {
+    if (searchParams.get('otp_token') || searchParams.get('setup_token')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('otp_token')
+      next.delete('setup_token')
+      setSearchParams(next, { replace: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const schema = z.object({
     email: z.string().email(t('auth.validation.emailInvalid')),
@@ -65,13 +100,54 @@ export function LoginPage() {
 
   const onSubmit = async (values: FormValues) => {
     try {
-      await login(values.email, values.password, remember)
+      const result = await login(values.email, values.password, remember)
+      if (isOtpChallenge(result)) {
+        setStep({ kind: 'otp', otpToken: result.otp_token })
+        return
+      }
+      if (isForcedSetup(result)) {
+        setStep({ kind: 'forcedSetup', setupToken: result.setup_token })
+        return
+      }
       toast.success(t('auth.toasts.loggedIn'))
       navigate('/', { replace: true })
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
       toast.error(apiError.detail ?? t('auth.login.error'))
     }
+  }
+
+  const submitOtp = async () => {
+    if (step.kind !== 'otp') return
+    setOtpSubmitting(true)
+    setOtpError(null)
+    try {
+      const u = await loginWithOtp({ otp_token: step.otpToken, code: otpCode })
+      await finalizeLogin(u)
+      toast.success(t('auth.toasts.loggedIn'))
+      navigate('/', { replace: true })
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string; code?: string }
+      setOtpError(apiError.code ?? apiError.detail ?? t('auth.login.otp.invalidCode', {
+        defaultValue: 'Invalid code, please try again',
+      }))
+    } finally {
+      setOtpSubmitting(false)
+    }
+  }
+
+  const handleForcedSetupCompleted = async () => {
+    // After the user finishes enrolling 2FA via the forced-setup flow, the
+    // backend already created the device but the SPA still has no session.
+    // The simplest path: redirect to the OTP step using a fresh token —
+    // but we don't have one. Instead, we ask the user to re-enter their
+    // password (so the backend takes them through the regular OTP step
+    // now that they have a confirmed device). UX-wise this is acceptable:
+    // they just completed setup and are actively at the keyboard.
+    setStep({ kind: 'password' })
+    toast.success(t('auth.login.forcedSetup.completed', {
+      defaultValue: '2FA configured. Please log in again to continue.',
+    }))
   }
 
   return (
@@ -106,6 +182,52 @@ export function LoginPage() {
         </Alert>
       )}
 
+      {step.kind === 'forcedSetup' && (
+        <Setup2FAModal
+          open
+          onClose={() => setStep({ kind: 'password' })}
+          setupToken={step.setupToken}
+          onCompleted={handleForcedSetupCompleted}
+        />
+      )}
+
+      {step.kind === 'otp' && (
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            {t('auth.login.otp.body', {
+              defaultValue: 'Enter the 6-digit code from your authenticator app, or use one of your recovery codes.',
+            })}
+          </p>
+          <div>
+            <Label htmlFor="otp-code">{t('auth.login.otp.label', { defaultValue: 'Code' })}</Label>
+            <Input
+              id="otp-code"
+              inputMode="text"
+              autoComplete="one-time-code"
+              autoFocus
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value.toUpperCase().replace(/\s/g, ''))}
+              placeholder="123456 or RECOVERY01"
+              maxLength={10}
+            />
+            {otpError && <p className="mt-1 text-sm text-destructive">{otpError}</p>}
+          </div>
+          <Button onClick={submitOtp} className="w-full" disabled={otpSubmitting || !otpCode}>
+            {otpSubmitting
+              ? t('auth.login.submitting', { defaultValue: 'Signing in…' })
+              : t('auth.login.otp.submit', { defaultValue: 'Verify' })}
+          </Button>
+          <button
+            type="button"
+            onClick={() => { setStep({ kind: 'password' }); setOtpCode(''); setOtpError(null) }}
+            className="w-full text-center text-xs text-muted-foreground hover:text-foreground"
+          >
+            {t('auth.login.otp.back', { defaultValue: 'Back to login' })}
+          </button>
+        </div>
+      )}
+
+      {step.kind === 'password' && (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <FormField
@@ -185,7 +307,10 @@ export function LoginPage() {
           </Button>
         </form>
       </Form>
+      )}
 
+      {step.kind === 'password' && (
+      <>
       <div className="my-8 flex items-center gap-4">
         <span className="flex-1 border-t" />
         <span className="text-xs text-muted-foreground">{t('auth.login.orEmail')}</span>
@@ -209,6 +334,8 @@ export function LoginPage() {
           {t('auth.login.signUp')}
         </a>
       </p>
+      </>
+      )}
     </>
   )
 }

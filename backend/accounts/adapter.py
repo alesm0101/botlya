@@ -75,21 +75,39 @@ class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
         return False
 
     def pre_social_login(self, request, sociallogin):
-        """If the visitor's Google email isn't registered, redirect them
-        back to the SPA login with `?error=not_invited`. Beats Allauth's
-        default plain-HTML "Signup closed" page.
+        """Two responsibilities:
+
+        1. If the visitor's Google email isn't registered, redirect to
+           SPA `/login?error=not_invited`. Replaces allauth's plain-HTML
+           "Signup closed" page.
+        2. 2FA gate: if the resolved user has 2FA enabled, OR their
+           tenant forces 2FA and they haven't enrolled yet, intercept
+           and redirect to the SPA's OTP step / forced-setup step.
+           Otherwise the social login would silently bypass our 2FA
+           gate that lives in views_auth.login_view.
         """
         from accounts.models import User
+        from api import views_2fa
 
         email = (getattr(sociallogin.user, "email", "") or "").lower()
         if not email:
             return
-        if User.objects.filter(email__iexact=email).exists():
-            return
-        # Future (depends on team-management ticket 86c9dh1wt):
-        # from accounts.models import Invite
-        # if Invite.objects.filter(email__iexact=email, status="pending").exists():
-        #     return
 
-        login_url = urljoin(settings.FRONTEND_URL, "/login?error=not_invited")
-        raise ImmediateHttpResponse(redirect(login_url))
+        user = User.objects.filter(email__iexact=email).first()
+        if user is None:
+            # Future (team-management ticket 86c9dh1wt):
+            # from accounts.models import Invite
+            # if Invite.objects.filter(email__iexact=email, status="pending").exists():
+            #     return
+            login_url = urljoin(settings.FRONTEND_URL, "/login?error=not_invited")
+            raise ImmediateHttpResponse(redirect(login_url))
+
+        # 2FA gate: prevent allauth from completing the login.
+        if views_2fa._user_has_confirmed_2fa(user):
+            token = views_2fa.generate_otp_token(user)
+            url = urljoin(settings.FRONTEND_URL, f"/login?otp_token={token}")
+            raise ImmediateHttpResponse(redirect(url))
+        if views_2fa._user_must_setup_2fa(user):
+            token = views_2fa.generate_setup_token(user)
+            url = urljoin(settings.FRONTEND_URL, f"/login?setup_token={token}")
+            raise ImmediateHttpResponse(redirect(url))

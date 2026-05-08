@@ -1,0 +1,69 @@
+import { apiFetch } from './api'
+import type { AuthUser } from './auth'
+
+export interface SetupResponse {
+  otpauth_uri: string
+}
+
+export interface ConfirmResponse {
+  recovery_codes: string[]
+}
+
+export interface StatusResponse {
+  enabled: boolean
+  recovery_codes_remaining: number
+  tenant_required: boolean
+}
+
+export async function getTwoFactorStatus(): Promise<StatusResponse> {
+  return apiFetch<StatusResponse>('/auth/me/2fa/status/')
+}
+
+export async function setupTwoFactor(setupToken?: string): Promise<SetupResponse> {
+  return apiFetch<SetupResponse>('/auth/me/2fa/setup/', {
+    method: 'POST',
+    headers: setupToken ? { 'X-Setup-Token': setupToken } : undefined,
+  })
+}
+
+export async function confirmTwoFactor(code: string, setupToken?: string): Promise<ConfirmResponse> {
+  return apiFetch<ConfirmResponse>('/auth/me/2fa/confirm/', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+    headers: setupToken ? { 'X-Setup-Token': setupToken } : undefined,
+  })
+}
+
+export async function disableTwoFactor(payload: {
+  current_password: string
+  code: string
+}): Promise<void> {
+  await apiFetch<void>('/auth/me/2fa/disable/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function regenerateRecoveryCodes(currentPassword: string): Promise<ConfirmResponse> {
+  return apiFetch<ConfirmResponse>('/auth/me/2fa/regenerate-codes/', {
+    method: 'POST',
+    body: JSON.stringify({ current_password: currentPassword }),
+  })
+}
+
+export async function loginWithOtp(payload: {
+  otp_token: string
+  code: string
+}): Promise<AuthUser> {
+  return apiFetch<AuthUser>('/auth/login/otp/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function updateTenantRequire2fa(value: boolean): Promise<{ require_2fa: boolean }> {
+  return apiFetch<{ require_2fa: boolean }>('/auth/me/tenant/require-2fa/', {
+    method: 'PATCH',
+    body: JSON.stringify({ require_2fa: value }),
+  })
+}

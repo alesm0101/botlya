@@ -103,7 +103,17 @@
       "orEmail": "O inicia sesión con email",
       "noAccount": "¿No tienes una cuenta?",
       "signUp": "Regístrate",
-      "error": "Email o contraseña inválidos. Por favor intenta de nuevo."
+      "error": "Email o contraseña inválidos. Por favor intenta de nuevo.",
+      "otp": {
+        "body": "Ingresá el código de 6 dígitos de tu app autenticadora, o usá uno de tus códigos de recuperación.",
+        "label": "Código",
+        "submit": "Verificar",
+        "back": "Volver al login",
+        "invalidCode": "Código inválido, intentá de nuevo"
+      },
+      "forcedSetup": {
+        "completed": "2FA configurado. Iniciá sesión de nuevo para continuar."
+      }
     },
     "forgotPassword": {
       "title": "Restablecer contraseña",
@@ -877,7 +887,12 @@
       "customerNumber": "Número de cliente",
       "customerNumberHint": "Identificador a nivel tenant para facturación y soporte. Es estable — no cambia nunca.",
       "customerNumberCopy": "Copiar número de cliente",
-      "customerNumberCopied": "Número de cliente copiado"
+      "customerNumberCopied": "Número de cliente copiado",
+      "require2fa": {
+        "title": "Requerir autenticación en dos pasos",
+        "description": "Cuando está activo, todos los users del tenant son forzados a configurar 2FA en el próximo login.",
+        "savedToast": "Guardado"
+      }
     },
     "general": {
       "title": "General",
@@ -970,6 +985,39 @@
     "userIdCopied": "ID de usuario copiado",
     "memberSince": "Miembro desde {{date}}",
     "lastLogin": "Última conexión {{when}}",
+    "twoFactor": {
+      "title": "Autenticación en dos pasos",
+      "loading": "Cargando…",
+      "enabledHint_one": "Activado. Te queda {{count}} código de recuperación.",
+      "enabledHint_other": "Activado. Te quedan {{count}} códigos de recuperación.",
+      "disabledHint": "Agregá un segundo paso al login con una app autenticadora.",
+      "enable": "Activar",
+      "disable": "Desactivar",
+      "regenerateCodes": "Regenerar códigos de recuperación",
+      "regenerateTitle": "¿Regenerar códigos de recuperación?",
+      "regenerateBody": "Los códigos actuales dejan de funcionar al instante. Vas a ver los 10 nuevos una sola vez.",
+      "regenerateConfirm": "Regenerar",
+      "requiredByTenant": "Requerido por el tenant",
+      "setupTitle": "Configurar autenticación en dos pasos",
+      "setupBody": "Escaneá el QR con Google Authenticator, Authy, 1Password o cualquier app TOTP. Después ingresá el código de 6 dígitos para confirmar.",
+      "setupError": "No se pudo iniciar la configuración",
+      "codeLabel": "Código de 6 dígitos",
+      "confirm": "Confirmar",
+      "confirming": "Confirmando…",
+      "invalidCode": "Código inválido",
+      "saveCodesTitle": "Guardá tus códigos de recuperación",
+      "codesAlertTitle": "Guardá estos códigos ahora",
+      "codesAlertBody": "Estos códigos son tu única manera de volver si perdés el celular. No se mostrarán de nuevo.",
+      "downloadCodes": "Descargar .txt",
+      "copyCodes": "Copiar",
+      "codesCopied": "Códigos copiados",
+      "acknowledgement": "Guardé mis códigos de recuperación",
+      "done": "Listo",
+      "disableTitle": "Desactivar autenticación en dos pasos",
+      "disableBody": "Confirmá tu contraseña e ingresá un código actual para quitar 2FA de tu cuenta.",
+      "disableConfirm": "Desactivar 2FA",
+      "disabledToast": "2FA desactivado"
+    },
     "sessions": {
       "title": "Sesiones activas",
       "description": "Dispositivos donde esta cuenta está logueada. Revocá cualquier sesión para cerrar sesión en ese dispositivo.",

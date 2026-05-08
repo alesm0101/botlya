@@ -36,6 +36,10 @@ export interface AuthUser {
    *  "Customer number" — the billing/account-level ID, distinct from `public_id`
    *  (the per-user identifier). Null when the user has no tenant. */
   tenant_public_id: string | null
+  /** True when the tenant owner has enforced 2FA for all members. The
+   *  SettingsPage shows the toggle to flip this; non-owners get a read
+   *  reflection here. False when the user has no tenant. */
+  tenant_require_2fa: boolean
   /** Currently selected workspace (UI session state — not a permission). Permissions live per-workspace via WorkspaceMembership. */
   active_workspace_id: string | null
   active_workspace_name: string | null
@@ -83,10 +87,29 @@ interface DetailResponse {
   detail: string
 }
 
+/** Response from POST /auth/login/. Three branches:
+ *  - Full AuthUser → password OK, no 2FA, session created.
+ *  - { requires_otp, otp_token } → password OK, 2FA enabled, second step required.
+ *  - { requires_2fa_setup, setup_token } → password OK, tenant requires 2FA but
+ *    user hasn't enrolled yet; force enrollment before completing login.
+ *  Discriminated by the presence of `requires_otp` / `requires_2fa_setup`. */
+export type LoginResult =
+  | AuthUser
+  | { requires_otp: true; otp_token: string }
+  | { requires_2fa_setup: true; setup_token: string }
+
+export function isOtpChallenge(r: LoginResult): r is { requires_otp: true; otp_token: string } {
+  return (r as { requires_otp?: boolean }).requires_otp === true
+}
+
+export function isForcedSetup(r: LoginResult): r is { requires_2fa_setup: true; setup_token: string } {
+  return (r as { requires_2fa_setup?: boolean }).requires_2fa_setup === true
+}
+
 // ----- API calls -----
 
-export async function login(payload: LoginPayload): Promise<AuthUser> {
-  return apiFetch<AuthUser>('/auth/login/', {
+export async function login(payload: LoginPayload): Promise<LoginResult> {
+  return apiFetch<LoginResult>('/auth/login/', {
     method: 'POST',
     body: JSON.stringify(payload),
   })

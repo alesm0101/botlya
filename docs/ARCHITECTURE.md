@@ -161,6 +161,24 @@ Self-service email change ships as a two-step verification flow built on top of 
 
 **To enable verification on signup later**: set `ACCOUNT_EMAIL_VERIFICATION = "mandatory"` in `config/settings.py`. The mail template, confirmation endpoint, and `/confirm-email/:key` SPA page are already in place — only an SPA signup form needs to be added.
 
+### Two-factor authentication
+
+Optional TOTP via `django-otp` (TOTPDevice for the authenticator + StaticDevice for hashed single-use recovery codes). The login flow splits in two when 2FA is on:
+
+1. `POST /api/auth/login/` with email + password returns `202 { requires_otp, otp_token }` (signed, 15-min TTL) instead of completing.
+2. SPA submits `POST /api/auth/login/otp/` with the token + 6-digit code (or a 10-char recovery code). Backend verifies and creates the session.
+
+Three enforcement levels:
+- **Individual opt-in**: any user enables from `/profile`.
+- **Tenant**: tenant owner toggles `Tenant.require_2fa` from `/settings`. All members are forced to enroll at next login (the gate returns `requires_2fa_setup` with a `setup_token`; SPA mounts the forced setup modal).
+- **Platform**: Django staff flips the same field via `/admin/tenants/tenant/`.
+
+**Social login (Google) is gated** by `BotlyaSocialAccountAdapter.pre_social_login` — when the resolved user has 2FA on (or the tenant requires it), the adapter raises `ImmediateHttpResponse` redirecting to `/login?otp_token=…` (or `?setup_token=…`) instead of completing the SSO. The SPA reads the query param and enters the corresponding step. Otherwise Google would silently bypass the 2FA gate that lives in `views_auth.login_view`.
+
+**Hijack bypasses 2FA** intentionally: `/hijack/acquire/` calls Django's `login()` directly without our login_view, so staff can still help users locked out of their phone. Recovery path for the locked-out user is `/admin/otp_totp/totpdevice/` (delete the device to disable 2FA for that user).
+
+**Brute-force protection** for the OTP step reuses the axes lockout budget — failed `/login/otp/` attempts emit the same `user_login_failed` signal as failed passwords, so they share the 5-fails / 30-min compound `(email, ip)` lockout.
+
 ### Session shadow table
 
 `UserSession` (`user_sessions/models.py`) mirrors `django_session` with extra metadata (User-Agent, IP, last activity, hijack flag) that the SPA's "Active sessions" UI surfaces in `/profile`. The authoritative session lifecycle still lives in `django_session`; the shadow table is filled and pruned via:

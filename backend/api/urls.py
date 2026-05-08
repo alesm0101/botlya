@@ -1,6 +1,7 @@
 from django.urls import include, path
 
 from . import views_auth as auth_views
+from . import views_2fa as twofa_views
 from . import views_dashboard as dashboard_views
 from . import views_public as public_views
 from user_sessions import views as session_views
@@ -217,6 +218,13 @@ urlpatterns = [
     path("auth/me/sessions/", session_views.list_sessions_view, name="auth-list-sessions"),
     path("auth/me/sessions/revoke-others/", session_views.revoke_other_sessions_view, name="auth-revoke-other-sessions"),
     path("auth/me/sessions/<uuid:session_id>/", session_views.revoke_session_view, name="auth-revoke-session"),
+    path("auth/me/2fa/setup/", twofa_views.setup_view, name="auth-2fa-setup"),
+    path("auth/me/2fa/confirm/", twofa_views.confirm_view, name="auth-2fa-confirm"),
+    path("auth/me/2fa/status/", twofa_views.status_view, name="auth-2fa-status"),
+    path("auth/me/2fa/disable/", twofa_views.disable_view, name="auth-2fa-disable"),
+    path("auth/me/2fa/regenerate-codes/", twofa_views.regenerate_codes_view, name="auth-2fa-regenerate-codes"),
+    path("auth/login/otp/", twofa_views.login_otp_view, name="auth-login-otp"),
+    path("auth/me/tenant/require-2fa/", twofa_views.update_tenant_require_2fa_view, name="auth-tenant-require-2fa"),
     # Schema & Docs
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),

@@ -50,6 +50,7 @@ import { applyTheme } from '@/lib/theme'
 import { userDisplayName, userInitials } from '@/lib/user'
 import { ChangeEmailModal } from '@/components/profile/ChangeEmailModal'
 import { ActiveSessions } from '@/components/profile/ActiveSessions'
+import { TwoFactorSection } from '@/components/profile/TwoFactorSection'
 
 const ALL_LOCALES = [
   { code: 'es', label: 'Español' },
@@ -278,6 +279,11 @@ export function ProfilePage() {
                 ? t('profile.setPasswordBtn', { defaultValue: 'Set password' })
                 : t('profile.changePasswordBtn', { defaultValue: 'Change password' })}
             </Button>
+          </div>
+
+          {/* Two-factor authentication */}
+          <div className="border-t border-border pt-4">
+            <TwoFactorSection />
           </div>
 
           {/* Active sessions sub-section. Filtered to the current user's

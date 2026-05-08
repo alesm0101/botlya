@@ -103,7 +103,17 @@
       "orEmail": "Or sign in with email",
       "noAccount": "Don't have an account?",
       "signUp": "Sign up",
-      "error": "Invalid email or password. Please try again."
+      "error": "Invalid email or password. Please try again.",
+      "otp": {
+        "body": "Enter the 6-digit code from your authenticator app, or use one of your recovery codes.",
+        "label": "Code",
+        "submit": "Verify",
+        "back": "Back to login",
+        "invalidCode": "Invalid code, please try again"
+      },
+      "forcedSetup": {
+        "completed": "2FA configured. Please log in again to continue."
+      }
     },
     "forgotPassword": {
       "title": "Reset password",
@@ -871,7 +881,12 @@
       "customerNumber": "Customer number",
       "customerNumberHint": "Tenant-level identifier for billing and support. Stable — never changes.",
       "customerNumberCopy": "Copy customer number",
-      "customerNumberCopied": "Customer number copied"
+      "customerNumberCopied": "Customer number copied",
+      "require2fa": {
+        "title": "Require two-factor authentication",
+        "description": "When on, every user in this tenant is forced to set up 2FA at next login.",
+        "savedToast": "Saved"
+      }
     },
     "general": {
       "title": "General",
@@ -964,6 +979,39 @@
     "userIdCopied": "User ID copied",
     "memberSince": "Member since {{date}}",
     "lastLogin": "Last login {{when}}",
+    "twoFactor": {
+      "title": "Two-factor authentication",
+      "loading": "Loading…",
+      "enabledHint_one": "Enabled. {{count}} recovery code remaining.",
+      "enabledHint_other": "Enabled. {{count}} recovery codes remaining.",
+      "disabledHint": "Add a second step to login with an authenticator app.",
+      "enable": "Enable",
+      "disable": "Disable",
+      "regenerateCodes": "Regenerate recovery codes",
+      "regenerateTitle": "Regenerate recovery codes?",
+      "regenerateBody": "Your existing codes will stop working immediately. You will see the 10 new codes once.",
+      "regenerateConfirm": "Regenerate",
+      "requiredByTenant": "Required by tenant",
+      "setupTitle": "Set up two-factor authentication",
+      "setupBody": "Scan the QR with Google Authenticator, Authy, 1Password or any TOTP app. Then enter the 6-digit code below to confirm.",
+      "setupError": "Could not start setup",
+      "codeLabel": "6-digit code",
+      "confirm": "Confirm",
+      "confirming": "Confirming…",
+      "invalidCode": "Invalid code",
+      "saveCodesTitle": "Save your recovery codes",
+      "codesAlertTitle": "Save these codes now",
+      "codesAlertBody": "These are your only way back in if you lose your phone. They will not be shown again.",
+      "downloadCodes": "Download .txt",
+      "copyCodes": "Copy",
+      "codesCopied": "Recovery codes copied",
+      "acknowledgement": "I saved my recovery codes",
+      "done": "Done",
+      "disableTitle": "Disable two-factor authentication",
+      "disableBody": "Confirm your password and enter a current code to remove 2FA from your account.",
+      "disableConfirm": "Disable 2FA",
+      "disabledToast": "2FA disabled"
+    },
     "sessions": {
       "title": "Active sessions",
       "description": "Devices where this account is currently signed in. Revoke any session to sign out from that device.",
