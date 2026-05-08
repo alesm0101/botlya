@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "billing",
     "bookings",
     "services",
+    "user_sessions",
 ]
 
 SITE_ID = 1
@@ -76,6 +77,10 @@ MIDDLEWARE = [
     # below reads `request.user.tenant` / `active_workspace`.
     "hijack.middleware.HijackUserMiddleware",
     "tenants.middleware.TenantMiddleware",
+    # Touches UserSession.last_activity_at on authenticated requests with a
+    # 60s in-process throttle. Must come AFTER AuthenticationMiddleware so
+    # request.user is resolved.
+    "user_sessions.middleware.UserSessionActivityMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
@@ -243,6 +248,18 @@ LOGOUT_REDIRECT_URL = f"/{DJANGO_ADMIN_URL}accounts/user/"
 
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@botlya.local")
+
+# Throttle window for the UserSessionActivityMiddleware. Bumped writes to
+# UserSession.last_activity_at are deduplicated per session inside this
+# window, in-process. See user_sessions/middleware.py.
+USER_SESSION_ACTIVITY_THROTTLE_SECONDS = env.int("USER_SESSION_ACTIVITY_THROTTLE_SECONDS", default=60)
+# Whether to trust X-Forwarded-For when resolving the client IP for new
+# UserSession rows. **Defaults to False** because clients can spoof the
+# header when nothing strips it. Flip this to True ONLY when the app sits
+# directly behind a proxy that overwrites/sets X-Forwarded-For (nginx,
+# Cloudflare, AWS ALB, etc.). When False we fall back to REMOTE_ADDR,
+# which is the immediate-peer IP — accurate when there's no proxy chain.
+TRUST_X_FORWARDED_FOR = env.bool("TRUST_X_FORWARDED_FOR", default=False)
 
 # CSRF
 

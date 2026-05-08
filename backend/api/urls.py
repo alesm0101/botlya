@@ -3,6 +3,7 @@ from django.urls import include, path
 from . import views_auth as auth_views
 from . import views_dashboard as dashboard_views
 from . import views_public as public_views
+from user_sessions import views as session_views
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 from rest_framework_nested.routers import NestedDefaultRouter
@@ -213,6 +214,9 @@ urlpatterns = [
     path("auth/me/email/pending/", auth_views.pending_email_view, name="auth-pending-email"),
     path("auth/me/email/resend/", auth_views.resend_email_confirmation_view, name="auth-resend-email-confirmation"),
     path("auth/email/confirm/<str:key>/", auth_views.confirm_email_view, name="auth-confirm-email"),
+    path("auth/me/sessions/", session_views.list_sessions_view, name="auth-list-sessions"),
+    path("auth/me/sessions/revoke-others/", session_views.revoke_other_sessions_view, name="auth-revoke-other-sessions"),
+    path("auth/me/sessions/<uuid:session_id>/", session_views.revoke_session_view, name="auth-revoke-session"),
     # Schema & Docs
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
