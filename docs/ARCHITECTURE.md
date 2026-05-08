@@ -161,6 +161,19 @@ Self-service email change ships as a two-step verification flow built on top of 
 
 **To enable verification on signup later**: set `ACCOUNT_EMAIL_VERIFICATION = "mandatory"` in `config/settings.py`. The mail template, confirmation endpoint, and `/confirm-email/:key` SPA page are already in place — only an SPA signup form needs to be added.
 
+### Session shadow table
+
+`UserSession` (`user_sessions/models.py`) mirrors `django_session` with extra metadata (User-Agent, IP, last activity, hijack flag) that the SPA's "Active sessions" UI surfaces in `/profile`. The authoritative session lifecycle still lives in `django_session`; the shadow table is filled and pruned via:
+
+- **Login signal** (`user_logged_in`) — creates the row, captures UA / IP / hijack flag.
+- **Logout signal** (`user_logged_out`) — deletes the row.
+- **Activity middleware** (`UserSessionActivityMiddleware`) — updates `last_activity_at` on each authenticated request, throttled in-process to once per `USER_SESSION_ACTIVITY_THROTTLE_SECONDS` (default 60s). The throttle cache is per-process, so under multi-worker production each worker can write up to once per window per session — acceptable load. Move to a shared cache (Redis) if it ever becomes a bottleneck.
+- **`prune_expired_sessions` management command** — removes rows whose `session_key` is no longer in `django_session` (orphans). Scheduled via cron — see ticket `86c9q4u5z` for the prod cron entry.
+
+The list endpoint (`GET /api/auth/me/sessions/`) joins with `django_session` so orphans are invisible in the UI even before the cron runs. Hijack-acquired sessions are filtered out of the user-facing list (still visible in `/admin/user_sessions/usersession/` for staff investigations).
+
+Cross-user views for tenant owners / workspace admins are explicitly out of scope for v1; if needed, they ship via a separate "Tenant member management" ticket.
+
 If demand for cross-tenant agency users emerges in the future, the migration path is: replace `User.tenant` with a `TenantMembership` table (mirrors the existing `WorkspaceMembership` pattern), update `TenantMiddleware` to resolve `request.tenant` from `user.active_workspace.tenant` instead of `user.tenant`, and refactor `IsTenantOwner` / `is_tenant_owner` to be per-tenant rather than a global boolean.
 
 ### Tenant Middleware

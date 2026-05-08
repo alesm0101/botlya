@@ -49,6 +49,7 @@ import {
 import { applyTheme } from '@/lib/theme'
 import { userDisplayName, userInitials } from '@/lib/user'
 import { ChangeEmailModal } from '@/components/profile/ChangeEmailModal'
+import { ActiveSessions } from '@/components/profile/ActiveSessions'
 
 const ALL_LOCALES = [
   { code: 'es', label: 'Español' },
@@ -277,6 +278,23 @@ export function ProfilePage() {
                 ? t('profile.setPasswordBtn', { defaultValue: 'Set password' })
                 : t('profile.changePasswordBtn', { defaultValue: 'Change password' })}
             </Button>
+          </div>
+
+          {/* Active sessions sub-section. Filtered to the current user's
+              non-hijack sessions; revoke ends the matching django_session
+              so the other device gets 401 on its next request. */}
+          <div className="flex flex-col gap-3 border-t border-border pt-4">
+            <div>
+              <p className="text-sm font-medium text-foreground">
+                {t('profile.sessions.title', { defaultValue: 'Active sessions' })}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t('profile.sessions.description', {
+                  defaultValue: 'Devices where this account is currently signed in. Revoke any session to sign out from that device.',
+                })}
+              </p>
+            </div>
+            <ActiveSessions />
           </div>
         </Card>
 
