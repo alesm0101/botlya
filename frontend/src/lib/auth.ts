@@ -14,6 +14,10 @@ export interface AuthUser {
   email: string
   first_name: string
   last_name: string
+  /** ISO timestamp; never null (set at create time by Django). */
+  date_joined: string
+  /** ISO timestamp of the most recent successful login; null for accounts that never logged in. */
+  last_login: string | null
   /** Role for the *currently active* workspace (per WorkspaceMembership). null when the user has no membership in the active workspace. */
   role: WorkspaceRole | null
   /** Cross-workspace authority within the tenant: create/delete workspaces, billing, invite users. */
@@ -37,6 +41,9 @@ export interface AuthUser {
   active_workspace_name: string | null
   active_workspace_slug: string | null
   ui_locale: string | null
+  /** UI color scheme preference. Persisted server-side; localStorage is just a
+   *  pre-auth cache. On login, the server value wins and overwrites localStorage. */
+  theme: 'system' | 'light' | 'dark'
   has_password: boolean
   /** Days a soft-deleted row stays in trash before purge_deleted hard-deletes it.
    *  Mirrored from settings.PURGE_RETENTION_DAYS so the UI countdown stays in
@@ -104,6 +111,13 @@ export async function updateUiLocale(ui_locale: string): Promise<{ ui_locale: st
   return apiFetch<{ ui_locale: string }>('/auth/locale/', {
     method: 'PATCH',
     body: JSON.stringify({ ui_locale }),
+  })
+}
+
+export async function updateTheme(theme: 'system' | 'light' | 'dark'): Promise<{ theme: string }> {
+  return apiFetch<{ theme: string }>('/auth/theme/', {
+    method: 'PATCH',
+    body: JSON.stringify({ theme }),
   })
 }
 

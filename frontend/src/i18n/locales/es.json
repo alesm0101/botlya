@@ -968,6 +968,8 @@
     "userIdHint": "Identificador estable de tu cuenta de usuario. Compartilo con soporte para identificarte específicamente (distinto al número de cliente del tenant).",
     "userIdCopy": "Copiar ID de usuario",
     "userIdCopied": "ID de usuario copiado",
+    "memberSince": "Miembro desde {{date}}",
+    "lastLogin": "Última conexión {{when}}",
     "accountInfo": "Información de la cuenta",
     "accountInfoHint": "Editá tu nombre y apellido.",
     "accountSaved": "Perfil guardado",

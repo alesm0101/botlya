@@ -123,6 +123,17 @@ class User(AbstractUser):
         related_name="users",
     )
     ui_locale = models.CharField(max_length=10, blank=True)
+    THEME_CHOICES = [
+        ("system", "System"),
+        ("light", "Light"),
+        ("dark", "Dark"),
+    ]
+    theme = models.CharField(
+        max_length=10,
+        choices=THEME_CHOICES,
+        default="system",
+        help_text="UI color scheme preference. Mirrors localStorage; backend is the source of truth on login.",
+    )
 
     objects = UserManager()
 

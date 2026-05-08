@@ -204,6 +204,7 @@ urlpatterns = [
     path("auth/logout/", auth_views.logout_view, name="auth-logout"),
     path("auth/me/", auth_views.me_view, name="auth-me"),
     path("auth/locale/", auth_views.update_locale_view, name="auth-update-locale"),
+    path("auth/theme/", auth_views.update_theme_view, name="auth-update-theme"),
     path("auth/csrf/", auth_views.csrf_view, name="auth-csrf"),
     path("auth/forgot-password/", auth_views.forgot_password_view, name="auth-forgot-password"),
     path("auth/reset-password/", auth_views.reset_password_view, name="auth-reset-password"),

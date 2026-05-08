@@ -95,6 +95,8 @@ def _user_payload(user, request=None):
         "email": user.email,
         "first_name": user.first_name,
         "last_name": user.last_name,
+        "date_joined": user.date_joined,
+        "last_login": user.last_login,
         "role": role,
         "is_tenant_owner": user.is_tenant_owner,
         "is_staff": user.is_staff,
@@ -106,6 +108,7 @@ def _user_payload(user, request=None):
         "active_workspace_name": workspace.name if workspace else None,
         "active_workspace_slug": workspace.slug if workspace else None,
         "ui_locale": user.ui_locale or None,
+        "theme": user.theme,
         "has_password": user.has_usable_password(),
         "purge_retention_days": django_settings.PURGE_RETENTION_DAYS,
         "is_hijacked": hijacker_id is not None,
@@ -135,6 +138,8 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "public_id": serializers.CharField(),
             "tenant_public_id": serializers.CharField(allow_null=True),
             "username": serializers.CharField(),
+            "date_joined": serializers.DateTimeField(),
+            "last_login": serializers.DateTimeField(allow_null=True),
             "email": serializers.EmailField(),
             "first_name": serializers.CharField(),
             "last_name": serializers.CharField(),
@@ -151,6 +156,7 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "active_workspace_name": serializers.CharField(allow_null=True),
             "active_workspace_slug": serializers.CharField(allow_null=True),
             "ui_locale": serializers.CharField(allow_null=True),
+            "theme": serializers.CharField(),
             "has_password": serializers.BooleanField(),
             "purge_retention_days": serializers.IntegerField(),
         }),
@@ -222,6 +228,8 @@ def logout_view(request):
             "public_id": serializers.CharField(),
             "tenant_public_id": serializers.CharField(allow_null=True),
             "username": serializers.CharField(),
+            "date_joined": serializers.DateTimeField(),
+            "last_login": serializers.DateTimeField(allow_null=True),
             "email": serializers.EmailField(),
             "first_name": serializers.CharField(),
             "last_name": serializers.CharField(),
@@ -238,6 +246,7 @@ def logout_view(request):
             "active_workspace_name": serializers.CharField(allow_null=True),
             "active_workspace_slug": serializers.CharField(allow_null=True),
             "ui_locale": serializers.CharField(allow_null=True),
+            "theme": serializers.CharField(),
             "has_password": serializers.BooleanField(),
             "purge_retention_days": serializers.IntegerField(),
         }),
@@ -290,6 +299,33 @@ def update_locale_view(request):
     request.user.ui_locale = ui_locale
     request.user.save(update_fields=["ui_locale"])
     return Response({"ui_locale": ui_locale})
+
+
+@extend_schema(
+    tags=["Auth"],
+    request=inline_serializer("UpdateThemeRequest", fields={
+        "theme": serializers.ChoiceField(choices=["system", "light", "dark"]),
+    }),
+    responses={
+        200: inline_serializer("UpdateThemeResponse", fields={
+            "theme": serializers.CharField(),
+        }),
+        400: OpenApiResponse(description="Invalid theme value"),
+    },
+)
+@api_view(["PATCH"])
+@permission_classes([IsAuthenticated])
+def update_theme_view(request):
+    theme = request.data.get("theme", "")
+    valid = {choice[0] for choice in User._meta.get_field("theme").choices}
+    if theme not in valid:
+        return Response(
+            {"theme": f"Must be one of: {', '.join(sorted(valid))}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    request.user.theme = theme
+    request.user.save(update_fields=["theme"])
+    return Response({"theme": theme})
 
 
 @extend_schema(

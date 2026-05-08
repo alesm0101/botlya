@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import i18n from '@/i18n'
 import * as authApi from '@/lib/auth'
 import type { AuthUser } from '@/lib/auth'
+import { applyTheme } from '@/lib/theme'
 import { useWorkspaceStore } from './workspace'
 
 interface AuthState {
@@ -23,6 +24,12 @@ function applyUserLocale(user: AuthUser) {
   }
 }
 
+function applyUserTheme(user: AuthUser) {
+  // Server is the source of truth on login. Overwrites the localStorage cache
+  // that was applied synchronously at app boot in main.tsx.
+  if (user.theme) applyTheme(user.theme)
+}
+
 async function bootstrapWorkspaces(user: AuthUser) {
   const { fetchWorkspaces, setActiveId } = useWorkspaceStore.getState()
   if (user.active_workspace_id) setActiveId(user.active_workspace_id)
@@ -41,6 +48,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       const user = await authApi.login({ email, password, remember })
       set({ user, loading: false })
       applyUserLocale(user)
+      applyUserTheme(user)
       await bootstrapWorkspaces(user)
     } catch (err: unknown) {
       const error = err as { detail?: string }
@@ -62,6 +70,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       const user = await authApi.fetchMe()
       set({ user, initializing: false })
       applyUserLocale(user)
+      applyUserTheme(user)
       await bootstrapWorkspaces(user)
     } catch {
       set({ user: null, initializing: false })

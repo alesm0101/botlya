@@ -87,6 +87,44 @@ class AuthAPITest(TestCase):
         self.assertIn("public_id", response.data)
         self.assertEqual(response.data["public_id"], self.user.public_id)
 
+    def test_me_payload_includes_date_joined_and_last_login(self):
+        # date_joined comes from AbstractUser, set at create time.
+        # last_login becomes non-null after the first successful login.
+        self._login_via_api()
+        res = self.client.get("/api/auth/me/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn("date_joined", res.data)
+        self.assertIsNotNone(res.data["date_joined"])
+        self.assertIn("last_login", res.data)
+        self.assertIsNotNone(res.data["last_login"])  # we just logged in
+
+    def test_me_payload_includes_theme_with_default_system(self):
+        self._login_via_api()
+        res = self.client.get("/api/auth/me/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["theme"], "system")
+
+    def test_update_theme_persists(self):
+        self._login_via_api()
+        res = self.client.patch("/api/auth/theme/", {"theme": "dark"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["theme"], "dark")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.theme, "dark")
+        # Subsequent /me reflects the change.
+        res = self.client.get("/api/auth/me/")
+        self.assertEqual(res.data["theme"], "dark")
+
+    def test_update_theme_rejects_unknown_value(self):
+        self._login_via_api()
+        res = self.client.patch("/api/auth/theme/", {"theme": "midnight"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("theme", res.data)
+
+    def test_update_theme_requires_auth(self):
+        res = self.client.patch("/api/auth/theme/", {"theme": "dark"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
     def test_me_unauthenticated(self):
         response = self.client.get("/api/auth/me/")
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)

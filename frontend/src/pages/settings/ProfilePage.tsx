@@ -43,8 +43,10 @@ import {
   fetchPendingEmail,
   resendEmailConfirmation,
   updateMe,
+  updateTheme,
   updateUiLocale,
 } from '@/lib/auth'
+import { applyTheme } from '@/lib/theme'
 import { userDisplayName, userInitials } from '@/lib/user'
 import { ChangeEmailModal } from '@/components/profile/ChangeEmailModal'
 
@@ -57,13 +59,31 @@ const ALL_LOCALES = [
   { code: 'it', label: 'Italiano' },
 ]
 
+function formatRelativeShort(iso: string, t: ReturnType<typeof useTranslation>['t']): string {
+  const ms = Date.now() - new Date(iso).getTime()
+  const min = Math.floor(ms / 60000)
+  if (min < 1) return t('audit.justNow', { defaultValue: 'just now' })
+  if (min < 60) return t('audit.minutesAgo', { count: min, defaultValue: '{{count}}m ago' })
+  const hours = Math.floor(min / 60)
+  if (hours < 24) return t('audit.hoursAgo', { count: hours, defaultValue: '{{count}}h ago' })
+  const days = Math.floor(hours / 24)
+  return t('audit.daysAgo', { count: days, defaultValue: '{{count}}d ago' })
+}
+
 export function ProfilePage() {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
 
   const [uiLocale, setUiLocale] = useState(user?.ui_locale || i18n.language)
-  const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'system')
+  // Theme is server-side now; localStorage is just a pre-auth cache. Server
+  // value (user.theme) wins on every load — see hydration effect below.
+  const [theme, setTheme] = useState<'system' | 'light' | 'dark'>(
+    () => (user?.theme as 'system' | 'light' | 'dark' | undefined)
+      ?? (localStorage.getItem('theme') as 'system' | 'light' | 'dark' | null)
+      ?? 'system',
+  )
+  const [savingTheme, setSavingTheme] = useState(false)
   const editNameModal = useUrlModal('edit-profile-name')
   const passwordModal = useUrlModal('change-password')
   const emailModal = useUrlModal('change-email')
@@ -156,6 +176,23 @@ export function ProfilePage() {
                   {user.public_id}
                   <Copy className="h-3 w-3 opacity-60" />
                 </button>
+              )}
+              {user && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t('profile.memberSince', {
+                    date: new Intl.DateTimeFormat(i18n.language, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(user.date_joined)),
+                    defaultValue: 'Member since {{date}}',
+                  })}
+                  {user.last_login && (
+                    <>
+                      {' · '}
+                      {t('profile.lastLogin', {
+                        when: formatRelativeShort(user.last_login, t),
+                        defaultValue: 'Last login {{when}}',
+                      })}
+                    </>
+                  )}
+                </p>
               )}
             </div>
             <Button variant="outline" onClick={() => editNameModal.openModal()}>
@@ -313,21 +350,23 @@ export function ProfilePage() {
               </div>
               <Select
                 value={theme}
-                onValueChange={(val) => {
+                disabled={savingTheme}
+                onValueChange={async (val) => {
                   if (!val) return
-                  setTheme(val)
-                  localStorage.setItem('theme', val)
-                  const root = document.documentElement
-                  if (val === 'dark') {
-                    root.classList.add('dark')
-                  } else if (val === 'light') {
-                    root.classList.remove('dark')
-                  } else {
-                    if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                      root.classList.add('dark')
-                    } else {
-                      root.classList.remove('dark')
-                    }
+                  const next = val as 'system' | 'light' | 'dark'
+                  // Optimistic UI: apply locally so the user sees the switch
+                  // instantly. Server is best-effort; on failure we toast and
+                  // keep the optimistic value (localStorage stays in sync).
+                  setTheme(next)
+                  applyTheme(next)
+                  setSavingTheme(true)
+                  try {
+                    await updateTheme(next)
+                    if (user) setUser({ ...user, theme: next })
+                  } catch {
+                    toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+                  } finally {
+                    setSavingTheme(false)
                   }
                 }}
               >
