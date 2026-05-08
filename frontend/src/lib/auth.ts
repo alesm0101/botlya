@@ -41,6 +41,9 @@ export interface AuthUser {
   active_workspace_name: string | null
   active_workspace_slug: string | null
   ui_locale: string | null
+  /** UI color scheme preference. Persisted server-side; localStorage is just a
+   *  pre-auth cache. On login, the server value wins and overwrites localStorage. */
+  theme: 'system' | 'light' | 'dark'
   has_password: boolean
   /** Days a soft-deleted row stays in trash before purge_deleted hard-deletes it.
    *  Mirrored from settings.PURGE_RETENTION_DAYS so the UI countdown stays in
@@ -108,6 +111,13 @@ export async function updateUiLocale(ui_locale: string): Promise<{ ui_locale: st
   return apiFetch<{ ui_locale: string }>('/auth/locale/', {
     method: 'PATCH',
     body: JSON.stringify({ ui_locale }),
+  })
+}
+
+export async function updateTheme(theme: 'system' | 'light' | 'dark'): Promise<{ theme: string }> {
+  return apiFetch<{ theme: string }>('/auth/theme/', {
+    method: 'PATCH',
+    body: JSON.stringify({ theme }),
   })
 }
 
