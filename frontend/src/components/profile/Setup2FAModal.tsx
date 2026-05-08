@@ -17,6 +17,8 @@ import {
   type ConfirmResponse,
 } from '@/lib/twoFactor'
 
+let lastConfirmResponse: ConfirmResponse | null = null
+
 type Step = 'qr' | 'codes' | 'done'
 
 interface Props {
@@ -26,8 +28,11 @@ interface Props {
    *  not yet authenticated (tenant.require_2fa flow). For the regular
    *  opt-in flow (user already logged in), leave it undefined. */
   setupToken?: string
-  /** Called after the recovery codes step completes successfully. */
-  onCompleted?: () => void
+  /** Called after the recovery codes step completes successfully. The
+   *  `user` argument is present only when the backend completed the
+   *  login in the same response (forced-setup path); regular opt-in
+   *  flows pass `undefined`. */
+  onCompleted?: (result: ConfirmResponse) => void
 }
 
 export function Setup2FAModal({ open, onClose, setupToken, onCompleted }: Props) {
@@ -63,6 +68,7 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted }: Props)
     try {
       const res: ConfirmResponse = await confirmTwoFactor(code, setupToken)
       setRecoveryCodes(res.recovery_codes)
+      lastConfirmResponse = res
       setStep('codes')
     } catch (err: unknown) {
       const apiError = err as { code?: string; detail?: string }
@@ -93,7 +99,10 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted }: Props)
 
   const handleDone = () => {
     setStep('done')
-    onCompleted?.()
+    if (lastConfirmResponse) {
+      onCompleted?.(lastConfirmResponse)
+      lastConfirmResponse = null
+    }
     onClose()
   }
 

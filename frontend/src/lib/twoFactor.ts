@@ -7,6 +7,12 @@ export interface SetupResponse {
 
 export interface ConfirmResponse {
   recovery_codes: string[]
+  /** Present ONLY when the user enrolled via the forced-setup flow
+   *  (`X-Setup-Token` header). The backend completes the login in the
+   *  same response, so the SPA can call `finalizeLogin(user)` directly
+   *  instead of asking for the password again. Absent for the regular
+   *  opt-in flow where the user already has a session. */
+  user?: AuthUser
 }
 
 export interface StatusResponse {

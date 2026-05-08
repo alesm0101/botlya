@@ -34,7 +34,16 @@ from rest_framework.response import Response
 
 User = get_user_model()
 
+# OTP token (password → OTP step) — TTL is generous because the token
+# carries no privilege beyond "this user just proved their password";
+# it must still match a TOTP / recovery code on submission.
 OTP_TOKEN_TTL_SECONDS = 15 * 60
+# Setup token (forced enrollment when tenant.require_2fa is on) —
+# **shorter** TTL because this token alone is enough to enroll an
+# attacker-controlled TOTP device on the user's account if it leaks
+# (referer, browser history, MITM). 5 minutes balances "user finishes
+# enrolling" against the phishing window.
+SETUP_TOKEN_TTL_SECONDS = 5 * 60
 OTP_TOKEN_SALT = "2fa.otp"
 SETUP_TOKEN_SALT = "2fa.setup"
 RECOVERY_CODE_COUNT = 10
@@ -49,9 +58,9 @@ def _make_token(user, salt: str) -> str:
     return TimestampSigner(salt=salt).sign_object({"uid": str(user.pk)})
 
 
-def _verify_token(token: str, salt: str) -> Optional["User"]:
+def _verify_token(token: str, salt: str, max_age: int = OTP_TOKEN_TTL_SECONDS) -> Optional["User"]:
     try:
-        payload = TimestampSigner(salt=salt).unsign_object(token, max_age=OTP_TOKEN_TTL_SECONDS)
+        payload = TimestampSigner(salt=salt).unsign_object(token, max_age=max_age)
     except (BadSignature, SignatureExpired):
         return None
     return User.objects.filter(pk=payload.get("uid")).first()
@@ -103,31 +112,64 @@ def _replace_recovery_codes(user) -> list[str]:
 
 
 def _consume_recovery_code(user, code: str) -> bool:
-    """Returns True if `code` matched a single-use static token; consumes it."""
-    device = StaticDevice.objects.filter(user=user, confirmed=True).first()
-    if device is None:
-        return False
-    token = device.token_set.filter(token=code).first()
-    if token is None:
-        return False
-    token.delete()
-    return True
+    """Returns True if `code` matched a single-use static token; consumes it.
+
+    Wrapped in `transaction.atomic()` + `select_for_update()` so two
+    concurrent /login/otp/ requests with the same code can't both succeed
+    by reading the row before either deletes it. The losing request will
+    block on the lock until the winning request commits, then re-read
+    and find no row -> 401."""
+    with transaction.atomic():
+        device = StaticDevice.objects.filter(user=user, confirmed=True).first()
+        if device is None:
+            return False
+        token = device.token_set.select_for_update().filter(token=code).first()
+        if token is None:
+            return False
+        token.delete()
+        return True
+
+
+def _verify_totp_atomic(user, code: str) -> bool:
+    """Atomic TOTP verify. django-otp's `verify_token` internally bumps
+    `last_t` to prevent replay within the same time window — but only if
+    we observe the row under a lock. Without `select_for_update`, two
+    concurrent requests can both verify against the same `last_t` before
+    either persists the bump."""
+    with transaction.atomic():
+        device = (
+            TOTPDevice.objects
+            .select_for_update()
+            .filter(user=user, confirmed=True)
+            .first()
+        )
+        if device is None:
+            return False
+        return bool(device.verify_token(code))
 
 
 # ---------- Resolve the acting user (session OR setup_token) ----------
 
-def _resolve_setup_user(request):
-    """For setup/confirm called during forced enrollment: accept the
+def _resolve_setup_user(request) -> tuple[Optional["User"], bool]:
+    """Returns (user, used_setup_token).
+
+    For setup/confirm called during forced enrollment: accept the
     setup_token via the `X-Setup-Token` header. We can't use
     `Authorization: Bearer …` because the global APIKeyAuthentication
     claims that header for billing API keys. Falls back to the
-    authenticated session for the normal opt-in flow."""
+    authenticated session for the normal opt-in flow.
+
+    The `used_setup_token` flag tells the caller whether we should also
+    log the user in after confirming the device (the forced-setup flow)
+    or just return the response (the regular opt-in flow where they
+    already had a session)."""
     if request.user.is_authenticated:
-        return request.user
+        return request.user, False
     token = request.META.get("HTTP_X_SETUP_TOKEN", "")
     if token:
-        return _verify_token(token, SETUP_TOKEN_SALT)
-    return None
+        user = _verify_token(token, SETUP_TOKEN_SALT, max_age=SETUP_TOKEN_TTL_SECONDS)
+        return user, user is not None
+    return None, False
 
 
 # ---------- Endpoints: setup / confirm / status / disable / regenerate ----------
@@ -146,7 +188,7 @@ def _resolve_setup_user(request):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def setup_view(request):
-    user = _resolve_setup_user(request)
+    user, _ = _resolve_setup_user(request)
     if user is None:
         return Response(
             {"detail": "Authentication required."},
@@ -179,7 +221,9 @@ def setup_view(request):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def confirm_view(request):
-    user = _resolve_setup_user(request)
+    from .views_auth import _user_payload  # local import to avoid circular
+
+    user, used_setup_token = _resolve_setup_user(request)
     if user is None:
         return Response(
             {"detail": "Authentication required."},
@@ -200,12 +244,22 @@ def confirm_view(request):
     with transaction.atomic():
         device.confirmed = True
         device.save(update_fields=["confirmed"])
-        # Some confirmed-device flows of django-otp also require the
-        # StaticDevice itself to be confirmed for `consume_token` to work.
-        StaticDevice.objects.filter(user=user).update(confirmed=True)
+        # `_replace_recovery_codes` also marks the StaticDevice confirmed
+        # — django-otp requires that for `consume_token` to work later.
         codes = _replace_recovery_codes(user)
         StaticDevice.objects.filter(user=user).update(confirmed=True)
-    return Response({"recovery_codes": codes})
+
+    payload = {"recovery_codes": codes}
+    if used_setup_token:
+        # Forced-enrollment path: we got here from a setup_token redirect
+        # without an active session (typical for Google login + tenant
+        # require_2fa). Now that the device is confirmed, complete the
+        # login on behalf of the user — otherwise social-only users would
+        # have no way to authenticate (no password to retry with).
+        user.backend = "allauth.account.auth_backends.AuthenticationBackend"
+        login(request, user)
+        payload["user"] = _user_payload(user, request=request)
+    return Response(payload)
 
 
 @extend_schema(
@@ -340,11 +394,12 @@ def login_otp_view(request):
         )
 
     # Differentiate by length: TOTP is 6 digits, recovery codes are 10 chars.
+    # Both paths must be atomic to prevent two concurrent requests from
+    # accepting the same code (TOTP within a 30s window, recovery codes
+    # before the row delete commits).
     accepted = False
     if len(code) == TOTP_CODE_LENGTH and code.isdigit():
-        device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-        if device and device.verify_token(code):
-            accepted = True
+        accepted = _verify_totp_atomic(user, code)
     elif len(code) == RECOVERY_CODE_LENGTH:
         accepted = _consume_recovery_code(user, code)
 

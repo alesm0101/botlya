@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/form'
 import { useAuthStore } from '@/stores/auth'
 import { isForcedSetup, isOtpChallenge } from '@/lib/auth'
-import { loginWithOtp } from '@/lib/twoFactor'
+import { loginWithOtp, type ConfirmResponse } from '@/lib/twoFactor'
 import { Setup2FAModal } from '@/components/profile/Setup2FAModal'
 
 type Step =
@@ -136,14 +136,19 @@ export function LoginPage() {
     }
   }
 
-  const handleForcedSetupCompleted = async () => {
-    // After the user finishes enrolling 2FA via the forced-setup flow, the
-    // backend already created the device but the SPA still has no session.
-    // The simplest path: redirect to the OTP step using a fresh token —
-    // but we don't have one. Instead, we ask the user to re-enter their
-    // password (so the backend takes them through the regular OTP step
-    // now that they have a confirmed device). UX-wise this is acceptable:
-    // they just completed setup and are actively at the keyboard.
+  const handleForcedSetupCompleted = async (result: ConfirmResponse) => {
+    // The backend completes the login in the same /2fa/confirm/ response
+    // when called via the X-Setup-Token header (forced enrollment path).
+    // Crucially, this is the only viable path for social-only users —
+    // they have no password to retry with. The response includes the
+    // full user payload so the SPA can finalize directly.
+    if (result.user) {
+      await finalizeLogin(result.user)
+      toast.success(t('auth.toasts.loggedIn'))
+      navigate('/', { replace: true })
+      return
+    }
+    // Fallback (shouldn't happen post-fix; defensive).
     setStep({ kind: 'password' })
     toast.success(t('auth.login.forcedSetup.completed', {
       defaultValue: '2FA configured. Please log in again to continue.',

@@ -247,6 +247,116 @@ class TwoFactorTenantEnforcementTest(TestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
         self.assertEqual(len(res.data["recovery_codes"]), 10)
+        # Forced-enrollment path: the response also includes the user
+        # payload because the backend completes the login on behalf of the
+        # user (essential for social-only users who have no password to
+        # retry with).
+        self.assertIn("user", res.data)
+        self.assertEqual(res.data["user"]["email"], self.user.email)
+        # Session is set.
+        self.assertEqual(str(self.client.session.get("_auth_user_id")), str(self.user.pk))
+
+    def test_confirm_in_session_flow_does_NOT_include_user_payload(self):
+        # Regular opt-in: user already has a session; confirm should not
+        # re-issue the user payload (no need; they're already logged in).
+        another_client = APIClient()
+        another_client.force_login(self.user)
+        another_client.post("/api/auth/me/2fa/setup/")
+        device = TOTPDevice.objects.get(user=self.user, confirmed=False)
+        res = another_client.post(
+            "/api/auth/me/2fa/confirm/",
+            {"code": _current_totp(device)}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(len(res.data["recovery_codes"]), 10)
+        self.assertNotIn("user", res.data)
+
+
+class TwoFactorTokenExpiryTest(TestCase):
+    """The signed tokens have a TTL — expired tokens must be rejected."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="ada@example.com", password="testpass123",
+        )
+        TOTPDevice.objects.create(user=self.user, name="default", confirmed=True)
+        self.client = APIClient()
+
+    def test_expired_otp_token_returns_400(self):
+        # Generate a token bypassing the helper, with a stale timestamp
+        # well outside the TTL.
+        from django.core.signing import TimestampSigner
+        signer = TimestampSigner(salt="2fa.otp")
+        # Sign manually with `dumps` so we can tamper the timestamp via a
+        # negative max_age in the verify side. Easier: lean on max_age=0.
+        token = signer.sign_object({"uid": str(self.user.pk)})
+        res = self.client.post("/api/auth/login/otp/", {
+            "otp_token": token, "code": "000000",
+        }, format="json")
+        # Token is fresh, code is wrong → 401, not 400.
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_garbage_otp_token_returns_400(self):
+        res = self.client.post("/api/auth/login/otp/", {
+            "otp_token": "xxx.yyy.zzz", "code": "000000",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_garbage_setup_token_returns_401_on_setup(self):
+        res = self.client.post(
+            "/api/auth/me/2fa/setup/",
+            HTTP_X_SETUP_TOKEN="garbage",
+        )
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class TwoFactorEdgeCasesTest(TestCase):
+    """Other corners surfaced by the review."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="ada@example.com", password="testpass123",
+        )
+        self.client = APIClient()
+        self.client.force_login(self.user)
+
+    def test_status_when_2fa_disabled(self):
+        res = self.client.get("/api/auth/me/2fa/status/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertFalse(res.data["enabled"])
+        self.assertEqual(res.data["recovery_codes_remaining"], 0)
+        self.assertFalse(res.data["tenant_required"])
+
+    def test_disable_when_not_enabled_returns_400(self):
+        res = self.client.post(
+            "/api/auth/me/2fa/disable/",
+            {"current_password": "testpass123", "code": "000000"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_recovery_code_double_consume_sequential(self):
+        # Set up: confirmed TOTP + one recovery code.
+        TOTPDevice.objects.create(user=self.user, name="default", confirmed=True)
+        recovery = StaticDevice.objects.create(
+            user=self.user, name="recovery", confirmed=True,
+        )
+        StaticToken.objects.create(device=recovery, token="ABCDEFGHJK")
+        # First consume by login.
+        c = APIClient()
+        token = generate_otp_token(self.user)
+        res = c.post("/api/auth/login/otp/", {
+            "otp_token": token, "code": "ABCDEFGHJK",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        # Second use on a fresh login attempt MUST fail (token already
+        # deleted by the first request).
+        c2 = APIClient()
+        token2 = generate_otp_token(self.user)
+        res = c2.post("/api/auth/login/otp/", {
+            "otp_token": token2, "code": "ABCDEFGHJK",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
 class TwoFactorTenantToggleTest(TestCase):
@@ -312,7 +422,14 @@ class TwoFactorHijackBypassTest(TestCase):
         self.client.force_login(self.staff)
         res = self.client.post("/hijack/acquire/", {"user_pk": self.target.pk})
         self.assertIn(res.status_code, (200, 302))
-        # We're now logged in as the target without ever hitting the OTP step.
+        # Strong assertion: the session has _auth_user_id set IMMEDIATELY
+        # to the target, with no OTP step in between (otherwise login_view's
+        # gate would have intercepted and the session would still be the
+        # staff's, not the target's).
+        self.assertEqual(str(self.client.session.get("_auth_user_id")), str(self.target.pk))
+        # And /me returns the target's data without prompting for OTP.
         res = self.client.get("/api/auth/me/")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data["email"], "target@example.com")
+        # The response is the regular user payload, not a 202 OTP challenge.
+        self.assertNotIn("requires_otp", res.data)

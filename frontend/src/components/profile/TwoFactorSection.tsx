@@ -129,7 +129,7 @@ export function TwoFactorSection() {
       <Setup2FAModal
         open={setupOpen}
         onClose={() => setSetupOpen(false)}
-        onCompleted={refresh}
+        onCompleted={() => { void refresh() }}
       />
       <Disable2FAModal
         open={disableOpen}
