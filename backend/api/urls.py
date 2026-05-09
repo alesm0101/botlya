@@ -225,6 +225,8 @@ urlpatterns = [
     path("auth/me/2fa/regenerate-codes/", twofa_views.regenerate_codes_view, name="auth-2fa-regenerate-codes"),
     path("auth/login/otp/", twofa_views.login_otp_view, name="auth-login-otp"),
     path("auth/me/tenant/require-2fa/", twofa_views.update_tenant_require_2fa_view, name="auth-tenant-require-2fa"),
+    # Team management
+    path("team/", include("team.urls")),
     # Schema & Docs
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),

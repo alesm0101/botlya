@@ -1,0 +1,221 @@
+from django.core import mail
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from accounts.models import User
+from tenants.models import Tenant, Workspace, WorkspaceMembership
+
+from team.models import Invite, InviteWorkspaceRole
+
+
+class _Base(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.tenant_a = Tenant.objects.create(name="Tenant A")
+        self.workspace_a1 = self.tenant_a.tenants_workspace_set.first()
+        self.workspace_a2 = Workspace.objects.create(tenant=self.tenant_a, name="Second")
+
+        self.tenant_b = Tenant.objects.create(name="Tenant B")
+        self.workspace_b = self.tenant_b.tenants_workspace_set.first()
+
+        # Owner of tenant A.
+        self.owner_a = User.objects.create_user(
+            email="owner-a@example.com", password="x",
+            tenant=self.tenant_a, is_tenant_owner=True,
+        )
+
+        # Workspace admin of A1 only (NOT A2).
+        self.admin_a1 = User.objects.create_user(
+            email="admin-a1@example.com", password="x", tenant=self.tenant_a,
+        )
+        WorkspaceMembership.objects.create(
+            user=self.admin_a1, workspace=self.workspace_a1, role="admin",
+        )
+
+        # Editor in A1.
+        self.editor_a1 = User.objects.create_user(
+            email="editor-a1@example.com", password="x", tenant=self.tenant_a,
+        )
+        WorkspaceMembership.objects.create(
+            user=self.editor_a1, workspace=self.workspace_a1, role="editor",
+        )
+
+        # Owner of tenant B (separate tenant).
+        self.owner_b = User.objects.create_user(
+            email="owner-b@example.com", password="x",
+            tenant=self.tenant_b, is_tenant_owner=True,
+        )
+
+        # Django staff loner.
+        self.staff = User.objects.create_user(
+            email="staff@example.com", password="x", is_staff=True, is_superuser=True,
+            tenant=self.tenant_a,
+        )
+
+    def login(self, user):
+        self.client.logout()
+        self.client.force_login(user)
+
+
+class MembersListPermissionsTest(_Base):
+    """Defense-in-depth: verify the permission matrix for the list endpoint."""
+
+    def test_anonymous_403(self):
+        res = self.client.get("/api/team/members/")
+        self.assertEqual(res.status_code, 403)
+
+    def test_editor_cannot_list_workspace_team(self):
+        self.login(self.editor_a1)
+        res = self.client.get(f"/api/team/members/?workspace={self.workspace_a1.id}")
+        self.assertEqual(res.status_code, 403)
+
+    def test_editor_cannot_list_platform(self):
+        self.login(self.editor_a1)
+        res = self.client.get("/api/team/members/")
+        self.assertEqual(res.status_code, 403)
+
+    def test_workspace_admin_can_list_their_workspace(self):
+        self.login(self.admin_a1)
+        res = self.client.get(f"/api/team/members/?workspace={self.workspace_a1.id}")
+        self.assertEqual(res.status_code, 200)
+        emails = {m["email"] for m in res.data}
+        # Admin sees themselves, editor (membership in A1), and the tenant owner (badge).
+        self.assertIn("admin-a1@example.com", emails)
+        self.assertIn("editor-a1@example.com", emails)
+        self.assertIn("owner-a@example.com", emails)
+
+    def test_workspace_admin_cannot_list_other_workspace(self):
+        self.login(self.admin_a1)
+        res = self.client.get(f"/api/team/members/?workspace={self.workspace_a2.id}")
+        self.assertEqual(res.status_code, 403)
+
+    def test_workspace_admin_cannot_list_platform_scope(self):
+        self.login(self.admin_a1)
+        res = self.client.get("/api/team/members/")
+        self.assertEqual(res.status_code, 403)
+
+    def test_owner_can_list_platform(self):
+        self.login(self.owner_a)
+        res = self.client.get("/api/team/members/")
+        self.assertEqual(res.status_code, 200)
+        emails = {m["email"] for m in res.data}
+        self.assertEqual(
+            emails,
+            {"owner-a@example.com", "admin-a1@example.com", "editor-a1@example.com", "staff@example.com"},
+        )
+
+    def test_owner_cannot_see_other_tenant(self):
+        self.login(self.owner_a)
+        res = self.client.get(f"/api/team/members/?workspace={self.workspace_b.id}")
+        self.assertEqual(res.status_code, 403)
+
+
+class MemberPatchTest(_Base):
+    def test_workspace_admin_changes_role_in_their_workspace(self):
+        self.login(self.admin_a1)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/",
+            {"memberships": [{"workspace_id": str(self.workspace_a1.id), "role": "viewer"}]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        m = WorkspaceMembership.objects.get(user=self.editor_a1, workspace=self.workspace_a1)
+        self.assertEqual(m.role, "viewer")
+
+    def test_workspace_admin_cannot_touch_other_workspace_memberships(self):
+        # Pre-existing membership of editor in A2 (admin_a1 doesn't admin A2).
+        WorkspaceMembership.objects.create(
+            user=self.editor_a1, workspace=self.workspace_a2, role="editor",
+        )
+        self.login(self.admin_a1)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/",
+            {"memberships": [{"workspace_id": str(self.workspace_a2.id), "role": "viewer"}]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+        m = WorkspaceMembership.objects.get(user=self.editor_a1, workspace=self.workspace_a2)
+        self.assertEqual(m.role, "editor")  # untouched
+
+    def test_workspace_admin_cannot_promote_to_owner(self):
+        self.login(self.admin_a1)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/",
+            {"is_tenant_owner": True}, format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+        self.editor_a1.refresh_from_db()
+        self.assertFalse(self.editor_a1.is_tenant_owner)
+
+    def test_owner_can_promote_to_owner(self):
+        self.login(self.owner_a)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/",
+            {"is_tenant_owner": True}, format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        self.editor_a1.refresh_from_db()
+        self.assertTrue(self.editor_a1.is_tenant_owner)
+
+    def test_demoting_last_owner_blocked(self):
+        # owner_a is the sole owner of tenant_a.
+        self.login(self.owner_a)
+        res = self.client.patch(
+            f"/api/team/members/{self.owner_a.id}/",
+            {"is_tenant_owner": False}, format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.owner_a.refresh_from_db()
+        self.assertTrue(self.owner_a.is_tenant_owner)
+
+
+class MemberDeleteTest(_Base):
+    def test_workspace_admin_drops_membership(self):
+        self.login(self.admin_a1)
+        res = self.client.delete(
+            f"/api/team/members/{self.editor_a1.id}/delete/?workspace={self.workspace_a1.id}",
+        )
+        self.assertEqual(res.status_code, 204)
+        self.assertFalse(
+            WorkspaceMembership.objects
+            .filter(user=self.editor_a1, workspace=self.workspace_a1).exists()
+        )
+        # User still in tenant.
+        self.editor_a1.refresh_from_db()
+        self.assertEqual(self.editor_a1.tenant_id, self.tenant_a.id)
+
+    def test_workspace_admin_cannot_remove_from_tenant(self):
+        self.login(self.admin_a1)
+        res = self.client.delete(f"/api/team/members/{self.editor_a1.id}/delete/")
+        self.assertEqual(res.status_code, 403)
+
+    def test_owner_removes_from_tenant_drops_all(self):
+        self.login(self.owner_a)
+        res = self.client.delete(f"/api/team/members/{self.editor_a1.id}/delete/")
+        self.assertEqual(res.status_code, 204)
+        self.editor_a1.refresh_from_db()
+        self.assertIsNone(self.editor_a1.tenant_id)
+        self.assertFalse(WorkspaceMembership.objects.filter(user=self.editor_a1).exists())
+
+    def test_owner_cannot_remove_self_from_tenant_via_team_endpoint(self):
+        self.login(self.owner_a)
+        res = self.client.delete(f"/api/team/members/{self.owner_a.id}/delete/")
+        self.assertEqual(res.status_code, 400)
+
+    def test_remove_last_owner_blocked(self):
+        # Make admin_a1 also owner so we have 2; then try to remove owner_a; should succeed.
+        # Reset: both owners → remove one → success.
+        self.admin_a1.is_tenant_owner = True
+        self.admin_a1.save(update_fields=["is_tenant_owner"])
+        self.login(self.admin_a1)  # admin_a1 is now also an owner
+        res = self.client.delete(f"/api/team/members/{self.owner_a.id}/delete/")
+        self.assertEqual(res.status_code, 204)
+        # Now admin_a1 is the sole owner; try to remove them.
+        # Reload self.admin_a1.
+        self.admin_a1.refresh_from_db()
+        self.staff.is_tenant_owner = False  # noise removal
+        self.staff.save()
+        # Login as a different staff that can attempt the removal.
+        self.login(self.staff)
+        res = self.client.delete(f"/api/team/members/{self.admin_a1.id}/delete/")
+        self.assertEqual(res.status_code, 400)

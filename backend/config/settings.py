@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "bookings",
     "services",
     "user_sessions",
+    "team",
 ]
 
 SITE_ID = 1

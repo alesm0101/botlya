@@ -6,6 +6,8 @@ import { LoginPage } from '@/pages/LoginPage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { ConfirmEmailPage } from '@/pages/auth/ConfirmEmailPage'
+import { AcceptInvitePage } from '@/pages/auth/AcceptInvitePage'
+import { TeamPage } from '@/pages/team/TeamPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { ServicesListPage } from '@/pages/services/ServicesListPage'
@@ -34,6 +36,10 @@ export function AppRouter() {
         {/* Email confirmation landing — public so the link in the
             verification email works for both logged-in and logged-out users. */}
         <Route path="/confirm-email/:key" element={<ConfirmEmailPage />} />
+        {/* Public accept-invite landing — token in query string. The page
+            handles both new-user signup (collects password) and existing-user
+            link-up (just clicks Accept), then logs the user in directly. */}
+        <Route path="/accept-invite" element={<AcceptInvitePage />} />
 
         <Route element={<AuthGuard />}>
           <Route element={<DashboardLayout />}>
@@ -58,6 +64,7 @@ export function AppRouter() {
             <Route path="/bookings/appointments" element={<PlaceholderPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/team" element={<TeamPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Route>

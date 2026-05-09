@@ -1,0 +1,244 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { Plus, Users } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { useAuthStore } from '@/stores/auth'
+import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
+import {
+  canViewWorkspaceTeam, canViewPlatformTeam, canPromoteToOwner,
+} from '@/lib/permissions'
+import {
+  listMembers, listInvites, removeMember, resendInvite, revokeInvite,
+  type Invite, type Member,
+} from '@/lib/team'
+import { MembersList } from './MembersList'
+import { PendingInvitesList } from './PendingInvitesList'
+import { InviteMemberModal } from './InviteMemberModal'
+import { EditMemberModal } from './EditMemberModal'
+
+type TabValue = 'workspace' | 'platform'
+
+export function TeamPage() {
+  const { t } = useTranslation()
+  const user = useAuthStore((s) => s.user)
+  const workspace = useActiveWorkspace()
+  const allWorkspaces = useWorkspaceStore((s) => s.workspaces)
+
+  const showWorkspaceTab = canViewWorkspaceTeam(user, workspace?.tenant)
+  const showPlatformTab = canViewPlatformTeam(user)
+
+  const [tab, setTab] = useState<TabValue>(showWorkspaceTab ? 'workspace' : 'platform')
+
+  const [members, setMembers] = useState<Member[]>([])
+  const [invites, setInvites] = useState<Invite[]>([])
+  const [loading, setLoading] = useState(true)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [editing, setEditing] = useState<Member | null>(null)
+  const [pendingRemove, setPendingRemove] = useState<{ member: Member; scope: 'workspace' | 'tenant' } | null>(null)
+
+  const refresh = useCallback(async () => {
+    if (!workspace) return
+    const scope = tab === 'workspace' ? { workspace: workspace.id } : undefined
+    try {
+      const [m, i] = await Promise.all([listMembers(scope), listInvites(scope)])
+      setMembers(m)
+      setInvites(i)
+    } catch {
+      setMembers([])
+      setInvites([])
+    } finally {
+      setLoading(false)
+    }
+  }, [tab, workspace])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  if (!showWorkspaceTab && !showPlatformTab) {
+    return (
+      <div className="p-6">
+        <p className="text-sm text-muted-foreground">
+          {t('team.notAuthorized', { defaultValue: 'You do not have permission to manage this team.' })}
+        </p>
+      </div>
+    )
+  }
+
+  if (!workspace) return null
+
+  // Workspaces the caller can invite to / edit memberships in.
+  const adminWorkspaceIds = new Set<string>(
+    user?.is_staff || user?.is_tenant_owner
+      ? allWorkspaces.filter((w) => w.tenant === user?.tenant_id).map((w) => w.id)
+      : (user?.role === 'admin' && workspace ? [workspace.id] : []),
+  )
+  const inviteAvailable = allWorkspaces.filter((w) => adminWorkspaceIds.has(w.id))
+
+  const handleRemoveConfirmed = async () => {
+    if (!pendingRemove) return
+    try {
+      await removeMember(
+        pendingRemove.member.id,
+        pendingRemove.scope === 'workspace' ? { workspace: workspace.id } : undefined,
+      )
+      toast.success(t('team.removed', { defaultValue: 'Removed' }))
+      setPendingRemove(null)
+      void refresh()
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    }
+  }
+
+  const handleResend = async (inv: Invite) => {
+    try {
+      await resendInvite(inv.id)
+      toast.success(t('team.invites.resentToast', { defaultValue: 'Invite re-sent' }))
+      void refresh()
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not resend' }))
+    }
+  }
+
+  const handleRevoke = async (inv: Invite) => {
+    try {
+      await revokeInvite(inv.id)
+      toast.success(t('team.invites.revokedToast', { defaultValue: 'Invite revoked' }))
+      void refresh()
+    } catch {
+      toast.error(t('common.saveError', { defaultValue: 'Could not revoke' }))
+    }
+  }
+
+  const renderTabContent = (scope: 'workspace' | 'platform') => (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-end">
+        <Button onClick={() => setInviteOpen(true)}>
+          <Plus className="mr-1 h-4 w-4" />
+          {t('team.inviteAction', { defaultValue: 'Invite member' })}
+        </Button>
+      </div>
+      <Card className="p-4">
+        <h3 className="mb-3 text-sm font-semibold text-foreground">
+          {t('team.membersTitle', { defaultValue: 'Members' })}
+        </h3>
+        {loading ? (
+          <p className="text-sm text-muted-foreground">{t('common.loading', { defaultValue: 'Loading…' })}</p>
+        ) : (
+          <MembersList
+            members={members}
+            scopedWorkspaceId={scope === 'workspace' ? workspace.id : undefined}
+            canEdit={(m) => {
+              if (m.is_tenant_owner && !canPromoteToOwner(user)) return false
+              return scope === 'platform'
+                ? canViewPlatformTeam(user)
+                : canViewWorkspaceTeam(user, workspace.tenant)
+            }}
+            canRemove={(m) => {
+              if (m.is_tenant_owner) return canPromoteToOwner(user)
+              return scope === 'platform'
+                ? canViewPlatformTeam(user)
+                : canViewWorkspaceTeam(user, workspace.tenant)
+            }}
+            onEdit={setEditing}
+            onRemove={(member) => setPendingRemove({ member, scope: scope === 'workspace' ? 'workspace' : 'tenant' })}
+          />
+        )}
+      </Card>
+      <Card className="p-4">
+        <h3 className="mb-3 text-sm font-semibold text-foreground">
+          {t('team.invites.title', { defaultValue: 'Pending invites' })}
+        </h3>
+        <PendingInvitesList invites={invites} onResend={handleResend} onRevoke={handleRevoke} />
+      </Card>
+    </div>
+  )
+
+  const onlyOneTab = (showWorkspaceTab !== showPlatformTab)
+
+  return (
+    <div>
+      <div className="flex flex-col gap-6 p-6 lg:p-8">
+        <div className="flex items-center gap-3">
+          <Users className="h-6 w-6 text-muted-foreground" />
+          <h1 className="text-2xl font-semibold text-foreground">
+            {t('team.title', { defaultValue: 'Team' })}
+          </h1>
+        </div>
+
+        {onlyOneTab ? (
+          renderTabContent(showWorkspaceTab ? 'workspace' : 'platform')
+        ) : (
+          <Tabs value={tab} onValueChange={(v) => v && setTab(v as TabValue)}>
+            <TabsList variant="line" className="border-b border-border">
+              <TabsTrigger value="workspace">
+                {t('team.tabs.workspace', { name: workspace.name, defaultValue: 'Workspace · {{name}}' })}
+              </TabsTrigger>
+              <TabsTrigger value="platform">
+                {t('team.tabs.platform', { defaultValue: 'Platform' })}
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="workspace" className="mt-6">{renderTabContent('workspace')}</TabsContent>
+            <TabsContent value="platform" className="mt-6">{renderTabContent('platform')}</TabsContent>
+          </Tabs>
+        )}
+      </div>
+
+      <InviteMemberModal
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        availableWorkspaces={inviteAvailable}
+        presetWorkspaceId={tab === 'workspace' ? workspace.id : undefined}
+        canPromote={canPromoteToOwner(user)}
+        onCreated={() => void refresh()}
+      />
+
+      <EditMemberModal
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        member={editing}
+        allWorkspaces={allWorkspaces.filter((w) => w.tenant === workspace.tenant)}
+        adminWorkspaceIds={adminWorkspaceIds}
+        canPromote={canPromoteToOwner(user)}
+        onSaved={() => void refresh()}
+      />
+
+      <AlertDialog open={pendingRemove !== null} onOpenChange={(v) => !v && setPendingRemove(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingRemove?.scope === 'workspace'
+                ? t('team.confirmRemoveWorkspace.title', { defaultValue: 'Remove from this workspace?' })
+                : t('team.confirmRemoveTenant.title', { defaultValue: 'Remove from tenant?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingRemove?.scope === 'workspace'
+                ? t('team.confirmRemoveWorkspace.body', {
+                    name: pendingRemove?.member.email,
+                    workspace: workspace.name,
+                    defaultValue: '{{name}} will lose access to "{{workspace}}". Other workspaces are unaffected.',
+                  })
+                : t('team.confirmRemoveTenant.body', {
+                    name: pendingRemove?.member.email,
+                    defaultValue: '{{name}} will lose access to ALL workspaces in this tenant. This is irreversible from this UI.',
+                  })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction onClick={handleRemoveConfirmed}>
+              {t('team.removeAction', { defaultValue: 'Remove' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}

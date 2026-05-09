@@ -115,6 +115,23 @@
         "completed": "2FA configured. Please log in again to continue."
       }
     },
+    "acceptInvite": {
+      "title": "Accept invitation",
+      "subtitle": "Fill the fields below if this is your first time. If your email is already registered, just click Accept.",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "passwordLabel": "Password (only if creating an account)",
+      "submit": "Accept invitation",
+      "submitting": "Accepting…",
+      "successToast": "Welcome aboard!",
+      "backToLogin": "Back to login",
+      "invalidTitle": "Invalid invitation",
+      "invalidBody": "This link is invalid or has already been used. Ask the person who invited you to send a new one.",
+      "expiredTitle": "Invitation expired",
+      "expiredBody": "This invitation has expired. Ask the person who invited you to resend it.",
+      "conflictTitle": "Email already in use",
+      "conflictBody": "This email is registered to another tenant. Use a different email or contact support."
+    },
     "forgotPassword": {
       "title": "Reset password",
       "subtitle": "Enter your email to receive a reset link.",
@@ -167,6 +184,7 @@
     "services": "Services",
     "appointments": "Appointments",
     "settings": "Settings",
+    "team": "Team",
     "more": "More",
     "addWorkspace": "Add workspace",
     "upgradePro": "Upgrade to Pro",
@@ -1140,5 +1158,59 @@
   "price": {
     "free": "Free",
     "from": "From"
+  },
+  "team": {
+    "title": "Team",
+    "tabs": {
+      "workspace": "Workspace · {{name}}",
+      "platform": "Platform"
+    },
+    "notAuthorized": "You do not have permission to manage this team.",
+    "membersTitle": "Members",
+    "empty": "No members yet.",
+    "removed": "Removed",
+    "inviteAction": "Invite member",
+    "editAction": "Edit",
+    "removeAction": "Remove",
+    "actionsLabel": "Actions",
+    "tenantOwnerLabel": "Tenant owner",
+    "confirmRemoveWorkspace": {
+      "title": "Remove from this workspace?",
+      "body": "{{name}} will lose access to \"{{workspace}}\". Other workspaces are unaffected."
+    },
+    "confirmRemoveTenant": {
+      "title": "Remove from tenant?",
+      "body": "{{name}} will lose access to ALL workspaces in this tenant. This is irreversible from this UI."
+    },
+    "editor": {
+      "modalTitle": "Edit {{name}}",
+      "ownerLabel": "Tenant owner (cross-workspace authority)",
+      "workspacesLabel": "Workspaces & roles",
+      "readOnlyTooltip": "You are not an admin of this workspace.",
+      "savedToast": "Saved"
+    },
+    "invites": {
+      "title": "Pending invites",
+      "empty": "No pending invites.",
+      "pendingBadge": "pending",
+      "ownerOnly": "tenant owner",
+      "expired": "expired",
+      "expiresInDays_one": "expires in {{count}}d",
+      "expiresInDays_other": "expires in {{count}}d",
+      "expiresInHours_one": "expires in {{count}}h",
+      "expiresInHours_other": "expires in {{count}}h",
+      "modalTitle": "Invite member",
+      "emailLabel": "Email",
+      "ownerLabel": "Invite as tenant owner (cross-workspace authority)",
+      "workspacesLabel": "Workspaces & roles",
+      "noWorkspacesAvailable": "No workspaces available for invites.",
+      "submit": "Send invite",
+      "submitting": "Sending…",
+      "createdToast": "Invite sent to {{email}}",
+      "resend": "Resend",
+      "revoke": "Revoke",
+      "resentToast": "Invite re-sent",
+      "revokedToast": "Invite revoked"
+    }
   }
 }

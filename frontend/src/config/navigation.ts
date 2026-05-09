@@ -6,6 +6,7 @@ import {
   Sparkles,
   Calendar,
   Settings,
+  Users,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -68,6 +69,7 @@ export const contentItems: NavItem[] = [
 ]
 
 export const systemItems: NavItem[] = [
+  { id: 'team', labelKey: 'nav.team', icon: Users, path: '/team' },
   { id: 'settings', labelKey: 'nav.settings', icon: Settings, path: '/settings' },
 ]
 

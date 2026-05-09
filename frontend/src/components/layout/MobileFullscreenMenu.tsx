@@ -22,6 +22,8 @@ import { Badge } from '@/components/ui/badge'
 import { contentItems, systemItems } from '@/config/navigation'
 import { useSidebarStore } from '@/stores/sidebar'
 import { useAuthStore } from '@/stores/auth'
+import { useActiveWorkspace } from '@/stores/workspace'
+import { canManageTeam } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import type { NavItem } from '@/config/navigation'
 
@@ -147,6 +149,9 @@ export function MobileFullscreenMenu() {
   const navigate = useNavigate()
   const { isMobileMenuOpen, openMobileMenu, closeMobileMenu } = useSidebarStore()
   const { user, logout } = useAuthStore()
+  const workspace = useActiveWorkspace()
+  const showTeam = canManageTeam(user, workspace?.tenant)
+  const visibleSystem = systemItems.filter((i) => (i.id === 'team' ? showTeam : true))
 
   const handleNavigate = (path: string) => {
     closeMobileMenu()
@@ -198,7 +203,7 @@ export function MobileFullscreenMenu() {
           </div>
 
           <div className="overflow-hidden rounded-xl bg-card border border-border">
-            {systemItems.map((item) => (
+            {visibleSystem.map((item) => (
               <MenuItem key={item.id} item={item} onNavigate={handleNavigate} />
             ))}
           </div>
