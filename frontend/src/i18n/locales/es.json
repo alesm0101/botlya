@@ -130,7 +130,10 @@
       "expiredTitle": "Invitación expirada",
       "expiredBody": "Esta invitación ya expiró. Pedí a quien te invitó que la reenvíe.",
       "conflictTitle": "Email ya en uso",
-      "conflictBody": "Este email está registrado en otro tenant. Usá un email diferente o contactá a soporte."
+      "conflictBody": "Este email está registrado en otro tenant. Usá un email diferente o contactá a soporte.",
+      "wrongUserTitle": "Cuenta incorrecta",
+      "wrongUserBody": "Estás logueado como {{currentEmail}}, pero esta invitación es para {{invitedEmail}}. Cerrá sesión e ingresá como el usuario invitado para aceptar.",
+      "switchAccount": "Cerrar sesión y cambiar de cuenta"
     },
     "forgotPassword": {
       "title": "Restablecer contraseña",
@@ -1210,6 +1213,7 @@
       "ownerLabel": "Invitar como owner del tenant (autoridad cross-workspace)",
       "workspacesLabel": "Workspaces y roles",
       "noWorkspacesAvailable": "No hay workspaces disponibles para invitar.",
+      "atLeastOneRequired": "Elegí al menos un workspace o marcá como owner del tenant.",
       "submit": "Enviar invitación",
       "submitting": "Enviando…",
       "createdToast": "Invitación enviada a {{email}}",

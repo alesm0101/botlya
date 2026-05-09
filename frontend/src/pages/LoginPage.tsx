@@ -95,8 +95,14 @@ export function LoginPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Honor `?next=` only for safe internal paths to avoid open-redirects.
+  const nextParam = searchParams.get('next')
+  const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
+    ? nextParam
+    : '/'
+
   if (initializing) return null
-  if (user) return <Navigate to="/" replace />
+  if (user) return <Navigate to={safeNext} replace />
 
   const onSubmit = async (values: FormValues) => {
     try {
@@ -110,7 +116,7 @@ export function LoginPage() {
         return
       }
       toast.success(t('auth.toasts.loggedIn'))
-      navigate('/', { replace: true })
+      navigate(safeNext, { replace: true })
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
       toast.error(apiError.detail ?? t('auth.login.error'))
@@ -125,7 +131,7 @@ export function LoginPage() {
       const u = await loginWithOtp({ otp_token: step.otpToken, code: otpCode })
       await finalizeLogin(u)
       toast.success(t('auth.toasts.loggedIn'))
-      navigate('/', { replace: true })
+      navigate(safeNext, { replace: true })
     } catch (err: unknown) {
       const apiError = err as { detail?: string; code?: string }
       setOtpError(apiError.code ?? apiError.detail ?? t('auth.login.otp.invalidCode', {
@@ -145,7 +151,7 @@ export function LoginPage() {
     if (result.user) {
       await finalizeLogin(result.user)
       toast.success(t('auth.toasts.loggedIn'))
-      navigate('/', { replace: true })
+      navigate(safeNext, { replace: true })
       return
     }
     // Fallback (shouldn't happen post-fix; defensive).

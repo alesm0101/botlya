@@ -130,7 +130,10 @@
       "expiredTitle": "Invitation expired",
       "expiredBody": "This invitation has expired. Ask the person who invited you to resend it.",
       "conflictTitle": "Email already in use",
-      "conflictBody": "This email is registered to another tenant. Use a different email or contact support."
+      "conflictBody": "This email is registered to another tenant. Use a different email or contact support.",
+      "wrongUserTitle": "Wrong account",
+      "wrongUserBody": "You are signed in as {{currentEmail}}, but this invitation is for {{invitedEmail}}. Sign out and sign in as the invited user to accept.",
+      "switchAccount": "Sign out and switch account"
     },
     "forgotPassword": {
       "title": "Reset password",
@@ -1204,6 +1207,7 @@
       "ownerLabel": "Invite as tenant owner (cross-workspace authority)",
       "workspacesLabel": "Workspaces & roles",
       "noWorkspacesAvailable": "No workspaces available for invites.",
+      "atLeastOneRequired": "Pick at least one workspace or invite as tenant owner.",
       "submit": "Send invite",
       "submitting": "Sending…",
       "createdToast": "Invite sent to {{email}}",

@@ -19,26 +19,29 @@ interface Props {
   onRemove: (member: Member) => void
 }
 
+const RANK = { admin: 3, editor: 2, viewer: 1 } as const
+
 function pickRolePill(member: Member, scopedWorkspaceId?: string): { label: string; tone: string } | null {
-  if (member.is_tenant_owner) return { label: 'owner', tone: 'bg-amber-100 text-amber-800' }
+  if (member.is_tenant_owner) {
+    return { label: 'owner', tone: 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' }
+  }
   if (scopedWorkspaceId) {
     const m = member.memberships.find((x) => x.workspace_id === scopedWorkspaceId)
     return m ? { label: m.role, tone: roleTone(m.role) } : null
   }
   // Platform scope: pick highest-rank role.
-  const rank = { admin: 3, editor: 2, viewer: 1 } as const
   let best: { label: string; tone: string } | null = null
   let bestRank = 0
   for (const m of member.memberships) {
-    const r = rank[m.role as keyof typeof rank]
+    const r = RANK[m.role as keyof typeof RANK]
     if (r > bestRank) { bestRank = r; best = { label: m.role, tone: roleTone(m.role) } }
   }
   return best
 }
 
 function roleTone(role: string): string {
-  if (role === 'admin') return 'bg-indigo-100 text-indigo-800'
-  if (role === 'editor') return 'bg-emerald-100 text-emerald-800'
+  if (role === 'admin') return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300'
+  if (role === 'editor') return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
   return 'bg-muted text-muted-foreground'
 }
 
@@ -67,7 +70,12 @@ export function MembersList(props: Props) {
             <div className="flex min-w-0 items-center gap-3">
               <Avatar className="h-9 w-9">
                 <AvatarFallback className="bg-indigo-500 text-sm font-semibold uppercase text-white">
-                  {userInitials({ username: m.first_name || m.email, email: m.email } as never)}
+                  {userInitials({
+                    first_name: m.first_name,
+                    last_name: m.last_name,
+                    username: '',
+                    email: m.email,
+                  })}
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0">

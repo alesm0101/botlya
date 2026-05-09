@@ -168,6 +168,40 @@ class MemberPatchTest(_Base):
         self.owner_a.refresh_from_db()
         self.assertTrue(self.owner_a.is_tenant_owner)
 
+    def test_editor_cannot_use_patch_as_read_channel(self):
+        """An editor with no admin authority anywhere must be rejected by
+        the top-level gate before the endpoint touches the DB — they
+        cannot use an empty PATCH to read another member's full record."""
+        self.login(self.editor_a1)
+        res = self.client.patch(
+            f"/api/team/members/{self.owner_a.id}/",
+            {}, format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+
+    def test_viewer_cannot_use_patch_as_read_channel(self):
+        viewer = User.objects.create_user(
+            email="viewer@example.com", password="x", tenant=self.tenant_a,
+        )
+        WorkspaceMembership.objects.create(
+            user=viewer, workspace=self.workspace_a1, role="viewer",
+        )
+        self.login(viewer)
+        res = self.client.patch(
+            f"/api/team/members/{self.owner_a.id}/",
+            {}, format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+
+    def test_editor_cannot_use_delete_as_action(self):
+        """Same gate applies to DELETE — viewers/editors get 403 before
+        any check that might otherwise leak existence info via 404."""
+        self.login(self.editor_a1)
+        res = self.client.delete(
+            f"/api/team/members/{self.owner_a.id}/delete/?workspace={self.workspace_a1.id}",
+        )
+        self.assertEqual(res.status_code, 403)
+
 
 class MemberDeleteTest(_Base):
     def test_workspace_admin_drops_membership(self):

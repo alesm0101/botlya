@@ -164,6 +164,10 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": [
         "billing.throttling.PlanRateThrottle",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "20/min",
+        "accept_invite": "10/min",
+    },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 

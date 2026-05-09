@@ -58,9 +58,29 @@ export function TeamPage() {
     }
   }, [tab, workspace])
 
+  // Guard against tab-flip races: if a fast retab fires a fresh request,
+  // we ignore the in-flight previous one when it resolves last.
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    let active = true
+    const run = async () => {
+      if (!workspace) return
+      const scope = tab === 'workspace' ? { workspace: workspace.id } : undefined
+      try {
+        const [m, i] = await Promise.all([listMembers(scope), listInvites(scope)])
+        if (!active) return
+        setMembers(m)
+        setInvites(i)
+      } catch {
+        if (!active) return
+        setMembers([])
+        setInvites([])
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void run()
+    return () => { active = false }
+  }, [tab, workspace])
 
   if (!showWorkspaceTab && !showPlatformTab) {
     return (
@@ -135,17 +155,26 @@ export function TeamPage() {
           <MembersList
             members={members}
             scopedWorkspaceId={scope === 'workspace' ? workspace.id : undefined}
+            // Per-row predicates that mirror the backend rule, so we
+            // never render Edit/Remove for rows the server will 403.
             canEdit={(m) => {
+              if (m.id === user?.id) return false
               if (m.is_tenant_owner && !canPromoteToOwner(user)) return false
-              return scope === 'platform'
-                ? canViewPlatformTeam(user)
-                : canViewWorkspaceTeam(user, workspace.tenant)
+              if (scope === 'platform') return canViewPlatformTeam(user)
+              // Workspace tab: caller must admin THIS workspace, AND target
+              // must have a membership we'd touch (or be a tenant owner the
+              // caller can demote).
+              return adminWorkspaceIds.has(workspace.id)
+                && (m.memberships.some((x) => adminWorkspaceIds.has(x.workspace_id))
+                    || (m.is_tenant_owner && canPromoteToOwner(user)))
             }}
             canRemove={(m) => {
-              if (m.is_tenant_owner) return canPromoteToOwner(user)
-              return scope === 'platform'
-                ? canViewPlatformTeam(user)
-                : canViewWorkspaceTeam(user, workspace.tenant)
+              if (m.id === user?.id) return false
+              if (m.is_tenant_owner && !canPromoteToOwner(user)) return false
+              if (scope === 'platform') return canViewPlatformTeam(user)
+              // Workspace tab: removal drops THIS workspace's membership.
+              return adminWorkspaceIds.has(workspace.id)
+                && m.memberships.some((x) => x.workspace_id === workspace.id)
             }}
             onEdit={setEditing}
             onRemove={(member) => setPendingRemove({ member, scope: scope === 'workspace' ? 'workspace' : 'tenant' })}

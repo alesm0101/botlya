@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useForm } from 'react-hook-form'
@@ -21,24 +21,51 @@ type Phase =
   | { kind: 'form' }
   | { kind: 'submitting' }
   | { kind: 'forcedSetup'; setupToken: string }
-  | { kind: 'invalid' | 'expired' | 'conflict' }
+  | { kind: 'invalid' | 'expired' | 'conflict' | 'wrongUser'; email?: string }
+
+interface AcceptApiError {
+  status?: number
+  detail?: string
+  password?: string
+  email?: string
+  requires_login?: boolean
+  wrong_user?: boolean
+}
 
 export function AcceptInvitePage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const token = searchParams.get('token')
   const finalizeLogin = useAuthStore((s) => s.finalizeLogin)
+  const currentUser = useAuthStore((s) => s.user)
+  const logout = useAuthStore((s) => s.logout)
 
+  // Capture the token once into state, then strip it from the URL — keeps
+  // the secret out of back/forward history and any future Referer header.
+  const [token] = useState(() => searchParams.get('token'))
   const [phase, setPhase] = useState<Phase>(token ? { kind: 'form' } : { kind: 'invalid' })
   const [serverError, setServerError] = useState<string | null>(null)
   const [showPassword, setShowPassword] = useState(false)
 
-  const schema = z.object({
-    first_name: z.string().trim().optional(),
-    last_name: z.string().trim().optional(),
-    password: z.string().optional(),
-  })
+  useEffect(() => {
+    if (searchParams.get('token')) {
+      navigate('/accept-invite', { replace: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const schema = useMemo(
+    () => z.object({
+      first_name: z.string().trim().max(150).optional(),
+      last_name: z.string().trim().max(150).optional(),
+      // Optional client-side: empty for existing users; min 8 if filled
+      // (server still re-runs AUTH_PASSWORD_VALIDATORS).
+      password: z.union([z.literal(''), z.string().min(8, t('profile.passwordTooShort', {
+        defaultValue: 'Minimum 8 characters',
+      }))]).optional(),
+    }),
+    [t],
+  )
   type FormValues = z.infer<typeof schema>
 
   const form = useForm<FormValues>({
@@ -65,7 +92,18 @@ export function AcceptInvitePage() {
       toast.success(t('auth.acceptInvite.successToast', { defaultValue: 'Welcome aboard!' }))
       navigate('/', { replace: true })
     } catch (err: unknown) {
-      const apiError = err as { detail?: string; password?: string; status?: number }
+      const apiError = err as AcceptApiError
+      // Existing account → must sign in first.
+      if (apiError.status === 401 && apiError.requires_login) {
+        const next = `/accept-invite?token=${encodeURIComponent(token)}`
+        navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
+        return
+      }
+      // Logged in as the wrong user.
+      if (apiError.status === 403 && apiError.wrong_user) {
+        setPhase({ kind: 'wrongUser', email: apiError.email })
+        return
+      }
       if (apiError.status === 410) {
         setPhase({ kind: 'expired' })
         return
@@ -88,6 +126,18 @@ export function AcceptInvitePage() {
       await finalizeLogin(result.user)
       toast.success(t('auth.acceptInvite.successToast', { defaultValue: 'Welcome aboard!' }))
       navigate('/', { replace: true })
+    }
+  }
+
+  const handleSwitchAccount = async () => {
+    try {
+      await logout()
+    } catch { /* ignore */ }
+    if (token) {
+      const next = `/accept-invite?token=${encodeURIComponent(token)}`
+      navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
+    } else {
+      navigate('/login', { replace: true })
     }
   }
 
@@ -121,6 +171,28 @@ export function AcceptInvitePage() {
       />
     )
   }
+  if (phase.kind === 'wrongUser') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <Card className="w-full max-w-md gap-4 p-8 text-center">
+          <XCircle className="mx-auto h-10 w-10 text-amber-500" />
+          <h1 className="text-xl font-semibold text-foreground">
+            {t('auth.acceptInvite.wrongUserTitle', { defaultValue: 'Wrong account' })}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {t('auth.acceptInvite.wrongUserBody', {
+              currentEmail: currentUser?.email ?? '',
+              invitedEmail: phase.email ?? '',
+              defaultValue: 'You are signed in as {{currentEmail}}, but this invitation is for {{invitedEmail}}. Sign out and sign in as the invited user to accept.',
+            })}
+          </p>
+          <Button onClick={handleSwitchAccount}>
+            {t('auth.acceptInvite.switchAccount', { defaultValue: 'Sign out and switch account' })}
+          </Button>
+        </Card>
+      </div>
+    )
+  }
   if (phase.kind === 'forcedSetup') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -134,6 +206,7 @@ export function AcceptInvitePage() {
     )
   }
 
+  // Default: form.
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <Card className="w-full max-w-md gap-4 p-8">
@@ -144,7 +217,7 @@ export function AcceptInvitePage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t('auth.acceptInvite.subtitle', {
-              defaultValue: 'Fill the fields below if this is your first time. If your email is already registered, just click Accept.',
+              defaultValue: 'Fill the fields below if this is your first time. If your email is already registered, sign in first to accept.',
             })}
           </p>
         </div>
@@ -208,7 +281,7 @@ export function AcceptInvitePage() {
 
             {serverError && <p className="text-sm text-destructive">{serverError}</p>}
 
-            <Button type="submit" disabled={phase.kind === 'submitting'}>
+            <Button type="submit" disabled={phase.kind === 'submitting' || !token}>
               {phase.kind === 'submitting' ? (
                 <>
                   <Loader2 className="mr-1 h-4 w-4 animate-spin" />

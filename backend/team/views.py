@@ -3,22 +3,25 @@
 Defense-in-depth: every endpoint enforces permissions independently.
 The frontend gates UX, but never the security boundary."""
 
-from datetime import timedelta
+import logging
 
 from allauth.account.models import EmailAddress
 from django.conf import settings as django_settings
 from django.contrib.auth import get_user_model, login
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import transaction
 from django.template.loader import render_to_string
-from django.utils import timezone
+from django.utils import timezone, translation
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
-from rest_framework import serializers, status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 
-from tenants.models import Tenant, Workspace, WorkspaceMembership
+from tenants.models import Workspace, WorkspaceMembership
 
 from . import audit
 from .models import Invite, InviteWorkspaceRole, default_invite_expires_at, generate_invite_token
@@ -37,6 +40,13 @@ from .serializers import (
 )
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
+
+
+class AcceptInviteThrottle(AnonRateThrottle):
+    """Tighter rate limit on the public accept-invite endpoint to make
+    token brute-force / DoS amplification meaningfully harder. 10/min/IP."""
+    scope = "accept_invite"
 
 
 # --------- helpers ---------
@@ -70,6 +80,20 @@ def _resolve_workspace_param(request) -> "Workspace | None":
         return Workspace.objects.get(pk=wid)
     except (Workspace.DoesNotExist, ValueError, TypeError):
         return None
+
+
+def _has_team_authority(caller) -> bool:
+    """True when the caller can read any member detail in their tenant.
+
+    Used as a top-level gate on per-member endpoints (PATCH/DELETE) so a
+    plain editor/viewer in the same tenant cannot use them as a covert
+    enumeration / read channel for member metadata they shouldn't see.
+    """
+    if not caller or not caller.is_authenticated:
+        return False
+    if caller.is_staff or bool(caller.is_tenant_owner):
+        return True
+    return bool(admin_workspace_ids(caller))
 
 
 # --------- members ---------
@@ -138,58 +162,78 @@ def members_list(request):
 def member_patch(request, user_id):
     """Edit a member's role / memberships.
 
+    Top-level gate: caller must have some team authority (staff, tenant
+    owner, or workspace admin somewhere) — plain viewers/editors are
+    rejected before any DB read so the endpoint can't be used as a
+    covert read channel.
+
     - Setting `is_tenant_owner` requires can_promote_to_tenant_owner.
     - Setting `memberships` only allowed for workspaces inside the
       caller's `admin_workspace_ids`.
     - Memberships in workspaces outside that scope are PRESERVED — the
       caller can't accidentally remove access they can't see.
+    - Wrapped in atomic + select_for_update on the target row, so
+      parallel patches that race the last-owner check serialize.
     """
     caller = request.user
-    target = User.objects.filter(pk=user_id).prefetch_related("memberships").first()
-    if target is None:
-        return Response(status=status.HTTP_404_NOT_FOUND)
-
-    if caller.tenant_id != target.tenant_id and not caller.is_staff:
-        return Response(status=status.HTTP_404_NOT_FOUND)
+    if not _has_team_authority(caller):
+        return Response(status=status.HTTP_403_FORBIDDEN)
 
     serializer = MemberPatchSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     payload = serializer.validated_data
 
-    changed: dict = {}
+    with transaction.atomic():
+        target = (
+            User.objects.select_for_update()
+            .filter(pk=user_id)
+            .first()
+        )
+        if target is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        if caller.tenant_id != target.tenant_id and not caller.is_staff:
+            return Response(status=status.HTTP_404_NOT_FOUND)
 
-    if "is_tenant_owner" in payload:
-        if not can_promote_to_tenant_owner(caller):
-            return Response(status=status.HTTP_403_FORBIDDEN)
-        new_value = bool(payload["is_tenant_owner"])
-        # Last-owner guard: refuse demoting the sole owner.
-        if not new_value and target.is_tenant_owner:
-            others = User.objects.filter(
-                tenant_id=target.tenant_id, is_tenant_owner=True, is_active=True,
-            ).exclude(pk=target.pk).exists()
-            if not others:
-                return Response(
-                    {"detail": "Cannot demote the last owner of this tenant."},
-                    status=status.HTTP_400_BAD_REQUEST,
+        changed: dict = {}
+
+        if "is_tenant_owner" in payload:
+            if not can_promote_to_tenant_owner(caller):
+                return Response(status=status.HTTP_403_FORBIDDEN)
+            new_value = bool(payload["is_tenant_owner"])
+            # Last-owner guard: refuse demoting the sole owner. Inside the
+            # atomic block, with select_for_update on the target, two
+            # parallel demotions of the two remaining owners now serialize
+            # and the second one fails this check.
+            if not new_value and target.is_tenant_owner:
+                others = (
+                    User.objects.select_for_update()
+                    .filter(
+                        tenant_id=target.tenant_id, is_tenant_owner=True, is_active=True,
+                    )
+                    .exclude(pk=target.pk)
+                    .exists()
                 )
-        if target.is_tenant_owner != new_value:
-            changed["is_tenant_owner"] = {"from": target.is_tenant_owner, "to": new_value}
-            target.is_tenant_owner = new_value
+                if not others:
+                    return Response(
+                        {"detail": "Cannot demote the last owner of this tenant."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+            if target.is_tenant_owner != new_value:
+                changed["is_tenant_owner"] = {"from": target.is_tenant_owner, "to": new_value}
+                target.is_tenant_owner = new_value
 
-    if "memberships" in payload:
-        scope = admin_workspace_ids(caller)
-        # Desired state per workspace: ws_id -> role.
-        desired: dict = {m["workspace_id"]: m["role"] for m in payload["memberships"]}
+        if "memberships" in payload:
+            scope = admin_workspace_ids(caller)
+            # Desired state per workspace: ws_id -> role.
+            desired: dict = {m["workspace_id"]: m["role"] for m in payload["memberships"]}
 
-        # Reject any workspace outside caller's admin scope (in `desired`
-        # OR in the existing memberships we'd implicitly remove).
-        if not set(desired.keys()).issubset(scope):
-            return Response(
-                {"detail": "You can only edit memberships in workspaces you administer."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            # Reject any workspace outside caller's admin scope.
+            if not set(desired.keys()).issubset(scope):
+                return Response(
+                    {"detail": "You can only edit memberships in workspaces you administer."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
 
-        with transaction.atomic():
             if changed:
                 target.save(update_fields=["is_tenant_owner"])
             # Reconcile only memberships in workspaces the caller can admin.
@@ -219,14 +263,14 @@ def member_patch(request, user_id):
                 if ws_id not in desired:
                     audit.log_membership_removed(caller, target, membership.workspace, membership.role)
                     membership.delete()
-    elif changed:
-        target.save(update_fields=["is_tenant_owner"])
+        elif changed:
+            target.save(update_fields=["is_tenant_owner"])
 
-    if changed:
-        audit.log_member_role_changed(caller, target, changed)
+        if changed:
+            audit.log_member_role_changed(caller, target, changed)
 
-    target.refresh_from_db()
-    return Response(_serialize_member(target))
+        target.refresh_from_db()
+        return Response(_serialize_member(target))
 
 
 @extend_schema(
@@ -245,26 +289,34 @@ def member_delete(request, user_id):
 
     Without param: full removal — drop all memberships and unset
     user.tenant. Permission: can_view_platform_team. Last-tenant-owner
-    guard fires.
+    guard fires (race-safe via select_for_update on target + remaining
+    owners).
     """
     caller = request.user
-    target = User.objects.filter(pk=user_id).first()
-    if target is None:
-        return Response(status=status.HTTP_404_NOT_FOUND)
-    if caller.tenant_id != target.tenant_id and not caller.is_staff:
-        return Response(status=status.HTTP_404_NOT_FOUND)
-    if target.pk == caller.pk:
-        return Response(
-            {"detail": "Use the delete-account flow to remove yourself."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+    if not _has_team_authority(caller):
+        return Response(status=status.HTTP_403_FORBIDDEN)
 
     workspace = _resolve_workspace_param(request)
 
-    if workspace is not None:
-        if workspace.id not in admin_workspace_ids(caller):
-            return Response(status=status.HTTP_403_FORBIDDEN)
-        with transaction.atomic():
+    with transaction.atomic():
+        target = (
+            User.objects.select_for_update()
+            .filter(pk=user_id)
+            .first()
+        )
+        if target is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        if caller.tenant_id != target.tenant_id and not caller.is_staff:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        if target.pk == caller.pk:
+            return Response(
+                {"detail": "Use the delete-account flow to remove yourself."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if workspace is not None:
+            if workspace.id not in admin_workspace_ids(caller):
+                return Response(status=status.HTTP_403_FORBIDDEN)
             membership = WorkspaceMembership.objects.filter(
                 user=target, workspace=workspace,
             ).first()
@@ -272,23 +324,27 @@ def member_delete(request, user_id):
                 return Response(status=status.HTTP_204_NO_CONTENT)
             audit.log_membership_removed(caller, target, workspace, membership.role)
             membership.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+            return Response(status=status.HTTP_204_NO_CONTENT)
 
-    # Tenant-scope removal.
-    if not can_view_platform_team(caller):
-        return Response(status=status.HTTP_403_FORBIDDEN)
+        # Tenant-scope removal.
+        if not can_view_platform_team(caller):
+            return Response(status=status.HTTP_403_FORBIDDEN)
 
-    if target.is_tenant_owner:
-        others = User.objects.filter(
-            tenant_id=target.tenant_id, is_tenant_owner=True, is_active=True,
-        ).exclude(pk=target.pk).exists()
-        if not others:
-            return Response(
-                {"detail": "Cannot remove the last owner of this tenant."},
-                status=status.HTTP_400_BAD_REQUEST,
+        if target.is_tenant_owner:
+            others = (
+                User.objects.select_for_update()
+                .filter(
+                    tenant_id=target.tenant_id, is_tenant_owner=True, is_active=True,
+                )
+                .exclude(pk=target.pk)
+                .exists()
             )
+            if not others:
+                return Response(
+                    {"detail": "Cannot remove the last owner of this tenant."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-    with transaction.atomic():
         old_tenant_id = target.tenant_id
         # Drop all memberships first (audited).
         for m in WorkspaceMembership.objects.filter(user=target).select_related("workspace"):
@@ -298,13 +354,18 @@ def member_delete(request, user_id):
         target.is_tenant_owner = False
         target.save(update_fields=["tenant", "is_tenant_owner"])
         audit.log_member_removed_from_tenant(caller, target, old_tenant_id)
-    return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 # --------- invites ---------
 
 def _send_invite_email(invite: Invite, request) -> None:
-    """Best-effort delivery — failure doesn't break invite creation."""
+    """Best-effort delivery — failure is logged, not surfaced to the user.
+
+    Rendered under `LANGUAGE_CODE` (project default) regardless of which
+    locale the inviting admin is using. The invitee is a stranger; their
+    own preference is unknown until they accept.
+    """
     try:
         accept_url = f"{django_settings.FRONTEND_URL}/accept-invite?token={invite.token}"
         ctx = {
@@ -312,17 +373,18 @@ def _send_invite_email(invite: Invite, request) -> None:
             "inviter_name": (invite.invited_by.email if invite.invited_by else "An admin"),
             "accept_url": accept_url,
         }
-        subject = render_to_string("team/invite_email_subject.txt", ctx).strip()
-        body = render_to_string("team/invite_email_message.txt", ctx)
+        with translation.override(django_settings.LANGUAGE_CODE):
+            subject = render_to_string("team/invite_email_subject.txt", ctx).strip()
+            body = render_to_string("team/invite_email_message.txt", ctx)
         send_mail(
             subject=subject,
             message=body,
             from_email=django_settings.DEFAULT_FROM_EMAIL,
             recipient_list=[invite.email],
-            fail_silently=True,
+            fail_silently=False,
         )
     except Exception:  # noqa: BLE001
-        pass
+        logger.warning("Invite email delivery failed for %s", invite.email, exc_info=True)
 
 
 @extend_schema(
@@ -517,21 +579,40 @@ def invite_resend(request, invite_id):
     tags=["Team"],
     request=AcceptInviteSerializer,
     responses={
-        200: OpenApiResponse(description="Account linked or created. Either user payload or 2FA setup challenge."),
-        400: OpenApiResponse(description="Invalid token / already used / revoked"),
+        200: OpenApiResponse(description="Account linked or created. User payload returned."),
+        202: OpenApiResponse(description="2FA setup required (tenant.require_2fa=True)."),
+        400: OpenApiResponse(description="Invalid token / already used / revoked / weak password"),
+        401: OpenApiResponse(description="Existing account — must sign in first."),
+        403: OpenApiResponse(description="Authenticated as the wrong user, or account inactive."),
         409: OpenApiResponse(description="Email already in another tenant"),
         410: OpenApiResponse(description="Token expired"),
+        429: OpenApiResponse(description="Rate limited"),
     },
 )
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([AcceptInviteThrottle])
 def accept_invite(request):
     """Public accept-invite handler.
 
-    Idempotent across (token, email) — if a user with the email already
-    exists, link memberships to them instead of creating a duplicate.
-    Honors tenant 2FA enforcement: returns `requires_2fa_setup` if the
-    invitee's tenant requires 2FA and they haven't enrolled yet."""
+    Two flows:
+
+    1. **New account.** Email is unknown. Caller must supply a strong
+       `password` (validated against AUTH_PASSWORD_VALIDATORS). User is
+       created, email auto-verified (the invite delivery IS the
+       verification), session opened. If `tenant.require_2fa=True`,
+       returns the 2FA setup challenge instead of completing the login.
+
+    2. **Existing account.** Email already has a user. The caller MUST
+       be authenticated as that exact user — otherwise we return 401
+       (`requires_login`) so the SPA can redirect them to /login. This
+       prevents a leaked invite link from auto-logging-in someone else
+       under that account. Inactive accounts are also rejected.
+
+    The whole flow is wrapped in `transaction.atomic()` with
+    `select_for_update()` on the invite row, so two parallel POSTs
+    against the same token serialize and only one succeeds.
+    """
     from api.views_2fa import _user_must_setup_2fa, generate_setup_token  # local: avoid circular
     from api.views_auth import _user_payload
 
@@ -540,60 +621,104 @@ def accept_invite(request):
     payload = serializer.validated_data
     token = payload["token"]
 
-    invite = Invite.objects.filter(token=token).first()
-    if invite is None or invite.status != "pending":
-        return Response(
-            {"detail": "Invalid or already-used invitation."},
-            status=status.HTTP_400_BAD_REQUEST,
+    with transaction.atomic():
+        invite = (
+            Invite.objects.select_for_update()
+            .filter(token=token)
+            .first()
         )
-    if invite.is_expired():
-        invite.status = "expired"
-        invite.save(update_fields=["status"])
-        return Response(
-            {"detail": "This invitation has expired."},
-            status=status.HTTP_410_GONE,
-        )
-
-    existing = User.objects.filter(email__iexact=invite.email).first()
-    if existing is not None:
-        # If the user is already in another tenant, refuse — we don't
-        # support multi-tenant users in v1.
-        if existing.tenant_id is not None and existing.tenant_id != invite.tenant_id:
+        if invite is None or invite.status != "pending":
             return Response(
-                {"detail": "This email is registered to another tenant. Use a different email or contact support."},
-                status=status.HTTP_409_CONFLICT,
-            )
-        user = existing
-        if user.tenant_id is None:
-            user.tenant_id = invite.tenant_id
-        if invite.is_tenant_owner:
-            user.is_tenant_owner = True
-        user.save(update_fields=["tenant", "is_tenant_owner"])
-    else:
-        # Need first_name / password for new users.
-        password = (payload.get("password") or "").strip()
-        if not password:
-            return Response(
-                {"password": "Password is required to create a new account."},
+                {"detail": "Invalid or already-used invitation."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        user = User.objects.create_user(
-            email=invite.email,
-            password=password,
-            first_name=(payload.get("first_name") or "").strip(),
-            last_name=(payload.get("last_name") or "").strip(),
-            tenant_id=invite.tenant_id,
-            is_tenant_owner=invite.is_tenant_owner,
+        if invite.is_expired():
+            invite.status = "expired"
+            invite.save(update_fields=["status"])
+            return Response(
+                {"detail": "This invitation has expired."},
+                status=status.HTTP_410_GONE,
+            )
+
+        existing = User.objects.filter(email__iexact=invite.email).first()
+        if existing is not None:
+            # Existing account — caller MUST be authenticated as this user.
+            if not request.user.is_authenticated:
+                return Response(
+                    {
+                        "detail": "Sign in to accept this invitation.",
+                        "requires_login": True,
+                        "email": invite.email,
+                    },
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
+            if request.user.pk != existing.pk:
+                return Response(
+                    {
+                        "detail": "This invitation is for a different account. Sign out and log in as the invited user.",
+                        "wrong_user": True,
+                        "email": invite.email,
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            if not existing.is_active:
+                return Response(
+                    {"detail": "This account is inactive. Contact support."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            # Multi-tenant guard.
+            if existing.tenant_id is not None and existing.tenant_id != invite.tenant_id:
+                return Response(
+                    {"detail": "This email is registered to another tenant. Use a different email or contact support."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            user = existing
+            update_fields = []
+            if user.tenant_id is None:
+                user.tenant_id = invite.tenant_id
+                update_fields.append("tenant")
+            if invite.is_tenant_owner and not user.is_tenant_owner:
+                user.is_tenant_owner = True
+                update_fields.append("is_tenant_owner")
+            if update_fields:
+                user.save(update_fields=update_fields)
+        else:
+            # New account.
+            password = (payload.get("password") or "").strip()
+            if not password:
+                return Response(
+                    {"password": "Password is required to create a new account."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            # Validate password strength against project policy.
+            transient = User(
+                email=invite.email,
+                first_name=(payload.get("first_name") or "").strip(),
+                last_name=(payload.get("last_name") or "").strip(),
+            )
+            try:
+                validate_password(password, user=transient)
+            except DjangoValidationError as exc:
+                return Response(
+                    {"password": " ".join(exc.messages)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            user = User.objects.create_user(
+                email=invite.email,
+                password=password,
+                first_name=(payload.get("first_name") or "").strip(),
+                last_name=(payload.get("last_name") or "").strip(),
+                tenant_id=invite.tenant_id,
+                is_tenant_owner=invite.is_tenant_owner,
+            )
+
+        # Mark email as verified — invite delivery IS the verification.
+        EmailAddress.objects.update_or_create(
+            user=user, email=invite.email,
+            defaults={"verified": True, "primary": True},
         )
 
-    # Mark email as verified — invite delivery IS the verification.
-    EmailAddress.objects.update_or_create(
-        user=user, email=invite.email,
-        defaults={"verified": True, "primary": True},
-    )
-
-    # Apply per-workspace memberships, idempotently.
-    with transaction.atomic():
+        # Apply per-workspace memberships, idempotently.
         for wr in invite.workspace_roles.select_related("workspace"):
             WorkspaceMembership.objects.update_or_create(
                 user=user, workspace=wr.workspace,

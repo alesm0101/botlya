@@ -56,9 +56,44 @@ export async function apiFetch<T = unknown>(
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: 'An error occurred' }))
     const localizedDetail = localizeError(res.status, error.detail)
-    throw { status: res.status, ...error, detail: localizedDetail ?? error.detail }
+    throw { status: res.status, ...flattenDrfErrors(error), detail: localizedDetail ?? error.detail }
   }
 
   if (res.status === 204) return undefined as T
   return res.json()
+}
+
+/** DRF returns serializer errors as `{ field: [msg, ...] }` and nested
+ *  ones as `{ field: [{ subfield: [msg] }] }`. The form-level toasts in
+ *  the SPA expect a flat string per field. Recursively flatten anything
+ *  array/object-shaped down to "msg1 msg2" strings so callers can do
+ *  `apiError.password ?? apiError.detail` and not render `[object Object]`. */
+function flattenDrfErrors(input: unknown): Record<string, unknown> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {}
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(input)) {
+    if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') {
+      out[key] = value
+    } else if (Array.isArray(value)) {
+      // Most common DRF shape: array of strings, or array of nested objects.
+      const parts: string[] = []
+      for (const item of value) {
+        if (typeof item === 'string') parts.push(item)
+        else if (item && typeof item === 'object') {
+          const nested = flattenDrfErrors(item)
+          parts.push(...Object.values(nested).map((v) => String(v)))
+        } else if (item != null) {
+          parts.push(String(item))
+        }
+      }
+      out[key] = parts.join(' ')
+    } else if (value && typeof value === 'object') {
+      // Pass-through nested object — preserve as a flattened sibling map
+      // for callers that look up `error.someField.subField`.
+      out[key] = flattenDrfErrors(value)
+    } else {
+      out[key] = value
+    }
+  }
+  return out
 }
