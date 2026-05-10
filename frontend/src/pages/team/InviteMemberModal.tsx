@@ -14,11 +14,9 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select'
 import { createInvite, type Invite } from '@/lib/team'
 import type { Workspace } from '@/lib/workspaces'
+import { MembershipRow } from './MembershipRow'
 
 interface Props {
   open: boolean
@@ -152,44 +150,16 @@ export function InviteMemberModal(props: Props) {
                   </p>
                 ) : (
                   fields.map((row, idx) => (
-                    <div key={row.id} className="flex items-center justify-between gap-2 rounded p-1">
-                      <div className="flex items-center gap-2">
-                        <FormField
-                          control={form.control}
-                          name={`memberships.${idx}.selected`}
-                          render={({ field }) => (
-                            <Checkbox
-                              id={`ws-${row.workspace_id}`}
-                              checked={field.value}
-                              onCheckedChange={(v) => field.onChange(v === true)}
-                            />
-                          )}
-                        />
-                        <Label htmlFor={`ws-${row.workspace_id}`} className="text-sm font-normal">
-                          {row.workspace_name}
-                        </Label>
-                      </div>
-                      <FormField
-                        control={form.control}
-                        name={`memberships.${idx}.role`}
-                        render={({ field }) => (
-                          <Select
-                            value={field.value}
-                            onValueChange={(v) => v && field.onChange(v)}
-                            disabled={!form.watch(`memberships.${idx}.selected`)}
-                          >
-                            <SelectTrigger className="h-7 w-28 text-xs">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="viewer">viewer</SelectItem>
-                              <SelectItem value="editor">editor</SelectItem>
-                              <SelectItem value="admin">admin</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        )}
-                      />
-                    </div>
+                    <MembershipRow
+                      key={row.id}
+                      rowKey={row.id}
+                      control={form.control}
+                      workspaceId={row.workspace_id}
+                      workspaceName={row.workspace_name}
+                      selectedPath={`memberships.${idx}.selected`}
+                      rolePath={`memberships.${idx}.role`}
+                      idPrefix="ws"
+                    />
                   ))
                 )}
               </div>

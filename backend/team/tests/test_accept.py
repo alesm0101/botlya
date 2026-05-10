@@ -1,3 +1,4 @@
+import base64
 from datetime import timedelta
 
 from allauth.account.models import EmailAddress
@@ -258,7 +259,12 @@ class AcceptTenant2FATest(_Base):
         }, format="json")
         self.assertEqual(res.status_code, 202, res.content)
         self.assertTrue(res.data["requires_2fa_setup"])
+        self.assertTrue(res.data["pending_invite"])
         self.assertTrue(res.data["setup_token"])
+        # Critical: User is NOT created yet, invite is NOT consumed.
+        self.assertFalse(User.objects.filter(email=invite.email).exists())
+        invite.refresh_from_db()
+        self.assertEqual(invite.status, "pending")
 
     def test_tenant_require_2fa_with_existing_2fa_completes(self):
         self.tenant.require_2fa = True
@@ -274,6 +280,230 @@ class AcceptTenant2FATest(_Base):
         }, format="json")
         self.assertEqual(res.status_code, 200, res.content)
         self.assertIn("user", res.data)
+
+
+class PendingInvite2FAFlowTest(_Base):
+    """Deferred-creation flow: when tenant requires 2FA and the invitee
+    is a new user, no DB writes happen until the TOTP code is confirmed.
+    Closes the account-preemption gap (a stolen token can no longer
+    create the User + consume the invite without completing 2FA)."""
+
+    def setUp(self):
+        super().setUp()
+        self.tenant.require_2fa = True
+        self.tenant.save(update_fields=["require_2fa"])
+        self.invite = self.make_invite()
+
+    def _begin(self):
+        res = self.client.post("/api/team/accept-invite/", {
+            "token": self.invite.token, "password": "verystrongpass-1",
+        }, format="json")
+        self.assertEqual(res.status_code, 202, res.content)
+        return res.data["setup_token"]
+
+    def _setup(self, setup_token):
+        res = self.client.post("/api/team/pending-invite/2fa-setup/", {
+            "setup_token": setup_token,
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        return res.data["otpauth_uri"]
+
+    @staticmethod
+    def _current_code_for_secret_b32(secret_b32_padded: str) -> str:
+        """Compute the current TOTP code from the otpauth URI's secret
+        field. Only used by tests; mirrors what an authenticator app
+        would produce."""
+        from binascii import hexlify
+        secret_bytes = base64.b32decode(secret_b32_padded)
+        secret_hex = hexlify(secret_bytes).decode()
+        from team.views import _verify_totp_code  # noqa
+        # Simpler: use django_otp.oath directly to produce the code.
+        from django_otp.oath import totp as oath_totp
+        from binascii import unhexlify
+        return f"{oath_totp(unhexlify(secret_hex), step=30, t0=0, digits=6):06d}"
+
+    def _otpauth_to_code(self, otpauth_uri: str) -> str:
+        from urllib.parse import parse_qs, urlparse
+        params = parse_qs(urlparse(otpauth_uri).query)
+        secret = params["secret"][0]
+        secret += "=" * ((8 - len(secret) % 8) % 8)  # repad
+        return self._current_code_for_secret_b32(secret)
+
+    def test_full_happy_path(self):
+        setup_token = self._begin()
+        otpauth = self._setup(setup_token)
+        code = self._otpauth_to_code(otpauth)
+        res = self.client.post("/api/team/pending-invite/2fa-confirm/", {
+            "setup_token": setup_token, "code": code,
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertIn("recovery_codes", res.data)
+        self.assertEqual(len(res.data["recovery_codes"]), 10)
+        self.assertEqual(res.data["user"]["email"], self.invite.email)
+        # Now the User exists, invite is consumed.
+        user = User.objects.get(email=self.invite.email)
+        self.assertEqual(user.tenant_id, self.tenant.id)
+        self.assertTrue(TOTPDevice.objects.filter(user=user, confirmed=True).exists())
+        self.invite.refresh_from_db()
+        self.assertEqual(self.invite.status, "accepted")
+        # User is logged in.
+        whoami = self.client.get("/api/auth/me/")
+        self.assertEqual(whoami.status_code, 200)
+
+    def test_walk_away_keeps_invite_pending(self):
+        """If the invitee starts the flow but never confirms, no User
+        is created and the invite stays redeemable. Critical for the
+        anti-preemption guarantee."""
+        self._begin()
+        # Don't call setup or confirm — the cache entry will TTL out.
+        # Sanity: nothing in the database.
+        self.assertFalse(User.objects.filter(email=self.invite.email).exists())
+        self.invite.refresh_from_db()
+        self.assertEqual(self.invite.status, "pending")
+
+    def test_wrong_code_does_not_create_user(self):
+        setup_token = self._begin()
+        self._setup(setup_token)
+        res = self.client.post("/api/team/pending-invite/2fa-confirm/", {
+            "setup_token": setup_token, "code": "000000",
+        }, format="json")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("code", res.data)
+        # Crucially: still no User, invite still pending.
+        self.assertFalse(User.objects.filter(email=self.invite.email).exists())
+        self.invite.refresh_from_db()
+        self.assertEqual(self.invite.status, "pending")
+
+    def test_invalid_setup_token_rejected(self):
+        res = self.client.post("/api/team/pending-invite/2fa-setup/", {
+            "setup_token": "not-a-real-token",
+        }, format="json")
+        self.assertEqual(res.status_code, 400)
+
+    def test_confirm_before_setup_rejected(self):
+        setup_token = self._begin()
+        # Skip setup; confirm directly with anything.
+        res = self.client.post("/api/team/pending-invite/2fa-confirm/", {
+            "setup_token": setup_token, "code": "123456",
+        }, format="json")
+        self.assertEqual(res.status_code, 400)
+        # The invite must still be pending.
+        self.invite.refresh_from_db()
+        self.assertEqual(self.invite.status, "pending")
+
+    def test_attacker_cannot_preempt_legitimate_invitee(self):
+        """The whole point of this flow: an attacker who somehow gets
+        the invite token cannot lock the legit invitee out by simply
+        starting the accept flow. As long as the attacker doesn't
+        complete TOTP confirm, the invite stays redeemable."""
+        # Attacker starts the flow with their chosen password.
+        attacker_setup_token = self.client.post("/api/team/accept-invite/", {
+            "token": self.invite.token, "password": "attacker-chose-this-1",
+        }, format="json").data["setup_token"]
+        # Attacker walks away without confirming TOTP.
+        # Legitimate invitee can still redeem (a second start is allowed
+        # — it overwrites the cache slot with a NEW setup_token, since
+        # secrets.token_urlsafe is fresh per call).
+        legit_setup_token = self.client.post("/api/team/accept-invite/", {
+            "token": self.invite.token, "password": "the-real-password-1",
+        }, format="json").data["setup_token"]
+        self.assertNotEqual(attacker_setup_token, legit_setup_token)
+        # Legit invitee completes the flow.
+        otpauth = self._setup(legit_setup_token)
+        code = self._otpauth_to_code(otpauth)
+        res = self.client.post("/api/team/pending-invite/2fa-confirm/", {
+            "setup_token": legit_setup_token, "code": code,
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        # Now the User has the legit password, NOT the attacker's.
+        user = User.objects.get(email=self.invite.email)
+        self.assertTrue(user.check_password("the-real-password-1"))
+        self.assertFalse(user.check_password("attacker-chose-this-1"))
+        # The attacker's old setup_token is dead: the invite is now
+        # accepted, so even if they somehow guess the old token state,
+        # the confirm step re-validates the invite.
+        res = self.client.post("/api/team/pending-invite/2fa-setup/", {
+            "setup_token": attacker_setup_token,
+        }, format="json")
+        # Cache entry from the first accept may still exist; verify the
+        # confirm path rejects it because the invite is no longer pending.
+        if res.status_code == 200:
+            otpauth = res.data["otpauth_uri"]
+            code = self._otpauth_to_code(otpauth)
+            res = self.client.post("/api/team/pending-invite/2fa-confirm/", {
+                "setup_token": attacker_setup_token, "code": code,
+            }, format="json")
+            # Either 400 (invite no longer valid) or 409 (email taken).
+            self.assertIn(res.status_code, (400, 409))
+
+
+class ContinuationFlowTest(_Base):
+    """The continuation flow lets the SPA carry a one-shot id through
+    the /login bounce instead of the raw token, so the token never
+    sits in browser history / Referer / proxy logs of the login page."""
+
+    def test_token_to_continuation_to_accept(self):
+        invite = self.make_invite()
+        # Exchange token for continuation.
+        res = self.client.post("/api/team/invite-continuation/", {
+            "token": invite.token,
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        cid = res.data["continuation_id"]
+        self.assertTrue(cid)
+
+        # Accept with continuation (no raw token).
+        res = self.client.post("/api/team/accept-invite/", {
+            "continuation": cid,
+            "password": "verystrongpass-1",
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+
+    def test_continuation_is_single_use(self):
+        invite = self.make_invite()
+        cid = self.client.post("/api/team/invite-continuation/", {
+            "token": invite.token,
+        }, format="json").data["continuation_id"]
+        # First accept consumes it. Roll the test back by aborting the
+        # accept (give a missing password so accept short-circuits AFTER
+        # the continuation is consumed). Actually: accept_invite consumes
+        # the continuation BEFORE any other check, so any second use
+        # must fail regardless of the first call's outcome.
+        first = self.client.post("/api/team/accept-invite/", {
+            "continuation": cid,
+            "password": "verystrongpass-1",
+        }, format="json")
+        self.assertEqual(first.status_code, 200, first.content)
+        # Second use of the same continuation must 400.
+        second = self.client.post("/api/team/accept-invite/", {
+            "continuation": cid,
+        }, format="json")
+        self.assertEqual(second.status_code, 400)
+
+    def test_invalid_continuation_rejected(self):
+        res = self.client.post("/api/team/accept-invite/", {
+            "continuation": "garbage-not-in-cache",
+        }, format="json")
+        self.assertEqual(res.status_code, 400)
+
+    def test_payload_must_have_token_or_continuation(self):
+        res = self.client.post("/api/team/accept-invite/", {
+            "password": "x",
+        }, format="json")
+        self.assertEqual(res.status_code, 400)
+
+    def test_payload_cannot_have_both(self):
+        invite = self.make_invite()
+        res = self.client.post("/api/team/accept-invite/", {
+            "token": invite.token, "continuation": "anything",
+        }, format="json")
+        self.assertEqual(res.status_code, 400)
+
+    def test_continuation_for_invalid_token_rejected(self):
+        res = self.client.post("/api/team/invite-continuation/", {
+            "token": "nope",
+        }, format="json")
+        self.assertEqual(res.status_code, 400)
 
 
 class AcceptInviteThrottleWiredTest(_Base):

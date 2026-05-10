@@ -15,9 +15,25 @@ import {
   confirmTwoFactor,
   setupTwoFactor,
   type ConfirmResponse,
+  type SetupResponse,
 } from '@/lib/twoFactor'
 
 type Step = 'qr' | 'codes' | 'done'
+
+/** Pluggable backend for the modal — defaults to the regular logged-in
+ *  user 2FA endpoints (`/auth/me/2fa/{setup,confirm}/`). The team
+ *  pending-invite flow passes alternates that hit the team endpoints
+ *  instead, so the deferred-creation path can reuse the same QR + code
+ *  + recovery-codes UI without duplicating it. */
+export interface Setup2FAApi {
+  setup: (setupToken?: string) => Promise<SetupResponse>
+  confirm: (code: string, setupToken?: string) => Promise<ConfirmResponse>
+}
+
+const DEFAULT_API: Setup2FAApi = {
+  setup: setupTwoFactor,
+  confirm: confirmTwoFactor,
+}
 
 interface Props {
   open: boolean
@@ -31,9 +47,11 @@ interface Props {
    *  login in the same response (forced-setup path); regular opt-in
    *  flows pass `undefined`. */
   onCompleted?: (result: ConfirmResponse) => void
+  /** Override the backend endpoints. See `Setup2FAApi`. */
+  api?: Setup2FAApi
 }
 
-export function Setup2FAModal({ open, onClose, setupToken, onCompleted }: Props) {
+export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DEFAULT_API }: Props) {
   const { t } = useTranslation()
   const [step, setStep] = useState<Step>('qr')
   const [otpauthUri, setOtpauthUri] = useState<string | null>(null)
@@ -56,17 +74,17 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted }: Props)
       return
     }
     let cancelled = false
-    setupTwoFactor(setupToken)
+    api.setup(setupToken)
       .then((res) => { if (!cancelled) setOtpauthUri(res.otpauth_uri) })
       .catch(() => { if (!cancelled) setError(t('profile.twoFactor.setupError', { defaultValue: 'Could not start setup' })) })
     return () => { cancelled = true }
-  }, [open, setupToken, t])
+  }, [open, setupToken, t, api])
 
   const handleConfirm = async () => {
     setSubmitting(true)
     setError(null)
     try {
-      const res: ConfirmResponse = await confirmTwoFactor(code, setupToken)
+      const res: ConfirmResponse = await api.confirm(code, setupToken)
       setRecoveryCodes(res.recovery_codes)
       setConfirmResponse(res)
       setStep('codes')

@@ -68,7 +68,31 @@ class MemberPatchSerializer(serializers.Serializer):
 
 
 class AcceptInviteSerializer(serializers.Serializer):
-    token = serializers.CharField(max_length=128)
+    """Accepts either a raw `token` or a one-shot `continuation` id.
+
+    The continuation flow exists so the SPA can avoid carrying the raw
+    invite token in `?next=` when bouncing through /login. Exactly one
+    of `token` / `continuation` must be set.
+    """
+    token = serializers.CharField(max_length=128, required=False, allow_blank=True)
+    continuation = serializers.CharField(max_length=128, required=False, allow_blank=True)
     first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     password = serializers.CharField(required=False, allow_blank=True, max_length=128)
+
+    def validate(self, attrs):
+        token = (attrs.get("token") or "").strip()
+        continuation = (attrs.get("continuation") or "").strip()
+        if not token and not continuation:
+            raise serializers.ValidationError(
+                {"token": "Either token or continuation is required."}
+            )
+        if token and continuation:
+            raise serializers.ValidationError(
+                {"token": "Provide token or continuation, not both."}
+            )
+        return attrs
+
+
+class InviteContinuationSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=128)

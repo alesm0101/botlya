@@ -13,11 +13,9 @@ import {
   Form, FormControl, FormField, FormItem,
 } from '@/components/ui/form'
 import { Label } from '@/components/ui/label'
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select'
 import { updateMember, type Member } from '@/lib/team'
 import type { Workspace } from '@/lib/workspaces'
+import { MembershipRow } from './MembershipRow'
 
 interface Props {
   open: boolean
@@ -131,49 +129,17 @@ export function EditMemberModal(props: Props) {
               <Label>{t('team.editor.workspacesLabel', { defaultValue: 'Workspaces & roles' })}</Label>
               <div className="mt-2 flex max-h-60 flex-col gap-2 overflow-auto rounded-md border border-border p-2">
                 {fields.map((row, idx) => (
-                  <div
+                  <MembershipRow
                     key={row.id}
-                    className={`flex items-center justify-between gap-2 rounded p-1 ${!row.editable ? 'opacity-50' : ''}`}
-                    title={!row.editable ? t('team.editor.readOnlyTooltip', { defaultValue: 'You are not an admin of this workspace.' }) : undefined}
-                  >
-                    <div className="flex items-center gap-2">
-                      <FormField
-                        control={form.control}
-                        name={`memberships.${idx}.selected`}
-                        render={({ field }) => (
-                          <Checkbox
-                            id={`edit-ws-${row.workspace_id}`}
-                            checked={field.value}
-                            disabled={!row.editable}
-                            onCheckedChange={(v) => field.onChange(v === true)}
-                          />
-                        )}
-                      />
-                      <Label htmlFor={`edit-ws-${row.workspace_id}`} className="text-sm font-normal">
-                        {row.workspace_name}
-                      </Label>
-                    </div>
-                    <FormField
-                      control={form.control}
-                      name={`memberships.${idx}.role`}
-                      render={({ field }) => (
-                        <Select
-                          value={field.value}
-                          onValueChange={(v) => v && field.onChange(v)}
-                          disabled={!row.editable || !form.watch(`memberships.${idx}.selected`)}
-                        >
-                          <SelectTrigger className="h-7 w-28 text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="viewer">viewer</SelectItem>
-                            <SelectItem value="editor">editor</SelectItem>
-                            <SelectItem value="admin">admin</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
-                  </div>
+                    rowKey={row.id}
+                    control={form.control}
+                    workspaceId={row.workspace_id}
+                    workspaceName={row.workspace_name}
+                    editable={row.editable}
+                    selectedPath={`memberships.${idx}.selected`}
+                    rolePath={`memberships.${idx}.role`}
+                    idPrefix="edit-ws"
+                  />
                 ))}
               </div>
               {form.formState.errors.memberships && (

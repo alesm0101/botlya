@@ -12,7 +12,9 @@ import { Input } from '@/components/ui/input'
 import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
 } from '@/components/ui/form'
-import { acceptInvite } from '@/lib/team'
+import {
+  acceptInvite, confirmPendingInvite2FA, createInviteContinuation, setupPendingInvite2FA,
+} from '@/lib/team'
 import { useAuthStore } from '@/stores/auth'
 import { Setup2FAModal } from '@/components/profile/Setup2FAModal'
 import type { ConfirmResponse } from '@/lib/twoFactor'
@@ -20,7 +22,7 @@ import type { ConfirmResponse } from '@/lib/twoFactor'
 type Phase =
   | { kind: 'form' }
   | { kind: 'submitting' }
-  | { kind: 'forcedSetup'; setupToken: string }
+  | { kind: 'forcedSetup'; setupToken: string; pendingInvite: boolean }
   | { kind: 'invalid' | 'expired' | 'conflict' | 'wrongUser'; email?: string }
 
 interface AcceptApiError {
@@ -40,15 +42,20 @@ export function AcceptInvitePage() {
   const currentUser = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
 
-  // Capture the token once into state, then strip it from the URL — keeps
-  // the secret out of back/forward history and any future Referer header.
+  // Capture token / continuation once into state, then strip the URL —
+  // keeps the secret out of back/forward history and any future Referer
+  // header. The SPA carries a continuation id (one-shot, server-side
+  // mapped to the real token) when the user has bounced through /login,
+  // so the raw token never lives in the login page's URL.
   const [token] = useState(() => searchParams.get('token'))
-  const [phase, setPhase] = useState<Phase>(token ? { kind: 'form' } : { kind: 'invalid' })
+  const [continuation, setContinuation] = useState<string | null>(() => searchParams.get('continuation'))
+  const initialHasCredential = Boolean(searchParams.get('token') || searchParams.get('continuation'))
+  const [phase, setPhase] = useState<Phase>(initialHasCredential ? { kind: 'form' } : { kind: 'invalid' })
   const [serverError, setServerError] = useState<string | null>(null)
   const [showPassword, setShowPassword] = useState(false)
 
   useEffect(() => {
-    if (searchParams.get('token')) {
+    if (searchParams.get('token') || searchParams.get('continuation')) {
       navigate('/accept-invite', { replace: true })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -74,18 +81,30 @@ export function AcceptInvitePage() {
   })
 
   const onSubmit = async (values: FormValues) => {
-    if (!token) return
+    if (!token && !continuation) return
     setPhase({ kind: 'submitting' })
     setServerError(null)
     try {
       const result = await acceptInvite({
-        token,
+        token: continuation ? undefined : (token ?? undefined),
+        continuation: continuation ?? undefined,
         first_name: values.first_name || undefined,
         last_name: values.last_name || undefined,
         password: values.password || undefined,
       })
+      // Continuation is single-use server-side. After a successful
+      // accept it's already consumed; clear local state so a stale
+      // resubmit can't accidentally retry with a dead id.
+      if (continuation) setContinuation(null)
       if ('requires_2fa_setup' in result) {
-        setPhase({ kind: 'forcedSetup', setupToken: result.setup_token })
+        setPhase({
+          kind: 'forcedSetup',
+          setupToken: result.setup_token,
+          // Backend signals which 2FA flow to drive: the regular
+          // /auth/me/2fa/* (existing user adds TOTP) vs the team
+          // pending-invite flow that defers User creation until confirm.
+          pendingInvite: Boolean(result.pending_invite),
+        })
         return
       }
       await finalizeLogin(result.user)
@@ -93,11 +112,20 @@ export function AcceptInvitePage() {
       navigate('/', { replace: true })
     } catch (err: unknown) {
       const apiError = err as AcceptApiError
-      // Existing account → must sign in first.
-      if (apiError.status === 401 && apiError.requires_login) {
-        const next = `/accept-invite?token=${encodeURIComponent(token)}`
-        navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
-        return
+      // Existing account → must sign in first. Convert the raw token
+      // to a one-shot continuation id BEFORE bouncing through /login,
+      // so the token never sits in the login page's URL.
+      if (apiError.status === 401 && apiError.requires_login && token) {
+        try {
+          const { continuation_id } = await createInviteContinuation(token)
+          const next = `/accept-invite?continuation=${encodeURIComponent(continuation_id)}`
+          navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
+          return
+        } catch {
+          setPhase({ kind: 'form' })
+          setServerError(t('common.saveError', { defaultValue: 'Could not save' }))
+          return
+        }
       }
       // Logged in as the wrong user.
       if (apiError.status === 403 && apiError.wrong_user) {
@@ -138,11 +166,20 @@ export function AcceptInvitePage() {
       await logout()
     } catch { /* ignore */ }
     if (token) {
-      const next = `/accept-invite?token=${encodeURIComponent(token)}`
-      navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
-    } else {
-      navigate('/login', { replace: true })
+      // Same defense-in-depth as the requires_login redirect: convert
+      // the raw token to a continuation id before bouncing through
+      // /login.
+      try {
+        const { continuation_id } = await createInviteContinuation(token)
+        const next = `/accept-invite?continuation=${encodeURIComponent(continuation_id)}`
+        navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
+        return
+      } catch {
+        navigate('/login', { replace: true })
+        return
+      }
     }
+    navigate('/login', { replace: true })
   }
 
   if (phase.kind === 'invalid') {
@@ -198,6 +235,16 @@ export function AcceptInvitePage() {
     )
   }
   if (phase.kind === 'forcedSetup') {
+    // Pending-invite flow uses the team-specific endpoints so the User
+    // and the TOTPDevice are created atomically only on confirm. The
+    // regular forced-setup flow (existing user, tenant adds 2FA later)
+    // uses the default `/auth/me/2fa/*` endpoints.
+    const pendingInviteApi = phase.pendingInvite
+      ? {
+          setup: (token?: string) => setupPendingInvite2FA(token!),
+          confirm: (code: string, token?: string) => confirmPendingInvite2FA(token!, code),
+        }
+      : undefined
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
         <Setup2FAModal
@@ -205,6 +252,7 @@ export function AcceptInvitePage() {
           onClose={() => navigate('/login', { replace: true })}
           onCompleted={handleSetupCompleted}
           setupToken={phase.setupToken}
+          api={pendingInviteApi}
         />
       </div>
     )

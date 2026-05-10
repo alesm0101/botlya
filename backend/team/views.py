@@ -3,18 +3,27 @@
 Defense-in-depth: every endpoint enforces permissions independently.
 The frontend gates UX, but never the security boundary."""
 
+import base64
 import logging
+import secrets
+from binascii import hexlify, unhexlify
+from urllib.parse import quote
 
 from allauth.account.models import EmailAddress
 from django.conf import settings as django_settings
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
 from django.utils import timezone, translation
+from django_otp.oath import totp as oath_totp
+from django_otp.plugins.otp_static.models import StaticDevice
+from django_otp.plugins.otp_totp.models import TOTPDevice
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
+from rest_framework import serializers as drf_serializers
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -33,6 +42,7 @@ from .permissions import (
 )
 from .serializers import (
     AcceptInviteSerializer,
+    InviteContinuationSerializer,
     InviteCreateSerializer,
     InviteReadSerializer,
     MemberPatchSerializer,
@@ -47,6 +57,110 @@ class AcceptInviteThrottle(AnonRateThrottle):
     """Tighter rate limit on the public accept-invite endpoint to make
     token brute-force / DoS amplification meaningfully harder. 10/min/IP."""
     scope = "accept_invite"
+
+
+# --------- continuation helpers ---------
+
+CONTINUATION_PREFIX = "invite-continuation:"
+CONTINUATION_TTL_SECONDS = 600  # 10 minutes — enough to bounce through /login
+
+
+def _create_continuation(token: str) -> str:
+    """Issue a one-shot, short-lived id that maps back to the invite
+    token. Lets the SPA avoid carrying the raw token in `?next=`
+    parameters during the login bounce — the continuation lives only
+    in the server cache + the URL the user is briefly on."""
+    cid = secrets.token_urlsafe(24)
+    cache.set(f"{CONTINUATION_PREFIX}{cid}", token, timeout=CONTINUATION_TTL_SECONDS)
+    return cid
+
+
+def _consume_continuation(cid: str) -> "str | None":
+    """Read + delete the continuation entry. Single-use by design — a
+    leaked continuation id is also invalidated as soon as it's used."""
+    if not cid:
+        return None
+    key = f"{CONTINUATION_PREFIX}{cid}"
+    token = cache.get(key)
+    if token:
+        cache.delete(key)
+    return token
+
+
+# --------- pending-invite (deferred creation under tenant 2FA) ---------
+
+PENDING_INVITE_PREFIX = "pending-invite:"
+PENDING_INVITE_TTL_SECONDS = 1800  # 30 minutes
+
+
+def _make_otp_secret_hex() -> str:
+    """160 bits, the RFC 4226 default that every authenticator app
+    handles correctly. Returns hex (matches `TOTPDevice.key` storage)."""
+    return hexlify(secrets.token_bytes(20)).decode()
+
+
+def _otpauth_uri(secret_hex: str, label: str, issuer: str = "Botlya") -> str:
+    secret_b32 = base64.b32encode(unhexlify(secret_hex)).decode().rstrip("=")
+    return (
+        f"otpauth://totp/{quote(issuer)}:{quote(label)}"
+        f"?secret={secret_b32}&issuer={quote(issuer)}&period=30&digits=6"
+    )
+
+
+def _verify_totp_code(secret_hex: str, code: str, tolerance: int = 1) -> bool:
+    try:
+        token_int = int(code)
+    except (TypeError, ValueError):
+        return False
+    if len(code) != 6:
+        return False
+    key = unhexlify(secret_hex)
+    for drift in range(-tolerance, tolerance + 1):
+        if oath_totp(key, step=30, t0=0, digits=6, drift=drift) == token_int:
+            return True
+    return False
+
+
+def _stash_pending_invite(invite: Invite, password: str, first_name: str, last_name: str) -> str:
+    """Defer the creation of the User + TOTP device until 2FA is
+    confirmed. Returns a setup_token that the SPA carries through the
+    `pending-invite/2fa-{setup,confirm}/` endpoints. Nothing about the
+    user lands in the database until `confirm` succeeds — if the
+    invitee walks away, the cache entry expires (30min) and the invite
+    stays `pending` so a legitimate retry still works.
+    """
+    setup_token = secrets.token_urlsafe(32)
+    cache.set(
+        f"{PENDING_INVITE_PREFIX}{setup_token}",
+        {
+            "invite_id": str(invite.pk),
+            "email": invite.email,
+            "password": password,
+            "first_name": first_name,
+            "last_name": last_name,
+            "totp_secret": None,  # populated by /pending-invite/2fa-setup/
+        },
+        timeout=PENDING_INVITE_TTL_SECONDS,
+    )
+    return setup_token
+
+
+def _read_pending_invite(setup_token: str) -> "dict | None":
+    if not setup_token:
+        return None
+    return cache.get(f"{PENDING_INVITE_PREFIX}{setup_token}")
+
+
+def _write_pending_invite(setup_token: str, data: dict) -> None:
+    cache.set(
+        f"{PENDING_INVITE_PREFIX}{setup_token}",
+        data,
+        timeout=PENDING_INVITE_TTL_SECONDS,
+    )
+
+
+def _delete_pending_invite(setup_token: str) -> None:
+    cache.delete(f"{PENDING_INVITE_PREFIX}{setup_token}")
 
 
 # --------- helpers ---------
@@ -599,6 +713,51 @@ def invite_resend(request, invite_id):
     return Response(InviteReadSerializer(invite).data)
 
 
+# --------- continuation exchange (public) ---------
+
+@extend_schema(
+    tags=["Team"],
+    request=InviteContinuationSerializer,
+    responses={
+        200: OpenApiResponse(description="Continuation id issued."),
+        400: OpenApiResponse(description="Invalid / used / revoked / expired token"),
+        429: OpenApiResponse(description="Rate limited"),
+    },
+)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AcceptInviteThrottle])
+def invite_continuation(request):
+    """Exchange a raw invite token for a one-shot continuation id.
+
+    Used by the SPA during the existing-account flow: instead of
+    embedding the raw token in `?next=/accept-invite?token=...` while
+    the user bounces through /login, the SPA exchanges the token here,
+    drops the raw token, and carries the opaque continuation id.
+
+    Side benefit: validates the token before the bounce, so a clearly
+    invalid link can be reported to the user without round-tripping
+    through /login first.
+    """
+    serializer = InviteContinuationSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    token = serializer.validated_data["token"].strip()
+
+    invite = Invite.objects.filter(token=token).first()
+    if invite is None or invite.status != "pending":
+        return Response(
+            {"detail": "Invalid or already-used invitation."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if invite.is_expired():
+        return Response(
+            {"detail": "This invitation has expired."},
+            status=status.HTTP_410_GONE,
+        )
+
+    return Response({"continuation_id": _create_continuation(token)})
+
+
 # --------- accept-invite (public) ---------
 
 @extend_schema(
@@ -645,7 +804,19 @@ def accept_invite(request):
     serializer = AcceptInviteSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     payload = serializer.validated_data
-    token = payload["token"]
+
+    # Caller may pass either the raw token (initial click) or a
+    # continuation id (after bouncing through /login). The
+    # continuation is single-use — consumed atomically here.
+    if payload.get("continuation"):
+        token = _consume_continuation(payload["continuation"])
+        if not token:
+            return Response(
+                {"detail": "Invalid or already-used invitation."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    else:
+        token = payload["token"]
 
     with transaction.atomic():
         invite = (
@@ -717,10 +888,12 @@ def accept_invite(request):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             # Validate password strength against project policy.
+            first_name = (payload.get("first_name") or "").strip()
+            last_name = (payload.get("last_name") or "").strip()
             transient = User(
                 email=invite.email,
-                first_name=(payload.get("first_name") or "").strip(),
-                last_name=(payload.get("last_name") or "").strip(),
+                first_name=first_name,
+                last_name=last_name,
             )
             try:
                 validate_password(password, user=transient)
@@ -740,12 +913,36 @@ def accept_invite(request):
                     {"password": "Password could not be validated. Please try a different one."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+
+            # Defer User creation when the tenant requires 2FA. The
+            # account preemption attack: an attacker who steals the
+            # invite token would otherwise create the User (with their
+            # chosen password), consume the invite, and lock the legit
+            # invitee out — even before completing TOTP setup. Stashing
+            # the pending payload in cache and creating the User only
+            # after `confirm` closes that window: if the attacker walks
+            # away mid-flow, the cache entry expires, the invite stays
+            # `pending`, and the real invitee can re-redeem.
+            if invite.tenant.require_2fa:
+                pending_token = _stash_pending_invite(
+                    invite=invite, password=password,
+                    first_name=first_name, last_name=last_name,
+                )
+                return Response(
+                    {
+                        "requires_2fa_setup": True,
+                        "pending_invite": True,
+                        "setup_token": pending_token,
+                    },
+                    status=status.HTTP_202_ACCEPTED,
+                )
+
             try:
                 user = User.objects.create_user(
                     email=invite.email,
                     password=password,
-                    first_name=(payload.get("first_name") or "").strip(),
-                    last_name=(payload.get("last_name") or "").strip(),
+                    first_name=first_name,
+                    last_name=last_name,
                     tenant_id=invite.tenant_id,
                     is_tenant_owner=invite.is_tenant_owner,
                 )
@@ -794,3 +991,145 @@ def accept_invite(request):
     user.backend = "allauth.account.auth_backends.AuthenticationBackend"
     login(request, user)
     return Response({"user": _user_payload(user, request=request)})
+
+
+# --------- pending-invite: 2FA setup + confirm (public) ---------
+
+@extend_schema(
+    tags=["Team"],
+    request=drf_serializers.Serializer,
+    responses={
+        200: OpenApiResponse(description="otpauth_uri returned"),
+        400: OpenApiResponse(description="Invalid / expired setup_token"),
+        429: OpenApiResponse(description="Rate limited"),
+    },
+)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AcceptInviteThrottle])
+def pending_invite_2fa_setup(request):
+    """Step 1 of the deferred-creation 2FA flow. Generates a fresh TOTP
+    secret, stores it in the cache slot tied to the setup_token, and
+    returns the otpauth URI for the SPA to render as a QR. The User
+    still doesn't exist at this point."""
+    setup_token = (request.data.get("setup_token") or "").strip()
+    data = _read_pending_invite(setup_token)
+    if data is None:
+        return Response(
+            {"detail": "Invalid or expired setup token."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    secret_hex = _make_otp_secret_hex()
+    data = {**data, "totp_secret": secret_hex}
+    _write_pending_invite(setup_token, data)
+    return Response({"otpauth_uri": _otpauth_uri(secret_hex, label=data["email"])})
+
+
+@extend_schema(
+    tags=["Team"],
+    request=drf_serializers.Serializer,
+    responses={
+        200: OpenApiResponse(description="User created, 2FA enabled, session opened. Returns recovery codes + user payload."),
+        400: OpenApiResponse(description="Invalid token / no setup yet / wrong code / invite no longer valid"),
+        409: OpenApiResponse(description="Email is now in use (race with another signup)"),
+        429: OpenApiResponse(description="Rate limited"),
+    },
+)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AcceptInviteThrottle])
+def pending_invite_2fa_confirm(request):
+    """Step 2: verify the TOTP code, then atomically create the User +
+    confirmed TOTPDevice + recovery codes + memberships, mark the
+    invite accepted, and log the user in."""
+    from api.views_2fa import _replace_recovery_codes  # local: avoid circular
+    from api.views_auth import _user_payload
+
+    setup_token = (request.data.get("setup_token") or "").strip()
+    code = (request.data.get("code") or "").strip()
+    data = _read_pending_invite(setup_token)
+    if data is None:
+        return Response(
+            {"detail": "Invalid or expired setup token."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not data.get("totp_secret"):
+        return Response(
+            {"detail": "Call /pending-invite/2fa-setup/ first."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not _verify_totp_code(data["totp_secret"], code):
+        return Response(
+            {"code": "Invalid code. Try again."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    with transaction.atomic():
+        invite = (
+            Invite.objects.select_for_update()
+            .filter(pk=data["invite_id"])
+            .first()
+        )
+        if invite is None or invite.status != "pending" or invite.is_expired():
+            _delete_pending_invite(setup_token)
+            return Response(
+                {"detail": "Invitation no longer valid."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # Race-final check: nobody else has registered this email since
+        # we issued the setup_token.
+        if User.objects.filter(email__iexact=invite.email).exists():
+            _delete_pending_invite(setup_token)
+            return Response(
+                {"detail": "An account with this email was just created. Please sign in to accept the invite."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        try:
+            user = User.objects.create_user(
+                email=invite.email,
+                password=data["password"],
+                first_name=data.get("first_name", ""),
+                last_name=data.get("last_name", ""),
+                tenant_id=invite.tenant_id,
+                is_tenant_owner=invite.is_tenant_owner,
+            )
+        except IntegrityError:
+            _delete_pending_invite(setup_token)
+            logger.warning(
+                "IntegrityError creating user from pending invite %s",
+                invite.pk,
+            )
+            return Response(
+                {"detail": "An account with this email was just created. Please sign in to accept the invite."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        # Confirmed TOTP device with the same secret the user just
+        # scanned. `tolerance=1` matches the rest of the codebase.
+        TOTPDevice.objects.create(
+            user=user, name="default", key=data["totp_secret"],
+            confirmed=True, step=30, t0=0, digits=6, tolerance=1,
+        )
+        codes = _replace_recovery_codes(user)
+        StaticDevice.objects.filter(user=user).update(confirmed=True)
+        # Email verified — invite delivery IS the verification.
+        EmailAddress.objects.update_or_create(
+            user=user, email=invite.email,
+            defaults={"verified": True, "primary": True},
+        )
+        for wr in invite.workspace_roles.select_related("workspace"):
+            WorkspaceMembership.objects.update_or_create(
+                user=user, workspace=wr.workspace,
+                defaults={"role": wr.role},
+            )
+        invite.status = "accepted"
+        invite.accepted_at = timezone.now()
+        invite.save(update_fields=["status", "accepted_at"])
+        audit.log_invite_accepted(invite, user)
+
+    _delete_pending_invite(setup_token)
+    user.backend = "allauth.account.auth_backends.AuthenticationBackend"
+    login(request, user)
+    return Response({
+        "recovery_codes": codes,
+        "user": _user_payload(user, request=request),
+    })
