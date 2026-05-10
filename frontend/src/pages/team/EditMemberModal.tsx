@@ -89,8 +89,10 @@ export function EditMemberModal(props: Props) {
       onSaved(updated)
       onClose()
     } catch (err: unknown) {
-      const apiError = err as { detail?: string }
-      form.setError('root', { message: apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }) })
+      const apiError = err as { detail?: string; memberships?: string; is_tenant_owner?: string }
+      if (apiError.memberships) form.setError('memberships', { message: apiError.memberships })
+      else if (apiError.is_tenant_owner) form.setError('is_tenant_owner', { message: apiError.is_tenant_owner })
+      else form.setError('root', { message: apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }) })
     }
   }
 
@@ -174,6 +176,11 @@ export function EditMemberModal(props: Props) {
                   </div>
                 ))}
               </div>
+              {form.formState.errors.memberships && (
+                <p className="mt-1 text-sm text-destructive">
+                  {form.formState.errors.memberships.message}
+                </p>
+              )}
             </div>
 
             {rootError && <p className="text-sm text-destructive">{rootError}</p>}

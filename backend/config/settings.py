@@ -180,6 +180,13 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
 }
 
+# Security headers
+# `same-origin` is the Django 6 default but setting it explicitly makes
+# the policy auditable and prevents accidental regressions if a future
+# Django version changes the default. Stops cross-origin Referer leakage
+# of secrets carried in URLs (e.g. invite tokens, password-reset keys).
+SECURE_REFERRER_POLICY = "same-origin"
+
 # django-axes (brute force protection)
 
 AXES_FAILURE_LIMIT = 5

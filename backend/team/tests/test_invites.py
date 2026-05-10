@@ -84,6 +84,26 @@ class InviteCreateTest(_Base):
         self.assertEqual(res.status_code, 400)
         self.assertIn("email", res.data)
 
+    def test_invite_to_email_in_other_tenant_rejected(self):
+        """Email globally unique on User. Inviting an email belonging to
+        a user in another tenant must NOT proceed (would bridge tenants
+        on accept). Backend rejects with 400 'account exists' before any
+        Invite row is created."""
+        owner_b = User.objects.create_user(
+            email="owner-b@example.com", password="x",
+            tenant=self.tenant_b, is_tenant_owner=True,
+        )
+        self.login(self.owner_a)
+        res = self.client.post("/api/team/invites/", {
+            "email": owner_b.email,
+            "memberships": [{"workspace_id": str(self.workspace_a1.id), "role": "viewer"}],
+        }, format="json")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("email", res.data)
+        self.assertFalse(
+            Invite.objects.filter(tenant=self.tenant_a, email=owner_b.email).exists()
+        )
+
     def test_pending_invite_dupe_rejected(self):
         self.login(self.owner_a)
         first = self.client.post("/api/team/invites/", {

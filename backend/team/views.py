@@ -11,7 +11,7 @@ from django.contrib.auth import get_user_model, login
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
 from django.utils import timezone, translation
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -729,14 +729,39 @@ def accept_invite(request):
                     {"password": " ".join(exc.messages)},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            user = User.objects.create_user(
-                email=invite.email,
-                password=password,
-                first_name=(payload.get("first_name") or "").strip(),
-                last_name=(payload.get("last_name") or "").strip(),
-                tenant_id=invite.tenant_id,
-                is_tenant_owner=invite.is_tenant_owner,
-            )
+            except Exception:  # noqa: BLE001 — defensive: a misconfigured
+                # validator raising something other than ValidationError
+                # would otherwise bubble as a 500 inside the atomic block.
+                logger.warning(
+                    "Password validator raised non-ValidationError for invite %s",
+                    invite.pk, exc_info=True,
+                )
+                return Response(
+                    {"password": "Password could not be validated. Please try a different one."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                user = User.objects.create_user(
+                    email=invite.email,
+                    password=password,
+                    first_name=(payload.get("first_name") or "").strip(),
+                    last_name=(payload.get("last_name") or "").strip(),
+                    tenant_id=invite.tenant_id,
+                    is_tenant_owner=invite.is_tenant_owner,
+                )
+            except IntegrityError:
+                # Tight race: another request created a user with this
+                # email between our existence check and create. Reload
+                # and treat as existing-user — but the caller is anon
+                # here (existing branch demands auth), so refuse gently.
+                logger.warning(
+                    "IntegrityError creating user from invite %s; race or duplicate signup.",
+                    invite.pk,
+                )
+                return Response(
+                    {"detail": "An account with this email was just created. Please sign in to accept the invite."},
+                    status=status.HTTP_409_CONFLICT,
+                )
 
         # Mark email as verified — invite delivery IS the verification.
         EmailAddress.objects.update_or_create(

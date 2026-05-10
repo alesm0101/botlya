@@ -133,7 +133,8 @@
       "conflictBody": "This email is registered to another tenant. Use a different email or contact support.",
       "wrongUserTitle": "Wrong account",
       "wrongUserBody": "You are signed in as {{currentEmail}}, but this invitation is for {{invitedEmail}}. Sign out and sign in as the invited user to accept.",
-      "switchAccount": "Sign out and switch account"
+      "switchAccount": "Sign out and switch account",
+      "throttled": "Too many attempts. Please wait a minute and try again."
     },
     "forgotPassword": {
       "title": "Reset password",

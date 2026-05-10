@@ -159,22 +159,24 @@ class AcceptExistingUserTest(_Base):
         self.assertFalse(WorkspaceMembership.objects.filter(user=existing).exists())
 
     def test_inactive_existing_user_cannot_accept(self):
-        """An inactive existing user can't authenticate, so the endpoint
-        sees them as anonymous and returns the requires_login challenge.
-        Either way, the invite is NOT consumed."""
+        """An inactive existing user can't authenticate. Django's auth
+        backend (`ModelBackend.get_user`) returns AnonymousUser for any
+        inactive id in the session, so request.user is anonymous and
+        the endpoint returns 401 requires_login. The invite is NOT
+        consumed and no membership is created. Pinned to 401 — if
+        production behavior ever flips to 403, this regresses loud."""
         existing = User.objects.create_user(
             email="loner@example.com", password="x",
         )
         existing.is_active = False
         existing.save(update_fields=["is_active"])
-        # Django auth refuses inactive users on the next request lookup,
-        # so even if we set a session here, request.user is anonymous.
         self.client.force_login(existing)
         invite = self.make_invite(email="loner@example.com")
         res = self.client.post("/api/team/accept-invite/", {
             "token": invite.token,
         }, format="json")
-        self.assertIn(res.status_code, (401, 403))
+        self.assertEqual(res.status_code, 401, res.content)
+        self.assertTrue(res.data.get("requires_login"))
         self.assertFalse(WorkspaceMembership.objects.filter(user=existing).exists())
         invite.refresh_from_db()
         self.assertEqual(invite.status, "pending")

@@ -113,7 +113,11 @@ export function AcceptInvitePage() {
         return
       }
       setPhase({ kind: 'form' })
-      const msg = apiError.password ?? apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' })
+      const msg = apiError.status === 429
+        ? t('auth.acceptInvite.throttled', {
+            defaultValue: 'Too many attempts. Please wait a minute and try again.',
+          })
+        : apiError.password ?? apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' })
       setServerError(msg)
       if (apiError.password) {
         form.setError('password', { message: apiError.password })

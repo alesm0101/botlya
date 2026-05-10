@@ -133,7 +133,8 @@
       "conflictBody": "Este email está registrado en otro tenant. Usá un email diferente o contactá a soporte.",
       "wrongUserTitle": "Cuenta incorrecta",
       "wrongUserBody": "Estás logueado como {{currentEmail}}, pero esta invitación es para {{invitedEmail}}. Cerrá sesión e ingresá como el usuario invitado para aceptar.",
-      "switchAccount": "Cerrar sesión y cambiar de cuenta"
+      "switchAccount": "Cerrar sesión y cambiar de cuenta",
+      "throttled": "Demasiados intentos. Esperá un minuto y volvé a intentar."
     },
     "forgotPassword": {
       "title": "Restablecer contraseña",
