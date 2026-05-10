@@ -90,12 +90,12 @@ export function EditMemberModal(props: Props) {
       onClose()
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
-      form.setError('root' as never, { message: apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }) })
+      form.setError('root', { message: apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }) })
     }
   }
 
   const submitting = form.formState.isSubmitting
-  const rootError = (form.formState.errors as Record<string, { message?: string } | undefined>).root?.message
+  const rootError = form.formState.errors.root?.message
 
   if (!member) return null
   const display = `${member.first_name} ${member.last_name}`.trim() || member.email

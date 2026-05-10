@@ -95,11 +95,21 @@ export function LoginPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Honor `?next=` only for safe internal paths to avoid open-redirects.
-  const nextParam = searchParams.get('next')
-  const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
-    ? nextParam
-    : '/'
+  // Honor `?next=` only for same-origin paths to avoid open-redirects.
+  // We parse via URL with the current origin as base — this neutralizes
+  // bypasses like `/\evil.com`, `/%2f%2fevil.com`, and protocol-relative
+  // `//evil.com` that simple startsWith checks miss.
+  const safeNext = (() => {
+    const raw = searchParams.get('next')
+    if (!raw) return '/'
+    try {
+      const url = new URL(raw, window.location.origin)
+      if (url.origin !== window.location.origin) return '/'
+      return url.pathname + url.search + url.hash
+    } catch {
+      return '/'
+    }
+  })()
 
   if (initializing) return null
   if (user) return <Navigate to={safeNext} replace />

@@ -51,7 +51,19 @@ class AcceptInviteThrottle(AnonRateThrottle):
 
 # --------- helpers ---------
 
-def _serialize_member(user) -> dict:
+def _serialize_member(user, *, scope_workspace_ids: "set | None" = None) -> dict:
+    """Serialize a member for the team list / patch response.
+
+    If `scope_workspace_ids` is provided, only memberships in those
+    workspaces are emitted. Used on PATCH responses to avoid leaking
+    a target user's full cross-workspace membership graph back to a
+    workspace admin who only has authority in some of those workspaces.
+    Pass None for staff / tenant owner — they see everything in the
+    tenant by design.
+    """
+    memberships = user.memberships.select_related("workspace").all()
+    if scope_workspace_ids is not None:
+        memberships = [m for m in memberships if m.workspace_id in scope_workspace_ids]
     return {
         "id": user.id,
         "public_id": user.public_id,
@@ -67,7 +79,7 @@ def _serialize_member(user) -> dict:
                 "workspace_name": m.workspace.name,
                 "role": m.role,
             }
-            for m in user.memberships.select_related("workspace").all()
+            for m in memberships
         ],
     }
 
@@ -183,6 +195,16 @@ def member_patch(request, user_id):
     serializer.is_valid(raise_exception=True)
     payload = serializer.validated_data
 
+    # Reject empty payloads — the endpoint must not double as a covert
+    # read channel. A workspace admin who wants to *see* a target user's
+    # full record can use the list endpoint, which already gates by
+    # workspace scope.
+    if not payload:
+        return Response(
+            {"detail": "Specify is_tenant_owner or memberships to update."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     with transaction.atomic():
         target = (
             User.objects.select_for_update()
@@ -270,7 +292,11 @@ def member_patch(request, user_id):
             audit.log_member_role_changed(caller, target, changed)
 
         target.refresh_from_db()
-        return Response(_serialize_member(target))
+        # Staff / tenant owner see the full membership graph; everyone
+        # else sees only memberships in workspaces they administer.
+        if caller.is_staff or bool(caller.is_tenant_owner):
+            return Response(_serialize_member(target))
+        return Response(_serialize_member(target, scope_workspace_ids=admin_workspace_ids(caller)))
 
 
 @extend_schema(

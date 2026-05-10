@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Plus, Users } from 'lucide-react'
@@ -43,44 +43,34 @@ export function TeamPage() {
   const [editing, setEditing] = useState<Member | null>(null)
   const [pendingRemove, setPendingRemove] = useState<{ member: Member; scope: 'workspace' | 'tenant' } | null>(null)
 
+  // Sequence-token race guard: every refresh increments the counter and
+  // only commits its result if it's still the latest. The same counter
+  // is shared between the tab-driven effect AND the manual `refresh()`
+  // calls (post-action reloads), so a fast tab flip immediately after
+  // a successful invite/remove can't be clobbered by the older request.
+  const requestSeq = useRef(0)
+
   const refresh = useCallback(async () => {
     if (!workspace) return
+    const myId = ++requestSeq.current
     const scope = tab === 'workspace' ? { workspace: workspace.id } : undefined
     try {
       const [m, i] = await Promise.all([listMembers(scope), listInvites(scope)])
+      if (myId !== requestSeq.current) return
       setMembers(m)
       setInvites(i)
     } catch {
+      if (myId !== requestSeq.current) return
       setMembers([])
       setInvites([])
     } finally {
-      setLoading(false)
+      if (myId === requestSeq.current) setLoading(false)
     }
   }, [tab, workspace])
 
-  // Guard against tab-flip races: if a fast retab fires a fresh request,
-  // we ignore the in-flight previous one when it resolves last.
   useEffect(() => {
-    let active = true
-    const run = async () => {
-      if (!workspace) return
-      const scope = tab === 'workspace' ? { workspace: workspace.id } : undefined
-      try {
-        const [m, i] = await Promise.all([listMembers(scope), listInvites(scope)])
-        if (!active) return
-        setMembers(m)
-        setInvites(i)
-      } catch {
-        if (!active) return
-        setMembers([])
-        setInvites([])
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-    void run()
-    return () => { active = false }
-  }, [tab, workspace])
+    void refresh()
+  }, [refresh])
 
   if (!showWorkspaceTab && !showPlatformTab) {
     return (
@@ -95,9 +85,16 @@ export function TeamPage() {
   if (!workspace) return null
 
   // Workspaces the caller can invite to / edit memberships in.
+  // Staff may have `tenant_id=null` (cross-tenant authority) — fall back
+  // to the active workspace's tenant in that case so the UI doesn't
+  // hide actions the backend allows. Tenant owners always have a
+  // `tenant_id`, so the existing branch covers them.
+  const scopeTenantId = user?.is_staff
+    ? workspace?.tenant
+    : user?.tenant_id
   const adminWorkspaceIds = new Set<string>(
     user?.is_staff || user?.is_tenant_owner
-      ? allWorkspaces.filter((w) => w.tenant === user?.tenant_id).map((w) => w.id)
+      ? allWorkspaces.filter((w) => w.tenant === scopeTenantId).map((w) => w.id)
       : (user?.role === 'admin' && workspace ? [workspace.id] : []),
   )
   const inviteAvailable = allWorkspaces.filter((w) => adminWorkspaceIds.has(w.id))

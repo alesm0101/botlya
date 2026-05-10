@@ -96,13 +96,13 @@ export function InviteMemberModal(props: Props) {
     } catch (err: unknown) {
       const apiError = err as { email?: string; detail?: string; memberships?: string }
       if (apiError.email) form.setError('email', { message: apiError.email })
-      else if (apiError.memberships) form.setError('memberships' as never, { message: apiError.memberships })
-      else form.setError('root' as never, { message: apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }) })
+      else if (apiError.memberships) form.setError('memberships', { message: apiError.memberships })
+      else form.setError('root', { message: apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }) })
     }
   }
 
   const submitting = form.formState.isSubmitting
-  const rootError = (form.formState.errors as Record<string, { message?: string } | undefined>).root?.message
+  const rootError = form.formState.errors.root?.message
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && !submitting && onClose()}>

@@ -179,6 +179,53 @@ class MemberPatchTest(_Base):
         )
         self.assertEqual(res.status_code, 403)
 
+    def test_empty_patch_rejected_even_for_authorized_caller(self):
+        """An owner submitting an empty body gets 400, not a free read of
+        the full member record. Closes the read-channel for ANY caller."""
+        self.login(self.owner_a)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/",
+            {}, format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+
+    def test_workspace_admin_response_filtered_to_their_scope(self):
+        """When a workspace admin patches a target who has memberships in
+        OTHER workspaces, the response must NOT leak those — admins of W1
+        shouldn't learn whether the target also belongs to W2/W3."""
+        # Pre-existing memberships: editor_a1 in A1 (admin scope) AND in A2 (out of scope).
+        WorkspaceMembership.objects.create(
+            user=self.editor_a1, workspace=self.workspace_a2, role="editor",
+        )
+        self.login(self.admin_a1)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/",
+            {"memberships": [{"workspace_id": str(self.workspace_a1.id), "role": "viewer"}]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        ws_ids = {str(m["workspace_id"]) for m in res.data["memberships"]}
+        self.assertEqual(ws_ids, {str(self.workspace_a1.id)})
+
+    def test_owner_response_includes_full_membership_graph(self):
+        """Owners and staff get the full picture — the scope filter only
+        applies to workspace-admin callers."""
+        WorkspaceMembership.objects.create(
+            user=self.editor_a1, workspace=self.workspace_a2, role="editor",
+        )
+        self.login(self.owner_a)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/",
+            {"memberships": [
+                {"workspace_id": str(self.workspace_a1.id), "role": "viewer"},
+                {"workspace_id": str(self.workspace_a2.id), "role": "editor"},
+            ]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        ws_ids = {str(m["workspace_id"]) for m in res.data["memberships"]}
+        self.assertEqual(ws_ids, {str(self.workspace_a1.id), str(self.workspace_a2.id)})
+
     def test_viewer_cannot_use_patch_as_read_channel(self):
         viewer = User.objects.create_user(
             email="viewer@example.com", password="x", tenant=self.tenant_a,
