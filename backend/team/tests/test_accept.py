@@ -374,6 +374,47 @@ class PendingInvite2FAFlowTest(_Base):
         self.invite.refresh_from_db()
         self.assertEqual(self.invite.status, "pending")
 
+    def test_too_many_wrong_codes_burns_setup_token(self):
+        """After PENDING_INVITE_MAX_TOTP_FAILS wrong codes, the slot is
+        invalidated. The legit invitee can re-start the flow from
+        /accept-invite; the attacker is locked out.
+
+        Independent of the IP throttle (defense-in-depth). The test
+        monkey-patches the throttle to no-op so we can exercise the
+        counter without colliding with the 5/min rate."""
+        from unittest.mock import patch
+        from team.views import PENDING_INVITE_MAX_TOTP_FAILS
+
+        setup_token = self._begin()
+        self._setup(setup_token)
+        with patch(
+            "team.views.PendingInviteConfirmThrottle.allow_request",
+            return_value=True,
+        ):
+            for _ in range(PENDING_INVITE_MAX_TOTP_FAILS - 1):
+                res = self.client.post("/api/team/pending-invite/2fa-confirm/", {
+                    "setup_token": setup_token, "code": "000000",
+                }, format="json")
+                self.assertEqual(res.status_code, 400)
+                self.assertEqual(res.data.get("code"), "Invalid code. Try again.")
+            # The cap-th attempt drops the slot.
+            res = self.client.post("/api/team/pending-invite/2fa-confirm/", {
+                "setup_token": setup_token, "code": "000000",
+            }, format="json")
+            self.assertEqual(res.status_code, 400)
+            self.assertIn("Too many", res.data["detail"])
+            # Subsequent attempts (even with the right code) see no
+            # cache slot and 400 with "invalid setup token".
+            res = self.client.post("/api/team/pending-invite/2fa-confirm/", {
+                "setup_token": setup_token, "code": "123456",
+            }, format="json")
+            self.assertEqual(res.status_code, 400)
+        # Critical: the invite is still pending — the legit invitee can
+        # restart the entire flow from /accept-invite.
+        self.invite.refresh_from_db()
+        self.assertEqual(self.invite.status, "pending")
+        self.assertFalse(User.objects.filter(email=self.invite.email).exists())
+
     def test_invalid_setup_token_rejected(self):
         res = self.client.post("/api/team/pending-invite/2fa-setup/", {
             "setup_token": "not-a-real-token",

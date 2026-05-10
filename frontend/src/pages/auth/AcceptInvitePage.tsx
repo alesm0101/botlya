@@ -235,26 +235,13 @@ export function AcceptInvitePage() {
     )
   }
   if (phase.kind === 'forcedSetup') {
-    // Pending-invite flow uses the team-specific endpoints so the User
-    // and the TOTPDevice are created atomically only on confirm. The
-    // regular forced-setup flow (existing user, tenant adds 2FA later)
-    // uses the default `/auth/me/2fa/*` endpoints.
-    const pendingInviteApi = phase.pendingInvite
-      ? {
-          setup: (token?: string) => setupPendingInvite2FA(token!),
-          confirm: (code: string, token?: string) => confirmPendingInvite2FA(token!, code),
-        }
-      : undefined
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <Setup2FAModal
-          open
-          onClose={() => navigate('/login', { replace: true })}
-          onCompleted={handleSetupCompleted}
-          setupToken={phase.setupToken}
-          api={pendingInviteApi}
-        />
-      </div>
+      <ForcedSetupView
+        setupToken={phase.setupToken}
+        pendingInvite={phase.pendingInvite}
+        onCompleted={handleSetupCompleted}
+        onClose={() => navigate('/login', { replace: true })}
+      />
     )
   }
 
@@ -333,7 +320,7 @@ export function AcceptInvitePage() {
 
             {serverError && <p className="text-sm text-destructive">{serverError}</p>}
 
-            <Button type="submit" disabled={phase.kind === 'submitting' || !token}>
+            <Button type="submit" disabled={phase.kind === 'submitting' || (!token && !continuation)}>
               {phase.kind === 'submitting' ? (
                 <>
                   <Loader2 className="mr-1 h-4 w-4 animate-spin" />
@@ -349,6 +336,45 @@ export function AcceptInvitePage() {
           </form>
         </Form>
       </Card>
+    </div>
+  )
+}
+
+/**
+ * Wraps Setup2FAModal so the `api` prop has a stable identity across
+ * the parent's re-renders. Without the useMemo, the inline object would
+ * be a fresh reference on every render of AcceptInvitePage — and since
+ * Setup2FAModal lists `api` in its setup() effect deps, every parent
+ * re-render would refire the setup call and rotate the TOTP secret,
+ * silently invalidating the code the user just typed.
+ */
+function ForcedSetupView(props: {
+  setupToken: string
+  pendingInvite: boolean
+  onCompleted: (result: ConfirmResponse) => Promise<void>
+  onClose: () => void
+}) {
+  const { setupToken, pendingInvite, onCompleted, onClose } = props
+  const api = useMemo(
+    () => (
+      pendingInvite
+        ? {
+            setup: (token?: string) => setupPendingInvite2FA(token!),
+            confirm: (code: string, token?: string) => confirmPendingInvite2FA(token!, code),
+          }
+        : undefined
+    ),
+    [pendingInvite],
+  )
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <Setup2FAModal
+        open
+        onClose={onClose}
+        onCompleted={onCompleted}
+        setupToken={setupToken}
+        api={api}
+      />
     </div>
   )
 }

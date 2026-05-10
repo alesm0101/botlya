@@ -38,6 +38,7 @@ export function MembershipRow<TForm extends FieldValues>(props: Props<TForm>) {
   return (
     <div
       key={rowKey}
+      aria-disabled={!editable}
       className={`flex items-center justify-between gap-2 rounded p-1 ${!editable ? 'opacity-50' : ''}`}
       title={!editable ? t('team.editor.readOnlyTooltip', { defaultValue: 'You are not an admin of this workspace.' }) : undefined}
     >

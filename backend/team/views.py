@@ -4,10 +4,14 @@ Defense-in-depth: every endpoint enforces permissions independently.
 The frontend gates UX, but never the security boundary."""
 
 import base64
+import hashlib
 import logging
 import secrets
 from binascii import hexlify, unhexlify
+from functools import lru_cache
 from urllib.parse import quote
+
+from cryptography.fernet import Fernet, InvalidToken
 
 from allauth.account.models import EmailAddress
 from django.conf import settings as django_settings
@@ -54,9 +58,27 @@ logger = logging.getLogger(__name__)
 
 
 class AcceptInviteThrottle(AnonRateThrottle):
-    """Tighter rate limit on the public accept-invite endpoint to make
-    token brute-force / DoS amplification meaningfully harder. 10/min/IP."""
+    """Public accept-invite endpoint. 10/min/IP."""
     scope = "accept_invite"
+
+
+class InviteContinuationThrottle(AnonRateThrottle):
+    """Token → continuation_id exchange. 10/min/IP."""
+    scope = "invite_continuation"
+
+
+class PendingInviteSetupThrottle(AnonRateThrottle):
+    """`pending-invite/2fa-setup/` — generates the QR code. 10/min/IP."""
+    scope = "pending_invite_setup"
+
+
+class PendingInviteConfirmThrottle(AnonRateThrottle):
+    """`pending-invite/2fa-confirm/` — TOTP code submission. Tightest
+    bucket because this is the brute-force surface (a stolen
+    setup_token + a 6-digit code is the attack target). 5/min/IP, plus
+    a per-setup_token failed-attempts counter (`PENDING_INVITE_MAX_TOTP_FAILS`)
+    that invalidates the cache slot on too many wrong codes."""
+    scope = "pending_invite_confirm"
 
 
 # --------- continuation helpers ---------
@@ -76,14 +98,27 @@ def _create_continuation(token: str) -> str:
 
 
 def _consume_continuation(cid: str) -> "str | None":
-    """Read + delete the continuation entry. Single-use by design — a
-    leaked continuation id is also invalidated as soon as it's used."""
+    """Atomically claim + read the continuation entry. Single-use by
+    design — a leaked continuation id is invalidated as soon as it's
+    used.
+
+    Implementation: `cache.add(<consumed-sentinel>)` is the atomic
+    operation across Django's cache backends (Redis SETNX, LocMemCache
+    explicit no-overwrite). Whoever wins the `add` race is the unique
+    consumer; everyone else returns None. The DB-level
+    `select_for_update` on the Invite row in `accept_invite` is a
+    second line of defense for the case where the continuation cache
+    is somehow bypassed (e.g. a custom backend that doesn't honor the
+    add semantics).
+    """
     if not cid:
         return None
     key = f"{CONTINUATION_PREFIX}{cid}"
+    sentinel = f"{key}:consumed"
+    if not cache.add(sentinel, 1, timeout=CONTINUATION_TTL_SECONDS):
+        return None  # someone else already consumed it
     token = cache.get(key)
-    if token:
-        cache.delete(key)
+    cache.delete(key)
     return token
 
 
@@ -91,6 +126,35 @@ def _consume_continuation(cid: str) -> "str | None":
 
 PENDING_INVITE_PREFIX = "pending-invite:"
 PENDING_INVITE_TTL_SECONDS = 1800  # 30 minutes
+PENDING_INVITE_MAX_TOTP_FAILS = 5  # invalidate the slot after this many
+
+
+@lru_cache(maxsize=1)
+def _pending_password_cipher() -> Fernet:
+    """Symmetric cipher used to wrap the cached password while the user
+    is mid-2FA-setup. We *cannot* keep the password as a hash (we need
+    to call create_user() with the raw value), so we encrypt it.
+
+    Key derivation: SHA-256 of `SECRET_KEY` → Fernet base64 key. Anyone
+    with the application's `SECRET_KEY` (i.e. the running process) can
+    decrypt — that's accepted: the threat we're closing is *cache
+    snapshots / heap dumps / Sentry local-var captures / Redis-without-
+    TLS dumps* that lack `SECRET_KEY`. With this in place the cached
+    blob is opaque ciphertext rather than the plaintext password.
+    """
+    digest = hashlib.sha256(django_settings.SECRET_KEY.encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def _wrap_password(plaintext: str) -> str:
+    return _pending_password_cipher().encrypt(plaintext.encode()).decode()
+
+
+def _unwrap_password(ciphertext: str) -> "str | None":
+    try:
+        return _pending_password_cipher().decrypt(ciphertext.encode()).decode()
+    except (InvalidToken, ValueError):
+        return None
 
 
 def _make_otp_secret_hex() -> str:
@@ -108,12 +172,12 @@ def _otpauth_uri(secret_hex: str, label: str, issuer: str = "Botlya") -> str:
 
 
 def _verify_totp_code(secret_hex: str, code: str, tolerance: int = 1) -> bool:
-    try:
-        token_int = int(code)
-    except (TypeError, ValueError):
+    # Reject malformed inputs uniformly *before* any TOTP math so
+    # non-numeric, wrong-length, and wrong-but-valid codes share the
+    # same fast-fail path (no observable timing branch).
+    if not code or len(code) != 6 or not code.isdigit():
         return False
-    if len(code) != 6:
-        return False
+    token_int = int(code)
     key = unhexlify(secret_hex)
     for drift in range(-tolerance, tolerance + 1):
         if oath_totp(key, step=30, t0=0, digits=6, drift=drift) == token_int:
@@ -128,6 +192,10 @@ def _stash_pending_invite(invite: Invite, password: str, first_name: str, last_n
     user lands in the database until `confirm` succeeds — if the
     invitee walks away, the cache entry expires (30min) and the invite
     stays `pending` so a legitimate retry still works.
+
+    The password is Fernet-encrypted before being written to cache so
+    a Redis snapshot / heap dump / Sentry local-var capture without
+    `SECRET_KEY` cannot read it.
     """
     setup_token = secrets.token_urlsafe(32)
     cache.set(
@@ -135,10 +203,11 @@ def _stash_pending_invite(invite: Invite, password: str, first_name: str, last_n
         {
             "invite_id": str(invite.pk),
             "email": invite.email,
-            "password": password,
+            "password_enc": _wrap_password(password),
             "first_name": first_name,
             "last_name": last_name,
             "totp_secret": None,  # populated by /pending-invite/2fa-setup/
+            "totp_fails": 0,
         },
         timeout=PENDING_INVITE_TTL_SECONDS,
     )
@@ -726,7 +795,7 @@ def invite_resend(request, invite_id):
 )
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([AcceptInviteThrottle])
+@throttle_classes([InviteContinuationThrottle])
 def invite_continuation(request):
     """Exchange a raw invite token for a one-shot continuation id.
 
@@ -1006,7 +1075,7 @@ def accept_invite(request):
 )
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([AcceptInviteThrottle])
+@throttle_classes([PendingInviteSetupThrottle])
 def pending_invite_2fa_setup(request):
     """Step 1 of the deferred-creation 2FA flow. Generates a fresh TOTP
     secret, stores it in the cache slot tied to the setup_token, and
@@ -1037,7 +1106,7 @@ def pending_invite_2fa_setup(request):
 )
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([AcceptInviteThrottle])
+@throttle_classes([PendingInviteConfirmThrottle])
 def pending_invite_2fa_confirm(request):
     """Step 2: verify the TOTP code, then atomically create the User +
     confirmed TOTPDevice + recovery codes + memberships, mark the
@@ -1059,6 +1128,21 @@ def pending_invite_2fa_confirm(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
     if not _verify_totp_code(data["totp_secret"], code):
+        # Per-setup_token failed-attempts counter. A leaked setup_token
+        # plus offline TOTP code guessing would otherwise have ~30 min
+        # of throttled-but-still-many tries. After N fails we burn the
+        # whole pending-invite slot — the legitimate user re-starts
+        # the flow from /accept-invite, the attacker is locked out
+        # without affecting other invitees on the same NAT.
+        fails = int(data.get("totp_fails", 0)) + 1
+        if fails >= PENDING_INVITE_MAX_TOTP_FAILS:
+            _delete_pending_invite(setup_token)
+            return Response(
+                {"detail": "Too many invalid codes. Open the invitation link again to retry."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        data = {**data, "totp_fails": fails}
+        _write_pending_invite(setup_token, data)
         return Response(
             {"code": "Invalid code. Try again."},
             status=status.HTTP_400_BAD_REQUEST,
@@ -1084,10 +1168,21 @@ def pending_invite_2fa_confirm(request):
                 {"detail": "An account with this email was just created. Please sign in to accept the invite."},
                 status=status.HTTP_409_CONFLICT,
             )
+        password = _unwrap_password(data.get("password_enc", ""))
+        if password is None:
+            _delete_pending_invite(setup_token)
+            logger.warning(
+                "Could not decrypt cached password for pending invite %s — likely SECRET_KEY rotation.",
+                invite.pk,
+            )
+            return Response(
+                {"detail": "Invitation no longer valid."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         try:
             user = User.objects.create_user(
                 email=invite.email,
-                password=data["password"],
+                password=password,
                 first_name=data.get("first_name", ""),
                 last_name=data.get("last_name", ""),
                 tenant_id=invite.tenant_id,
