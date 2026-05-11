@@ -117,10 +117,10 @@
     },
     "acceptInvite": {
       "title": "Accept invitation",
-      "subtitle": "Fill the fields below if this is your first time. If your email is already registered, just click Accept.",
+      "subtitle": "Set your name and pick a password to activate your account.",
       "firstName": "First name",
       "lastName": "Last name",
-      "passwordLabel": "Password (only if creating an account)",
+      "passwordLabel": "Password",
       "submit": "Accept invitation",
       "submitting": "Accepting…",
       "successToast": "Welcome aboard!",

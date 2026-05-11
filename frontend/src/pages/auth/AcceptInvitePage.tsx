@@ -256,7 +256,7 @@ export function AcceptInvitePage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t('auth.acceptInvite.subtitle', {
-              defaultValue: 'Fill the fields below if this is your first time. If your email is already registered, sign in first to accept.',
+              defaultValue: 'Set your name and pick a password to activate your account.',
             })}
           </p>
         </div>
@@ -294,7 +294,7 @@ export function AcceptInvitePage() {
               name="password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t('auth.acceptInvite.passwordLabel', { defaultValue: 'Password (only if creating an account)' })}</FormLabel>
+                  <FormLabel>{t('auth.acceptInvite.passwordLabel', { defaultValue: 'Password' })}</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <Input
