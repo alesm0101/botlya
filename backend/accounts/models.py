@@ -131,8 +131,8 @@ class User(AbstractUser):
     theme = models.CharField(
         max_length=10,
         choices=THEME_CHOICES,
-        default="system",
-        help_text="UI color scheme preference. Mirrors localStorage; backend is the source of truth on login.",
+        default="light",
+        help_text="UI color scheme preference. Default is `light`; users opt into `dark` or `system` from /settings. Backend is the source of truth on login; localStorage mirrors it.",
     )
 
     objects = UserManager()

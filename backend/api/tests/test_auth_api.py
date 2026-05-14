@@ -98,11 +98,13 @@ class AuthAPITest(TestCase):
         self.assertIn("last_login", res.data)
         self.assertIsNotNone(res.data["last_login"])  # we just logged in
 
-    def test_me_payload_includes_theme_with_default_system(self):
+    def test_me_payload_includes_theme_with_default_light(self):
         self._login_via_api()
         res = self.client.get("/api/auth/me/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
-        self.assertEqual(res.data["theme"], "system")
+        # New users default to `light`; `dark` / `system` are explicit
+        # opt-ins from /settings. See accounts.User.theme default.
+        self.assertEqual(res.data["theme"], "light")
 
     def test_update_theme_persists(self):
         self._login_via_api()
