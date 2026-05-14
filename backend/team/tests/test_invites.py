@@ -51,6 +51,31 @@ class InviteCreateTest(_Base):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("newbie@example.com", mail.outbox[0].to)
 
+    def test_invite_email_url_is_not_qp_mangled(self):
+        """Regression: the invite URL (`accept-invite?token=...`) must
+        survive the email's MIME encoding intact. Quoted-printable
+        wraps lines at 76 chars and escapes `=` as `=3D`, which would
+        leave the recipient with `token=3D...=...` in the rendered URL
+        when their mail reader doesn't decode QP (or when copy-pasted
+        from raw source). settings.py forces 8bit transfer encoding
+        globally; this test verifies it by inspecting the WIRE form
+        (`message().as_string()`) rather than `mail.outbox[0].body`."""
+        mail.outbox = []
+        self.login(self.owner_a)
+        res = self.client.post("/api/team/invites/", {
+            "email": "wire-test@example.com",
+            "memberships": [{"workspace_id": str(self.workspace_a1.id), "role": "viewer"}],
+        }, format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+        invite = Invite.objects.get(email="wire-test@example.com")
+        wire = mail.outbox[0].message().as_string()
+        # Token appears whole, no QP-encoded `=3D` and no soft-break `=\n`
+        # injected into it.
+        self.assertIn(invite.token, wire, "token was mangled by transport encoding")
+        self.assertNotIn("=3D", wire)
+        # Header should advertise 8bit, not quoted-printable.
+        self.assertIn("Content-Transfer-Encoding: 8bit", wire)
+
     def test_workspace_admin_can_invite_only_to_their_workspace(self):
         self.login(self.admin_a1)
         # Inviting to A2 (which they don't admin) → 403.

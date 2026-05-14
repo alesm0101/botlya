@@ -19,7 +19,8 @@ from django.contrib.auth import get_user_model, login
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage as DjangoEmailMessage
+from django.utils.encoding import force_str
 from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
 from django.utils import timezone, translation
@@ -568,12 +569,43 @@ def member_delete(request, user_id):
 
 # --------- invites ---------
 
+class _EightbitEmailMessage(DjangoEmailMessage):
+    """EmailMessage variant that forces 8bit Content-Transfer-Encoding
+    on the body so long URLs are not QP-mangled.
+
+    Django's default `EmailMessage._add_bodies` calls
+    `set_content(body, charset='utf-8')` which — per Python's new email
+    API — defaults the transfer encoding to `quoted-printable` for any
+    utf-8 text body. QP wraps lines at 76 chars (inserting a soft
+    `=\\n` break) and escapes literal `=` as `=3D`. Both transformations
+    are invisible when the recipient's mail client decodes QP, but if
+    the raw body is ever read without decoding (console backend logs,
+    plain-text mail readers, copy-paste from source view, certain
+    archive tools) the URL is broken — `?token=ABC=DEF` becomes
+    `?token=3DABC=\\nDEF`.
+
+    8bit transfer encoding is standard since RFC 6152 (2011) and
+    supported by every modern SMTP server / mail client. Passing
+    `cte='8bit'` to `set_content` keeps the body byte-for-byte
+    identical with what we wrote in the template.
+    """
+
+    def _add_bodies(self, msg):
+        if self.body or not self.attachments:
+            encoding = self.encoding or django_settings.DEFAULT_CHARSET
+            body = force_str(self.body or "", encoding=encoding, errors="surrogateescape")
+            msg.set_content(body, subtype=self.content_subtype, charset=encoding, cte="8bit")
+
+
 def _send_invite_email(invite: Invite, request) -> None:
     """Best-effort delivery — failure is logged, not surfaced to the user.
 
     Rendered under `LANGUAGE_CODE` (project default) regardless of which
     locale the inviting admin is using. The invitee is a stranger; their
     own preference is unknown until they accept.
+
+    Uses `_EightbitEmailMessage` so the accept URL survives transport
+    intact — see the class docstring.
     """
     try:
         accept_url = f"{django_settings.FRONTEND_URL}/accept-invite?token={invite.token}"
@@ -585,13 +617,13 @@ def _send_invite_email(invite: Invite, request) -> None:
         with translation.override(django_settings.LANGUAGE_CODE):
             subject = render_to_string("team/invite_email_subject.txt", ctx).strip()
             body = render_to_string("team/invite_email_message.txt", ctx)
-        send_mail(
+        msg = _EightbitEmailMessage(
             subject=subject,
-            message=body,
+            body=body,
             from_email=django_settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[invite.email],
-            fail_silently=False,
+            to=[invite.email],
         )
+        msg.send(fail_silently=False)
     except Exception:  # noqa: BLE001
         logger.warning("Invite email delivery failed for %s", invite.email, exc_info=True)
 
