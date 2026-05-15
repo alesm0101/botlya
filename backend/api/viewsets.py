@@ -22,7 +22,14 @@ from core.permissions import (
 )
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from django.forms.models import model_to_dict
-from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
+from pages.models import (
+    Page,
+    PageBlock,
+    PageBlockGalleryImage,
+    PageBlockGalleryImageTranslation,
+    PageBlockTranslation,
+    PageTranslation,
+)
 from products.models import (
     Category, CategoryTranslation, Product, ProductImage, ProductTranslation,
 )
@@ -41,6 +48,8 @@ from .serializers import (
     CategorySerializer,
     CategoryTranslationSerializer,
     PageBlockSerializer,
+    PageBlockGalleryImageSerializer,
+    PageBlockGalleryImageTranslationSerializer,
     PageBlockTranslationSerializer,
     PageSerializer,
     PageTranslationSerializer,
@@ -705,6 +714,136 @@ class PageBlockTranslationViewSet(ModelViewSet):
         if default_locale and instance.locale == default_locale:
             raise ValidationError({"locale": "Cannot delete the workspace default_locale translation."})
         instance.delete()
+
+
+class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
+    serializer_class = PageBlockGalleryImageSerializer
+    pagination_class = None
+
+    def _get_block(self):
+        from django.http import Http404
+
+        block = PageBlock.objects.filter(
+            pk=self.kwargs["block_pk"], page_id=self.kwargs["page_pk"],
+        ).first()
+        if block is None:
+            raise Http404
+        if block.block_type != "gallery":
+            raise ValidationError(
+                {"block": "Gallery images are only allowed on gallery blocks."},
+            )
+        self.check_object_permissions(self.request, block)
+        return block
+
+    def get_queryset(self):
+        qs = PageBlockGalleryImage.objects.filter(
+            block_id=self.kwargs["block_pk"],
+        ).prefetch_related("translations")
+        if self.action in ("list", "create"):
+            self._get_block()
+        return qs
+
+    @staticmethod
+    def _demote_other_covers(block, keep_id=None):
+        qs = PageBlockGalleryImage.objects.filter(block=block, is_cover=True)
+        if keep_id is not None:
+            qs = qs.exclude(pk=keep_id)
+        qs.update(is_cover=False)
+
+    def perform_create(self, serializer):
+        from django.db import transaction
+
+        block = self._get_block()
+        with transaction.atomic():
+            if serializer.validated_data.get("is_cover"):
+                self._demote_other_covers(block)
+            serializer.save(block=block)
+
+    def perform_update(self, serializer):
+        from django.db import transaction
+
+        with transaction.atomic():
+            if serializer.validated_data.get("is_cover"):
+                self._demote_other_covers(
+                    serializer.instance.block, keep_id=serializer.instance.pk,
+                )
+            serializer.save()
+
+    @action(detail=False, methods=["post"], url_path="reorder",
+            permission_classes=[IsTenantEditor])
+    def reorder(self, request, page_pk=None, block_pk=None):
+        from django.db import transaction
+
+        block = self._get_block()
+        items = request.data.get("items") or request.data
+        if not isinstance(items, list):
+            raise ValidationError({"items": "Expected a list of {id, order} entries."})
+        ids = []
+        order_by_id = {}
+        for entry in items:
+            if not isinstance(entry, dict) or "id" not in entry or "order" not in entry:
+                raise ValidationError({"items": "Each entry needs an `id` and `order`."})
+            ids.append(entry["id"])
+            order_by_id[str(entry["id"])] = int(entry["order"])
+        owned = set(
+            str(pk) for pk in PageBlockGalleryImage.objects.filter(
+                block=block, pk__in=ids,
+            ).values_list("pk", flat=True)
+        )
+        unknown = [pk for pk in ids if str(pk) not in owned]
+        if unknown:
+            raise ValidationError({"items": f"Unknown ids for this block: {unknown}"})
+        with transaction.atomic():
+            for image in PageBlockGalleryImage.objects.select_for_update().filter(
+                block=block, pk__in=ids,
+            ):
+                image.order = order_by_id[str(image.pk)]
+                image.save(update_fields=["order"])
+        return Response(self.get_serializer(self.get_queryset(), many=True).data)
+
+
+class PageBlockGalleryImageTranslationViewSet(ModelViewSet):
+    serializer_class = PageBlockGalleryImageTranslationSerializer
+    pagination_class = None
+    lookup_field = "locale"
+    lookup_value_regex = "[a-z]{2,10}(-[A-Z]{2})?"
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [IsTenantViewer()]
+        if self.action == "destroy":
+            return [IsTenantAdmin()]
+        return [IsTenantEditor()]
+
+    def _get_gallery_image(self):
+        gi = PageBlockGalleryImage.objects.filter(
+            pk=self.kwargs["gallery_image_pk"],
+            block_id=self.kwargs["block_pk"],
+            block__page_id=self.kwargs["page_pk"],
+        ).select_related("block__page").first()
+        if gi is None:
+            from django.http import Http404
+            raise Http404
+        self.check_object_permissions(self.request, gi.block)
+        return gi
+
+    def get_queryset(self):
+        try:
+            gi = self._get_gallery_image()
+        except Exception:
+            return PageBlockGalleryImageTranslation.objects.none()
+        return PageBlockGalleryImageTranslation.objects.filter(gallery_image=gi)
+
+    def perform_create(self, serializer):
+        gi = self._get_gallery_image()
+        locale = serializer.validated_data.get("locale")
+        if locale and PageBlockGalleryImageTranslation.objects.filter(
+            gallery_image=gi, locale=locale,
+        ).exists():
+            raise ValidationError(
+                {"locale": f"Translation for locale '{locale}' already exists."},
+            )
+        serializer.save(gallery_image=gi)
 
 
 # -------------------- Blog --------------------

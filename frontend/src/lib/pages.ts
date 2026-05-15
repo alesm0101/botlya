@@ -40,6 +40,26 @@ export interface PageBlockTranslation {
   updated_at: string
 }
 
+export interface PageBlockGalleryImageTranslation {
+  id: string
+  locale: string
+  alt: string
+  caption: string
+  created_at: string
+  updated_at: string
+}
+
+export interface PageBlockGalleryImage {
+  id: string
+  image: string | null
+  external_url: string
+  order: number
+  is_cover: boolean
+  translations: PageBlockGalleryImageTranslation[]
+  created_at: string
+  updated_at: string
+}
+
 export interface PageBlock {
   id: string
   block_type: BlockType
@@ -47,6 +67,7 @@ export interface PageBlock {
   order: number
   disabled_locales: string[]
   translations: PageBlockTranslation[]
+  gallery_images: PageBlockGalleryImage[]
   created_at: string
   updated_at: string
 }
@@ -278,4 +299,96 @@ export async function deleteBlockTranslation(
   await apiFetch<void>(`/pages/${pageId}/blocks/${blockId}/translations/${locale}/`, {
     method: 'DELETE',
   })
+}
+
+// ----- Gallery images -----
+
+export interface GalleryImageCreate {
+  file?: File | null
+  external_url?: string
+  order?: number
+  is_cover?: boolean
+}
+
+export interface GalleryImageUpdate {
+  external_url?: string
+  order?: number
+  is_cover?: boolean
+}
+
+export async function listGalleryImages(
+  pageId: string, blockId: string,
+): Promise<PageBlockGalleryImage[]> {
+  return apiFetch<PageBlockGalleryImage[]>(
+    `/pages/${pageId}/blocks/${blockId}/gallery-images/`,
+  )
+}
+
+export async function createGalleryImage(
+  pageId: string, blockId: string, data: GalleryImageCreate,
+): Promise<PageBlockGalleryImage> {
+  const base = `/pages/${pageId}/blocks/${blockId}/gallery-images/`
+  if (data.file instanceof File) {
+    const fd = new FormData()
+    fd.append('image', data.file)
+    if (data.order !== undefined) fd.append('order', String(data.order))
+    if (data.is_cover !== undefined) fd.append('is_cover', String(data.is_cover))
+    return apiFetch<PageBlockGalleryImage>(base, { method: 'POST', body: fd })
+  }
+  return apiFetch<PageBlockGalleryImage>(base, {
+    method: 'POST',
+    body: JSON.stringify({
+      external_url: data.external_url ?? '',
+      order: data.order,
+      is_cover: data.is_cover,
+    }),
+  })
+}
+
+export async function updateGalleryImage(
+  pageId: string, blockId: string, imageId: string, patch: GalleryImageUpdate,
+): Promise<PageBlockGalleryImage> {
+  return apiFetch<PageBlockGalleryImage>(
+    `/pages/${pageId}/blocks/${blockId}/gallery-images/${imageId}/`,
+    { method: 'PATCH', body: JSON.stringify(patch) },
+  )
+}
+
+export async function deleteGalleryImage(
+  pageId: string, blockId: string, imageId: string,
+): Promise<void> {
+  await apiFetch<void>(
+    `/pages/${pageId}/blocks/${blockId}/gallery-images/${imageId}/`,
+    { method: 'DELETE' },
+  )
+}
+
+export async function reorderGalleryImages(
+  pageId: string, blockId: string, items: { id: string; order: number }[],
+): Promise<PageBlockGalleryImage[]> {
+  return apiFetch<PageBlockGalleryImage[]>(
+    `/pages/${pageId}/blocks/${blockId}/gallery-images/reorder/`,
+    { method: 'POST', body: JSON.stringify({ items }) },
+  )
+}
+
+export async function upsertGalleryImageTranslation(
+  pageId: string, blockId: string, imageId: string, locale: string,
+  data: { alt?: string; caption?: string },
+): Promise<PageBlockGalleryImageTranslation> {
+  const base = `/pages/${pageId}/blocks/${blockId}/gallery-images/${imageId}/translations/`
+  try {
+    return await apiFetch<PageBlockGalleryImageTranslation>(`${base}${locale}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  } catch (err) {
+    if ((err as { status?: number }).status === 404) {
+      return apiFetch<PageBlockGalleryImageTranslation>(base, {
+        method: 'POST',
+        body: JSON.stringify({ locale, ...data }),
+      })
+    }
+    throw err
+  }
 }

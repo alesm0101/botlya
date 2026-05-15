@@ -3,7 +3,14 @@ from rest_framework import serializers
 from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory, PostCategoryTranslation, PostTranslation
 from bookings.models import Appointment, Availability, AvailabilityOverride
-from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
+from pages.models import (
+    Page,
+    PageBlock,
+    PageBlockGalleryImage,
+    PageBlockGalleryImageTranslation,
+    PageBlockTranslation,
+    PageTranslation,
+)
 from products.models import (
     Category, CategoryTranslation, Product, ProductImage, ProductTranslation,
 )
@@ -132,6 +139,45 @@ class PageBlockTranslationSerializer(serializers.ModelSerializer):
         read_only_fields = ["created_at", "updated_at"]
 
 
+class PageBlockGalleryImageTranslationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PageBlockGalleryImageTranslation
+        fields = ["id", "locale", "alt", "caption", "created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at"]
+
+
+class PageBlockGalleryImageSerializer(serializers.ModelSerializer):
+    translations = PageBlockGalleryImageTranslationSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = PageBlockGalleryImage
+        fields = [
+            "id", "image", "external_url", "order", "is_cover",
+            "translations", "created_at", "updated_at",
+        ]
+        read_only_fields = ["created_at", "updated_at"]
+
+    def validate(self, attrs):
+        # Exactly one of image / external_url must be set on create; on
+        # partial update we only enforce that we don't end up with both.
+        instance = self.instance
+        image = attrs.get("image", getattr(instance, "image", None))
+        external = attrs.get(
+            "external_url", getattr(instance, "external_url", "") if instance else "",
+        )
+        has_image = bool(image)
+        has_external = bool(external)
+        if not has_image and not has_external:
+            raise serializers.ValidationError(
+                "Provide either an uploaded image or an external_url.",
+            )
+        if has_image and has_external:
+            raise serializers.ValidationError(
+                "image and external_url are mutually exclusive.",
+            )
+        return attrs
+
+
 # -------------------- Products --------------------
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -167,12 +213,13 @@ class ProductSerializer(serializers.ModelSerializer):
 
 class PageBlockSerializer(serializers.ModelSerializer):
     translations = PageBlockTranslationSerializer(many=True, read_only=True)
+    gallery_images = PageBlockGalleryImageSerializer(many=True, read_only=True)
 
     class Meta:
         model = PageBlock
         fields = [
             "id", "block_type", "image", "order", "disabled_locales",
-            "translations", "created_at", "updated_at",
+            "translations", "gallery_images", "created_at", "updated_at",
         ]
         read_only_fields = ["created_at", "updated_at"]
 

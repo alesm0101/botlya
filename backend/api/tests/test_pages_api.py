@@ -1,10 +1,26 @@
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from core.tests.factories import create_user_with_membership
-from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
+from pages.models import (
+    Page,
+    PageBlock,
+    PageBlockGalleryImage,
+    PageBlockGalleryImageTranslation,
+    PageBlockTranslation,
+    PageTranslation,
+)
 from tenants.models import Tenant
+
+
+def _png_upload(name="img.png"):
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4), color="red").save(buf, format="PNG")
+    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
 
 
 class PagesAPITestBase(TestCase):
@@ -141,3 +157,180 @@ class PageBlockTranslationTest(PagesAPITestBase):
         blocks = res.json()
         matches = [b for b in blocks if b["id"] == str(block2.id)]
         self.assertEqual(matches[0]["disabled_locales"], ["en"])
+
+
+class PageBlockGalleryImageTest(PagesAPITestBase):
+    def setUp(self):
+        super().setUp()
+        self.page = Page.objects.create(workspace=self.workspace)
+        self.gallery = PageBlock.objects.create(
+            page=self.page, block_type="gallery", order=0,
+        )
+        self.text_block = PageBlock.objects.create(
+            page=self.page, block_type="text", order=1,
+        )
+
+    def _url(self, suffix=""):
+        return f"/api/pages/{self.page.id}/blocks/{self.gallery.id}/gallery-images/{suffix}"
+
+    def test_upload_image(self):
+        self.login(self.editor)
+        res = self.client.post(
+            self._url(),
+            {"image": _png_upload(), "is_cover": "true"},
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.content)
+        self.assertIn("pages/blocks/gallery/", res.data["image"])
+        self.assertTrue(res.data["is_cover"])
+
+    def test_upload_to_non_gallery_block_returns_400(self):
+        self.login(self.editor)
+        res = self.client.post(
+            f"/api/pages/{self.page.id}/blocks/{self.text_block.id}/gallery-images/",
+            {"image": _png_upload()},
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+
+    def test_external_url_create(self):
+        self.login(self.editor)
+        res = self.client.post(
+            self._url(),
+            {"external_url": "https://cdn.example.com/x.jpg"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.content)
+        self.assertEqual(res.data["external_url"], "https://cdn.example.com/x.jpg")
+
+    def test_image_and_external_url_mutually_exclusive(self):
+        self.login(self.editor)
+        res = self.client.post(
+            self._url(),
+            {"image": _png_upload(), "external_url": "https://cdn.example.com/x.jpg"},
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+
+    def test_neither_image_nor_external_url_fails(self):
+        self.login(self.editor)
+        res = self.client.post(self._url(), {}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+
+    def test_setting_is_cover_demotes_prior_cover(self):
+        img_a = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0, is_cover=True,
+        )
+        img_b = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/b.jpg", order=1, is_cover=False,
+        )
+        self.login(self.editor)
+        res = self.client.patch(
+            self._url(f"{img_b.id}/"), {"is_cover": True}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        img_a.refresh_from_db(); img_b.refresh_from_db()
+        self.assertFalse(img_a.is_cover)
+        self.assertTrue(img_b.is_cover)
+
+    def test_reorder(self):
+        img_a = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        img_b = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/b.jpg", order=1,
+        )
+        self.login(self.editor)
+        res = self.client.post(
+            self._url("reorder/"),
+            {"items": [
+                {"id": str(img_a.id), "order": 5},
+                {"id": str(img_b.id), "order": 2},
+            ]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        img_a.refresh_from_db(); img_b.refresh_from_db()
+        self.assertEqual(img_a.order, 5)
+        self.assertEqual(img_b.order, 2)
+
+    def test_reorder_rejects_foreign_ids(self):
+        foreign_block = PageBlock.objects.create(
+            page=self.page, block_type="gallery", order=2,
+        )
+        foreign_img = PageBlockGalleryImage.objects.create(
+            block=foreign_block, external_url="https://x/y.jpg", order=0,
+        )
+        self.login(self.editor)
+        res = self.client.post(
+            self._url("reorder/"),
+            {"items": [{"id": str(foreign_img.id), "order": 0}]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+
+    def test_delete_image(self):
+        img = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        self.login(self.admin)
+        res = self.client.delete(self._url(f"{img.id}/"))
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(
+            PageBlockGalleryImage.objects.filter(pk=img.id).exists(),
+        )
+
+    def test_viewer_cannot_upload(self):
+        self.login(self.viewer)
+        res = self.client.post(
+            self._url(), {"external_url": "https://x/a.jpg"}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_translation_upsert(self):
+        img = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        self.login(self.editor)
+        res = self.client.post(
+            self._url(f"{img.id}/translations/"),
+            {"locale": "es", "alt": "Foto", "caption": "Una foto"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.content)
+        res = self.client.patch(
+            self._url(f"{img.id}/translations/es/"),
+            {"caption": "Una foto editada"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        tr = PageBlockGalleryImageTranslation.objects.get(gallery_image=img, locale="es")
+        self.assertEqual(tr.caption, "Una foto editada")
+
+    def test_public_payload_materializes_gallery(self):
+        PageTranslation.objects.create(
+            page=self.page, workspace=self.workspace, locale="es",
+            slug="hola", title="Hola",
+        )
+        self.page.status = "active"
+        self.page.save()
+        img = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0, is_cover=True,
+        )
+        PageBlockGalleryImageTranslation.objects.create(
+            gallery_image=img, locale="es", alt="Foto", caption="Una foto",
+        )
+        PageBlockTranslation.objects.create(
+            block=self.gallery, locale="es", content={},
+        )
+        res = self.client.get(
+            f"/api/public/{self.tenant.slug}/{self.workspace.slug}/es/pages/hola/",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        gallery = [b for b in res.json()["blocks"] if b["block_type"] == "gallery"][0]
+        images = gallery["content"]["images"]
+        self.assertEqual(len(images), 1)
+        self.assertEqual(images[0]["external_url"], "https://x/a.jpg")
+        self.assertEqual(images[0]["alt"], "Foto")
+        self.assertEqual(images[0]["caption"], "Una foto")
+        self.assertTrue(images[0]["is_cover"])

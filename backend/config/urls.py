@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
@@ -11,3 +12,8 @@ urlpatterns = [
     # django-hijack: /hijack/acquire/ + /hijack/release/ for staff impersonation.
     path("hijack/", include("hijack.urls")),
 ]
+
+if settings.DEBUG:
+    # Dev-only: serve uploaded files at MEDIA_URL. Production fronts /media
+    # via nginx or similar, so this block is intentionally gated by DEBUG.
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

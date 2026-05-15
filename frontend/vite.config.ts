@@ -19,6 +19,12 @@ export default defineConfig({
         target: 'http://backend:8000',
         changeOrigin: false,
       },
+      '/media': {
+        // Django serves uploaded files at MEDIA_URL in DEBUG; without this
+        // proxy the SPA shell would 404-replace image previews in dev.
+        target: 'http://backend:8000',
+        changeOrigin: false,
+      },
     },
   },
 })

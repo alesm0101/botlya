@@ -573,6 +573,18 @@
       "blockCreated": "Block added",
       "blockSaved": "Block saved",
       "blockDeleted": "Block deleted"
+    },
+    "gallery": {
+      "label": "Gallery images",
+      "emptyState": "No images yet. Click below to add one.",
+      "addImage": "Add image",
+      "upload": "Upload",
+      "uploading": "Uploading…",
+      "uploadError": "Could not upload image",
+      "setCover": "Set as cover",
+      "alt": "Alt text",
+      "caption": "Caption",
+      "createFirst": "Save this block first, then re-open it to upload images."
     }
   },
   "services": {

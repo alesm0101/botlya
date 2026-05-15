@@ -202,3 +202,43 @@ class PageBlockTranslation(SoftDeleteMixin, TimeStampedMixin):
 
     def __str__(self):
         return f"{self.block} [{self.locale}]"
+
+
+class PageBlockGalleryImage(TimeStampedMixin):
+    """One image entry inside a `gallery`-type PageBlock.
+
+    Canonical row (FK + file/URL + ordering + cover flag) is locale-agnostic;
+    per-locale alt/caption text lives in PageBlockGalleryImageTranslation,
+    matching the Option B pattern used by every other content model.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    block = models.ForeignKey(
+        PageBlock, on_delete=models.CASCADE, related_name="gallery_images"
+    )
+    image = models.ImageField(upload_to="pages/blocks/gallery/", blank=True)
+    external_url = models.URLField(blank=True)
+    order = models.PositiveIntegerField(default=0)
+    is_cover = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-is_cover", "order"]
+
+    def __str__(self):
+        return f"{self.block} image {self.order}"
+
+
+class PageBlockGalleryImageTranslation(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    gallery_image = models.ForeignKey(
+        PageBlockGalleryImage, on_delete=models.CASCADE, related_name="translations"
+    )
+    locale = models.CharField(max_length=10)
+    alt = models.CharField(max_length=255, blank=True)
+    caption = models.TextField(blank=True)
+
+    class Meta:
+        unique_together = [["gallery_image", "locale"]]
+        ordering = ["locale"]
+
+    def __str__(self):
+        return f"{self.gallery_image} [{self.locale}]"

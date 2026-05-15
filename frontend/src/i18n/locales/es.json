@@ -573,6 +573,18 @@
       "blockCreated": "Bloque agregado",
       "blockSaved": "Bloque guardado",
       "blockDeleted": "Bloque eliminado"
+    },
+    "gallery": {
+      "label": "Imágenes de la galería",
+      "emptyState": "Aún no hay imágenes. Hacé clic abajo para agregar una.",
+      "addImage": "Agregar imagen",
+      "upload": "Subir",
+      "uploading": "Subiendo…",
+      "uploadError": "No se pudo subir la imagen",
+      "setCover": "Marcar como portada",
+      "alt": "Texto alternativo",
+      "caption": "Descripción",
+      "createFirst": "Guardá este bloque primero y reabrilo para subir imágenes."
     }
   },
   "services": {

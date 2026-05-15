@@ -15,9 +15,10 @@ import {
 } from '@/components/ui/alert-dialog'
 import {
   createBlock, updateBlock, createBlockTranslation, updateBlockTranslation,
-  type BlockType, type PageBlock,
+  type BlockType, type PageBlock, type PageBlockGalleryImage,
 } from '@/lib/pages'
 import { LinkPicker, useLinkDestinations } from '@/components/blocks'
+import { GalleryImagesEditor } from './GalleryImagesEditor'
 
 export type BlockEditTarget =
   | { kind: 'edit'; block: PageBlock }
@@ -41,13 +42,12 @@ interface ContentState {
   cta_label: string
   cta_url: string
   items: ContentItem[]
-  images_text: string
 }
 
 const emptyState: ContentState = {
   title: '', body: '', caption: '', alt: '',
   cta_label: '', cta_url: '',
-  items: [], images_text: '',
+  items: [],
 }
 
 function itemKeysFor(type: BlockType): { first: string; second: string } {
@@ -59,7 +59,6 @@ function itemKeysFor(type: BlockType): { first: string; second: string } {
 function stateFromContent(type: BlockType, content: Record<string, unknown>): ContentState {
   const str = (key: string) => typeof content[key] === 'string' ? (content[key] as string) : ''
   const itemsArr = Array.isArray(content.items) ? content.items as Array<Record<string, unknown>> : []
-  const imagesArr = Array.isArray(content.images) ? content.images as Array<string | Record<string, unknown>> : []
   const keys = itemKeysFor(type)
   return {
     title: str('title'),
@@ -72,10 +71,6 @@ function stateFromContent(type: BlockType, content: Record<string, unknown>): Co
       first: typeof i[keys.first] === 'string' ? (i[keys.first] as string) : '',
       second: typeof i[keys.second] === 'string' ? (i[keys.second] as string) : '',
     })),
-    images_text: imagesArr
-      .map((img) => typeof img === 'string' ? img : (typeof (img as Record<string, unknown>).url === 'string' ? (img as Record<string, string>).url : ''))
-      .filter(Boolean)
-      .join('\n'),
   }
 }
 
@@ -92,10 +87,7 @@ function contentFromState(type: BlockType, s: ContentState): Record<string, unkn
     case 'booking':
       return { title: s.title, body: s.body, cta_label: s.cta_label, booking_url: s.cta_url }
     case 'gallery':
-      return {
-        images: s.images_text.split('\n').map((x) => x.trim()).filter(Boolean),
-        ...cta,
-      }
+      return { ...cta }
     case 'faq':
     case 'highlights':
     case 'testimonials': {
@@ -280,11 +272,23 @@ export function BlockEditDialog({
               </div>
             </>
           )}
-          {blockType === 'gallery' && (
-            <div className="space-y-1.5">
-              <Label>{t('pages.blocks.fields.imagesUrls', { defaultValue: 'Image URLs (one per line)' })}</Label>
-              <Textarea rows={5} value={state.images_text} onChange={(e) => update('images_text', e.target.value)} />
-            </div>
+          {blockType === 'gallery' && target.kind === 'edit' && (
+            <GalleryImagesEditor
+              pageId={pageId}
+              blockId={target.block.id}
+              locale={locale}
+              initial={target.block.gallery_images ?? []}
+              onChange={(next: PageBlockGalleryImage[]) => {
+                onSaved({ ...target.block, gallery_images: next })
+              }}
+            />
+          )}
+          {blockType === 'gallery' && target.kind === 'new' && (
+            <p className="rounded-md border border-dashed border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+              {t('pages.gallery.createFirst', {
+                defaultValue: 'Save this block first, then re-open it to upload images.',
+              })}
+            </p>
           )}
           {(blockType === 'faq' || blockType === 'highlights' || blockType === 'testimonials') && (() => {
             const labels: Record<string, { first: string; second: string; secondMultiline: boolean; firstMultiline: boolean; addLabel: string }> = {
