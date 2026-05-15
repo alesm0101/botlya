@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
 import { AlertTriangle, Building2, Check, Copy, Globe, Pencil, Plus, Settings, ShieldCheck, Trash2, X } from 'lucide-react'
@@ -52,7 +52,23 @@ export function SettingsPage() {
   const manageAllowed = canManageWorkspace(user)
 
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = searchParams.get('tab') === 'platform' ? 'platform' : 'workspace'
+  // The Platform tab is only visible to tenant owners + staff. Anyone
+  // else who lands on `/settings?tab=platform` (via a bookmark, shared
+  // link, or manual URL edit) is silently forced back to the workspace
+  // tab — and the URL is rewritten so the bad query param doesn't
+  // linger in their history.
+  const showPlatformTab = canDeleteWorkspace
+  const rawTab = searchParams.get('tab')
+  const tab = rawTab === 'platform' && showPlatformTab ? 'platform' : 'workspace'
+  useEffect(() => {
+    if (rawTab === 'platform' && !showPlatformTab) {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('tab')
+        return next
+      }, { replace: true })
+    }
+  }, [rawTab, showPlatformTab, setSearchParams])
   const setTab = useCallback((value: string) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
@@ -240,10 +256,12 @@ export function SettingsPage() {
                 defaultValue: 'Workspace · {{name}}',
               })}
             </TabsTrigger>
-            <TabsTrigger value="platform">
-              <Building2 className="h-4 w-4" />
-              {t('settings.tabs.platform', { defaultValue: 'Platform' })}
-            </TabsTrigger>
+            {showPlatformTab && (
+              <TabsTrigger value="platform">
+                <Building2 className="h-4 w-4" />
+                {t('settings.tabs.platform', { defaultValue: 'Platform' })}
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="workspace" className="mt-6 flex flex-col gap-6">
@@ -432,17 +450,11 @@ export function SettingsPage() {
         )}
           </TabsContent>
 
-          <TabsContent value="platform" className="mt-6 flex flex-col gap-6">
-            {canDeleteWorkspace ? (
+          {showPlatformTab && (
+            <TabsContent value="platform" className="mt-6 flex flex-col gap-6">
               <WorkspacesArchive />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {t('settings.tabs.platformForbidden', {
-                  defaultValue: 'Tenant-level settings will live here. Available to tenant owners only.',
-                })}
-              </p>
-            )}
-          </TabsContent>
+            </TabsContent>
+          )}
         </Tabs>
       </div>
 
