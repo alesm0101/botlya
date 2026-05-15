@@ -492,7 +492,8 @@
     },
     "blocks": {
       "add": "Añadir bloque",
-      "empty": "No hay bloques aún. Añade uno para empezar.",
+      "empty": "No hay bloques aún.",
+      "emptyAddHint": "Añade uno para empezar.",
       "editTitle": "Editar bloque {{type}}",
       "newTitle": "Nuevo bloque {{type}}",
       "editDescription": "Edita el contenido para este idioma. El tipo y el orden se comparten entre idiomas.",

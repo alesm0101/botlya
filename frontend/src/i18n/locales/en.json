@@ -492,7 +492,8 @@
     },
     "blocks": {
       "add": "Add block",
-      "empty": "No blocks yet. Add one to start.",
+      "empty": "No blocks yet.",
+      "emptyAddHint": "Add one to start.",
       "editTitle": "Edit {{type}} block",
       "newTitle": "New {{type}} block",
       "editDescription": "Edit the content for this locale. Block type and order are shared across languages.",

@@ -186,9 +186,13 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, onBlocksChange 
 
       {sorted.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          {t('pages.blocks.empty', {
-            defaultValue: 'No blocks yet. Add one to start.',
-          })}
+          {t('pages.blocks.empty', { defaultValue: 'No blocks yet.' })}
+          {canEdit && (
+            <>
+              {' '}
+              {t('pages.blocks.emptyAddHint', { defaultValue: 'Add one to start.' })}
+            </>
+          )}
         </p>
       ) : (
         <ul className="space-y-2">
