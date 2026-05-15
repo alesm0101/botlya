@@ -95,8 +95,24 @@ export function LoginPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Honor `?next=` only for same-origin paths to avoid open-redirects.
+  // We parse via URL with the current origin as base — this neutralizes
+  // bypasses like `/\evil.com`, `/%2f%2fevil.com`, and protocol-relative
+  // `//evil.com` that simple startsWith checks miss.
+  const safeNext = (() => {
+    const raw = searchParams.get('next')
+    if (!raw) return '/'
+    try {
+      const url = new URL(raw, window.location.origin)
+      if (url.origin !== window.location.origin) return '/'
+      return url.pathname + url.search + url.hash
+    } catch {
+      return '/'
+    }
+  })()
+
   if (initializing) return null
-  if (user) return <Navigate to="/" replace />
+  if (user) return <Navigate to={safeNext} replace />
 
   const onSubmit = async (values: FormValues) => {
     try {
@@ -110,7 +126,7 @@ export function LoginPage() {
         return
       }
       toast.success(t('auth.toasts.loggedIn'))
-      navigate('/', { replace: true })
+      navigate(safeNext, { replace: true })
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
       toast.error(apiError.detail ?? t('auth.login.error'))
@@ -125,7 +141,7 @@ export function LoginPage() {
       const u = await loginWithOtp({ otp_token: step.otpToken, code: otpCode })
       await finalizeLogin(u)
       toast.success(t('auth.toasts.loggedIn'))
-      navigate('/', { replace: true })
+      navigate(safeNext, { replace: true })
     } catch (err: unknown) {
       const apiError = err as { detail?: string; code?: string }
       setOtpError(apiError.code ?? apiError.detail ?? t('auth.login.otp.invalidCode', {
@@ -145,7 +161,7 @@ export function LoginPage() {
     if (result.user) {
       await finalizeLogin(result.user)
       toast.success(t('auth.toasts.loggedIn'))
-      navigate('/', { replace: true })
+      navigate(safeNext, { replace: true })
       return
     }
     // Fallback (shouldn't happen post-fix; defensive).

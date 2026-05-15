@@ -94,3 +94,42 @@ export function canManageWorkspace(user: PermissionUser | null | undefined): boo
 export function isPlatformStaff(user: PermissionUser | null | undefined): boolean {
   return Boolean(user?.is_staff)
 }
+
+// ----- Team management helpers -----
+
+/** True when the user can see the Workspace tab of /team for a given workspace. */
+export function canViewWorkspaceTeam(
+  user: PermissionUser | null | undefined,
+  workspaceTenantId: string | null | undefined,
+  // The user's `role` is for the active workspace. To check across workspaces
+  // the SPA passes the active workspace's tenant; the role check assumes the
+  // active workspace IS the one being asked about.
+): boolean {
+  if (!user) return false
+  if (user.is_staff) return true
+  if (user.is_tenant_owner && workspaceTenantId && user.tenant_id === workspaceTenantId) {
+    return true
+  }
+  return user.role === 'admin'
+}
+
+/** True when the user can see the Platform tab of /team. */
+export function canViewPlatformTeam(user: PermissionUser | null | undefined): boolean {
+  if (!user) return false
+  if (user.is_staff) return true
+  return Boolean(user.is_tenant_owner) && Boolean(user.tenant_id)
+}
+
+/** True when the user can promote / demote a tenant owner. */
+export function canPromoteToOwner(user: PermissionUser | null | undefined): boolean {
+  if (!user) return false
+  return user.is_staff || Boolean(user.is_tenant_owner)
+}
+
+/** True when the user can see the /team page in any tab. Used by sidebar nav. */
+export function canManageTeam(
+  user: PermissionUser | null | undefined,
+  activeWorkspaceTenantId: string | null | undefined,
+): boolean {
+  return canViewWorkspaceTeam(user, activeWorkspaceTenantId) || canViewPlatformTeam(user)
+}

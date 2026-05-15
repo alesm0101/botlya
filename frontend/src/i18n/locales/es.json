@@ -115,6 +115,27 @@
         "completed": "2FA configurado. Iniciá sesión de nuevo para continuar."
       }
     },
+    "acceptInvite": {
+      "title": "Aceptar invitación",
+      "subtitle": "Completá tu nombre y elegí una contraseña para activar la cuenta.",
+      "firstName": "Nombre",
+      "lastName": "Apellido",
+      "passwordLabel": "Contraseña",
+      "submit": "Aceptar invitación",
+      "submitting": "Aceptando…",
+      "successToast": "¡Bienvenido!",
+      "backToLogin": "Volver al inicio de sesión",
+      "invalidTitle": "Invitación inválida",
+      "invalidBody": "Este enlace es inválido o ya fue usado. Pedí a quien te invitó que envíe uno nuevo.",
+      "expiredTitle": "Invitación expirada",
+      "expiredBody": "Esta invitación ya expiró. Pedí a quien te invitó que la reenvíe.",
+      "conflictTitle": "Email ya en uso",
+      "conflictBody": "Este email está registrado en otro tenant. Usá un email diferente o contactá a soporte.",
+      "wrongUserTitle": "Cuenta incorrecta",
+      "wrongUserBody": "Estás logueado como {{currentEmail}}, pero esta invitación es para {{invitedEmail}}. Cerrá sesión e ingresá como el usuario invitado para aceptar.",
+      "switchAccount": "Cerrar sesión y cambiar de cuenta",
+      "throttled": "Demasiados intentos. Esperá un minuto y volvé a intentar."
+    },
     "forgotPassword": {
       "title": "Restablecer contraseña",
       "subtitle": "Ingresa tu email para recibir un enlace de restablecimiento.",
@@ -167,6 +188,7 @@
     "services": "Servicios",
     "appointments": "Citas",
     "settings": "Configuración",
+    "team": "Equipo",
     "more": "Más",
     "addWorkspace": "Agregar workspace",
     "upgradePro": "Mejorar a Pro",
@@ -470,7 +492,8 @@
     },
     "blocks": {
       "add": "Añadir bloque",
-      "empty": "No hay bloques aún. Añade uno para empezar.",
+      "empty": "No hay bloques aún.",
+      "emptyAddHint": "Añade uno para empezar.",
       "editTitle": "Editar bloque {{type}}",
       "newTitle": "Nuevo bloque {{type}}",
       "editDescription": "Edita el contenido para este idioma. El tipo y el orden se comparten entre idiomas.",
@@ -1146,5 +1169,60 @@
   "price": {
     "free": "Gratis",
     "from": "Desde"
+  },
+  "team": {
+    "title": "Equipo",
+    "tabs": {
+      "workspace": "Workspace · {{name}}",
+      "platform": "Plataforma"
+    },
+    "notAuthorized": "No tenés permiso para gestionar este equipo.",
+    "membersTitle": "Miembros",
+    "empty": "Aún no hay miembros.",
+    "removed": "Eliminado",
+    "inviteAction": "Invitar miembro",
+    "editAction": "Editar",
+    "removeAction": "Quitar",
+    "actionsLabel": "Acciones",
+    "tenantOwnerLabel": "Owner del tenant",
+    "confirmRemoveWorkspace": {
+      "title": "¿Quitar de este workspace?",
+      "body": "{{name}} perderá acceso a \"{{workspace}}\". Otros workspaces no se verán afectados."
+    },
+    "confirmRemoveTenant": {
+      "title": "¿Quitar del tenant?",
+      "body": "{{name}} perderá acceso a TODOS los workspaces de este tenant. Esta acción es irreversible desde aquí."
+    },
+    "editor": {
+      "modalTitle": "Editar a {{name}}",
+      "ownerLabel": "Owner del tenant (autoridad cross-workspace)",
+      "workspacesLabel": "Workspaces y roles",
+      "readOnlyTooltip": "No sos admin de este workspace.",
+      "savedToast": "Guardado"
+    },
+    "invites": {
+      "title": "Invitaciones pendientes",
+      "empty": "No hay invitaciones pendientes.",
+      "pendingBadge": "pendiente",
+      "ownerOnly": "owner del tenant",
+      "expired": "expirada",
+      "expiresInDays_one": "expira en {{count}}d",
+      "expiresInDays_other": "expira en {{count}}d",
+      "expiresInHours_one": "expira en {{count}}h",
+      "expiresInHours_other": "expira en {{count}}h",
+      "modalTitle": "Invitar miembro",
+      "emailLabel": "Email",
+      "ownerLabel": "Invitar como owner del tenant (autoridad cross-workspace)",
+      "workspacesLabel": "Workspaces y roles",
+      "noWorkspacesAvailable": "No hay workspaces disponibles para invitar.",
+      "atLeastOneRequired": "Elegí al menos un workspace o marcá como owner del tenant.",
+      "submit": "Enviar invitación",
+      "submitting": "Enviando…",
+      "createdToast": "Invitación enviada a {{email}}",
+      "resend": "Reenviar",
+      "revoke": "Revocar",
+      "resentToast": "Invitación reenviada",
+      "revokedToast": "Invitación revocada"
+    }
   }
 }

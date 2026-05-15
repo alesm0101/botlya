@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "bookings",
     "services",
     "user_sessions",
+    "team",
 ]
 
 SITE_ID = 1
@@ -163,6 +164,19 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": [
         "billing.throttling.PlanRateThrottle",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "20/min",
+        # Each public team endpoint gets its own bucket so a corporate
+        # NAT churning through one of them doesn't lock everyone out
+        # of the others. The confirm bucket is tighter because it's
+        # the TOTP brute-force surface; the setup_token additionally
+        # carries a per-token fail counter that invalidates the slot
+        # after PENDING_INVITE_MAX_TOTP_FAILS wrong codes.
+        "accept_invite": "10/min",
+        "invite_continuation": "10/min",
+        "pending_invite_setup": "10/min",
+        "pending_invite_confirm": "5/min",
+    },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
@@ -174,6 +188,13 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
+
+# Security headers
+# `same-origin` is the Django 6 default but setting it explicitly makes
+# the policy auditable and prevents accidental regressions if a future
+# Django version changes the default. Stops cross-origin Referer leakage
+# of secrets carried in URLs (e.g. invite tokens, password-reset keys).
+SECURE_REFERRER_POLICY = "same-origin"
 
 # django-axes (brute force protection)
 

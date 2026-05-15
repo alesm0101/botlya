@@ -9,6 +9,9 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth'
+import { useActiveWorkspace } from '@/stores/workspace'
+import { canManageTeam } from '@/lib/permissions'
 
 function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
   const { t } = useTranslation()
@@ -91,12 +94,17 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
 
 export function Sidebar() {
   const location = useLocation()
+  const user = useAuthStore((s) => s.user)
+  const workspace = useActiveWorkspace()
+  const showTeam = canManageTeam(user, workspace?.tenant)
 
   const isActive = (item: NavItem) => {
     if (item.children && item.children.length > 0) return false
     if (item.path === '/') return location.pathname === '/'
     return location.pathname.startsWith(item.path)
   }
+
+  const visibleSystem = systemItems.filter((i) => (i.id === 'team' ? showTeam : true))
 
   return (
     <nav className="flex flex-1 flex-col gap-1 overflow-y-auto rounded-2xl bg-card p-4 shadow-lg shadow-slate-900/5 border border-border">
@@ -107,7 +115,7 @@ export function Sidebar() {
       </div>
       <div className="my-2 h-px bg-muted" />
       <div className="flex flex-col gap-0.5">
-        {systemItems.map((item) => (
+        {visibleSystem.map((item) => (
           <NavLink key={item.id} item={item} isActive={isActive(item)} />
         ))}
       </div>

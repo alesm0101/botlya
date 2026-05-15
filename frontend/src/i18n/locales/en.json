@@ -115,6 +115,27 @@
         "completed": "2FA configured. Please log in again to continue."
       }
     },
+    "acceptInvite": {
+      "title": "Accept invitation",
+      "subtitle": "Set your name and pick a password to activate your account.",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "passwordLabel": "Password",
+      "submit": "Accept invitation",
+      "submitting": "Accepting…",
+      "successToast": "Welcome aboard!",
+      "backToLogin": "Back to login",
+      "invalidTitle": "Invalid invitation",
+      "invalidBody": "This link is invalid or has already been used. Ask the person who invited you to send a new one.",
+      "expiredTitle": "Invitation expired",
+      "expiredBody": "This invitation has expired. Ask the person who invited you to resend it.",
+      "conflictTitle": "Email already in use",
+      "conflictBody": "This email is registered to another tenant. Use a different email or contact support.",
+      "wrongUserTitle": "Wrong account",
+      "wrongUserBody": "You are signed in as {{currentEmail}}, but this invitation is for {{invitedEmail}}. Sign out and sign in as the invited user to accept.",
+      "switchAccount": "Sign out and switch account",
+      "throttled": "Too many attempts. Please wait a minute and try again."
+    },
     "forgotPassword": {
       "title": "Reset password",
       "subtitle": "Enter your email to receive a reset link.",
@@ -167,6 +188,7 @@
     "services": "Services",
     "appointments": "Appointments",
     "settings": "Settings",
+    "team": "Team",
     "more": "More",
     "addWorkspace": "Add workspace",
     "upgradePro": "Upgrade to Pro",
@@ -470,7 +492,8 @@
     },
     "blocks": {
       "add": "Add block",
-      "empty": "No blocks yet. Add one to start.",
+      "empty": "No blocks yet.",
+      "emptyAddHint": "Add one to start.",
       "editTitle": "Edit {{type}} block",
       "newTitle": "New {{type}} block",
       "editDescription": "Edit the content for this locale. Block type and order are shared across languages.",
@@ -1140,5 +1163,60 @@
   "price": {
     "free": "Free",
     "from": "From"
+  },
+  "team": {
+    "title": "Team",
+    "tabs": {
+      "workspace": "Workspace · {{name}}",
+      "platform": "Platform"
+    },
+    "notAuthorized": "You do not have permission to manage this team.",
+    "membersTitle": "Members",
+    "empty": "No members yet.",
+    "removed": "Removed",
+    "inviteAction": "Invite member",
+    "editAction": "Edit",
+    "removeAction": "Remove",
+    "actionsLabel": "Actions",
+    "tenantOwnerLabel": "Tenant owner",
+    "confirmRemoveWorkspace": {
+      "title": "Remove from this workspace?",
+      "body": "{{name}} will lose access to \"{{workspace}}\". Other workspaces are unaffected."
+    },
+    "confirmRemoveTenant": {
+      "title": "Remove from tenant?",
+      "body": "{{name}} will lose access to ALL workspaces in this tenant. This is irreversible from this UI."
+    },
+    "editor": {
+      "modalTitle": "Edit {{name}}",
+      "ownerLabel": "Tenant owner (cross-workspace authority)",
+      "workspacesLabel": "Workspaces & roles",
+      "readOnlyTooltip": "You are not an admin of this workspace.",
+      "savedToast": "Saved"
+    },
+    "invites": {
+      "title": "Pending invites",
+      "empty": "No pending invites.",
+      "pendingBadge": "pending",
+      "ownerOnly": "tenant owner",
+      "expired": "expired",
+      "expiresInDays_one": "expires in {{count}}d",
+      "expiresInDays_other": "expires in {{count}}d",
+      "expiresInHours_one": "expires in {{count}}h",
+      "expiresInHours_other": "expires in {{count}}h",
+      "modalTitle": "Invite member",
+      "emailLabel": "Email",
+      "ownerLabel": "Invite as tenant owner (cross-workspace authority)",
+      "workspacesLabel": "Workspaces & roles",
+      "noWorkspacesAvailable": "No workspaces available for invites.",
+      "atLeastOneRequired": "Pick at least one workspace or invite as tenant owner.",
+      "submit": "Send invite",
+      "submitting": "Sending…",
+      "createdToast": "Invite sent to {{email}}",
+      "resend": "Resend",
+      "revoke": "Revoke",
+      "resentToast": "Invite re-sent",
+      "revokedToast": "Invite revoked"
+    }
   }
 }
