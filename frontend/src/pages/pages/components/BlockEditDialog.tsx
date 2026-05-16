@@ -394,13 +394,22 @@ export function BlockEditDialog({
             )
           })()}
           {(blockType === 'hero' || blockType === 'cta' || blockType === 'booking' || blockType === 'text' || blockType === 'image' || blockType === 'gallery') && (
-            <LinkPicker
-              value={state.cta_url}
-              label={state.cta_label}
-              destinations={linkDestinations}
-              onValueChange={(v) => update('cta_url', v)}
-              onLabelChange={(v) => update('cta_label', v)}
-            />
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">
+                {t('pages.blocks.fields.linkSection', { defaultValue: 'Link / CTA' })}
+                {' '}
+                <span className="text-muted-foreground/60">
+                  ({t('common.optional', { defaultValue: 'optional' })})
+                </span>
+              </Label>
+              <LinkPicker
+                value={state.cta_url}
+                label={state.cta_label}
+                destinations={linkDestinations}
+                onValueChange={(v) => update('cta_url', v)}
+                onLabelChange={(v) => update('cta_label', v)}
+              />
+            </div>
           )}
         </div>
 

@@ -80,7 +80,8 @@
     "oneDayAgo": "hace 1 día",
     "daysAgo": "hace {{count}} días",
     "moveUp": "Subir",
-    "moveDown": "Bajar"
+    "moveDown": "Bajar",
+    "optional": "opcional"
   },
   "errors": {
     "forbidden403": "Tu rol no tiene acceso a este recurso en el workspace activo. Cambiá a un workspace donde seas miembro, o pedile a un admin que te asigne el rol correcto.",
@@ -584,6 +585,7 @@
       "setCover": "Marcar como portada",
       "alt": "Texto alternativo",
       "caption": "Descripción",
+      "imageLink": "Enlace / Botón",
       "createFirst": "Guardá este bloque primero y reabrilo para subir imágenes."
     }
   },

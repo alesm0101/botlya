@@ -249,6 +249,8 @@ def _materialize_gallery_images(block, locale, default_locale):
             "external_url": gi.external_url or "",
             "alt": tr.alt if tr else "",
             "caption": tr.caption if tr else "",
+            "link_url": tr.link_url if tr else "",
+            "link_label": tr.link_label if tr else "",
             "is_cover": gi.is_cover,
             "order": gi.order,
         })

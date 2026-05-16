@@ -235,6 +235,11 @@ class PageBlockGalleryImageTranslation(TimeStampedMixin):
     locale = models.CharField(max_length=10)
     alt = models.CharField(max_length=255, blank=True)
     caption = models.TextField(blank=True)
+    # Optional per-image link. The public renderer surfaces both fields; the
+    # consumer frontend decides whether the link wraps the whole image (when
+    # `link_label` is empty) or renders as an overlay button (when set).
+    link_url = models.CharField(max_length=500, blank=True)
+    link_label = models.CharField(max_length=255, blank=True)
 
     class Meta:
         unique_together = [["gallery_image", "locale"]]

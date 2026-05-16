@@ -80,7 +80,8 @@
     "oneDayAgo": "1 day ago",
     "daysAgo": "{{count}} days ago",
     "moveUp": "Move up",
-    "moveDown": "Move down"
+    "moveDown": "Move down",
+    "optional": "optional"
   },
   "errors": {
     "forbidden403": "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
@@ -584,6 +585,7 @@
       "setCover": "Set as cover",
       "alt": "Alt text",
       "caption": "Caption",
+      "imageLink": "Link / CTA",
       "createFirst": "Save this block first, then re-open it to upload images."
     }
   },

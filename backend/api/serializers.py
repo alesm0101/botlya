@@ -142,7 +142,10 @@ class PageBlockTranslationSerializer(serializers.ModelSerializer):
 class PageBlockGalleryImageTranslationSerializer(serializers.ModelSerializer):
     class Meta:
         model = PageBlockGalleryImageTranslation
-        fields = ["id", "locale", "alt", "caption", "created_at", "updated_at"]
+        fields = [
+            "id", "locale", "alt", "caption", "link_url", "link_label",
+            "created_at", "updated_at",
+        ]
         read_only_fields = ["created_at", "updated_at"]
 
 

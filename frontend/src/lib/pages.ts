@@ -45,6 +45,8 @@ export interface PageBlockGalleryImageTranslation {
   locale: string
   alt: string
   caption: string
+  link_url: string
+  link_label: string
   created_at: string
   updated_at: string
 }
@@ -374,7 +376,7 @@ export async function reorderGalleryImages(
 
 export async function upsertGalleryImageTranslation(
   pageId: string, blockId: string, imageId: string, locale: string,
-  data: { alt?: string; caption?: string },
+  data: { alt?: string; caption?: string; link_url?: string; link_label?: string },
 ): Promise<PageBlockGalleryImageTranslation> {
   const base = `/pages/${pageId}/blocks/${blockId}/gallery-images/${imageId}/translations/`
   try {

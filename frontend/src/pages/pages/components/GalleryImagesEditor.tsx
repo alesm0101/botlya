@@ -14,6 +14,14 @@ import {
   upsertGalleryImageTranslation,
   type PageBlockGalleryImage,
 } from '@/lib/pages'
+import { LinkPicker, useLinkDestinations } from '@/components/blocks'
+
+type TranslationPatch = {
+  alt?: string
+  caption?: string
+  link_url?: string
+  link_label?: string
+}
 
 interface Props {
   pageId: string
@@ -48,6 +56,7 @@ export function GalleryImagesEditor({
   const { t } = useTranslation()
   const [images, setImages] = useState<PageBlockGalleryImage[]>(initial)
   const [drafts, setDrafts] = useState<DraftRow[]>([])
+  const linkDestinations = useLinkDestinations()
 
   useEffect(() => { setImages(initial) }, [initial])
 
@@ -113,19 +122,29 @@ export function GalleryImagesEditor({
   }
 
   const updateTranslation = async (
-    img: PageBlockGalleryImage, key: 'alt' | 'caption', value: string,
+    img: PageBlockGalleryImage, patch: TranslationPatch,
   ) => {
     const existing = translationFor(img, locale)
-    const optimistic = { id: existing?.id ?? '', alt: existing?.alt ?? '', caption: existing?.caption ?? '', locale, created_at: '', updated_at: '', [key]: value }
+    const optimisticRow = {
+      id: existing?.id ?? '',
+      locale,
+      alt: existing?.alt ?? '',
+      caption: existing?.caption ?? '',
+      link_url: existing?.link_url ?? '',
+      link_label: existing?.link_label ?? '',
+      created_at: existing?.created_at ?? '',
+      updated_at: existing?.updated_at ?? '',
+      ...patch,
+    }
     propagate(images.map((x) => x.id === img.id ? {
       ...x,
       translations: existing
-        ? x.translations.map((tr) => tr.locale === locale ? { ...tr, [key]: value } : tr)
-        : [...x.translations, optimistic as PageBlockGalleryImage['translations'][number]],
+        ? x.translations.map((tr) => tr.locale === locale ? { ...tr, ...patch } : tr)
+        : [...x.translations, optimisticRow],
     } : x))
     try {
       const saved = await upsertGalleryImageTranslation(
-        pageId, blockId, img.id, locale, { [key]: value },
+        pageId, blockId, img.id, locale, patch,
       )
       propagate(images.map((x) => x.id === img.id ? {
         ...x,
@@ -209,7 +228,7 @@ export function GalleryImagesEditor({
                   defaultValue={tr?.alt ?? ''}
                   onBlur={(e) => {
                     if ((tr?.alt ?? '') !== e.target.value) {
-                      updateTranslation(img, 'alt', e.target.value)
+                      updateTranslation(img, { alt: e.target.value })
                     }
                   }}
                 />
@@ -219,7 +238,7 @@ export function GalleryImagesEditor({
                   defaultValue={tr?.caption ?? ''}
                   onBlur={(e) => {
                     if ((tr?.caption ?? '') !== e.target.value) {
-                      updateTranslation(img, 'caption', e.target.value)
+                      updateTranslation(img, { caption: e.target.value })
                     }
                   }}
                 />
@@ -257,6 +276,30 @@ export function GalleryImagesEditor({
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">
+                {t('pages.gallery.imageLink', { defaultValue: 'Link / CTA' })}
+                {' '}
+                <span className="text-muted-foreground/60">
+                  ({t('common.optional', { defaultValue: 'optional' })})
+                </span>
+              </Label>
+              <LinkPicker
+                value={tr?.link_url ?? ''}
+                label={tr?.link_label ?? ''}
+                destinations={linkDestinations}
+                onValueChange={(v) => {
+                  if ((tr?.link_url ?? '') !== v) {
+                    updateTranslation(img, { link_url: v })
+                  }
+                }}
+                onLabelChange={(v) => {
+                  if ((tr?.link_label ?? '') !== v) {
+                    updateTranslation(img, { link_label: v })
+                  }
+                }}
+              />
             </div>
           </div>
         )

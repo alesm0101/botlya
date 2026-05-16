@@ -319,6 +319,7 @@ class PageBlockGalleryImageTest(PagesAPITestBase):
         )
         PageBlockGalleryImageTranslation.objects.create(
             gallery_image=img, locale="es", alt="Foto", caption="Una foto",
+            link_url="https://shop/x", link_label="Ver más",
         )
         PageBlockTranslation.objects.create(
             block=self.gallery, locale="es", content={},
@@ -333,4 +334,20 @@ class PageBlockGalleryImageTest(PagesAPITestBase):
         self.assertEqual(images[0]["external_url"], "https://x/a.jpg")
         self.assertEqual(images[0]["alt"], "Foto")
         self.assertEqual(images[0]["caption"], "Una foto")
+        self.assertEqual(images[0]["link_url"], "https://shop/x")
+        self.assertEqual(images[0]["link_label"], "Ver más")
         self.assertTrue(images[0]["is_cover"])
+
+    def test_translation_accepts_link_fields(self):
+        img = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        self.login(self.editor)
+        res = self.client.post(
+            self._url(f"{img.id}/translations/"),
+            {"locale": "es", "link_url": "https://shop/x", "link_label": "Ver más"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.content)
+        self.assertEqual(res.data["link_url"], "https://shop/x")
+        self.assertEqual(res.data["link_label"], "Ver más")
