@@ -6,21 +6,20 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { FilePickerButton } from '@/components/ui/file-picker-button'
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import {
-  clearBlockImage,
   createBlock, updateBlock, createBlockTranslation, updateBlockTranslation,
   type BlockType, type PageBlock, type PageBlockGalleryImage,
 } from '@/lib/pages'
 import { LinkPicker, useLinkDestinations } from '@/components/blocks'
 import { GalleryImagesEditor } from './GalleryImagesEditor'
+import { BlockImageSection } from './BlockImageSection'
 
 export type BlockEditTarget =
   | { kind: 'edit'; block: PageBlock }
@@ -232,81 +231,15 @@ export function BlockEditDialog({
         </DialogHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-5 pb-4 space-y-3">
-          {(() => {
-            const blockImage = target.kind === 'edit' ? target.block.image : ''
-            const previewSrc = imagePreviewUrl ?? blockImage
-            const hasPreview = Boolean(previewSrc)
-            return (
-              <>
-                <DialogDescription className="text-muted-foreground text-sm">
-                  {supportsImage
-                    ? t('pages.blocks.editDescriptionWithImage', {
-                        defaultValue:
-                          'Edit the content for this locale. Block type, order and the image are shared across languages.',
-                      })
-                    : t('pages.blocks.editDescription', {
-                        defaultValue:
-                          'Edit the content for this locale. Block type and order are shared across languages.',
-                      })}
-                </DialogDescription>
-                {supportsImage && (
-                  <div className="space-y-1.5">
-                    <Label>{t('pages.blocks.fields.image', { defaultValue: 'Image' })}</Label>
-                    {hasPreview && (
-                      <div className="overflow-hidden rounded-md border border-border bg-muted">
-                        <img
-                          src={previewSrc}
-                          alt=""
-                          className="block max-h-48 w-full object-contain"
-                        />
-                      </div>
-                    )}
-                    <FilePickerButton
-                      value={imageFile}
-                      onValueChange={setImageFile}
-                      accept="image/*"
-                      buttonLabel={blockImage
-                        ? t('pages.blocks.imageReplace', { defaultValue: 'Replace image' })
-                        : t('pages.blocks.imageChoose', { defaultValue: 'Choose image' })}
-                    />
-                    {target.kind === 'edit' && blockImage && !imageFile && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive"
-                        onClick={async () => {
-                          try {
-                            const updated = await clearBlockImage(pageId, target.block.id)
-                            onSaved(updated)
-                            toast.success(t('pages.blocks.imageDeleted', { defaultValue: 'Image deleted' }))
-                          } catch {
-                            toast.error(t('common.saveError', { defaultValue: 'Could not delete' }))
-                          }
-                        }}
-                      >
-                        <Trash2 className="mr-1 h-4 w-4" />
-                        {t('pages.blocks.imageDelete', { defaultValue: 'Delete image' })}
-                      </Button>
-                    )}
-                    {imageFile && (
-                      <p className="text-xs text-muted-foreground">
-                        {t('pages.blocks.imagePending', {
-                          name: imageFile.name,
-                          defaultValue: 'New image: {{name}} (will be uploaded on save)',
-                        })}
-                      </p>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {t('pages.blocks.imageSharedHint', {
-                        defaultValue: 'Shared across all languages. Manage from the block actions menu.',
-                      })}
-                    </p>
-                  </div>
-                )}
-              </>
-            )
-          })()}
+          <BlockImageSection
+            pageId={pageId}
+            block={target.kind === 'edit' ? target.block : null}
+            supportsImage={supportsImage}
+            imageFile={imageFile}
+            setImageFile={setImageFile}
+            imagePreviewUrl={imagePreviewUrl}
+            onSaved={onSaved}
+          />
           {(blockType === 'hero' || blockType === 'cta' || blockType === 'booking') && (
             <div className="space-y-1.5">
               <Label>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>

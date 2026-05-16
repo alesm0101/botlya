@@ -594,6 +594,9 @@
       "imageLink": "Enlace / Botón",
       "chooseImage": "Elegir imagen",
       "autosaveHint": "Los cambios se guardan automáticamente.",
+      "addExternalUrl": "Agregar URL externa",
+      "externalUrlLabel": "URL de la imagen",
+      "addUrl": "Agregar",
       "createFirst": "Guardá este bloque primero y reabrilo para subir imágenes."
     }
   },

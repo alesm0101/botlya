@@ -594,6 +594,9 @@
       "imageLink": "Link / CTA",
       "chooseImage": "Choose image",
       "autosaveHint": "Changes save automatically.",
+      "addExternalUrl": "Add external URL",
+      "externalUrlLabel": "Image URL",
+      "addUrl": "Add",
       "createFirst": "Save this block first, then re-open it to upload images."
     }
   },

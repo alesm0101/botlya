@@ -1,3 +1,4 @@
+import os
 import uuid
 
 from django.contrib.postgres.fields import ArrayField
@@ -5,6 +6,26 @@ from django.db import models, transaction
 from django.db.models import Q, UniqueConstraint
 from django.utils import timezone
 from django.utils.text import slugify
+
+
+def _ext(filename: str) -> str:
+    return os.path.splitext(filename or "")[1].lower()
+
+
+def hashed_block_image_upload(_instance, filename):
+    """Random UUID filename for PageBlock.image (hero/image blocks).
+
+    Storing files under random names defeats URL enumeration of /media
+    even when the directory is served unauthenticated (dev) and prevents
+    collisions when two tenants upload files with the same original name.
+    """
+    return f"pages/blocks/{uuid.uuid4().hex}{_ext(filename)}"
+
+
+def hashed_gallery_image_upload(_instance, filename):
+    """Random UUID filename for PageBlockGalleryImage.image. See
+    `hashed_block_image_upload` for rationale."""
+    return f"pages/blocks/gallery/{uuid.uuid4().hex}{_ext(filename)}"
 
 from core.mixins import (
     AllObjectsManager,
@@ -166,7 +187,7 @@ class PageBlock(SoftDeleteMixin, TimeStampedMixin):
 
     page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="blocks")
     block_type = models.CharField(max_length=20, choices=BLOCK_TYPE_CHOICES)
-    image = models.ImageField(upload_to="pages/blocks/", blank=True)
+    image = models.ImageField(upload_to=hashed_block_image_upload, blank=True)
     order = models.PositiveIntegerField(default=0)
     disabled_locales = ArrayField(
         models.CharField(max_length=10), default=list, blank=True,
@@ -252,7 +273,9 @@ class PageBlockGalleryImage(TimeStampedMixin):
     block = models.ForeignKey(
         PageBlock, on_delete=models.CASCADE, related_name="gallery_images"
     )
-    image = models.ImageField(upload_to="pages/blocks/gallery/", blank=True)
+    image = models.ImageField(
+        upload_to=hashed_gallery_image_upload, blank=True,
+    )
     external_url = models.URLField(blank=True)
     order = models.PositiveIntegerField(default=0)
     is_cover = models.BooleanField(default=False)

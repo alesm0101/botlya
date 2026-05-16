@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ArrowDown, ArrowUp, Plus, Star, Trash2, Upload, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Link2, Plus, Star, Trash2, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -32,12 +32,22 @@ interface Props {
   onChange: (images: PageBlockGalleryImage[]) => void
 }
 
-interface DraftRow {
+interface FileDraft {
   draftId: string
+  kind: 'file'
   file: File | null
   previewUrl: string | null
   uploading: boolean
 }
+
+interface UrlDraft {
+  draftId: string
+  kind: 'url'
+  url: string
+  uploading: boolean
+}
+
+type DraftRow = FileDraft | UrlDraft
 
 function translationFor(img: PageBlockGalleryImage, locale: string) {
   return img.translations.find((t) => t.locale === locale)
@@ -83,7 +93,7 @@ export function GalleryImagesEditor({
   useEffect(() => { draftsRef.current = drafts }, [drafts])
   useEffect(() => () => {
     for (const d of draftsRef.current) {
-      if (d.previewUrl) URL.revokeObjectURL(d.previewUrl)
+      if (d.kind === 'file' && d.previewUrl) URL.revokeObjectURL(d.previewUrl)
     }
   }, [])
 
@@ -110,16 +120,23 @@ export function GalleryImagesEditor({
     })
   }
 
-  const addDraft = () => {
+  const addFileDraft = () => {
     setDrafts((prev) => [
       ...prev,
-      { draftId: crypto.randomUUID(), file: null, previewUrl: null, uploading: false },
+      { draftId: crypto.randomUUID(), kind: 'file', file: null, previewUrl: null, uploading: false },
+    ])
+  }
+
+  const addUrlDraft = () => {
+    setDrafts((prev) => [
+      ...prev,
+      { draftId: crypto.randomUUID(), kind: 'url', url: '', uploading: false },
     ])
   }
 
   const pickFile = (draftId: string, file: File | null) => {
     setDrafts((prev) => prev.map((d) => {
-      if (d.draftId !== draftId) return d
+      if (d.draftId !== draftId || d.kind !== 'file') return d
       if (d.previewUrl) URL.revokeObjectURL(d.previewUrl)
       return {
         ...d, file,
@@ -128,26 +145,33 @@ export function GalleryImagesEditor({
     }))
   }
 
+  const setDraftUrl = (draftId: string, url: string) => {
+    setDrafts((prev) => prev.map((d) => (
+      d.draftId === draftId && d.kind === 'url' ? { ...d, url } : d
+    )))
+  }
+
   const removeDraft = (draftId: string) => {
     setDrafts((prev) => {
       const d = prev.find((x) => x.draftId === draftId)
-      if (d?.previewUrl) URL.revokeObjectURL(d.previewUrl)
+      if (d?.kind === 'file' && d.previewUrl) URL.revokeObjectURL(d.previewUrl)
       return prev.filter((x) => x.draftId !== draftId)
     })
   }
 
   const uploadDraft = async (draftId: string) => {
     const draft = drafts.find((d) => d.draftId === draftId)
-    if (!draft?.file) return
+    if (!draft) return
+    if (draft.kind === 'file' && !draft.file) return
+    if (draft.kind === 'url' && !draft.url.trim()) return
     setDrafts((prev) => prev.map((d) => (
       d.draftId === draftId ? { ...d, uploading: true } : d
     )))
     try {
-      const created = await createGalleryImage(pageId, blockId, {
-        file: draft.file,
-        order: images.length,
-        is_cover: images.length === 0,
-      })
+      const payload = draft.kind === 'file'
+        ? { file: draft.file, order: images.length, is_cover: images.length === 0 }
+        : { external_url: draft.url.trim(), order: images.length, is_cover: images.length === 0 }
+      const created = await createGalleryImage(pageId, blockId, payload)
       applyImages((prev) => [...prev, created])
       removeDraft(draftId)
     } catch (err) {
@@ -397,51 +421,76 @@ export function GalleryImagesEditor({
         )
       })}
 
-      {drafts.map((draft) => (
-        <div key={draft.draftId} className="space-y-2 rounded-md border border-dashed border-border p-3">
-          <div className="flex items-start gap-3">
-            {draft.previewUrl && (
-              <img
-                src={draft.previewUrl}
-                alt=""
-                className="h-16 w-16 shrink-0 rounded border border-border object-cover"
-              />
-            )}
-            <div className="flex-1 space-y-2">
-              <FilePickerButton
-                value={draft.file}
-                onValueChange={(file) => pickFile(draft.draftId, file)}
-                accept="image/*"
-                buttonLabel={t('pages.gallery.chooseImage', { defaultValue: 'Choose image' })}
-              />
-              <div className="flex gap-2">
-                <Button
-                  type="button" size="sm"
-                  disabled={!draft.file || draft.uploading}
-                  onClick={() => uploadDraft(draft.draftId)}
-                >
-                  <Upload className="mr-1 h-4 w-4" />
-                  {draft.uploading
-                    ? t('pages.gallery.uploading', { defaultValue: 'Uploading…' })
-                    : t('pages.gallery.upload', { defaultValue: 'Upload' })}
-                </Button>
-                <Button
-                  type="button" variant="ghost" size="sm"
-                  onClick={() => removeDraft(draft.draftId)}
-                >
-                  <X className="mr-1 h-4 w-4" />
-                  {t('common.cancel', { defaultValue: 'Cancel' })}
-                </Button>
+      {drafts.map((draft) => {
+        const canSubmit = draft.kind === 'file' ? !!draft.file : draft.url.trim().length > 0
+        return (
+          <div key={draft.draftId} className="space-y-2 rounded-md border border-dashed border-border p-3">
+            <div className="flex items-start gap-3">
+              {draft.kind === 'file' && draft.previewUrl && (
+                <img
+                  src={draft.previewUrl}
+                  alt=""
+                  className="h-16 w-16 shrink-0 rounded border border-border object-cover"
+                />
+              )}
+              <div className="flex-1 space-y-2">
+                {draft.kind === 'file' ? (
+                  <FilePickerButton
+                    value={draft.file}
+                    onValueChange={(file) => pickFile(draft.draftId, file)}
+                    accept="image/*"
+                    buttonLabel={t('pages.gallery.chooseImage', { defaultValue: 'Choose image' })}
+                  />
+                ) : (
+                  <div className="space-y-1">
+                    <Label className="text-xs">
+                      {t('pages.gallery.externalUrlLabel', { defaultValue: 'Image URL' })}
+                    </Label>
+                    <Input
+                      type="url"
+                      placeholder="https://cdn.example.com/photo.jpg"
+                      value={draft.url}
+                      onChange={(e) => setDraftUrl(draft.draftId, e.target.value)}
+                    />
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <Button
+                    type="button" size="sm"
+                    disabled={!canSubmit || draft.uploading}
+                    onClick={() => uploadDraft(draft.draftId)}
+                  >
+                    <Upload className="mr-1 h-4 w-4" />
+                    {draft.uploading
+                      ? t('pages.gallery.uploading', { defaultValue: 'Uploading…' })
+                      : draft.kind === 'file'
+                        ? t('pages.gallery.upload', { defaultValue: 'Upload' })
+                        : t('pages.gallery.addUrl', { defaultValue: 'Add' })}
+                  </Button>
+                  <Button
+                    type="button" variant="ghost" size="sm"
+                    onClick={() => removeDraft(draft.draftId)}
+                  >
+                    <X className="mr-1 h-4 w-4" />
+                    {t('common.cancel', { defaultValue: 'Cancel' })}
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      ))}
+        )
+      })}
 
-      <Button type="button" variant="outline" size="sm" onClick={addDraft}>
-        <Plus className="mr-1 h-4 w-4" />
-        {t('pages.gallery.addImage', { defaultValue: 'Add image' })}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={addFileDraft}>
+          <Plus className="mr-1 h-4 w-4" />
+          {t('pages.gallery.addImage', { defaultValue: 'Add image' })}
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={addUrlDraft}>
+          <Link2 className="mr-1 h-4 w-4" />
+          {t('pages.gallery.addExternalUrl', { defaultValue: 'Add external URL' })}
+        </Button>
+      </div>
     </div>
   )
 }
