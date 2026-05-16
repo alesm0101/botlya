@@ -27,6 +27,11 @@ interface NormalizedImage {
 // explicit scheme.
 function sanitizeLinkUrl(url: string): string {
   if (!url) return ''
+  // Reject any embedded ASCII tab / CR / LF — browsers strip these during
+  // URL parsing per the WHATWG spec, so `/<TAB>\host` collapses to `/\host`
+  // and navigates off-origin even though the literal value doesn't match
+  // the protocol-relative pattern.
+  if (/[\t\r\n]/.test(url)) return ''
   const trimmed = url.trim()
   if (!trimmed) return ''
   if (trimmed.startsWith('/')) {

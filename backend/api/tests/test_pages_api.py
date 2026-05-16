@@ -427,6 +427,14 @@ class PageBlockGalleryImageTest(PagesAPITestBase):
             "/\\attacker.com/x",
             "/\\\\attacker.com",
             "  /\\attacker.com",
+            # Embedded ASCII tab / CR / LF — browsers strip these during URL
+            # parsing per WHATWG, so `/<TAB>\host` collapses to `/\host` and
+            # navigates off-origin. Must reject regardless of position.
+            "/\t\\attacker.com",
+            "/\r\\attacker.com",
+            "/\n\\attacker.com",
+            "/\t/attacker.com",   # tab + // after strip
+            "http\t://evil.com",  # tab inside scheme
         ):
             res = self.client.post(
                 self._url(f"{img.id}/translations/"),
@@ -646,6 +654,37 @@ class PageBlockGalleryImageTest(PagesAPITestBase):
         self.login(self.editor)
         res = self.client.post(
             self._url(),
+            {"image": [_png_upload("a.png"), _png_upload("b.png")]},
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+
+    def test_page_block_image_rejects_oversize(self):
+        """Block-level hero/image uploads must enforce the same per-file cap
+        as gallery images."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        hero = PageBlock.objects.create(
+            page=self.page, block_type="hero", order=3,
+        )
+        oversize = SimpleUploadedFile(
+            "big.png", b"x" * (10 * 1024 * 1024 + 1), content_type="image/png",
+        )
+        self.login(self.editor)
+        res = self.client.patch(
+            f"/api/pages/{self.page.id}/blocks/{hero.id}/",
+            {"image": oversize}, format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+        self.assertIn("image", res.data)
+
+    def test_page_block_image_rejects_multi_file(self):
+        """Block-level multipart with two files under `image` → 400."""
+        hero = PageBlock.objects.create(
+            page=self.page, block_type="hero", order=3,
+        )
+        self.login(self.editor)
+        res = self.client.patch(
+            f"/api/pages/{self.page.id}/blocks/{hero.id}/",
             {"image": [_png_upload("a.png"), _png_upload("b.png")]},
             format="multipart",
         )

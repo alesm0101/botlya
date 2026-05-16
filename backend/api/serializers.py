@@ -160,7 +160,28 @@ class PageBlockGalleryImageTranslationSerializer(serializers.ModelSerializer):
         return value
 
 
-_MAX_GALLERY_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB — matches settings.DATA_UPLOAD_MAX_MEMORY_SIZE
+_MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB — matches settings.DATA_UPLOAD_MAX_MEMORY_SIZE
+
+
+def _validate_uploaded_image(value, request, field_name: str = "image"):
+    """Shared guard for any serializer that accepts an ImageField via
+    multipart. Enforces a hard per-file size cap and rejects multi-file
+    uploads (MultiValueDict would otherwise silently drop all but the last
+    file after they've been spooled to disk — 20× amplification with
+    DATA_UPLOAD_MAX_NUMBER_FILES=20).
+
+    Returns the validated value or raises serializers.ValidationError.
+    """
+    if value and getattr(value, "size", 0) > _MAX_IMAGE_UPLOAD_BYTES:
+        mb = _MAX_IMAGE_UPLOAD_BYTES // (1024 * 1024)
+        raise serializers.ValidationError(f"Image must be {mb} MB or smaller.")
+    if request is not None and hasattr(request, "FILES"):
+        files = request.FILES.getlist(field_name)
+        if len(files) > 1:
+            raise serializers.ValidationError(
+                "Only one image per upload is allowed.",
+            )
+    return value
 
 
 class PageBlockGalleryImageSerializer(serializers.ModelSerializer):
@@ -188,26 +209,9 @@ class PageBlockGalleryImageSerializer(serializers.ModelSerializer):
         return value
 
     def validate_image(self, value):
-        # Django's FILE_UPLOAD_MAX_MEMORY_SIZE is the in-memory/spool threshold,
-        # NOT a hard cap — without an explicit per-file check the request body
-        # can be arbitrarily large up to whatever nginx allows. Reject early at
-        # the serializer boundary.
-        if value and getattr(value, "size", 0) > _MAX_GALLERY_IMAGE_BYTES:
-            mb = _MAX_GALLERY_IMAGE_BYTES // (1024 * 1024)
-            raise serializers.ValidationError(f"Image must be {mb} MB or smaller.")
-        # request.FILES is a MultiValueDict — multiple files under the same
-        # field name only surface the last one via .get(). The earlier files
-        # were already spooled to disk by Django's upload handlers. Reject
-        # the whole upload if more than one image was sent so an attacker
-        # can't amplify disk I/O 20x (DATA_UPLOAD_MAX_NUMBER_FILES) per req.
-        request = self.context.get("request") if hasattr(self, "context") else None
-        if request is not None:
-            files = request.FILES.getlist("image") if hasattr(request, "FILES") else []
-            if len(files) > 1:
-                raise serializers.ValidationError(
-                    "Only one image per upload is allowed.",
-                )
-        return value
+        return _validate_uploaded_image(
+            value, self.context.get("request") if hasattr(self, "context") else None,
+        )
 
     def validate(self, attrs):
         # Exactly one of image / external_url must be set on create; on
@@ -284,6 +288,14 @@ class PageBlockSerializer(serializers.ModelSerializer):
                     "service_detail blocks are only allowed on Pages with type='service'."
                 )
         return value
+
+    def validate_image(self, value):
+        # Apply the same per-file cap + multi-file guard used for gallery
+        # uploads — `PageBlock.image` is the hero/image-block canonical
+        # field reachable via PATCH /api/pages/:p/blocks/:b/ with multipart.
+        return _validate_uploaded_image(
+            value, self.context.get("request") if hasattr(self, "context") else None,
+        )
 
 
 class PageSerializer(serializers.ModelSerializer):

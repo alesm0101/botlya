@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAuthStore } from '@/stores/auth'
 import { listPages, type Page } from '@/lib/pages'
 import { listServices, type Service } from '@/lib/services'
@@ -49,7 +49,10 @@ export function useLinkDestinations(): LinkDestination[] {
     listServices().then(setServices).catch(() => {})
   }, [])
 
-  return [
+  // Memoise so each render doesn't produce a fresh array of objects with
+  // fresh lambdas — that defeats `memo()` on any consumer (e.g.
+  // `GalleryImageRow`) that takes the result as a prop.
+  return useMemo<LinkDestination[]>(() => [
     {
       type: 'page',
       label: 'Page',
@@ -81,5 +84,5 @@ export function useLinkDestinations(): LinkDestination[] {
         return svc ? svc.id : null
       },
     },
-  ]
+  ], [pages, services, defaultLocale, tenantSlug, workspaceSlug])
 }

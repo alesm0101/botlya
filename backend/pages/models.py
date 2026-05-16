@@ -249,9 +249,10 @@ class PageBlockTranslation(SoftDeleteMixin, TimeStampedMixin):
 def _validate_safe_link(value: str) -> None:
     """Allow http(s), mailto, tel, or root-relative paths. Reject schemes
     that would execute in a browser (javascript:, data:, vbscript:, file:),
-    protocol-relative URLs (//host/path) and the WHATWG `\\`-equivalent
-    bypass (/\\host/path) — both navigate off-origin without an explicit
-    scheme in modern browsers."""
+    protocol-relative URLs (//host/path), the WHATWG `\\`-equivalent
+    bypass (/\\host/path), and URLs containing embedded TAB / CR / LF —
+    browsers strip those chars during parsing per the WHATWG URL spec, so
+    `/<TAB>\\host` collapses to `/\\host` which navigates off-origin."""
     from django.core.exceptions import ValidationError as DjangoValidationError
 
     err = DjangoValidationError(
@@ -260,6 +261,11 @@ def _validate_safe_link(value: str) -> None:
     )
     if not value:
         return
+    # Reject embedded ASCII tab / CR / LF — browsers strip these during URL
+    # parsing, so `/<TAB>\\evil.com` becomes a protocol-relative URL after the
+    # browser's normalization step.
+    if any(c in value for c in "\t\r\n"):
+        raise err
     stripped = value.strip()
     if not stripped:
         return
