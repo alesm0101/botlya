@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Trash2 } from 'lucide-react'
@@ -8,6 +9,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { clearBlockImage, type PageBlock } from '@/lib/pages'
+import { readApiError } from '@/lib/api'
 
 interface Props {
   pageId: string
@@ -34,6 +36,7 @@ export function BlockImageSection({
   const blockImage = block?.image ?? ''
   const previewSrc = imagePreviewUrl ?? blockImage
   const hasPreview = Boolean(previewSrc)
+  const [clearing, setClearing] = useState(false)
 
   return (
     <>
@@ -74,18 +77,25 @@ export function BlockImageSection({
               variant="ghost"
               size="sm"
               className="text-destructive"
+              disabled={clearing}
               onClick={async () => {
+                if (clearing) return
+                setClearing(true)
                 try {
                   const updated = await clearBlockImage(pageId, block.id)
                   onSaved(updated)
                   toast.success(t('pages.blocks.imageDeleted', { defaultValue: 'Image deleted' }))
-                } catch {
-                  toast.error(t('common.saveError', { defaultValue: 'Could not delete' }))
+                } catch (err) {
+                  toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not delete' }))
+                } finally {
+                  setClearing(false)
                 }
               }}
             >
               <Trash2 className="mr-1 h-4 w-4" />
-              {t('pages.blocks.imageDelete', { defaultValue: 'Delete image' })}
+              {clearing
+                ? t('common.saving', { defaultValue: 'Saving…' })
+                : t('pages.blocks.imageDelete', { defaultValue: 'Delete image' })}
             </Button>
           )}
           {imageFile && (

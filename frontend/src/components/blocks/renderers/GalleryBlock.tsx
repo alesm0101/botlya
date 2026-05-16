@@ -22,17 +22,23 @@ interface NormalizedImage {
 // Defense in depth — the BE already validates `link_url` schemes, but the
 // public payload may also serve legacy data migrated from the old
 // `content.images` URL list. Block anything that could execute in the
-// browser (javascript:, data:, vbscript:, file:).
+// browser (javascript:, data:, vbscript:, file:) and protocol-relative
+// URLs (`//host/x`) which the browser navigates off-origin without an
+// explicit scheme.
 function sanitizeLinkUrl(url: string): string {
   if (!url) return ''
-  if (url.startsWith('/')) return url
-  const lower = url.toLowerCase()
+  const trimmed = url.trim()
+  if (!trimmed) return ''
+  // Protocol-relative (`//host/x`) → off-origin. Root-relative (`/x`) is fine.
+  if (trimmed.startsWith('//')) return ''
+  if (trimmed.startsWith('/')) return trimmed
+  const lower = trimmed.toLowerCase()
   if (
     lower.startsWith('http://') ||
     lower.startsWith('https://') ||
     lower.startsWith('mailto:') ||
     lower.startsWith('tel:')
-  ) return url
+  ) return trimmed
   return ''
 }
 

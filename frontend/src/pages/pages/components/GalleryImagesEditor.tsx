@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ArrowDown, ArrowUp, Link2, Plus, Star, Trash2, Upload, X } from 'lucide-react'
+import { Link2, Plus, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { FilePickerButton } from '@/components/ui/file-picker-button'
 import {
   createGalleryImage,
@@ -15,7 +14,9 @@ import {
   upsertGalleryImageTranslation,
   type PageBlockGalleryImage,
 } from '@/lib/pages'
-import { LinkPicker, useLinkDestinations } from '@/components/blocks'
+import { readApiError } from '@/lib/api'
+import { useLinkDestinations } from '@/components/blocks'
+import { GalleryImageRow } from './GalleryImageRow'
 
 type TranslationPatch = {
   alt?: string
@@ -48,24 +49,6 @@ interface UrlDraft {
 }
 
 type DraftRow = FileDraft | UrlDraft
-
-function translationFor(img: PageBlockGalleryImage, locale: string) {
-  return img.translations.find((t) => t.locale === locale)
-}
-
-function previewSrcOf(img: PageBlockGalleryImage): string {
-  return img.image || img.external_url || ''
-}
-
-function readApiError(err: unknown): string | undefined {
-  if (!err || typeof err !== 'object') return undefined
-  const e = err as Record<string, unknown>
-  const candidates = [e.non_field_errors, e.block, e.items, e.detail, e.image, e.locale, e.link_url]
-  for (const c of candidates) {
-    if (typeof c === 'string' && c) return c
-  }
-  return undefined
-}
 
 export function GalleryImagesEditor({
   pageId, blockId, locale, initial, onChange,
@@ -108,17 +91,27 @@ export function GalleryImagesEditor({
   )
 
   // Always update via functional setState so concurrent mutations don't
-  // overwrite each other based on closed-over snapshots, and notify the
-  // parent with the resolved next state.
+  // overwrite each other based on closed-over snapshots. The parent's
+  // onChange is notified from a useEffect on the resolved state — calling
+  // it inside the updater violates React's purity contract (StrictMode
+  // runs updaters twice in dev).
   const applyImages = (
     updater: (prev: PageBlockGalleryImage[]) => PageBlockGalleryImage[],
   ) => {
-    setImages((prev) => {
-      const next = updater(prev)
-      onChange(next)
-      return next
-    })
+    setImages(updater)
   }
+
+  // Propagate changes to the parent whenever `images` settles. Skip the
+  // very first effect call so the bootstrap doesn't re-emit `initial`.
+  const initialMountRef = useRef(true)
+  useEffect(() => {
+    if (initialMountRef.current) {
+      initialMountRef.current = false
+      return
+    }
+    onChange(images)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [images])
 
   const addFileDraft = () => {
     setDrafts((prev) => [
@@ -162,16 +155,25 @@ export function GalleryImagesEditor({
   const uploadDraft = async (draftId: string) => {
     const draft = drafts.find((d) => d.draftId === draftId)
     if (!draft) return
-    if (draft.kind === 'file' && !draft.file) return
-    if (draft.kind === 'url' && !draft.url.trim()) return
     setDrafts((prev) => prev.map((d) => (
       d.draftId === draftId ? { ...d, uploading: true } : d
     )))
     try {
-      const payload = draft.kind === 'file'
-        ? { file: draft.file, order: images.length, is_cover: images.length === 0 }
-        : { external_url: draft.url.trim(), order: images.length, is_cover: images.length === 0 }
-      const created = await createGalleryImage(pageId, blockId, payload)
+      const isCover = images.length === 0
+      const order = images.length
+      let created: PageBlockGalleryImage
+      if (draft.kind === 'file') {
+        if (!draft.file) return
+        created = await createGalleryImage(pageId, blockId, {
+          file: draft.file, order, is_cover: isCover,
+        })
+      } else {
+        const trimmed = draft.url.trim()
+        if (!trimmed) return
+        created = await createGalleryImage(pageId, blockId, {
+          external_url: trimmed, order, is_cover: isCover,
+        })
+      }
       applyImages((prev) => [...prev, created])
       removeDraft(draftId)
     } catch (err) {
@@ -266,17 +268,27 @@ export function GalleryImagesEditor({
   }
 
   const move = async (img: PageBlockGalleryImage, delta: -1 | 1) => {
-    const idx = sorted.findIndex((x) => x.id === img.id)
-    const target = idx + delta
-    if (target < 0 || target >= sorted.length) return
-    const reordered = [...sorted]
-    ;[reordered[idx], reordered[target]] = [reordered[target], reordered[idx]]
-    const items = reordered.map((x, i) => ({ id: x.id, order: i }))
+    // Compute the reorder from inside the updater so rapid clicks chain
+    // off the most-recent state, not a closure snapshot of `sorted`.
     let snapshot: PageBlockGalleryImage[] | undefined
+    let items: { id: string; order: number }[] = []
     applyImages((prev) => {
       snapshot = prev
+      const prevSorted = [...prev].sort((a, b) => {
+        if (a.is_cover !== b.is_cover) return a.is_cover ? -1 : 1
+        return a.order - b.order
+      })
+      const idx = prevSorted.findIndex((x) => x.id === img.id)
+      const target = idx + delta
+      if (idx === -1 || target < 0 || target >= prevSorted.length) {
+        return prev
+      }
+      const reordered = [...prevSorted]
+      ;[reordered[idx], reordered[target]] = [reordered[target], reordered[idx]]
+      items = reordered.map((x, i) => ({ id: x.id, order: i }))
       return reordered.map((x, i) => ({ ...x, order: i }))
     })
+    if (items.length === 0) return
     try {
       const saved = await reorderGalleryImages(pageId, blockId, items)
       applyImages(() => saved)
@@ -303,123 +315,20 @@ export function GalleryImagesEditor({
         </p>
       )}
 
-      {sorted.map((img, idx) => {
-        const tr = translationFor(img, locale)
-        const src = previewSrcOf(img)
-        return (
-          <div key={img.id} className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
-            <div className="flex items-start gap-3">
-              {src && (
-                <img
-                  src={src}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  className="h-16 w-16 shrink-0 rounded border border-border object-cover"
-                />
-              )}
-              <div className="flex-1 space-y-1">
-                <Label className="text-xs">{t('pages.gallery.alt', { defaultValue: 'Alt text' })}</Label>
-                <Input
-                  value={tr?.alt ?? ''}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    applyImages((prev) => prev.map((x) => x.id === img.id ? {
-                      ...x,
-                      translations: x.translations.some((t2) => t2.locale === locale)
-                        ? x.translations.map((t2) => t2.locale === locale ? { ...t2, alt: v } : t2)
-                        : [...x.translations, { id: '', locale, alt: v, caption: '', link_url: '', link_label: '', created_at: '', updated_at: '' }],
-                    } : x))
-                  }}
-                  onBlur={(e) => {
-                    const original = tr?.alt ?? ''
-                    if (original !== e.target.value) {
-                      updateTranslation(img, { alt: e.target.value })
-                    }
-                  }}
-                />
-                <Label className="text-xs">{t('pages.gallery.caption', { defaultValue: 'Caption' })}</Label>
-                <Textarea
-                  rows={2}
-                  value={tr?.caption ?? ''}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    applyImages((prev) => prev.map((x) => x.id === img.id ? {
-                      ...x,
-                      translations: x.translations.some((t2) => t2.locale === locale)
-                        ? x.translations.map((t2) => t2.locale === locale ? { ...t2, caption: v } : t2)
-                        : [...x.translations, { id: '', locale, alt: '', caption: v, link_url: '', link_label: '', created_at: '', updated_at: '' }],
-                    } : x))
-                  }}
-                  onBlur={(e) => {
-                    const original = tr?.caption ?? ''
-                    if (original !== e.target.value) {
-                      updateTranslation(img, { caption: e.target.value })
-                    }
-                  }}
-                />
-              </div>
-              <div className="flex flex-col items-center gap-1">
-                <Button
-                  type="button" variant="ghost" size="icon-sm"
-                  onClick={() => setCover(img)}
-                  aria-label={t('pages.gallery.setCover', { defaultValue: 'Set as cover' })}
-                  title={t('pages.gallery.setCover', { defaultValue: 'Set as cover' })}
-                >
-                  <Star className={`h-4 w-4 ${img.is_cover ? 'fill-amber-400 text-amber-400' : ''}`} />
-                </Button>
-                <Button
-                  type="button" variant="ghost" size="icon-sm"
-                  disabled={idx === 0}
-                  onClick={() => move(img, -1)}
-                  aria-label={t('common.moveUp', { defaultValue: 'Move up' })}
-                >
-                  <ArrowUp className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button" variant="ghost" size="icon-sm"
-                  disabled={idx === sorted.length - 1}
-                  onClick={() => move(img, 1)}
-                  aria-label={t('common.moveDown', { defaultValue: 'Move down' })}
-                >
-                  <ArrowDown className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button" variant="ghost" size="icon-sm"
-                  onClick={() => removeImage(img)}
-                  aria-label={t('common.delete', { defaultValue: 'Delete' })}
-                >
-                  <Trash2 className="h-4 w-4 text-destructive" />
-                </Button>
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">
-                {t('pages.gallery.imageLink', { defaultValue: 'Link / CTA' })}
-                {' '}
-                <span className="text-muted-foreground/60">
-                  ({t('common.optional', { defaultValue: 'optional' })})
-                </span>
-              </Label>
-              <LinkPicker
-                value={tr?.link_url ?? ''}
-                label={tr?.link_label ?? ''}
-                destinations={linkDestinations}
-                onValueChange={(v) => {
-                  if ((tr?.link_url ?? '') !== v) {
-                    updateTranslation(img, { link_url: v })
-                  }
-                }}
-                onLabelChange={(v) => {
-                  if ((tr?.link_label ?? '') !== v) {
-                    updateTranslation(img, { link_label: v })
-                  }
-                }}
-              />
-            </div>
-          </div>
-        )
-      })}
+      {sorted.map((img, idx) => (
+        <GalleryImageRow
+          key={img.id}
+          img={img}
+          locale={locale}
+          isFirst={idx === 0}
+          isLast={idx === sorted.length - 1}
+          linkDestinations={linkDestinations}
+          onTranslationPatch={updateTranslation}
+          onSetCover={setCover}
+          onMove={move}
+          onRemove={removeImage}
+        />
+      ))}
 
       {drafts.map((draft) => {
         const canSubmit = draft.kind === 'file' ? !!draft.file : draft.url.trim().length > 0

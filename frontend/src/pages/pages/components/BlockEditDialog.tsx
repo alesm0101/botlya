@@ -17,6 +17,7 @@ import {
   createBlock, updateBlock, createBlockTranslation, updateBlockTranslation,
   type BlockType, type PageBlock, type PageBlockGalleryImage,
 } from '@/lib/pages'
+import { readApiError } from '@/lib/api'
 import { LinkPicker, useLinkDestinations } from '@/components/blocks'
 import { GalleryImagesEditor } from './GalleryImagesEditor'
 import { BlockImageSection } from './BlockImageSection'
@@ -199,17 +200,7 @@ export function BlockEditDialog({
       }
       onClose()
     } catch (err) {
-      // Surface DRF validation messages instead of swallowing them.
-      const apiMsg = (() => {
-        if (!err || typeof err !== 'object') return undefined
-        const e = err as Record<string, unknown>
-        for (const k of ['non_field_errors', 'detail', 'image', 'block_type', 'content']) {
-          const v = e[k]
-          if (typeof v === 'string' && v) return v
-        }
-        return undefined
-      })()
-      toast.error(apiMsg ?? t('common.saveError', { defaultValue: 'Could not save' }))
+      toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not save' }))
     } finally {
       setSaving(false)
     }

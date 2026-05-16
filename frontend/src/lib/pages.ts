@@ -313,12 +313,22 @@ export async function deleteBlockTranslation(
 
 // ----- Gallery images -----
 
-export interface GalleryImageCreate {
-  file?: File | null
-  external_url?: string
-  order?: number
-  is_cover?: boolean
-}
+// Discriminated by which media reference is provided. Forces callers to
+// pick one and one only — the BE enforces mutual exclusion server-side
+// (Provide either an uploaded image or an external_url).
+export type GalleryImageCreate =
+  | {
+      file: File
+      external_url?: never
+      order?: number
+      is_cover?: boolean
+    }
+  | {
+      file?: never
+      external_url: string
+      order?: number
+      is_cover?: boolean
+    }
 
 export interface GalleryImageUpdate {
   external_url?: string
@@ -338,7 +348,7 @@ export async function createGalleryImage(
   pageId: string, blockId: string, data: GalleryImageCreate,
 ): Promise<PageBlockGalleryImage> {
   const base = `/pages/${pageId}/blocks/${blockId}/gallery-images/`
-  if (data.file instanceof File) {
+  if ('file' in data && data.file instanceof File) {
     const fd = new FormData()
     fd.append('image', data.file)
     if (data.order !== undefined) fd.append('order', String(data.order))
@@ -348,7 +358,7 @@ export async function createGalleryImage(
   return apiFetch<PageBlockGalleryImage>(base, {
     method: 'POST',
     body: JSON.stringify({
-      external_url: data.external_url ?? '',
+      external_url: data.external_url,
       order: data.order,
       is_cover: data.is_cover,
     }),
