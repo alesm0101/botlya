@@ -160,6 +160,9 @@ class PageBlockGalleryImageTranslationSerializer(serializers.ModelSerializer):
         return value
 
 
+_MAX_GALLERY_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB — matches settings.DATA_UPLOAD_MAX_MEMORY_SIZE
+
+
 class PageBlockGalleryImageSerializer(serializers.ModelSerializer):
     translations = PageBlockGalleryImageTranslationSerializer(many=True, read_only=True)
 
@@ -170,6 +173,16 @@ class PageBlockGalleryImageSerializer(serializers.ModelSerializer):
             "translations", "created_at", "updated_at",
         ]
         read_only_fields = ["created_at", "updated_at"]
+
+    def validate_image(self, value):
+        # Django's FILE_UPLOAD_MAX_MEMORY_SIZE is the in-memory/spool threshold,
+        # NOT a hard cap — without an explicit per-file check the request body
+        # can be arbitrarily large up to whatever nginx allows. Reject early at
+        # the serializer boundary.
+        if value and getattr(value, "size", 0) > _MAX_GALLERY_IMAGE_BYTES:
+            mb = _MAX_GALLERY_IMAGE_BYTES // (1024 * 1024)
+            raise serializers.ValidationError(f"Image must be {mb} MB or smaller.")
+        return value
 
     def validate(self, attrs):
         # Exactly one of image / external_url must be set on create; on

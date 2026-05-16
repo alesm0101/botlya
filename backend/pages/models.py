@@ -247,12 +247,21 @@ class PageBlockTranslation(SoftDeleteMixin, TimeStampedMixin):
 
 def _validate_safe_link(value: str) -> None:
     """Allow http(s), mailto, tel, or root-relative paths. Reject schemes
-    that would execute in a browser (javascript:, data:, vbscript:, file:)."""
+    that would execute in a browser (javascript:, data:, vbscript:, file:)
+    and protocol-relative URLs (//host/path) which the browser navigates
+    off-origin without an explicit scheme."""
     if not value:
         return
-    if value.startswith("/"):
-        return  # relative path; consumer site decides what to do with it
-    parsed_scheme = value.split(":", 1)[0].strip().lower() if ":" in value else ""
+    stripped = value.strip()
+    if not stripped:
+        return
+    # `//host/x` is protocol-relative — browser resolves it as scheme://host/x.
+    # `/x` is a root-relative path on the consumer site and is fine.
+    if stripped.startswith("/") and not stripped.startswith("//"):
+        return
+    parsed_scheme = (
+        stripped.split(":", 1)[0].strip().lower() if ":" in stripped else ""
+    )
     if parsed_scheme in {"http", "https", "mailto", "tel"}:
         return
     from django.core.exceptions import ValidationError as DjangoValidationError

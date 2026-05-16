@@ -803,27 +803,39 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
         qs.update(is_cover=False)
 
     def perform_create(self, serializer):
-        from django.db import transaction
+        from django.db import IntegrityError, transaction
 
         block = self._get_block()
-        with transaction.atomic():
-            if serializer.validated_data.get("is_cover"):
-                self._demote_other_covers(block)
-            serializer.save(block=block)
+        try:
+            with transaction.atomic():
+                if serializer.validated_data.get("is_cover"):
+                    self._demote_other_covers(block)
+                serializer.save(block=block)
+        except IntegrityError:
+            # `unique_cover_per_block` partial UniqueConstraint catches the
+            # zero-prior-cover race that select_for_update can't lock.
+            raise ValidationError(
+                {"is_cover": "Another image is already the cover for this block."},
+            )
         log_action(
             user=self.request.user, action="create", instance=serializer.instance,
             workspace=getattr(block.page, "workspace", None),
         )
 
     def perform_update(self, serializer):
-        from django.db import transaction
+        from django.db import IntegrityError, transaction
 
-        with transaction.atomic():
-            if serializer.validated_data.get("is_cover"):
-                self._demote_other_covers(
-                    serializer.instance.block, keep_id=serializer.instance.pk,
-                )
-            serializer.save()
+        try:
+            with transaction.atomic():
+                if serializer.validated_data.get("is_cover"):
+                    self._demote_other_covers(
+                        serializer.instance.block, keep_id=serializer.instance.pk,
+                    )
+                serializer.save()
+        except IntegrityError:
+            raise ValidationError(
+                {"is_cover": "Another image is already the cover for this block."},
+            )
         log_action(
             user=self.request.user, action="update", instance=serializer.instance,
             workspace=getattr(serializer.instance.block.page, "workspace", None),
@@ -839,6 +851,7 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
     @action(detail=False, methods=["post"], url_path="reorder",
             permission_classes=[IsTenantEditor])
     def reorder(self, request, page_pk=None, block_pk=None):
+        import uuid as _uuid
         from django.db import transaction
 
         # TenantPermissionMixin.get_permissions eclipses @action's
@@ -853,11 +866,26 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
             raise ValidationError({"items": "Expected a list of {id, order} entries."})
         ids = []
         order_by_id = {}
+        # PostgreSQL PositiveIntegerField is INT4 — overflow above this raises
+        # DataError and returns 500. Clamp to a safe ceiling here.
+        ORDER_MAX = 2_147_483_647
         for entry in items:
             if not isinstance(entry, dict) or "id" not in entry or "order" not in entry:
                 raise ValidationError({"items": "Each entry needs an `id` and `order`."})
-            ids.append(entry["id"])
-            order_by_id[str(entry["id"])] = int(entry["order"])
+            try:
+                item_id = _uuid.UUID(str(entry["id"]))
+            except (ValueError, TypeError):
+                raise ValidationError({"items": f"Invalid id: {entry['id']!r}"})
+            try:
+                order_val = int(entry["order"])
+            except (TypeError, ValueError):
+                raise ValidationError({"items": f"Invalid order: {entry['order']!r}"})
+            if order_val < 0 or order_val > ORDER_MAX:
+                raise ValidationError(
+                    {"items": f"order must be between 0 and {ORDER_MAX}."},
+                )
+            ids.append(item_id)
+            order_by_id[str(item_id)] = order_val
         owned = set(
             str(pk) for pk in PageBlockGalleryImage.objects.filter(
                 block=block, pk__in=ids,
@@ -875,7 +903,10 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
         log_action(
             user=request.user, action="update", instance=block,
             workspace=getattr(block.page, "workspace", None),
-            metadata={"changed_fields": ["gallery_images_order"], "count": len(ids)},
+            # Use a dedicated metadata key for the bulk-reorder action so
+            # queries that filter `metadata->changed_fields` for real column
+            # diffs aren't polluted by a synthetic field name.
+            metadata={"reorder": {"gallery_images_count": len(ids)}},
         )
         return Response(self.get_serializer(self.get_queryset(), many=True).data)
 

@@ -12,11 +12,30 @@ PageBlockTranslation, reads `content.images` (mixed list of strings or
 Idempotent: blocks that already have gallery_images are skipped. Prints a
 summary line per touched block.
 """
+import logging
 import os
 from urllib.parse import urlparse
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.db import migrations
+
+logger = logging.getLogger("pages.migrations")
+_url_validator = URLValidator(schemes=["http", "https"])
+
+
+def _is_safe_external_url(url: str) -> bool:
+    """Reject legacy entries with schemes that browsers shouldn't render
+    (javascript:, data:, vbscript:, file:) before persisting to the new
+    PageBlockGalleryImage.external_url column."""
+    if not url:
+        return False
+    try:
+        _url_validator(url)
+        return True
+    except ValidationError:
+        return False
 
 
 def _resolve_media_path(url: str) -> str | None:
@@ -111,8 +130,16 @@ def migrate_gallery_urls(apps, schema_editor):
             img_kwargs = {"block": block, "order": idx, "is_cover": (idx == 0)}
             if rel is not None:
                 img_kwargs["image"] = rel
-            else:
+            elif _is_safe_external_url(url):
                 img_kwargs["external_url"] = url
+            else:
+                # Legacy entry with an unsafe scheme (javascript:/data:/file:
+                # /vbscript:) or a malformed URL. Skip — don't materialize it.
+                logger.warning(
+                    "  [gallery-migration] block=%s skipping unsafe url=%r",
+                    block.pk, url,
+                )
+                continue
             gallery_image = PageBlockGalleryImage.objects.create(**img_kwargs)
             for locale, payload in per_url[url]["locales"].items():
                 if not payload["alt"] and not payload["caption"]:
@@ -126,12 +153,12 @@ def migrate_gallery_urls(apps, schema_editor):
         touched += 1
         media_count = sum(1 for _, rel in resolved if rel is not None)
         external_count = len(resolved) - media_count
-        print(
-            f"  [gallery-migration] block={block.pk} "
-            f"images={len(resolved)} (media={media_count}, external={external_count})"
+        logger.info(
+            "  [gallery-migration] block=%s images=%d (media=%d, external=%d)",
+            block.pk, len(resolved), media_count, external_count,
         )
     if touched:
-        print(f"  [gallery-migration] {touched} block(s) populated")
+        logger.info("  [gallery-migration] %d block(s) populated", touched)
 
 
 class Migration(migrations.Migration):

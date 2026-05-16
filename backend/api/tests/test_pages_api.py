@@ -417,6 +417,11 @@ class PageBlockGalleryImageTest(PagesAPITestBase):
             "data:text/html,<script>alert(1)</script>",
             "vbscript:msgbox(1)",
             "file:///etc/passwd",
+            # Protocol-relative: browser resolves `//host/x` as scheme://host/x
+            # (open redirect). Must be rejected even though it starts with `/`.
+            "//attacker.com/login",
+            "  //attacker.com/login",  # leading whitespace bypass attempt
+            "//attacker.com",
         ):
             res = self.client.post(
                 self._url(f"{img.id}/translations/"),
@@ -493,3 +498,77 @@ class PageBlockGalleryImageTest(PagesAPITestBase):
                 block=self.gallery, external_url="https://x/b.jpg",
                 order=1, is_cover=True,
             )
+
+    def test_cover_race_returns_400_not_500(self):
+        """If a concurrent insert hits unique_cover_per_block, the
+        viewset must translate IntegrityError into a 400 ValidationError
+        instead of crashing with 500."""
+        # Pre-create a cover so the second POST races with the constraint
+        # rather than the demote-then-insert pattern.
+        PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/seed.jpg",
+            order=0, is_cover=True,
+        )
+        # Patch _demote_other_covers to NO-OP so the constraint fires.
+        from unittest.mock import patch
+        from api.viewsets import PageBlockGalleryImageViewSet
+        with patch.object(
+            PageBlockGalleryImageViewSet, "_demote_other_covers",
+            staticmethod(lambda block, keep_id=None: None),
+        ):
+            self.login(self.editor)
+            res = self.client.post(
+                self._url(),
+                {"external_url": "https://example.com/b.jpg", "is_cover": True},
+                format="json",
+            )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+        self.assertIn("is_cover", res.data)
+
+    def test_reorder_rejects_invalid_id(self):
+        self.login(self.editor)
+        res = self.client.post(
+            self._url("reorder/"),
+            {"items": [{"id": "not-a-uuid", "order": 0}]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_reorder_rejects_non_integer_order(self):
+        img = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        self.login(self.editor)
+        res = self.client.post(
+            self._url("reorder/"),
+            {"items": [{"id": str(img.id), "order": "abc"}]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_reorder_rejects_int4_overflow(self):
+        img = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        self.login(self.editor)
+        res = self.client.post(
+            self._url("reorder/"),
+            {"items": [{"id": str(img.id), "order": 99_999_999_999}]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_upload_rejects_oversize_image(self):
+        # Create a fake "image" larger than the 10 MB cap. The serializer
+        # short-circuits on size BEFORE Pillow tries to decode, so we can
+        # pass random bytes here.
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        oversize = SimpleUploadedFile(
+            "big.png", b"x" * (10 * 1024 * 1024 + 1), content_type="image/png",
+        )
+        self.login(self.editor)
+        res = self.client.post(
+            self._url(), {"image": oversize}, format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+        self.assertIn("image", res.data)
