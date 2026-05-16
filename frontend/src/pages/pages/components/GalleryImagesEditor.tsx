@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import {
   createGalleryImage,
   deleteGalleryImage,
@@ -316,9 +317,11 @@ export function GalleryImagesEditor({
               />
             )}
             <div className="flex-1 space-y-2">
-              <Input
-                type="file" accept="image/*"
-                onChange={(e) => pickFile(draft.draftId, e.target.files?.[0] ?? null)}
+              <FilePickerButton
+                value={draft.file}
+                onValueChange={(file) => pickFile(draft.draftId, file)}
+                accept="image/*"
+                buttonLabel={t('pages.gallery.chooseImage', { defaultValue: 'Choose image' })}
               />
               <div className="flex gap-2">
                 <Button

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
@@ -224,33 +225,34 @@ export function BlockEditDialog({
                         />
                       </div>
                     )}
-                    <div className="flex items-center gap-2">
-                      <Input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
-                      />
-                      {target.kind === 'edit' && blockImage && !imageFile && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive shrink-0"
-                          onClick={async () => {
-                            try {
-                              const updated = await clearBlockImage(pageId, target.block.id)
-                              onSaved(updated)
-                              toast.success(t('pages.blocks.imageDeleted', { defaultValue: 'Image deleted' }))
-                            } catch {
-                              toast.error(t('common.saveError', { defaultValue: 'Could not delete' }))
-                            }
-                          }}
-                        >
-                          <Trash2 className="mr-1 h-4 w-4" />
-                          {t('pages.blocks.imageDelete', { defaultValue: 'Delete image' })}
-                        </Button>
-                      )}
-                    </div>
+                    <FilePickerButton
+                      value={imageFile}
+                      onValueChange={setImageFile}
+                      accept="image/*"
+                      buttonLabel={blockImage
+                        ? t('pages.blocks.imageReplace', { defaultValue: 'Replace image' })
+                        : t('pages.blocks.imageChoose', { defaultValue: 'Choose image' })}
+                    />
+                    {target.kind === 'edit' && blockImage && !imageFile && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive"
+                        onClick={async () => {
+                          try {
+                            const updated = await clearBlockImage(pageId, target.block.id)
+                            onSaved(updated)
+                            toast.success(t('pages.blocks.imageDeleted', { defaultValue: 'Image deleted' }))
+                          } catch {
+                            toast.error(t('common.saveError', { defaultValue: 'Could not delete' }))
+                          }
+                        }}
+                      >
+                        <Trash2 className="mr-1 h-4 w-4" />
+                        {t('pages.blocks.imageDelete', { defaultValue: 'Delete image' })}
+                      </Button>
+                    )}
                     {imageFile && (
                       <p className="text-xs text-muted-foreground">
                         {t('pages.blocks.imagePending', {

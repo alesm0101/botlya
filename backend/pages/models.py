@@ -184,6 +184,26 @@ class PageBlock(SoftDeleteMixin, TimeStampedMixin):
     def is_enabled_for_locale(self, locale: str) -> bool:
         return locale not in (self.disabled_locales or [])
 
+    def soft_delete(self):
+        """Soft-delete the block and cascade to its translations.
+
+        Gallery images do not carry SoftDeleteMixin (matches ProductImage):
+        they remain attached to the soft-deleted block and re-appear if the
+        block is restored. The default manager already hides this block from
+        public/admin lists.
+        """
+        now = timezone.now()
+        with transaction.atomic():
+            self.deleted_at = now
+            self.save(update_fields=["deleted_at"])
+            PageBlockTranslation.all_objects.filter(block=self).update(deleted_at=now)
+
+    def restore(self):
+        with transaction.atomic():
+            self.deleted_at = None
+            self.save(update_fields=["deleted_at"])
+            PageBlockTranslation.all_objects.filter(block=self).update(deleted_at=None)
+
 
 class PageBlockTranslation(SoftDeleteMixin, TimeStampedMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

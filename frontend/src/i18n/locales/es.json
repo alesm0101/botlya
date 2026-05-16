@@ -81,7 +81,9 @@
     "daysAgo": "hace {{count}} días",
     "moveUp": "Subir",
     "moveDown": "Bajar",
-    "optional": "opcional"
+    "optional": "opcional",
+    "chooseFile": "Elegir archivo",
+    "noFileSelected": "Ningún archivo seleccionado"
   },
   "errors": {
     "forbidden403": "Tu rol no tiene acceso a este recurso en el workspace activo. Cambiá a un workspace donde seas miembro, o pedile a un admin que te asigne el rol correcto.",
@@ -503,6 +505,8 @@
       "imagePending": "Nueva imagen: {{name}} (se subirá al guardar)",
       "imageDelete": "Eliminar imagen",
       "imageDeleted": "Imagen eliminada",
+      "imageChoose": "Elegir imagen",
+      "imageReplace": "Reemplazar imagen",
       "itemsEmpty": "Aún no hay ítems. Hacé clic abajo para agregar uno.",
       "addQuestion": "Agregar pregunta",
       "addHighlight": "Agregar destacado",
@@ -588,6 +592,7 @@
       "alt": "Texto alternativo",
       "caption": "Descripción",
       "imageLink": "Enlace / Botón",
+      "chooseImage": "Elegir imagen",
       "createFirst": "Guardá este bloque primero y reabrilo para subir imágenes."
     }
   },

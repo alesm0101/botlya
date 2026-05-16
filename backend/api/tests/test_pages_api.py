@@ -183,6 +183,29 @@ class PageBlockTranslationTest(PagesAPITestBase):
         )
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_delete_block_is_soft(self):
+        """DELETE /pages/:p/blocks/:b/ soft-deletes the block and cascades to
+        its translations. Hides from the default listing; rows survive."""
+        block = PageBlock.objects.create(page=self.page, block_type="text", order=2)
+        tr = PageBlockTranslation.objects.create(
+            block=block, locale="es", content={"body": "x"},
+        )
+        self.login(self.admin)
+        res = self.client.delete(f"/api/pages/{self.page.id}/blocks/{block.id}/")
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        # Default manager hides the soft-deleted row.
+        self.assertFalse(PageBlock.objects.filter(pk=block.pk).exists())
+        # all_objects still sees it.
+        self.assertTrue(PageBlock.all_objects.filter(pk=block.pk).exists())
+        block.refresh_from_db()
+        self.assertIsNotNone(block.deleted_at)
+        tr.refresh_from_db()
+        self.assertIsNotNone(tr.deleted_at)
+        # GET nested list does not surface the deleted block.
+        res = self.client.get(f"/api/pages/{self.page.id}/blocks/")
+        block_ids = [b["id"] for b in res.json()]
+        self.assertNotIn(str(block.id), block_ids)
+
 
 class PageBlockGalleryImageTest(PagesAPITestBase):
     def setUp(self):

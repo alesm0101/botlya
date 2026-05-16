@@ -651,7 +651,10 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
             user=self.request.user, action="delete", instance=instance,
             workspace=getattr(instance.page, "workspace", None),
         )
-        super().perform_destroy(instance)
+        # Soft-delete (consistent with Page). Block cascade-soft-deletes its
+        # translations; gallery images stay attached to be visible again on
+        # parent restore.
+        instance.soft_delete()
 
     @action(methods=["post"], detail=True, url_path="clear-image",
             permission_classes=[IsTenantEditor])

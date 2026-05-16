@@ -81,7 +81,9 @@
     "daysAgo": "{{count}} days ago",
     "moveUp": "Move up",
     "moveDown": "Move down",
-    "optional": "optional"
+    "optional": "optional",
+    "chooseFile": "Choose file",
+    "noFileSelected": "No file selected"
   },
   "errors": {
     "forbidden403": "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
@@ -503,6 +505,8 @@
       "imagePending": "New image: {{name}} (will be uploaded on save)",
       "imageDelete": "Delete image",
       "imageDeleted": "Image deleted",
+      "imageChoose": "Choose image",
+      "imageReplace": "Replace image",
       "itemsEmpty": "No items yet. Click below to add one.",
       "addQuestion": "Add question",
       "addHighlight": "Add highlight",
@@ -588,6 +592,7 @@
       "alt": "Alt text",
       "caption": "Caption",
       "imageLink": "Link / CTA",
+      "chooseImage": "Choose image",
       "createFirst": "Save this block first, then re-open it to upload images."
     }
   },
