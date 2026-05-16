@@ -174,6 +174,19 @@ class PageBlockGalleryImageSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["created_at", "updated_at"]
 
+    def validate_external_url(self, value):
+        # DRF's auto-generated URLField doesn't always inherit the model's
+        # custom validators. Re-run the scheme allowlist here so ftp(s) and
+        # any other scheme outside http/https are rejected at the API edge.
+        if value:
+            from django.core.validators import URLValidator
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            try:
+                URLValidator(schemes=["http", "https"])(value)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(str(exc))
+        return value
+
     def validate_image(self, value):
         # Django's FILE_UPLOAD_MAX_MEMORY_SIZE is the in-memory/spool threshold,
         # NOT a hard cap — without an explicit per-file check the request body
@@ -182,6 +195,18 @@ class PageBlockGalleryImageSerializer(serializers.ModelSerializer):
         if value and getattr(value, "size", 0) > _MAX_GALLERY_IMAGE_BYTES:
             mb = _MAX_GALLERY_IMAGE_BYTES // (1024 * 1024)
             raise serializers.ValidationError(f"Image must be {mb} MB or smaller.")
+        # request.FILES is a MultiValueDict — multiple files under the same
+        # field name only surface the last one via .get(). The earlier files
+        # were already spooled to disk by Django's upload handlers. Reject
+        # the whole upload if more than one image was sent so an attacker
+        # can't amplify disk I/O 20x (DATA_UPLOAD_MAX_NUMBER_FILES) per req.
+        request = self.context.get("request") if hasattr(self, "context") else None
+        if request is not None:
+            files = request.FILES.getlist("image") if hasattr(request, "FILES") else []
+            if len(files) > 1:
+                raise serializers.ValidationError(
+                    "Only one image per upload is allowed.",
+                )
         return value
 
     def validate(self, attrs):

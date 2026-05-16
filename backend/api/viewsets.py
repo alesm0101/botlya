@@ -811,9 +811,12 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
                 if serializer.validated_data.get("is_cover"):
                     self._demote_other_covers(block)
                 serializer.save(block=block)
-        except IntegrityError:
-            # `unique_cover_per_block` partial UniqueConstraint catches the
-            # zero-prior-cover race that select_for_update can't lock.
+        except IntegrityError as exc:
+            # Only translate the specific cover-uniqueness violation. Any
+            # other IntegrityError (new constraint added later, FK race, etc.)
+            # should re-raise so we don't return a misleading message.
+            if "unique_cover_per_block" not in str(exc):
+                raise
             raise ValidationError(
                 {"is_cover": "Another image is already the cover for this block."},
             )
@@ -832,7 +835,9 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
                         serializer.instance.block, keep_id=serializer.instance.pk,
                     )
                 serializer.save()
-        except IntegrityError:
+        except IntegrityError as exc:
+            if "unique_cover_per_block" not in str(exc):
+                raise
             raise ValidationError(
                 {"is_cover": "Another image is already the cover for this block."},
             )
@@ -851,6 +856,7 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
     @action(detail=False, methods=["post"], url_path="reorder",
             permission_classes=[IsTenantEditor])
     def reorder(self, request, page_pk=None, block_pk=None):
+        import math
         import uuid as _uuid
         from django.db import transaction
 
@@ -861,7 +867,21 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
         if not editor_perm.has_permission(request, self):
             raise PermissionDenied
         block = self._get_block()
-        items = request.data.get("items") or request.data
+        # has_object_permission against the block's workspace — gates cross-
+        # workspace callers who happen to be editor somewhere else in the
+        # tenant but only viewer here. _get_block's internal check runs the
+        # active permission set (IsTenantViewer for unknown actions), which
+        # doesn't enforce the editor role on the row's workspace.
+        if not editor_perm.has_object_permission(request, self, block):
+            raise PermissionDenied
+        # Accept `{"items": [...]}` or a bare top-level list. A bare dict that
+        # isn't an items envelope falls through as invalid input.
+        if isinstance(request.data, list):
+            items = request.data
+        elif isinstance(request.data, dict):
+            items = request.data.get("items", request.data)
+        else:
+            items = None
         if not isinstance(items, list):
             raise ValidationError({"items": "Expected a list of {id, order} entries."})
         ids = []
@@ -876,10 +896,16 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
                 item_id = _uuid.UUID(str(entry["id"]))
             except (ValueError, TypeError):
                 raise ValidationError({"items": f"Invalid id: {entry['id']!r}"})
+            raw_order = entry["order"]
+            # json.loads accepts the bare tokens Infinity / -Infinity / NaN
+            # → float. int(inf) raises OverflowError (not ValueError) so we
+            # filter to finite numbers before the cast.
+            if isinstance(raw_order, float) and not math.isfinite(raw_order):
+                raise ValidationError({"items": f"Invalid order: {raw_order!r}"})
             try:
-                order_val = int(entry["order"])
-            except (TypeError, ValueError):
-                raise ValidationError({"items": f"Invalid order: {entry['order']!r}"})
+                order_val = int(raw_order)
+            except (TypeError, ValueError, OverflowError):
+                raise ValidationError({"items": f"Invalid order: {raw_order!r}"})
             if order_val < 0 or order_val > ORDER_MAX:
                 raise ValidationError(
                     {"items": f"order must be between 0 and {ORDER_MAX}."},

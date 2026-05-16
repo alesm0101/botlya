@@ -422,6 +422,11 @@ class PageBlockGalleryImageTest(PagesAPITestBase):
             "//attacker.com/login",
             "  //attacker.com/login",  # leading whitespace bypass attempt
             "//attacker.com",
+            # WHATWG backslash equivalent: chrome / firefox / safari normalise
+            # `/\host/x` to `//host/x` for http/https schemes.
+            "/\\attacker.com/x",
+            "/\\\\attacker.com",
+            "  /\\attacker.com",
         ):
             res = self.client.post(
                 self._url(f"{img.id}/translations/"),
@@ -557,6 +562,94 @@ class PageBlockGalleryImageTest(PagesAPITestBase):
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_reorder_rejects_infinity(self):
+        """`json.loads('{"order": Infinity}')` yields float('inf'); int(inf)
+        raises OverflowError. Must be caught."""
+        img = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        self.login(self.editor)
+        # Submit Infinity as a literal in raw JSON body.
+        res = self.client.post(
+            self._url("reorder/"),
+            data=f'{{"items":[{{"id":"{img.id}","order":Infinity}}]}}',
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+
+    def test_reorder_handles_top_level_list_body(self):
+        """`POST [{id,order}]` (no items wrapper) should validate without
+        crashing — request.data is a list and `.get` would AttributeError."""
+        img = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        self.login(self.editor)
+        res = self.client.post(
+            self._url("reorder/"),
+            [{"id": str(img.id), "order": 3}],
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        img.refresh_from_db()
+        self.assertEqual(img.order, 3)
+
+    def test_reorder_cross_workspace_viewer_forbidden(self):
+        """User is editor on this workspace but should still fail object-level
+        editor check if they're only viewer on the target block's workspace."""
+        from tenants.models import Tenant, WorkspaceMembership
+        # Build a sibling workspace in the same tenant.
+        other_workspace = self.tenant.tenants_workspace_set.create(
+            name="Other", default_locale="es", supported_locales=["es"],
+        )
+        # editor is admin on `self.workspace` (via fixtures) but a fresh user
+        # is editor on `self.workspace` only. Create a user that is editor on
+        # workspace A (self.workspace, active) and viewer on workspace B
+        # (other_workspace) — the block lives in B.
+        cross_user = create_user_with_membership(
+            workspace=self.workspace, role="editor",
+            username="cross_editor", password="test", tenant=self.tenant,
+        )
+        WorkspaceMembership.objects.create(
+            user=cross_user, workspace=other_workspace, role="viewer",
+        )
+        other_page = Page.objects.create(workspace=other_workspace)
+        other_block = PageBlock.objects.create(
+            page=other_page, block_type="gallery", order=0,
+        )
+        other_image = PageBlockGalleryImage.objects.create(
+            block=other_block, external_url="https://example.com/x.jpg", order=0,
+        )
+        self.login(cross_user)
+        res = self.client.post(
+            f"/api/pages/{other_page.id}/blocks/{other_block.id}/gallery-images/reorder/",
+            {"items": [{"id": str(other_image.id), "order": 1}]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN, res.content)
+
+    def test_external_url_rejects_ftp(self):
+        """external_url is rendered into <img src> + <a href>; ftp(s) has no
+        legitimate use and could be used to probe internal endpoints."""
+        self.login(self.editor)
+        res = self.client.post(
+            self._url(),
+            {"external_url": "ftp://internal.example.com/secret.jpg"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+
+    def test_multi_file_upload_rejected(self):
+        """Sending two files under the same `image` field must 400 — Django
+        would otherwise spool all of them to disk and only validate the last."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.login(self.editor)
+        res = self.client.post(
+            self._url(),
+            {"image": [_png_upload("a.png"), _png_upload("b.png")]},
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
 
     def test_upload_rejects_oversize_image(self):
         # Create a fake "image" larger than the 10 MB cap. The serializer

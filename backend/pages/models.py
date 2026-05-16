@@ -2,6 +2,7 @@ import os
 import uuid
 
 from django.contrib.postgres.fields import ArrayField
+from django.core.validators import URLValidator
 from django.db import models, transaction
 from django.db.models import Q, UniqueConstraint
 from django.utils import timezone
@@ -247,28 +248,34 @@ class PageBlockTranslation(SoftDeleteMixin, TimeStampedMixin):
 
 def _validate_safe_link(value: str) -> None:
     """Allow http(s), mailto, tel, or root-relative paths. Reject schemes
-    that would execute in a browser (javascript:, data:, vbscript:, file:)
-    and protocol-relative URLs (//host/path) which the browser navigates
-    off-origin without an explicit scheme."""
+    that would execute in a browser (javascript:, data:, vbscript:, file:),
+    protocol-relative URLs (//host/path) and the WHATWG `\\`-equivalent
+    bypass (/\\host/path) — both navigate off-origin without an explicit
+    scheme in modern browsers."""
+    from django.core.exceptions import ValidationError as DjangoValidationError
+
+    err = DjangoValidationError(
+        "Link must be a root-relative path or use one of: "
+        "http, https, mailto, tel.",
+    )
     if not value:
         return
     stripped = value.strip()
     if not stripped:
         return
-    # `//host/x` is protocol-relative — browser resolves it as scheme://host/x.
-    # `/x` is a root-relative path on the consumer site and is fine.
-    if stripped.startswith("/") and not stripped.startswith("//"):
+    if stripped.startswith("/"):
+        # `//host/x` is protocol-relative; `/\host/x` is the WHATWG-defined
+        # backslash equivalent that browsers normalise to `//host/x`. Both
+        # navigate off-origin.
+        if stripped.startswith("//") or (len(stripped) > 1 and stripped[1] == "\\"):
+            raise err
         return
     parsed_scheme = (
         stripped.split(":", 1)[0].strip().lower() if ":" in stripped else ""
     )
     if parsed_scheme in {"http", "https", "mailto", "tel"}:
         return
-    from django.core.exceptions import ValidationError as DjangoValidationError
-    raise DjangoValidationError(
-        "Link must be a root-relative path or use one of: "
-        "http, https, mailto, tel."
-    )
+    raise err
 
 
 class PageBlockGalleryImage(TimeStampedMixin):
@@ -285,7 +292,13 @@ class PageBlockGalleryImage(TimeStampedMixin):
     image = models.ImageField(
         upload_to=hashed_gallery_image_upload, blank=True,
     )
-    external_url = models.URLField(blank=True)
+    # Default URLField allows http/https/ftp/ftps. Gallery images get rendered
+    # straight into <img src> and <a href>; ftp(s) is dead in modern browsers
+    # and brings no value here. Lock the allowlist down to http/https.
+    external_url = models.URLField(
+        blank=True,
+        validators=[URLValidator(schemes=["http", "https"])],
+    )
     order = models.PositiveIntegerField(default=0)
     is_cover = models.BooleanField(default=False)
 
