@@ -653,6 +653,32 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
         )
         super().perform_destroy(instance)
 
+    @action(methods=["post"], detail=True, url_path="clear-image",
+            permission_classes=[IsTenantEditor])
+    def clear_image(self, request, page_pk=None, pk=None):
+        # TenantPermissionMixin.get_permissions short-circuits @action's
+        # permission_classes for actions it doesn't know about, so re-check
+        # IsTenantEditor explicitly here.
+        editor_perm = IsTenantEditor()
+        if not editor_perm.has_permission(request, self):
+            raise PermissionDenied
+        block = PageBlock.objects.filter(page_id=page_pk, pk=pk).first()
+        if block is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not editor_perm.has_object_permission(request, self, block):
+            raise PermissionDenied
+        if not block.image:
+            return Response(self.get_serializer(block).data)
+        block.image.delete(save=False)
+        block.image = ""
+        block.save(update_fields=["image"])
+        log_action(
+            user=request.user, action="update", instance=block,
+            workspace=getattr(block.page, "workspace", None),
+            metadata={"changed_fields": ["image"]},
+        )
+        return Response(self.get_serializer(block).data)
+
     @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, page_pk=None, pk=None):
         block = PageBlock.objects.filter(page_id=page_pk, pk=pk).first()

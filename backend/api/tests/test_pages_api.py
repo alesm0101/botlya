@@ -158,6 +158,31 @@ class PageBlockTranslationTest(PagesAPITestBase):
         matches = [b for b in blocks if b["id"] == str(block2.id)]
         self.assertEqual(matches[0]["disabled_locales"], ["en"])
 
+    def test_clear_image_removes_image(self):
+        image_block = PageBlock.objects.create(
+            page=self.page, block_type="image", order=2,
+            image=_png_upload("to_delete.png"),
+        )
+        self.assertTrue(image_block.image)
+        self.login(self.editor)
+        res = self.client.post(
+            f"/api/pages/{self.page.id}/blocks/{image_block.id}/clear-image/",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        image_block.refresh_from_db()
+        self.assertFalse(image_block.image)
+
+    def test_clear_image_viewer_forbidden(self):
+        image_block = PageBlock.objects.create(
+            page=self.page, block_type="image", order=2,
+            image=_png_upload("x.png"),
+        )
+        self.login(self.viewer)
+        res = self.client.post(
+            f"/api/pages/{self.page.id}/blocks/{image_block.id}/clear-image/",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
 
 class PageBlockGalleryImageTest(PagesAPITestBase):
     def setUp(self):

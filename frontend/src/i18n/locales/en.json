@@ -501,6 +501,8 @@
       "editDescriptionWithImage": "Edit the content for this locale. Block type, order and the image are shared across languages.",
       "imageSharedHint": "Shared across all languages.",
       "imagePending": "New image: {{name}} (will be uploaded on save)",
+      "imageDelete": "Delete image",
+      "imageDeleted": "Image deleted",
       "itemsEmpty": "No items yet. Click below to add one.",
       "addQuestion": "Add question",
       "addHighlight": "Add highlight",

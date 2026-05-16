@@ -268,6 +268,12 @@ export async function deleteBlock(pageId: string, blockId: string): Promise<void
   await apiFetch<void>(`/pages/${pageId}/blocks/${blockId}/`, { method: 'DELETE' })
 }
 
+export async function clearBlockImage(pageId: string, blockId: string): Promise<PageBlock> {
+  return apiFetch<PageBlock>(`/pages/${pageId}/blocks/${blockId}/clear-image/`, {
+    method: 'POST',
+  })
+}
+
 // ----- Block translations -----
 
 export async function listBlockTranslations(

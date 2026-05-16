@@ -14,6 +14,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import {
+  clearBlockImage,
   createBlock, updateBlock, createBlockTranslation, updateBlockTranslation,
   type BlockType, type PageBlock, type PageBlockGalleryImage,
 } from '@/lib/pages'
@@ -223,11 +224,33 @@ export function BlockEditDialog({
                         />
                       </div>
                     )}
-                    <Input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
-                    />
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
+                      />
+                      {target.kind === 'edit' && blockImage && !imageFile && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive shrink-0"
+                          onClick={async () => {
+                            try {
+                              const updated = await clearBlockImage(pageId, target.block.id)
+                              onSaved(updated)
+                              toast.success(t('pages.blocks.imageDeleted', { defaultValue: 'Image deleted' }))
+                            } catch {
+                              toast.error(t('common.saveError', { defaultValue: 'Could not delete' }))
+                            }
+                          }}
+                        >
+                          <Trash2 className="mr-1 h-4 w-4" />
+                          {t('pages.blocks.imageDelete', { defaultValue: 'Delete image' })}
+                        </Button>
+                      )}
+                    </div>
                     {imageFile && (
                       <p className="text-xs text-muted-foreground">
                         {t('pages.blocks.imagePending', {

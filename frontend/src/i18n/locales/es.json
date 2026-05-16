@@ -501,6 +501,8 @@
       "editDescriptionWithImage": "Edita el contenido para este idioma. El tipo, el orden y la imagen se comparten entre idiomas.",
       "imageSharedHint": "Compartida entre todos los idiomas.",
       "imagePending": "Nueva imagen: {{name}} (se subirá al guardar)",
+      "imageDelete": "Eliminar imagen",
+      "imageDeleted": "Imagen eliminada",
       "itemsEmpty": "Aún no hay ítems. Hacé clic abajo para agregar uno.",
       "addQuestion": "Agregar pregunta",
       "addHighlight": "Agregar destacado",
