@@ -159,11 +159,14 @@ class PageBlockTranslationTest(PagesAPITestBase):
         self.assertEqual(matches[0]["disabled_locales"], ["en"])
 
     def test_clear_image_removes_image(self):
+        import os
         image_block = PageBlock.objects.create(
             page=self.page, block_type="image", order=2,
             image=_png_upload("to_delete.png"),
         )
         self.assertTrue(image_block.image)
+        on_disk = image_block.image.path
+        self.assertTrue(os.path.exists(on_disk))
         self.login(self.editor)
         res = self.client.post(
             f"/api/pages/{self.page.id}/blocks/{image_block.id}/clear-image/",
@@ -171,6 +174,9 @@ class PageBlockTranslationTest(PagesAPITestBase):
         self.assertEqual(res.status_code, 200, res.content)
         image_block.refresh_from_db()
         self.assertFalse(image_block.image)
+        # Per plan §4 + ARCHITECTURE: row reference cleared, file stays on
+        # disk for a future janitor cron. Same policy as gallery delete.
+        self.assertTrue(os.path.exists(on_disk))
 
     def test_clear_image_viewer_forbidden(self):
         image_block = PageBlock.objects.create(
@@ -399,3 +405,91 @@ class PageBlockGalleryImageTest(PagesAPITestBase):
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.content)
         self.assertEqual(res.data["link_url"], "https://shop/x")
         self.assertEqual(res.data["link_label"], "Ver más")
+
+    def test_translation_rejects_unsafe_link_schemes(self):
+        img = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        self.login(self.editor)
+        for bad in (
+            "javascript:alert(1)",
+            "JAVASCRIPT:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:msgbox(1)",
+            "file:///etc/passwd",
+        ):
+            res = self.client.post(
+                self._url(f"{img.id}/translations/"),
+                {"locale": "es", "link_url": bad},
+                format="json",
+            )
+            self.assertEqual(
+                res.status_code, status.HTTP_400_BAD_REQUEST,
+                f"scheme {bad!r} should be rejected, got {res.status_code}",
+            )
+
+    def test_translation_accepts_relative_paths_and_mailto(self):
+        img = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        self.login(self.editor)
+        for good in ("/p/foo/bar", "mailto:hi@example.com", "tel:+5491100000000"):
+            res = self.client.post(
+                self._url(f"{img.id}/translations/"),
+                {"locale": f"es-{good[:2]}", "link_url": good},
+                format="json",
+            )
+            # 201 means the scheme passed; the request may still 400 on
+            # duplicate locale — but never on the scheme.
+            if res.status_code == status.HTTP_400_BAD_REQUEST:
+                self.assertNotIn("link_url", res.data)
+
+    def test_reorder_viewer_forbidden(self):
+        """Regression: TenantPermissionMixin eclipses @action permission_classes,
+        so reorder MUST do a manual IsTenantEditor check."""
+        PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        self.login(self.viewer)
+        res = self.client.post(
+            self._url("reorder/"), {"items": []}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_cannot_mutate_gallery_of_soft_deleted_block(self):
+        """Plan §5: after the block is soft-deleted, gallery images are
+        not reachable via the nested endpoints — even with the role that
+        would normally be allowed."""
+        img = PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg", order=0,
+        )
+        self.gallery.soft_delete()
+        # admin has the role for every action; if we still get 404, the
+        # gate is the soft-delete filter, not a role mismatch.
+        self.login(self.admin)
+        res = self.client.get(self._url())
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+        res = self.client.get(self._url(f"{img.id}/"))
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+        res = self.client.patch(self._url(f"{img.id}/"), {"order": 5}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+        res = self.client.delete(self._url(f"{img.id}/"))
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+        res = self.client.post(
+            self._url("reorder/"),
+            {"items": [{"id": str(img.id), "order": 0}]}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_unique_cover_per_block_constraint(self):
+        """DB-level safety net: trying to insert a second cover row fails."""
+        from django.db import IntegrityError, transaction
+        PageBlockGalleryImage.objects.create(
+            block=self.gallery, external_url="https://x/a.jpg",
+            order=0, is_cover=True,
+        )
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            PageBlockGalleryImage.objects.create(
+                block=self.gallery, external_url="https://x/b.jpg",
+                order=1, is_cover=True,
+            )

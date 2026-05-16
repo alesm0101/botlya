@@ -148,6 +148,23 @@ STATIC_URL = "static/"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# Upload size limits — cap the request body (including image uploads) so a
+# single editor can't fill the host disk or OOM a worker by uploading huge
+# files. 10 MB is comfortable for gallery / hero photos; raise per-endpoint
+# if/when a real case needs it.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10 MB total request body
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10 MB before spooling to disk
+DATA_UPLOAD_MAX_NUMBER_FILES = 20
+
+# Pillow decompression-bomb defense: cap pixel count well below the
+# library's default (~178M) so an attacker can't OOM the worker by
+# uploading a 30000x30000 PNG that ImageField happily accepts.
+try:
+    from PIL import Image as _PILImage
+    _PILImage.MAX_IMAGE_PIXELS = 24_000_000  # ~24MP, generous for stock photos
+except ImportError:
+    pass
+
 # Default primary key field type
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

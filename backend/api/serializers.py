@@ -148,6 +148,17 @@ class PageBlockGalleryImageTranslationSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["created_at", "updated_at"]
 
+    def validate_link_url(self, value):
+        # Defense in depth: the field validator already runs, but DRF
+        # may run model.full_clean only via .save() validation paths.
+        # Run the same allowlist here so bad schemes fail at the API edge.
+        from pages.models import _validate_safe_link
+        try:
+            _validate_safe_link(value)
+        except Exception as exc:
+            raise serializers.ValidationError(str(exc))
+        return value
+
 
 class PageBlockGalleryImageSerializer(serializers.ModelSerializer):
     translations = PageBlockGalleryImageTranslationSerializer(many=True, read_only=True)

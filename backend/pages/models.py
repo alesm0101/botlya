@@ -224,6 +224,23 @@ class PageBlockTranslation(SoftDeleteMixin, TimeStampedMixin):
         return f"{self.block} [{self.locale}]"
 
 
+def _validate_safe_link(value: str) -> None:
+    """Allow http(s), mailto, tel, or root-relative paths. Reject schemes
+    that would execute in a browser (javascript:, data:, vbscript:, file:)."""
+    if not value:
+        return
+    if value.startswith("/"):
+        return  # relative path; consumer site decides what to do with it
+    parsed_scheme = value.split(":", 1)[0].strip().lower() if ":" in value else ""
+    if parsed_scheme in {"http", "https", "mailto", "tel"}:
+        return
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    raise DjangoValidationError(
+        "Link must be a root-relative path or use one of: "
+        "http, https, mailto, tel."
+    )
+
+
 class PageBlockGalleryImage(TimeStampedMixin):
     """One image entry inside a `gallery`-type PageBlock.
 
@@ -242,6 +259,22 @@ class PageBlockGalleryImage(TimeStampedMixin):
 
     class Meta:
         ordering = ["-is_cover", "order"]
+        constraints = [
+            # At most one cover per block. Enforced at DB level so two
+            # concurrent POSTs with is_cover=True can't both succeed and
+            # leave the gallery with two cover rows. The viewset still
+            # demotes prior covers in a transaction for the common path —
+            # this constraint is the safety net.
+            UniqueConstraint(
+                fields=["block"],
+                condition=Q(is_cover=True),
+                name="unique_cover_per_block",
+            ),
+        ]
+        indexes = [
+            # Hot listing path filters by block and orders by (-is_cover, order).
+            models.Index(fields=["block", "-is_cover", "order"], name="pblk_gi_block_cover_idx"),
+        ]
 
     def __str__(self):
         return f"{self.block} image {self.order}"
@@ -258,7 +291,9 @@ class PageBlockGalleryImageTranslation(TimeStampedMixin):
     # Optional per-image link. The public renderer surfaces both fields; the
     # consumer frontend decides whether the link wraps the whole image (when
     # `link_label` is empty) or renders as an overlay button (when set).
-    link_url = models.CharField(max_length=500, blank=True)
+    link_url = models.CharField(
+        max_length=500, blank=True, validators=[_validate_safe_link],
+    )
     link_label = models.CharField(max_length=255, blank=True)
 
     class Meta:

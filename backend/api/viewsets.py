@@ -485,7 +485,9 @@ class ProductImageViewSet(TenantPermissionMixin, ModelViewSet):
 
 class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Page.objects.prefetch_related(
-        "translations", "blocks__translations",
+        "translations",
+        "blocks__translations",
+        "blocks__gallery_images__translations",
     ).all()
     serializer_class = PageSerializer
 
@@ -540,6 +542,12 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
                         Prefetch(
                             "translations",
                             queryset=PageBlockTranslation.all_objects.all(),
+                        ),
+                        Prefetch(
+                            "gallery_images",
+                            queryset=PageBlockGalleryImage.objects.prefetch_related(
+                                "translations",
+                            ),
                         ),
                     ),
                 ),
@@ -619,7 +627,14 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
         return page
 
     def get_queryset(self):
-        qs = PageBlock.objects.filter(page_id=self.kwargs["page_pk"]).prefetch_related("translations")
+        # PageBlockSerializer embeds both translations and gallery_images
+        # (nested with their own translations); prefetch both to keep the
+        # response a constant 3 queries regardless of block count.
+        qs = (
+            PageBlock.objects
+            .filter(page_id=self.kwargs["page_pk"])
+            .prefetch_related("translations", "gallery_images__translations")
+        )
         if self.action == "list":
             self._get_page()
         return qs
@@ -672,7 +687,9 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
             raise PermissionDenied
         if not block.image:
             return Response(self.get_serializer(block).data)
-        block.image.delete(save=False)
+        # Match the gallery image delete convention: clear the DB reference
+        # but leave the file in storage. A future janitor cron will purge
+        # orphans (see plan §4 + ARCHITECTURE).
         block.image = ""
         block.save(update_fields=["image"])
         log_action(
@@ -752,6 +769,8 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
     def _get_block(self):
         from django.http import Http404
 
+        # PageBlock.objects (default manager) hides soft-deleted blocks, so
+        # detail/list flows for gallery images of a trashed block also 404.
         block = PageBlock.objects.filter(
             pk=self.kwargs["block_pk"], page_id=self.kwargs["page_pk"],
         ).first()
@@ -765,16 +784,20 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
         return block
 
     def get_queryset(self):
-        qs = PageBlockGalleryImage.objects.filter(
+        # Gate every action (incl. retrieve/update/destroy) on the parent
+        # block being alive + correct type + caller authorized. `_get_block`
+        # raises Http404 / ValidationError / PermissionDenied as appropriate.
+        self._get_block()
+        return PageBlockGalleryImage.objects.filter(
             block_id=self.kwargs["block_pk"],
+            block__deleted_at__isnull=True,
         ).prefetch_related("translations")
-        if self.action in ("list", "create"):
-            self._get_block()
-        return qs
 
     @staticmethod
     def _demote_other_covers(block, keep_id=None):
-        qs = PageBlockGalleryImage.objects.filter(block=block, is_cover=True)
+        qs = PageBlockGalleryImage.objects.select_for_update().filter(
+            block=block, is_cover=True,
+        )
         if keep_id is not None:
             qs = qs.exclude(pk=keep_id)
         qs.update(is_cover=False)
@@ -787,6 +810,10 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
             if serializer.validated_data.get("is_cover"):
                 self._demote_other_covers(block)
             serializer.save(block=block)
+        log_action(
+            user=self.request.user, action="create", instance=serializer.instance,
+            workspace=getattr(block.page, "workspace", None),
+        )
 
     def perform_update(self, serializer):
         from django.db import transaction
@@ -797,12 +824,29 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
                     serializer.instance.block, keep_id=serializer.instance.pk,
                 )
             serializer.save()
+        log_action(
+            user=self.request.user, action="update", instance=serializer.instance,
+            workspace=getattr(serializer.instance.block.page, "workspace", None),
+        )
+
+    def perform_destroy(self, instance):
+        log_action(
+            user=self.request.user, action="delete", instance=instance,
+            workspace=getattr(instance.block.page, "workspace", None),
+        )
+        instance.delete()
 
     @action(detail=False, methods=["post"], url_path="reorder",
             permission_classes=[IsTenantEditor])
     def reorder(self, request, page_pk=None, block_pk=None):
         from django.db import transaction
 
+        # TenantPermissionMixin.get_permissions eclipses @action's
+        # permission_classes for actions it doesn't know about, so re-check
+        # IsTenantEditor explicitly here (same pattern as clear_image).
+        editor_perm = IsTenantEditor()
+        if not editor_perm.has_permission(request, self):
+            raise PermissionDenied
         block = self._get_block()
         items = request.data.get("items") or request.data
         if not isinstance(items, list):
@@ -828,6 +872,11 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
             ):
                 image.order = order_by_id[str(image.pk)]
                 image.save(update_fields=["order"])
+        log_action(
+            user=request.user, action="update", instance=block,
+            workspace=getattr(block.page, "workspace", None),
+            metadata={"changed_fields": ["gallery_images_order"], "count": len(ids)},
+        )
         return Response(self.get_serializer(self.get_queryset(), many=True).data)
 
 
@@ -845,9 +894,13 @@ class PageBlockGalleryImageTranslationViewSet(ModelViewSet):
         return [IsTenantEditor()]
 
     def _get_gallery_image(self):
+        # block__deleted_at__isnull gates everything against a soft-deleted
+        # parent block. Use PageBlock default manager indirectly via the
+        # filter; a tombstoned block 404s the whole sub-tree.
         gi = PageBlockGalleryImage.objects.filter(
             pk=self.kwargs["gallery_image_pk"],
             block_id=self.kwargs["block_pk"],
+            block__deleted_at__isnull=True,
             block__page_id=self.kwargs["page_pk"],
         ).select_related("block__page").first()
         if gi is None:
@@ -857,10 +910,9 @@ class PageBlockGalleryImageTranslationViewSet(ModelViewSet):
         return gi
 
     def get_queryset(self):
-        try:
-            gi = self._get_gallery_image()
-        except Exception:
-            return PageBlockGalleryImageTranslation.objects.none()
+        # Run the gate for every action — list / retrieve / update / destroy.
+        # _get_gallery_image raises Http404 / PermissionDenied; let it bubble.
+        gi = self._get_gallery_image()
         return PageBlockGalleryImageTranslation.objects.filter(gallery_image=gi)
 
     def perform_create(self, serializer):
@@ -873,6 +925,43 @@ class PageBlockGalleryImageTranslationViewSet(ModelViewSet):
                 {"locale": f"Translation for locale '{locale}' already exists."},
             )
         serializer.save(gallery_image=gi)
+        log_action(
+            user=self.request.user, action="create", instance=serializer.instance,
+            workspace=getattr(gi.block.page, "workspace", None),
+        )
+
+    def perform_update(self, serializer):
+        # _audit_update is the standard helper, but it relies on
+        # instance.workspace being defined; gallery image translations resolve
+        # workspace via .gallery_image.block.page — inline the audit so we
+        # can pass the workspace explicitly.
+        from django.forms.models import model_to_dict
+
+        instance = serializer.instance
+        fields = [f.name for f in instance._meta.concrete_fields]
+        before = model_to_dict(instance, fields=fields)
+        serializer.save()
+        changed = diff_changed_fields(before, serializer.instance, fields)
+        log_action(
+            user=self.request.user, action="update", instance=serializer.instance,
+            workspace=getattr(serializer.instance.gallery_image.block.page, "workspace", None),
+            metadata={"changed_fields": changed},
+        )
+
+    def perform_destroy(self, instance):
+        # Mirror PageBlockTranslationViewSet: don't let callers delete the
+        # workspace default_locale translation behind the editor's back.
+        workspace = getattr(instance.gallery_image.block.page, "workspace", None)
+        default_locale = getattr(workspace, "default_locale", None) if workspace else None
+        if default_locale and instance.locale == default_locale:
+            raise ValidationError(
+                {"locale": "Cannot delete the workspace default_locale translation."},
+            )
+        log_action(
+            user=self.request.user, action="delete", instance=instance,
+            workspace=workspace,
+        )
+        instance.delete()
 
 
 # -------------------- Blog --------------------
@@ -1218,11 +1307,19 @@ class AuditLogViewSet(ReadOnlyModelViewSet):
             block_translation_ids = list(map(str, PageBlockTranslation.all_objects.filter(
                 block_id__in=block_ids,
             ).values_list("id", flat=True)))
+            gallery_image_ids = list(map(str, PageBlockGalleryImage.objects.filter(
+                block_id__in=block_ids,
+            ).values_list("id", flat=True)))
+            gallery_translation_ids = list(map(str, PageBlockGalleryImageTranslation.objects.filter(
+                gallery_image_id__in=gallery_image_ids,
+            ).values_list("id", flat=True)))
             return qs.filter(
                 Q(model_name="Page", object_id=parent_id)
                 | Q(model_name="PageTranslation", object_id__in=translation_ids)
                 | Q(model_name="PageBlock", object_id__in=block_ids)
                 | Q(model_name="PageBlockTranslation", object_id__in=block_translation_ids)
+                | Q(model_name="PageBlockGalleryImage", object_id__in=gallery_image_ids)
+                | Q(model_name="PageBlockGalleryImageTranslation", object_id__in=gallery_translation_ids)
             )
         if parent_model == "Service":
             translation_ids = list(map(str, ServiceTranslation.all_objects.filter(

@@ -241,7 +241,10 @@ def _materialize_gallery_images(block, locale, default_locale):
     fall back to default_locale, then to empty.
     """
     images = []
-    for gi in block.gallery_images.prefetch_related("translations").all():
+    # Don't re-apply prefetch_related here — the caller already prefetched
+    # gallery_images__translations on the blocks queryset, and reapplying
+    # invalidates that cache and runs an extra query per block.
+    for gi in block.gallery_images.all():
         translations = {t.locale: t for t in gi.translations.all()}
         tr = translations.get(locale) or translations.get(default_locale)
         images.append({
