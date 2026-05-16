@@ -145,6 +145,19 @@ export function BlockEditDialog({
   const [saving, setSaving] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
   const [imageFile, setImageFile] = useState<File | null>(null)
+  // Hold the latest block-level state inside the dialog. The parent's
+  // `target` prop only re-creates when the parent re-renders, so the
+  // gallery editor's onChange closure used to spread a stale
+  // `target.block` — silently reverting any block-level field the user
+  // had updated earlier in the session. Resync to `target.block` when
+  // the underlying id changes (switching blocks).
+  const [currentBlock, setCurrentBlock] = useState<PageBlock | null>(
+    target.kind === 'edit' ? target.block : null,
+  )
+  useEffect(() => {
+    setCurrentBlock(target.kind === 'edit' ? target.block : null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetIdentity])
   const linkDestinations = useLinkDestinations()
 
   useEffect(() => { setState(initial); setImageFile(null) }, [initial])
@@ -181,7 +194,7 @@ export function BlockEditDialog({
           pageId, { block_type: blockType, order: 9999 }, imageFile,
         )
         const tr = await createBlockTranslation(pageId, created.id, { locale, content })
-        onSaved({ ...created, translations: [...(created.translations ?? []), tr] })
+        handleSaved({ ...created, translations: [...(created.translations ?? []), tr] })
         toast.success(t('pages.blocks.created', { defaultValue: 'Block created' }))
       } else {
         const block = target.block
@@ -195,7 +208,7 @@ export function BlockEditDialog({
         const nextTranslations = existingTranslation
           ? updatedBlock.translations.map((x) => (x.locale === tr.locale ? tr : x))
           : [...updatedBlock.translations, tr]
-        onSaved({ ...updatedBlock, translations: nextTranslations })
+        handleSaved({ ...updatedBlock, translations: nextTranslations })
         toast.success(t('common.saved', { defaultValue: 'Saved' }))
       }
       onClose()
@@ -208,6 +221,14 @@ export function BlockEditDialog({
 
   const update = <K extends keyof ContentState>(key: K, value: ContentState[K]) =>
     setState((prev) => ({ ...prev, [key]: value }))
+
+  // Single source of truth for "the block changed" — update local state
+  // (so any subsequent child onChange spreads from the latest block) and
+  // notify the parent.
+  const handleSaved = (block: PageBlock) => {
+    setCurrentBlock(block)
+    onSaved(block)
+  }
 
   return (
     <Dialog open onOpenChange={(o) => !o && handleClose()}>
@@ -224,12 +245,12 @@ export function BlockEditDialog({
         <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-5 pb-4 space-y-3">
           <BlockImageSection
             pageId={pageId}
-            block={target.kind === 'edit' ? target.block : null}
+            block={currentBlock}
             supportsImage={supportsImage}
             imageFile={imageFile}
             setImageFile={setImageFile}
             imagePreviewUrl={imagePreviewUrl}
-            onSaved={onSaved}
+            onSaved={handleSaved}
           />
           {(blockType === 'hero' || blockType === 'cta' || blockType === 'booking') && (
             <div className="space-y-1.5">
@@ -257,14 +278,16 @@ export function BlockEditDialog({
               </div>
             </>
           )}
-          {blockType === 'gallery' && target.kind === 'edit' && (
+          {blockType === 'gallery' && currentBlock && (
             <GalleryImagesEditor
               pageId={pageId}
-              blockId={target.block.id}
+              blockId={currentBlock.id}
               locale={locale}
-              initial={target.block.gallery_images ?? []}
+              initial={currentBlock.gallery_images ?? []}
               onChange={(next: PageBlockGalleryImage[]) => {
-                onSaved({ ...target.block, gallery_images: next })
+                // Spread from the latest local snapshot so prior block-level
+                // updates (image upload, translation save) survive.
+                handleSaved({ ...currentBlock, gallery_images: next })
               }}
             />
           )}

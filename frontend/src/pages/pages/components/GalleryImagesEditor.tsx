@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Link2, Plus, Upload, X } from 'lucide-react'
@@ -165,13 +165,13 @@ export function GalleryImagesEditor({
       if (draft.kind === 'file') {
         if (!draft.file) return
         created = await createGalleryImage(pageId, blockId, {
-          file: draft.file, order, is_cover: isCover,
+          kind: 'file', file: draft.file, order, is_cover: isCover,
         })
       } else {
         const trimmed = draft.url.trim()
         if (!trimmed) return
         created = await createGalleryImage(pageId, blockId, {
-          external_url: trimmed, order, is_cover: isCover,
+          kind: 'url', external_url: trimmed, order, is_cover: isCover,
         })
       }
       applyImages((prev) => [...prev, created])
@@ -184,7 +184,7 @@ export function GalleryImagesEditor({
     }
   }
 
-  const updateTranslation = async (
+  const updateTranslation = useCallback(async (
     img: PageBlockGalleryImage, patch: TranslationPatch,
   ) => {
     // Snapshot pre-optimistic state so we can roll back on failure.
@@ -230,9 +230,9 @@ export function GalleryImagesEditor({
         applyImages((prev) => prev.map((x) => x.id === img.id ? restore : x))
       }
     }
-  }
+  }, [pageId, blockId, locale, t])
 
-  const setCover = async (img: PageBlockGalleryImage) => {
+  const setCover = useCallback(async (img: PageBlockGalleryImage) => {
     let snapshot: PageBlockGalleryImage[] | undefined
     applyImages((prev) => {
       snapshot = prev
@@ -248,9 +248,9 @@ export function GalleryImagesEditor({
         applyImages(() => restore)
       }
     }
-  }
+  }, [pageId, blockId, t])
 
-  const removeImage = async (img: PageBlockGalleryImage) => {
+  const removeImage = useCallback(async (img: PageBlockGalleryImage) => {
     let snapshot: PageBlockGalleryImage[] | undefined
     applyImages((prev) => {
       snapshot = prev
@@ -265,9 +265,9 @@ export function GalleryImagesEditor({
         applyImages(() => restore)
       }
     }
-  }
+  }, [pageId, blockId, t])
 
-  const move = async (img: PageBlockGalleryImage, delta: -1 | 1) => {
+  const move = useCallback(async (img: PageBlockGalleryImage, delta: -1 | 1) => {
     // Compute the reorder from inside the updater so rapid clicks chain
     // off the most-recent state, not a closure snapshot of `sorted`.
     let snapshot: PageBlockGalleryImage[] | undefined
@@ -299,7 +299,7 @@ export function GalleryImagesEditor({
         applyImages(() => restore)
       }
     }
-  }
+  }, [pageId, blockId, t])
 
   return (
     <div className="space-y-2">

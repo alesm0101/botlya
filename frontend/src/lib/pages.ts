@@ -313,18 +313,18 @@ export async function deleteBlockTranslation(
 
 // ----- Gallery images -----
 
-// Discriminated by which media reference is provided. Forces callers to
-// pick one and one only — the BE enforces mutual exclusion server-side
-// (Provide either an uploaded image or an external_url).
+// Discriminated by an explicit `kind` literal so `{}` doesn't satisfy the
+// type (which it does under the `?: never` pattern). Forces callers to pick
+// one and one only; the BE enforces mutual exclusion server-side too.
 export type GalleryImageCreate =
   | {
+      kind: 'file'
       file: File
-      external_url?: never
       order?: number
       is_cover?: boolean
     }
   | {
-      file?: never
+      kind: 'url'
       external_url: string
       order?: number
       is_cover?: boolean
@@ -348,7 +348,7 @@ export async function createGalleryImage(
   pageId: string, blockId: string, data: GalleryImageCreate,
 ): Promise<PageBlockGalleryImage> {
   const base = `/pages/${pageId}/blocks/${blockId}/gallery-images/`
-  if ('file' in data && data.file instanceof File) {
+  if (data.kind === 'file') {
     const fd = new FormData()
     fd.append('image', data.file)
     if (data.order !== undefined) fd.append('order', String(data.order))

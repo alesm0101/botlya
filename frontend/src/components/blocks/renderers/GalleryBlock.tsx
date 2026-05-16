@@ -29,9 +29,12 @@ function sanitizeLinkUrl(url: string): string {
   if (!url) return ''
   const trimmed = url.trim()
   if (!trimmed) return ''
-  // Protocol-relative (`//host/x`) → off-origin. Root-relative (`/x`) is fine.
-  if (trimmed.startsWith('//')) return ''
-  if (trimmed.startsWith('/')) return trimmed
+  if (trimmed.startsWith('/')) {
+    // `//host/x` (protocol-relative) and `/\host/x` (WHATWG backslash
+    // equivalent) both navigate off-origin in modern browsers. Reject.
+    if (trimmed.startsWith('//') || trimmed[1] === '\\') return ''
+    return trimmed
+  }
   const lower = trimmed.toLowerCase()
   if (
     lower.startsWith('http://') ||

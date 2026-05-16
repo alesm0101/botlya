@@ -79,6 +79,7 @@ export function readApiError(err: unknown): string | undefined {
   const keys = [
     'non_field_errors', 'detail',
     'image', 'external_url', 'link_url', 'link_label',
+    'alt', 'caption',
     'block', 'block_type', 'items', 'order', 'is_cover',
     'locale', 'content',
   ]
