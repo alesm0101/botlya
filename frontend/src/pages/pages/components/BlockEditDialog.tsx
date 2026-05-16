@@ -76,7 +76,11 @@ function stateFromContent(type: BlockType, content: Record<string, unknown>): Co
   }
 }
 
-function contentFromState(type: BlockType, s: ContentState): Record<string, unknown> {
+function contentFromState(
+  type: BlockType,
+  s: ContentState,
+  existingContent?: Record<string, unknown>,
+): Record<string, unknown> {
   const cta = (s.cta_label || s.cta_url) ? { cta_label: s.cta_label, cta_url: s.cta_url } : {}
   switch (type) {
     case 'text':
@@ -88,8 +92,18 @@ function contentFromState(type: BlockType, s: ContentState): Record<string, unkn
     case 'cta':
     case 'booking':
       return { title: s.title, body: s.body, cta_label: s.cta_label, booking_url: s.cta_url }
-    case 'gallery':
-      return { ...cta }
+    case 'gallery': {
+      // Preserve the legacy `content.images` URL list. The new
+      // PageBlockGalleryImage model is the source of truth, and the public
+      // renderer overwrites this key at response time, but the plan calls
+      // for keeping the legacy JSON untouched until a future cleanup
+      // ticket strips it. Dropping it here would silently nuke pre-migration
+      // data on the next save of any unrelated CTA field.
+      const legacy = existingContent && Array.isArray(existingContent.images)
+        ? { images: existingContent.images }
+        : {}
+      return { ...legacy, ...cta }
+    }
     case 'faq':
     case 'highlights':
     case 'testimonials': {
@@ -115,12 +129,17 @@ export function BlockEditDialog({
   const existingTranslation = target.kind === 'edit'
     ? target.block.translations.find((tr) => tr.locale === locale)
     : undefined
+  // Depend on stable primitives, not on the `target` object identity, so
+  // an unrelated parent re-render doesn't recompute initial and reset state.
+  const targetIdentity = target.kind === 'edit' ? target.block.id : `new:${target.type}`
+  const translationContent = existingTranslation?.content
   const initial = useMemo<ContentState>(() => {
     if (target.kind === 'edit' && existingTranslation) {
       return stateFromContent(blockType, existingTranslation.content)
     }
     return { ...emptyState }
-  }, [target, existingTranslation, blockType])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetIdentity, locale])
 
   const [state, setState] = useState<ContentState>(initial)
   const [saving, setSaving] = useState(false)
@@ -130,13 +149,20 @@ export function BlockEditDialog({
 
   useEffect(() => { setState(initial); setImageFile(null) }, [initial])
 
-  const imagePreviewUrl = useMemo(() => {
-    if (imageFile) return URL.createObjectURL(imageFile)
-    return null
-  }, [imageFile])
+  // Hold the blob URL in state so the cleanup effect runs deterministically
+  // when the picked file changes or the dialog unmounts. useMemo is not a
+  // lifecycle hook — React may discard its cache without invoking cleanup,
+  // leaking the URL.
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
   useEffect(() => {
-    return () => { if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl) }
-  }, [imagePreviewUrl])
+    if (!imageFile) {
+      setImagePreviewUrl(null)
+      return
+    }
+    const url = URL.createObjectURL(imageFile)
+    setImagePreviewUrl(url)
+    return () => { URL.revokeObjectURL(url) }
+  }, [imageFile])
 
   const dirty = JSON.stringify(state) !== JSON.stringify(initial) || imageFile !== null
   const supportsImage = blockType === 'image' || blockType === 'hero'
@@ -149,7 +175,7 @@ export function BlockEditDialog({
   const submit = async () => {
     setSaving(true)
     try {
-      const content = contentFromState(blockType, state)
+      const content = contentFromState(blockType, state, translationContent)
       if (target.kind === 'new') {
         const created = await createBlock(
           pageId, { block_type: blockType, order: 9999 }, imageFile,
@@ -173,8 +199,18 @@ export function BlockEditDialog({
         toast.success(t('common.saved', { defaultValue: 'Saved' }))
       }
       onClose()
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } catch (err) {
+      // Surface DRF validation messages instead of swallowing them.
+      const apiMsg = (() => {
+        if (!err || typeof err !== 'object') return undefined
+        const e = err as Record<string, unknown>
+        for (const k of ['non_field_errors', 'detail', 'image', 'block_type', 'content']) {
+          const v = e[k]
+          if (typeof v === 'string' && v) return v
+        }
+        return undefined
+      })()
+      toast.error(apiMsg ?? t('common.saveError', { defaultValue: 'Could not save' }))
     } finally {
       setSaving(false)
     }

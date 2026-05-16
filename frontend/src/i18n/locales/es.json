@@ -593,6 +593,7 @@
       "caption": "Descripción",
       "imageLink": "Enlace / Botón",
       "chooseImage": "Elegir imagen",
+      "autosaveHint": "Los cambios se guardan automáticamente.",
       "createFirst": "Guardá este bloque primero y reabrilo para subir imágenes."
     }
   },

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ArrowDown, ArrowUp, Plus, Star, Trash2, Upload, X } from 'lucide-react'
@@ -39,10 +39,6 @@ interface DraftRow {
   uploading: boolean
 }
 
-function makeDraftId() {
-  return `draft-${Math.random().toString(36).slice(2)}`
-}
-
 function translationFor(img: PageBlockGalleryImage, locale: string) {
   return img.translations.find((t) => t.locale === locale)
 }
@@ -51,15 +47,47 @@ function previewSrcOf(img: PageBlockGalleryImage): string {
   return img.image || img.external_url || ''
 }
 
+function readApiError(err: unknown): string | undefined {
+  if (!err || typeof err !== 'object') return undefined
+  const e = err as Record<string, unknown>
+  const candidates = [e.non_field_errors, e.block, e.items, e.detail, e.image, e.locale, e.link_url]
+  for (const c of candidates) {
+    if (typeof c === 'string' && c) return c
+  }
+  return undefined
+}
+
 export function GalleryImagesEditor({
   pageId, blockId, locale, initial, onChange,
 }: Props) {
   const { t } = useTranslation()
+  // Bootstrap once from the initial prop and treat the local state as the
+  // source of truth thereafter. The parent re-renders every keystroke
+  // through onChange; using useEffect+initial as a reset would clobber the
+  // local optimistic state on every blur. Resync only when the set of ids
+  // changes (block switch).
   const [images, setImages] = useState<PageBlockGalleryImage[]>(initial)
-  const [drafts, setDrafts] = useState<DraftRow[]>([])
-  const linkDestinations = useLinkDestinations()
+  const lastIdsRef = useRef<string>(initial.map((i) => i.id).sort().join(','))
+  useEffect(() => {
+    const nextIds = initial.map((i) => i.id).sort().join(',')
+    if (nextIds !== lastIdsRef.current) {
+      lastIdsRef.current = nextIds
+      setImages(initial)
+    }
+  }, [initial])
 
-  useEffect(() => { setImages(initial) }, [initial])
+  const [drafts, setDrafts] = useState<DraftRow[]>([])
+  // Keep a ref of the latest drafts so the unmount cleanup can revoke any
+  // pending blob URLs without re-binding on every render.
+  const draftsRef = useRef<DraftRow[]>(drafts)
+  useEffect(() => { draftsRef.current = drafts }, [drafts])
+  useEffect(() => () => {
+    for (const d of draftsRef.current) {
+      if (d.previewUrl) URL.revokeObjectURL(d.previewUrl)
+    }
+  }, [])
+
+  const linkDestinations = useLinkDestinations()
 
   const sorted = useMemo(
     () => [...images].sort((a, b) => {
@@ -69,15 +97,23 @@ export function GalleryImagesEditor({
     [images],
   )
 
-  const propagate = (next: PageBlockGalleryImage[]) => {
-    setImages(next)
-    onChange(next)
+  // Always update via functional setState so concurrent mutations don't
+  // overwrite each other based on closed-over snapshots, and notify the
+  // parent with the resolved next state.
+  const applyImages = (
+    updater: (prev: PageBlockGalleryImage[]) => PageBlockGalleryImage[],
+  ) => {
+    setImages((prev) => {
+      const next = updater(prev)
+      onChange(next)
+      return next
+    })
   }
 
   const addDraft = () => {
     setDrafts((prev) => [
       ...prev,
-      { draftId: makeDraftId(), file: null, previewUrl: null, uploading: false },
+      { draftId: crypto.randomUUID(), file: null, previewUrl: null, uploading: false },
     ])
   }
 
@@ -112,10 +148,10 @@ export function GalleryImagesEditor({
         order: images.length,
         is_cover: images.length === 0,
       })
-      propagate([...images, created])
+      applyImages((prev) => [...prev, created])
       removeDraft(draftId)
-    } catch {
-      toast.error(t('pages.gallery.uploadError', { defaultValue: 'Could not upload image' }))
+    } catch (err) {
+      toast.error(readApiError(err) ?? t('pages.gallery.uploadError', { defaultValue: 'Could not upload image' }))
       setDrafts((prev) => prev.map((d) => (
         d.draftId === draftId ? { ...d, uploading: false } : d
       )))
@@ -125,59 +161,83 @@ export function GalleryImagesEditor({
   const updateTranslation = async (
     img: PageBlockGalleryImage, patch: TranslationPatch,
   ) => {
-    const existing = translationFor(img, locale)
-    const optimisticRow = {
-      id: existing?.id ?? '',
-      locale,
-      alt: existing?.alt ?? '',
-      caption: existing?.caption ?? '',
-      link_url: existing?.link_url ?? '',
-      link_label: existing?.link_label ?? '',
-      created_at: existing?.created_at ?? '',
-      updated_at: existing?.updated_at ?? '',
-      ...patch,
-    }
-    propagate(images.map((x) => x.id === img.id ? {
-      ...x,
-      translations: existing
-        ? x.translations.map((tr) => tr.locale === locale ? { ...tr, ...patch } : tr)
-        : [...x.translations, optimisticRow],
-    } : x))
+    // Snapshot pre-optimistic state so we can roll back on failure.
+    let snapshot: PageBlockGalleryImage | undefined
+    applyImages((prev) => prev.map((x) => {
+      if (x.id !== img.id) return x
+      snapshot = x
+      const existing = x.translations.find((tr) => tr.locale === locale)
+      const merged = existing
+        ? { ...existing, ...patch }
+        : {
+            id: '',
+            locale,
+            alt: patch.alt ?? '',
+            caption: patch.caption ?? '',
+            link_url: patch.link_url ?? '',
+            link_label: patch.link_label ?? '',
+            created_at: '',
+            updated_at: '',
+          }
+      return {
+        ...x,
+        translations: existing
+          ? x.translations.map((tr) => tr.locale === locale ? merged : tr)
+          : [...x.translations, merged],
+      }
+    }))
     try {
       const saved = await upsertGalleryImageTranslation(
         pageId, blockId, img.id, locale, patch,
       )
-      propagate(images.map((x) => x.id === img.id ? {
+      applyImages((prev) => prev.map((x) => x.id === img.id ? {
         ...x,
         translations: x.translations.some((tr) => tr.locale === locale)
           ? x.translations.map((tr) => tr.locale === locale ? saved : tr)
           : [...x.translations, saved],
       } : x))
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } catch (err) {
+      toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not save' }))
+      // Roll back to the snapshot taken before the optimistic write.
+      if (snapshot) {
+        const restore = snapshot
+        applyImages((prev) => prev.map((x) => x.id === img.id ? restore : x))
+      }
     }
   }
 
   const setCover = async (img: PageBlockGalleryImage) => {
-    const next = images.map((x) => ({ ...x, is_cover: x.id === img.id }))
-    propagate(next)
+    let snapshot: PageBlockGalleryImage[] | undefined
+    applyImages((prev) => {
+      snapshot = prev
+      return prev.map((x) => ({ ...x, is_cover: x.id === img.id }))
+    })
     try {
       const saved = await updateGalleryImage(pageId, blockId, img.id, { is_cover: true })
-      propagate(images.map((x) => x.id === img.id ? saved : { ...x, is_cover: false }))
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
-      propagate(images)
+      applyImages((prev) => prev.map((x) => x.id === img.id ? saved : { ...x, is_cover: false }))
+    } catch (err) {
+      toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not save' }))
+      if (snapshot) {
+        const restore = snapshot
+        applyImages(() => restore)
+      }
     }
   }
 
   const removeImage = async (img: PageBlockGalleryImage) => {
-    const next = images.filter((x) => x.id !== img.id)
-    propagate(next)
+    let snapshot: PageBlockGalleryImage[] | undefined
+    applyImages((prev) => {
+      snapshot = prev
+      return prev.filter((x) => x.id !== img.id)
+    })
     try {
       await deleteGalleryImage(pageId, blockId, img.id)
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not delete' }))
-      propagate(images)
+    } catch (err) {
+      toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not delete' }))
+      if (snapshot) {
+        const restore = snapshot
+        applyImages(() => restore)
+      }
     }
   }
 
@@ -188,20 +248,29 @@ export function GalleryImagesEditor({
     const reordered = [...sorted]
     ;[reordered[idx], reordered[target]] = [reordered[target], reordered[idx]]
     const items = reordered.map((x, i) => ({ id: x.id, order: i }))
-    const optimistic = reordered.map((x, i) => ({ ...x, order: i }))
-    propagate(optimistic)
+    let snapshot: PageBlockGalleryImage[] | undefined
+    applyImages((prev) => {
+      snapshot = prev
+      return reordered.map((x, i) => ({ ...x, order: i }))
+    })
     try {
       const saved = await reorderGalleryImages(pageId, blockId, items)
-      propagate(saved)
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not reorder' }))
-      propagate(images)
+      applyImages(() => saved)
+    } catch (err) {
+      toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not reorder' }))
+      if (snapshot) {
+        const restore = snapshot
+        applyImages(() => restore)
+      }
     }
   }
 
   return (
     <div className="space-y-2">
       <Label>{t('pages.gallery.label', { defaultValue: 'Gallery images' })}</Label>
+      <p className="text-xs text-muted-foreground">
+        {t('pages.gallery.autosaveHint', { defaultValue: 'Changes save automatically.' })}
+      </p>
       {sorted.length === 0 && drafts.length === 0 && (
         <p className="rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
           {t('pages.gallery.emptyState', {
@@ -220,15 +289,27 @@ export function GalleryImagesEditor({
                 <img
                   src={src}
                   alt=""
+                  loading="lazy"
+                  decoding="async"
                   className="h-16 w-16 shrink-0 rounded border border-border object-cover"
                 />
               )}
               <div className="flex-1 space-y-1">
                 <Label className="text-xs">{t('pages.gallery.alt', { defaultValue: 'Alt text' })}</Label>
                 <Input
-                  defaultValue={tr?.alt ?? ''}
+                  value={tr?.alt ?? ''}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    applyImages((prev) => prev.map((x) => x.id === img.id ? {
+                      ...x,
+                      translations: x.translations.some((t2) => t2.locale === locale)
+                        ? x.translations.map((t2) => t2.locale === locale ? { ...t2, alt: v } : t2)
+                        : [...x.translations, { id: '', locale, alt: v, caption: '', link_url: '', link_label: '', created_at: '', updated_at: '' }],
+                    } : x))
+                  }}
                   onBlur={(e) => {
-                    if ((tr?.alt ?? '') !== e.target.value) {
+                    const original = tr?.alt ?? ''
+                    if (original !== e.target.value) {
                       updateTranslation(img, { alt: e.target.value })
                     }
                   }}
@@ -236,9 +317,19 @@ export function GalleryImagesEditor({
                 <Label className="text-xs">{t('pages.gallery.caption', { defaultValue: 'Caption' })}</Label>
                 <Textarea
                   rows={2}
-                  defaultValue={tr?.caption ?? ''}
+                  value={tr?.caption ?? ''}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    applyImages((prev) => prev.map((x) => x.id === img.id ? {
+                      ...x,
+                      translations: x.translations.some((t2) => t2.locale === locale)
+                        ? x.translations.map((t2) => t2.locale === locale ? { ...t2, caption: v } : t2)
+                        : [...x.translations, { id: '', locale, alt: '', caption: v, link_url: '', link_label: '', created_at: '', updated_at: '' }],
+                    } : x))
+                  }}
                   onBlur={(e) => {
-                    if ((tr?.caption ?? '') !== e.target.value) {
+                    const original = tr?.caption ?? ''
+                    if (original !== e.target.value) {
                       updateTranslation(img, { caption: e.target.value })
                     }
                   }}

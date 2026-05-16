@@ -593,6 +593,7 @@
       "caption": "Caption",
       "imageLink": "Link / CTA",
       "chooseImage": "Choose image",
+      "autosaveHint": "Changes save automatically.",
       "createFirst": "Save this block first, then re-open it to upload images."
     }
   },

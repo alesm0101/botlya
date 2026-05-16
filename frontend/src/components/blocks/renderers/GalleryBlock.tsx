@@ -1,6 +1,7 @@
 import type { Block } from '../types'
 
 interface GalleryImage {
+  id?: string
   url?: string
   external_url?: string
   alt?: string
@@ -10,6 +11,7 @@ interface GalleryImage {
 }
 
 interface NormalizedImage {
+  id: string
   url: string
   alt: string
   caption: string
@@ -17,17 +19,35 @@ interface NormalizedImage {
   link_label: string
 }
 
+// Defense in depth — the BE already validates `link_url` schemes, but the
+// public payload may also serve legacy data migrated from the old
+// `content.images` URL list. Block anything that could execute in the
+// browser (javascript:, data:, vbscript:, file:).
+function sanitizeLinkUrl(url: string): string {
+  if (!url) return ''
+  if (url.startsWith('/')) return url
+  const lower = url.toLowerCase()
+  if (
+    lower.startsWith('http://') ||
+    lower.startsWith('https://') ||
+    lower.startsWith('mailto:') ||
+    lower.startsWith('tel:')
+  ) return url
+  return ''
+}
+
 export function GalleryBlock({ block }: { block: Block }) {
   const raw = (block.content as { images?: Array<GalleryImage | string> }).images
   if (!raw?.length) return null
   const images: NormalizedImage[] = raw
-    .map((entry) => (typeof entry === 'string'
-      ? { url: entry, alt: '', caption: '', link_url: '', link_label: '' }
+    .map((entry, idx) => (typeof entry === 'string'
+      ? { id: `legacy-${idx}`, url: entry, alt: '', caption: '', link_url: '', link_label: '' }
       : {
+          id: entry.id ?? `${entry.url ?? entry.external_url ?? 'img'}-${idx}`,
           url: entry.url || entry.external_url || '',
           alt: entry.alt ?? '',
           caption: entry.caption ?? '',
-          link_url: entry.link_url ?? '',
+          link_url: sanitizeLinkUrl(entry.link_url ?? ''),
           link_label: entry.link_label ?? '',
         }
     ))
@@ -37,11 +57,13 @@ export function GalleryBlock({ block }: { block: Block }) {
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      {images.map((img, idx) => {
+      {images.map((img) => {
         const imgEl = (
           <img
             src={img.url}
             alt={img.alt}
+            loading="lazy"
+            decoding="async"
             className="aspect-square w-full rounded-xl object-cover"
           />
         )
@@ -51,15 +73,22 @@ export function GalleryBlock({ block }: { block: Block }) {
         const wholeImageLink = img.link_url && !img.link_label
         const buttonLink = img.link_url && img.link_label
         return (
-          <figure key={`${img.url}-${idx}`} className="space-y-1">
+          <figure key={img.id} className="space-y-1">
             {wholeImageLink ? (
-              <a href={img.link_url} className="block">{imgEl}</a>
+              <a
+                href={img.link_url}
+                rel="noopener noreferrer ugc"
+                className="block"
+              >
+                {imgEl}
+              </a>
             ) : (
               <div className="relative">
                 {imgEl}
                 {buttonLink && (
                   <a
                     href={img.link_url}
+                    rel="noopener noreferrer ugc"
                     className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-foreground px-3 py-1 text-xs font-medium text-background"
                   >
                     {img.link_label}

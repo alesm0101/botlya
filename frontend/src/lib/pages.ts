@@ -53,7 +53,9 @@ export interface PageBlockGalleryImageTranslation {
 
 export interface PageBlockGalleryImage {
   id: string
-  image: string | null
+  // DRF returns "" (empty string) for an unset ImageField with blank=True,
+  // not null. Keep this aligned with the wire shape.
+  image: string
   external_url: string
   order: number
   is_cover: boolean
