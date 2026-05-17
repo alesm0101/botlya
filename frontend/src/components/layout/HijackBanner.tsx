@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Eye } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth'
+import { getCookie } from '@/lib/cookies'
 
 /**
  * Persistent destructive-tinted strip rendered above everything when the
@@ -16,7 +17,7 @@ export function HijackBanner() {
 
   const backendOrigin = import.meta.env.VITE_BACKEND_URL || ''
   const releaseUrl = `${backendOrigin}/hijack/release/`
-  const csrfToken = readCookie('csrftoken')
+  const csrfToken = getCookie('csrftoken')
 
   return (
     <div
@@ -61,7 +62,3 @@ export function HijackBanner() {
   )
 }
 
-function readCookie(name: string): string | null {
-  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))
-  return match ? decodeURIComponent(match[1]) : null
-}

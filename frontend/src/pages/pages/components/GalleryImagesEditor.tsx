@@ -154,10 +154,20 @@ export function GalleryImagesEditor({
 
   const uploadDraft = async (draftId: string) => {
     const draft = drafts.find((d) => d.draftId === draftId)
-    if (!draft) return
-    setDrafts((prev) => prev.map((d) => (
-      d.draftId === draftId ? { ...d, uploading: true } : d
-    )))
+    if (!draft || draft.uploading) return
+    // Synchronously mark this draft as in-flight via the functional setter
+    // so a double-click can't reach `createGalleryImage` twice — React
+    // batches the disabled-button render but a rapid second click fires
+    // before the DOM updates. The `draft.uploading` check above guards
+    // against the closure-stale case but the functional update is the
+    // real lock.
+    let raced = false
+    setDrafts((prev) => prev.map((d) => {
+      if (d.draftId !== draftId) return d
+      if (d.uploading) { raced = true; return d }
+      return { ...d, uploading: true }
+    }))
+    if (raced) return
     try {
       const isCover = images.length === 0
       const order = images.length
@@ -188,6 +198,13 @@ export function GalleryImagesEditor({
     img: PageBlockGalleryImage, patch: TranslationPatch,
   ) => {
     // Snapshot pre-optimistic state so we can roll back on failure.
+    // The closure write inside the setState updater violates the literal
+    // "updaters must be pure" rule, but it is idempotent: React (incl.
+    // StrictMode double-invoke and Concurrent re-renders) invokes the
+    // updater with the same `prev` for one commit attempt, so `snapshot`
+    // settles to the pre-write state. Using a ref outside the updater
+    // would re-introduce the stale-closure bug we already fixed for
+    // back-to-back actions.
     let snapshot: PageBlockGalleryImage | undefined
     applyImages((prev) => prev.map((x) => {
       if (x.id !== img.id) return x

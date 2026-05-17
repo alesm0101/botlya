@@ -1,4 +1,4 @@
-import { type ChangeEvent, useState } from 'react'
+import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 
 /**
  * Local-draft state for a single controlled input bound to a remote value.
@@ -35,6 +35,29 @@ export function useDraftField(
     setLastSyncedValue(value)
     if (!isFocused) setDraft(value)
   }
+
+  // Refs let the unmount cleanup read the latest draft + value + onCommit
+  // without re-binding the effect on every render. Without this, typing
+  // into a field and then closing the dialog (or hiding the row via the
+  // delete button — anything that unmounts the input before `onBlur` can
+  // fire) silently discards what the user typed.
+  const draftRef = useRef(draft)
+  const valueRef = useRef(value)
+  const onCommitRef = useRef(onCommit)
+  const isFocusedRef = useRef(isFocused)
+  // Sync refs in a post-commit effect (not during render) to satisfy the
+  // react-hooks/refs-during-render rule. The cleanup runs only on unmount.
+  useEffect(() => {
+    draftRef.current = draft
+    valueRef.current = value
+    onCommitRef.current = onCommit
+    isFocusedRef.current = isFocused
+  })
+  useEffect(() => () => {
+    if (!isFocusedRef.current) return
+    if (draftRef.current === valueRef.current) return
+    onCommitRef.current(draftRef.current)
+  }, [])
 
   return {
     value: draft,
