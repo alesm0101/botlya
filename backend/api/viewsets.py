@@ -145,6 +145,22 @@ def _audit_update(viewset, serializer):
     )
 
 
+def _enforce_editor_on_object(request, viewset, obj):
+    """Re-check `IsTenantEditor` for a single-row mutation when the calling
+    @action has its `permission_classes` eclipsed by `TenantPermissionMixin.
+    get_permissions` (which routes unknown actions to `IsTenantViewer`).
+
+    Without this, custom actions like `translate`, `reorder`, `clear_image`
+    silently run under viewer-level permission even when their decorator
+    declares `IsTenantEditor`. Raises PermissionDenied on failure.
+    """
+    editor = IsTenantEditor()
+    if not editor.has_permission(request, viewset):
+        raise PermissionDenied
+    if not editor.has_object_permission(request, viewset, obj):
+        raise PermissionDenied
+
+
 # Workspaces
 
 class WorkspaceViewSet(ModelViewSet):
@@ -444,7 +460,7 @@ class ProductViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         product = Product.objects.filter(pk=pk).first()
         if product is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, product)
+        _enforce_editor_on_object(request, self, product)
         return perform_product_translate(request=request, product=product)
 
 
@@ -588,7 +604,7 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         page = Page.objects.filter(pk=pk).first()
         if page is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, page)
+        _enforce_editor_on_object(request, self, page)
         result = perform_page_translate(request=request, page=page)
         if result.status_code == status.HTTP_201_CREATED:
             log_action(
@@ -674,17 +690,12 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
     @action(methods=["post"], detail=True, url_path="clear-image",
             permission_classes=[IsTenantEditor])
     def clear_image(self, request, page_pk=None, pk=None):
-        # TenantPermissionMixin.get_permissions short-circuits @action's
-        # permission_classes for actions it doesn't know about, so re-check
-        # IsTenantEditor explicitly here.
-        editor_perm = IsTenantEditor()
-        if not editor_perm.has_permission(request, self):
-            raise PermissionDenied
         block = PageBlock.objects.filter(page_id=page_pk, pk=pk).first()
         if block is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        if not editor_perm.has_object_permission(request, self, block):
-            raise PermissionDenied
+        # TenantPermissionMixin.get_permissions eclipses @action permissions;
+        # re-check editor at both permission levels.
+        _enforce_editor_on_object(request, self, block)
         if not block.image:
             return Response(self.get_serializer(block).data)
         # Match the gallery image delete convention: clear the DB reference
@@ -704,7 +715,7 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
         block = PageBlock.objects.filter(page_id=page_pk, pk=pk).first()
         if block is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, block)
+        _enforce_editor_on_object(request, self, block)
         block_workspace = block.page.workspace
         result = perform_page_block_translate(request=request, block=block)
         if result.status_code == status.HTTP_201_CREATED:
@@ -869,20 +880,11 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
         import uuid as _uuid
         from django.db import transaction
 
-        # TenantPermissionMixin.get_permissions eclipses @action's
-        # permission_classes for actions it doesn't know about, so re-check
-        # IsTenantEditor explicitly here (same pattern as clear_image).
-        editor_perm = IsTenantEditor()
-        if not editor_perm.has_permission(request, self):
-            raise PermissionDenied
         block = self._get_block()
-        # has_object_permission against the block's workspace — gates cross-
-        # workspace callers who happen to be editor somewhere else in the
-        # tenant but only viewer here. _get_block's internal check runs the
-        # active permission set (IsTenantViewer for unknown actions), which
-        # doesn't enforce the editor role on the row's workspace.
-        if not editor_perm.has_object_permission(request, self, block):
-            raise PermissionDenied
+        # TenantPermissionMixin.get_permissions eclipses @action permissions
+        # (active set falls through to IsTenantViewer for unknown actions);
+        # re-check editor at both permission levels.
+        _enforce_editor_on_object(request, self, block)
         # Accept `{"items": [...]}` or a bare top-level list. A bare dict that
         # isn't an items envelope falls through as invalid input.
         if isinstance(request.data, list):
@@ -1099,7 +1101,7 @@ class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         post = Post.objects.filter(pk=pk).first()
         if post is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, post)
+        _enforce_editor_on_object(request, self, post)
         result = perform_post_translate(request=request, post=post)
         if result.status_code == status.HTTP_201_CREATED:
             log_action(
@@ -1162,7 +1164,7 @@ class ServiceCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, Model
         category = ServiceCategory.objects.filter(pk=pk).first()
         if category is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, category)
+        _enforce_editor_on_object(request, self, category)
         result = perform_category_translate(
             request=request, category=category,
             translation_model=ServiceCategoryTranslation, parent_fk="category",
@@ -1269,7 +1271,7 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         service = Service.objects.filter(pk=pk).first()
         if service is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, service)
+        _enforce_editor_on_object(request, self, service)
         result = perform_service_translate(request=request, service=service)
         if result.status_code == status.HTTP_201_CREATED:
             log_action(

@@ -96,3 +96,57 @@ class ServiceTranslateTest(TranslateTestBase):
         self.assertEqual(res.status_code, 201, res.content)
         tr = ServiceTranslation.objects.get(service=service, locale="en")
         self.assertEqual(tr.name, "Corte")
+
+
+class TranslateEclipsingTest(TranslateTestBase):
+    """Regression guard: TenantPermissionMixin.get_permissions falls through to
+    IsTenantViewer for unknown actions, eclipsing the @action(permission_classes=
+    [IsTenantEditor]) decorator. Every translate endpoint must re-check editor
+    explicitly via `_enforce_editor_on_object` — otherwise a viewer can trigger
+    DeepL translations (cost + content side-effect)."""
+
+    def setUp(self):
+        super().setUp()
+        self.viewer = create_user_with_membership(
+            workspace=self.workspace, role="viewer",
+            username="viewer", password="x", tenant=self.tenant,
+        )
+
+    def _post_translate(self, url):
+        return self.client.post(url, {"locale": "en", "skip_translation": True}, format="json")
+
+    def test_viewer_cannot_translate_page(self):
+        page = Page.objects.create(workspace=self.workspace, status="active")
+        PageTranslation.objects.create(
+            page=page, workspace=self.workspace, locale="es",
+            slug="x", title="X",
+        )
+        self.client.force_login(self.viewer)
+        res = self._post_translate(f"/api/pages/{page.id}/translate/")
+        self.assertEqual(res.status_code, 403, res.content)
+
+    def test_viewer_cannot_translate_service(self):
+        service = Service.objects.create(
+            workspace=self.workspace, duration_minutes=30, status="active",
+        )
+        ServiceTranslation.objects.create(
+            service=service, workspace=self.workspace, locale="es",
+            slug="s", name="Servicio",
+        )
+        self.client.force_login(self.viewer)
+        res = self._post_translate(f"/api/services/{service.id}/translate/")
+        self.assertEqual(res.status_code, 403, res.content)
+
+    def test_viewer_cannot_translate_page_block(self):
+        page = Page.objects.create(workspace=self.workspace, status="active")
+        PageTranslation.objects.create(
+            page=page, workspace=self.workspace, locale="es",
+            slug="x", title="X",
+        )
+        block = PageBlock.objects.create(page=page, block_type="text", order=0)
+        PageBlockTranslation.objects.create(
+            block=block, locale="es", content={"body": "<p>Hola</p>"},
+        )
+        self.client.force_login(self.viewer)
+        res = self._post_translate(f"/api/pages/{page.id}/blocks/{block.id}/translate/")
+        self.assertEqual(res.status_code, 403, res.content)
