@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Star, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { LinkPicker, type LinkDestination } from '@/components/blocks'
+import { useDraftField } from '@/hooks/useDraftField'
 import type { PageBlockGalleryImage } from '@/lib/pages'
 
 type TranslationPatch = {
@@ -36,10 +37,10 @@ function previewSrcOf(img: PageBlockGalleryImage): string {
 }
 
 /**
- * One row of the gallery editor. Holds local draft state for the alt and
- * caption inputs so each keystroke doesn't re-render the whole list (and
- * by extension the parent BlocksSection / PageEditorPage). The committed
- * value is propagated to the parent on blur via `onTranslationPatch`.
+ * One row of the gallery editor. Holds local draft state (via `useDraftField`)
+ * for the alt and caption inputs so each keystroke doesn't re-render the
+ * whole list — and so an optimistic-rollback that re-emits the upstream
+ * value doesn't clobber the in-flight typing. Commits propagate on blur.
  */
 function GalleryImageRowImpl({
   img, locale, isFirst, isLast, linkDestinations,
@@ -49,25 +50,14 @@ function GalleryImageRowImpl({
   const tr = translationFor(img, locale)
   const src = previewSrcOf(img)
 
-  // Local drafts isolate the keystroke storm from the rest of the tree.
-  // Resync whenever the upstream translation row changes (e.g., remote
-  // save replaces the optimistic value with the server's canonical one),
-  // BUT skip the resync if the user is actively typing in that field —
-  // otherwise a sibling row's save would clobber the in-flight input.
-  const upstreamAlt = tr?.alt ?? ''
-  const upstreamCaption = tr?.caption ?? ''
-  const [draftAlt, setDraftAlt] = useState(upstreamAlt)
-  const [draftCaption, setDraftCaption] = useState(upstreamCaption)
-  const altRef = useRef<HTMLInputElement>(null)
-  const captionRef = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
-    if (altRef.current && document.activeElement === altRef.current) return
-    setDraftAlt(upstreamAlt)
-  }, [upstreamAlt])
-  useEffect(() => {
-    if (captionRef.current && document.activeElement === captionRef.current) return
-    setDraftCaption(upstreamCaption)
-  }, [upstreamCaption])
+  const altField = useDraftField(
+    tr?.alt ?? '',
+    (next) => onTranslationPatch(img, { alt: next }),
+  )
+  const captionField = useDraftField(
+    tr?.caption ?? '',
+    (next) => onTranslationPatch(img, { caption: next }),
+  )
 
   return (
     <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
@@ -83,28 +73,9 @@ function GalleryImageRowImpl({
         )}
         <div className="flex-1 space-y-1">
           <Label className="text-xs">{t('pages.gallery.alt', { defaultValue: 'Alt text' })}</Label>
-          <Input
-            ref={altRef}
-            value={draftAlt}
-            onChange={(e) => setDraftAlt(e.target.value)}
-            onBlur={() => {
-              if (draftAlt !== upstreamAlt) {
-                onTranslationPatch(img, { alt: draftAlt })
-              }
-            }}
-          />
+          <Input {...altField} />
           <Label className="text-xs">{t('pages.gallery.caption', { defaultValue: 'Caption' })}</Label>
-          <Textarea
-            ref={captionRef}
-            rows={2}
-            value={draftCaption}
-            onChange={(e) => setDraftCaption(e.target.value)}
-            onBlur={() => {
-              if (draftCaption !== upstreamCaption) {
-                onTranslationPatch(img, { caption: draftCaption })
-              }
-            }}
-          />
+          <Textarea rows={2} {...captionField} />
         </div>
         <div className="flex flex-col items-center gap-1">
           <Button

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useDraftField } from '@/hooks/useDraftField'
 
 export interface LinkDestination {
   type: string
@@ -50,25 +51,13 @@ export function LinkPicker({
   const [mode, setMode] = useState(() => detectMode(value, destinations))
 
   // Local drafts for the two free-text inputs (custom URL + button label).
-  // Committing only on blur prevents per-keystroke callbacks that:
-  //   - storm the BE with intermediate partial values (e.g. "https" before
-  //     ":" lands → 400 from the scheme allowlist)
-  //   - clobber the user's typing if the parent rolls back optimistic state
-  //     on those 400s and re-feeds the value prop mid-keystroke.
-  // The focus-guarded resync mirrors the pattern in GalleryImageRow:
-  // skip the upstream sync while the user is actively typing.
-  const [draftValue, setDraftValue] = useState(value)
-  const [draftLabel, setDraftLabel] = useState(label)
-  const valueRef = useRef<HTMLInputElement>(null)
-  const labelRef = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (valueRef.current && document.activeElement === valueRef.current) return
-    setDraftValue(value)
-  }, [value])
-  useEffect(() => {
-    if (labelRef.current && document.activeElement === labelRef.current) return
-    setDraftLabel(label)
-  }, [label])
+  // useDraftField holds the typed value locally, skips the upstream resync
+  // while the input is focused, and commits to the parent on blur — so the
+  // BE doesn't get hammered with partial schemes (e.g. "https" before "://"
+  // lands → 400 from the scheme allowlist) and an optimistic-rollback
+  // can't clobber the user's in-flight typing.
+  const valueField = useDraftField(value, onValueChange)
+  const labelField = useDraftField(label, onLabelChange)
 
   const activeDest = destinations.find((d) => d.type === mode)
 
@@ -118,14 +107,9 @@ export function LinkPicker({
             {t('linkPicker.url', { defaultValue: 'URL' })}
           </Label>
           <Input
-            ref={valueRef}
             type="url"
             placeholder="https://..."
-            value={draftValue}
-            onChange={(e) => setDraftValue(e.target.value)}
-            onBlur={() => {
-              if (draftValue !== value) onValueChange(draftValue)
-            }}
+            {...valueField}
           />
         </div>
       ) : activeDest ? (
@@ -163,13 +147,8 @@ export function LinkPicker({
           {t('linkPicker.label', { defaultValue: 'Button text' })}
         </Label>
         <Input
-          ref={labelRef}
           placeholder={t('linkPicker.labelPlaceholder', { defaultValue: 'Learn more' })}
-          value={draftLabel}
-          onChange={(e) => setDraftLabel(e.target.value)}
-          onBlur={() => {
-            if (draftLabel !== label) onLabelChange(draftLabel)
-          }}
+          {...labelField}
         />
       </div>
     </div>
