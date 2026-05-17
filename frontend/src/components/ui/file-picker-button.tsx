@@ -26,7 +26,13 @@ export function FilePickerButton({
         type="button"
         variant="outline"
         size="sm"
-        onClick={() => ref.current?.click()}
+        onClick={() => {
+          // Reset the input value before opening so picking the same file
+          // again still fires `change`. Browsers compare the new FileList
+          // against the previous one and otherwise stay silent.
+          if (ref.current) ref.current.value = ''
+          ref.current?.click()
+        }}
         disabled={disabled}
       >
         <Upload className="mr-1 h-4 w-4" />

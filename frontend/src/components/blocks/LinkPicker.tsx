@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -55,10 +55,20 @@ export function LinkPicker({
   //     ":" lands → 400 from the scheme allowlist)
   //   - clobber the user's typing if the parent rolls back optimistic state
   //     on those 400s and re-feeds the value prop mid-keystroke.
+  // The focus-guarded resync mirrors the pattern in GalleryImageRow:
+  // skip the upstream sync while the user is actively typing.
   const [draftValue, setDraftValue] = useState(value)
   const [draftLabel, setDraftLabel] = useState(label)
-  useEffect(() => { setDraftValue(value) }, [value])
-  useEffect(() => { setDraftLabel(label) }, [label])
+  const valueRef = useRef<HTMLInputElement>(null)
+  const labelRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (valueRef.current && document.activeElement === valueRef.current) return
+    setDraftValue(value)
+  }, [value])
+  useEffect(() => {
+    if (labelRef.current && document.activeElement === labelRef.current) return
+    setDraftLabel(label)
+  }, [label])
 
   const activeDest = destinations.find((d) => d.type === mode)
 
@@ -108,6 +118,7 @@ export function LinkPicker({
             {t('linkPicker.url', { defaultValue: 'URL' })}
           </Label>
           <Input
+            ref={valueRef}
             type="url"
             placeholder="https://..."
             value={draftValue}
@@ -152,6 +163,7 @@ export function LinkPicker({
           {t('linkPicker.label', { defaultValue: 'Button text' })}
         </Label>
         <Input
+          ref={labelRef}
           placeholder={t('linkPicker.labelPlaceholder', { defaultValue: 'Learn more' })}
           value={draftLabel}
           onChange={(e) => setDraftLabel(e.target.value)}

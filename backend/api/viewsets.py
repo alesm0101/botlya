@@ -827,12 +827,19 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
 
     def perform_update(self, serializer):
         from django.db import IntegrityError, transaction
+        from django.forms.models import model_to_dict
 
+        # Field-level diff for audit consistency with the rest of the API
+        # (see _audit_update). Snapshot BEFORE the save so changed_fields
+        # reflects the user's intent, not the post-save state.
+        instance = serializer.instance
+        tracked = [f.name for f in instance._meta.concrete_fields]
+        before = model_to_dict(instance, fields=tracked)
         try:
             with transaction.atomic():
                 if serializer.validated_data.get("is_cover"):
                     self._demote_other_covers(
-                        serializer.instance.block, keep_id=serializer.instance.pk,
+                        instance.block, keep_id=instance.pk,
                     )
                 serializer.save()
         except IntegrityError as exc:
@@ -841,9 +848,11 @@ class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
             raise ValidationError(
                 {"is_cover": "Another image is already the cover for this block."},
             )
+        changed = diff_changed_fields(before, serializer.instance, tracked)
         log_action(
             user=self.request.user, action="update", instance=serializer.instance,
             workspace=getattr(serializer.instance.block.page, "workspace", None),
+            metadata={"changed_fields": changed},
         )
 
     def perform_destroy(self, instance):
