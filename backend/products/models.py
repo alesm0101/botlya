@@ -1,9 +1,18 @@
+import os
 import uuid
 
 from django.db import models
 from django.utils.text import slugify
 
 from core.mixins import TimeStampedMixin, WorkspaceMixin
+
+
+def hashed_product_image_upload(_instance, filename):
+    """Random UUID filename for ProductImage.image — defeats /media URL
+    enumeration even when MEDIA_ROOT is served unauthenticated and prevents
+    cross-tenant collisions on identical original filenames."""
+    ext = os.path.splitext(filename or "")[1].lower()
+    return f"products/images/{uuid.uuid4().hex}{ext}"
 
 STATUS_CHOICES = [
     ("draft", "Draft"),
@@ -110,7 +119,7 @@ class ProductImage(TimeStampedMixin):
     product = models.ForeignKey(
         Product, on_delete=models.CASCADE, related_name="images"
     )
-    image = models.ImageField(upload_to="products/images/")
+    image = models.ImageField(upload_to=hashed_product_image_upload)
     alt_text = models.CharField(max_length=255, blank=True)
     order = models.PositiveIntegerField(default=0)
     is_cover = models.BooleanField(default=False)

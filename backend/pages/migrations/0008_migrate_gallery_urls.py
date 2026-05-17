@@ -9,8 +9,25 @@ PageBlockTranslation, reads `content.images` (mixed list of strings or
   relative path in `image`; otherwise the row stores `external_url`;
 - a PageBlockGalleryImageTranslation per (image, locale) for alt/caption.
 
-Idempotent: blocks that already have gallery_images are skipped. Prints a
-summary line per touched block.
+Idempotent: blocks that already have gallery_images are skipped. Logs a
+summary line per touched block via `logger.info`.
+
+RELEASE NOTE — silently filtered legacy data:
+- URLs whose path escapes MEDIA_ROOT (e.g. `/media/../../../etc/passwd`) are
+  dropped (see `_resolve_media_path`, normpath + commonpath check).
+- External URLs that don't pass `URLValidator(schemes=["http","https"])` —
+  i.e. `javascript:`, `data:`, `file:`, `vbscript:` schemes — are dropped
+  with a `logger.warning("skipping unsafe url=...")` entry but no DB row.
+- Tenants who relied on `content.images` containing non-http(s) entries
+  (rare; entry should never have reached prod via the API, only via
+  manual ORM seeding) will see those entries vanish post-migration. They
+  remain in the original `PageBlockTranslation.content` JSON untouched —
+  the legacy data is filtered ON MATERIALISATION, not on copy-then-clean.
+
+Reverse is `migrations.RunPython.noop` — a prior draft of this migration
+shipped a destructive reverse that ran `.delete()` on every row in
+PageBlockGalleryImage, which would have silently destroyed user data on
+any rollback after new uploads landed.
 """
 import logging
 import os

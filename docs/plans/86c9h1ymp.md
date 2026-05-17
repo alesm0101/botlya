@@ -4,6 +4,84 @@
 **Branch:** `86c9h1ymp/gallery-image-upload`
 **Status:** IMPLEMENTED
 
+## Final scope (post-adversarial review)
+
+This plan was written before 7 rounds of adversarial review surfaced
+additional security, correctness, and observability issues. The list below
+reflects what actually shipped — not what the original plan called for.
+
+### Migrations (6, not 2)
+- `0007_pageblockgalleryimage_and_more` — the new models
+- `0008_migrate_gallery_urls` — path-traversal-safe + `noop` reverse +
+  legacy URL allowlist (http/https only via `URLValidator`)
+- `0009_pageblockgalleryimagetranslation_link_label_and_more` — per-image
+  link fields
+- `0010_alter_pageblockgalleryimagetranslation_link_url_and_more` — scheme
+  validator on `link_url`, `unique_cover_per_block` partial constraint,
+  composite index `(block, -is_cover, order)`
+- `0011_alter_pageblock_image_and_more` — hashed UUID `upload_to`
+  callables for `PageBlock.image` and `PageBlockGalleryImage.image`
+- `0012_alter_pageblockgalleryimage_external_url` — `URLValidator(schemes=
+  ["http", "https"])` on `external_url`
+- `products.0004` / `services.0007` / `tenants.0007` — hashed `upload_to`
+  applied to `ProductImage.image`, `Service.hero_image`, `TenantProfile.logo`
+
+### Additional hardening landed via adversarial fixes
+- `_validate_safe_link` for `link_url`: rejects `javascript:`, `data:`,
+  `vbscript:`, `file:`, protocol-relative (`//host`), WHATWG backslash
+  equivalent (`/\host`), and embedded ASCII `\t`/`\r`/`\n` (WHATWG
+  strip vectors)
+- Scheme allowlist applied at three layers: model validator + serializer
+  validator + FE `sanitizeLinkUrl`
+- `CappedImageField` (in `backend/api/fields.py`) — 10 MB hard cap +
+  multi-file reject, runs BEFORE Pillow opens the spooled upload. Used on
+  PageBlock.image, PageBlockGalleryImage.image, ProductImage.image,
+  Service.hero_image
+- `unique_cover_per_block` partial UniqueConstraint + `select_for_update`
+  demote + IntegrityError → 400 (constraint-name match only)
+- `reorder` action: UUID validation, INT4 clamp, Infinity / NaN filter,
+  top-level list body support
+- Cross-workspace authz: `_enforce_editor_on_object(request, view, obj)`
+  helper applied to every `@action(permission_classes=[IsTenantEditor])`
+  that needs it (reorder, clear_image, translate × 6 viewsets) — closes
+  the `TenantPermissionMixin.get_permissions` eclipsing bug
+- `clear_image` block action (POST) — clears the canonical `PageBlock.image`
+  without deleting the storage file (consistent with gallery DELETE)
+- Soft-delete of `PageBlock` cascades to translations + gallery rows;
+  gallery viewsets gate detail / update / destroy / reorder against
+  `block.deleted_at`
+- Audit: gallery viewsets log every mutation; `diff_changed_fields`
+  normalizes FK fields (pk vs pk) and filters `auto_now`
+- Pillow `MAX_IMAGE_PIXELS = 24M` (set in `PagesConfig.ready()` to avoid
+  ordering issues with settings import)
+- `DATA_UPLOAD_MAX_MEMORY_SIZE` / `FILE_UPLOAD_MAX_MEMORY_SIZE` /
+  `DATA_UPLOAD_MAX_NUMBER_FILES` capped in settings
+
+### Frontend hardening
+- `useDraftField` hook (`frontend/src/hooks/useDraftField.ts`) — focus-
+  guarded draft state, commit-on-blur, commit-on-unmount; used by gallery
+  alt/caption and LinkPicker URL/label inputs
+- `sanitizeLinkUrl` in `GalleryBlock.tsx` mirrors the BE allowlist
+- `FilePickerButton` (`frontend/src/components/ui/file-picker-button.tsx`)
+  — i18n-friendly file picker, resets `input.value` before opening so the
+  same file can be re-picked
+- `BlockImageSection` — extracted from `BlockEditDialog`; `Delete image`
+  button with in-flight guard
+- `GalleryImagesEditor` — row-per-image editor with file/URL drafts,
+  `crypto.randomUUID()` draft ids, blob URL cleanup on unmount, optimistic
+  state with rollback, useCallback handlers + memoized `useLinkDestinations`
+  so `GalleryImageRow` memo holds for untouched rows
+- `BlockEditDialog.currentBlock` local state — prevents stale closure
+  reverting block-level updates when editing the gallery
+- `readApiError` shared helper (`frontend/src/lib/api.ts`) — surfaces DRF
+  validation messages (both bare-string `detail` and field-list shapes)
+- Dev-only `/media` proxy in `vite.config.ts` + `static()` route in
+  `config/urls.py` (DEBUG-only) — fixes the pre-existing `<img>` 404 for
+  hero/image blocks in dev
+- React 19 native `<title>` / `<meta>` / `<link>` rendering in
+  `PublicServiceDetailPage` (replaced imperative `document.createElement`)
+- `getCookie` helper extracted to `lib/cookies.ts`
+
 ## Summary
 
 Add proper image upload support for the `gallery` block type. Introduce a new `PageBlockGalleryImage` model (FK to `PageBlock`, one row per image) plus a sibling per-locale `PageBlockGalleryImageTranslation` table for alt/caption text — following Option B (canonical + translations) used everywhere else. Expose nested REST endpoints under PageBlock (multipart upload, CRUD, bulk reorder). Migrate existing URL lists in `PageBlockTranslation.content.images`. Replace the textarea in `BlockEditDialog` with a row-per-image UI (file input + Upload button per row, a "+" to add another).

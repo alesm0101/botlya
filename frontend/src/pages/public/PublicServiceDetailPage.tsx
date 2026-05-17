@@ -10,66 +10,51 @@ interface TranslationLink {
   slug: string
 }
 
+/**
+ * React 19 hoists nested `<title>`, `<meta>`, `<link>`, `<script>` tags into
+ * the document head automatically — replaces the previous imperative
+ * `document.createElement('meta')` + manual cleanup with native JSX.
+ * See https://react.dev/reference/react-dom/components/title.
+ */
 function ServiceSeo({ service, translations, tenantSlug, workspaceSlug }: {
   service: PublicServiceDetail
   translations: TranslationLink[]
   tenantSlug: string
   workspaceSlug: string
 }) {
-  useEffect(() => {
-    const prevTitle = document.title
-    document.title = service.name
+  const ldJson = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: service.name,
+    description: service.description || undefined,
+    inLanguage: service.locale,
+    offers: service.price
+      ? {
+          '@type': 'Offer',
+          price: service.price,
+          priceCurrency: 'USD',
+        }
+      : undefined,
+  })
 
-    let metaDesc = document.querySelector('meta[name="description"]') as HTMLMetaElement | null
-    const prevDesc = metaDesc?.content ?? ''
-    if (!metaDesc) {
-      metaDesc = document.createElement('meta')
-      metaDesc.name = 'description'
-      document.head.appendChild(metaDesc)
-    }
-    metaDesc.content = service.description
-
-    let ldJson = document.querySelector('#service-ld-json') as HTMLScriptElement | null
-    if (!ldJson) {
-      ldJson = document.createElement('script')
-      ldJson.id = 'service-ld-json'
-      ldJson.type = 'application/ld+json'
-      document.head.appendChild(ldJson)
-    }
-    ldJson.textContent = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'Service',
-      name: service.name,
-      description: service.description || undefined,
-      inLanguage: service.locale,
-      offers: service.price
-        ? {
-            '@type': 'Offer',
-            price: service.price,
-            priceCurrency: 'USD',
-          }
-        : undefined,
-    })
-
-    const hreflangLinks: HTMLLinkElement[] = []
-    for (const tr of translations) {
-      const link = document.createElement('link')
-      link.rel = 'alternate'
-      link.hreflang = tr.locale
-      link.href = `/p/${tenantSlug}/${workspaceSlug}/${tr.locale}/services/${tr.slug}`
-      document.head.appendChild(link)
-      hreflangLinks.push(link)
-    }
-
-    return () => {
-      document.title = prevTitle
-      if (metaDesc) metaDesc.content = prevDesc
-      ldJson?.remove()
-      hreflangLinks.forEach((l) => l.remove())
-    }
-  }, [service, translations, tenantSlug, workspaceSlug])
-
-  return null
+  return (
+    <>
+      <title>{service.name}</title>
+      <meta name="description" content={service.description} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: ldJson }}
+      />
+      {translations.map((tr) => (
+        <link
+          key={tr.locale}
+          rel="alternate"
+          hrefLang={tr.locale}
+          href={`/p/${tenantSlug}/${workspaceSlug}/${tr.locale}/services/${tr.slug}`}
+        />
+      ))}
+    </>
+  )
 }
 
 export function PublicServiceDetailPage() {

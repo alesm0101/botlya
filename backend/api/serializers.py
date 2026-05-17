@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from api.fields import CappedImageField
 from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory, PostCategoryTranslation, PostTranslation
 from bookings.models import Appointment, Availability, AvailabilityOverride
@@ -160,32 +161,12 @@ class PageBlockGalleryImageTranslationSerializer(serializers.ModelSerializer):
         return value
 
 
-_MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB — matches settings.DATA_UPLOAD_MAX_MEMORY_SIZE
-
-
-def _validate_uploaded_image(value, request, field_name: str = "image"):
-    """Shared guard for any serializer that accepts an ImageField via
-    multipart. Enforces a hard per-file size cap and rejects multi-file
-    uploads (MultiValueDict would otherwise silently drop all but the last
-    file after they've been spooled to disk — 20× amplification with
-    DATA_UPLOAD_MAX_NUMBER_FILES=20).
-
-    Returns the validated value or raises serializers.ValidationError.
-    """
-    if value and getattr(value, "size", 0) > _MAX_IMAGE_UPLOAD_BYTES:
-        mb = _MAX_IMAGE_UPLOAD_BYTES // (1024 * 1024)
-        raise serializers.ValidationError(f"Image must be {mb} MB or smaller.")
-    if request is not None and hasattr(request, "FILES"):
-        files = request.FILES.getlist(field_name)
-        if len(files) > 1:
-            raise serializers.ValidationError(
-                "Only one image per upload is allowed.",
-            )
-    return value
-
-
 class PageBlockGalleryImageSerializer(serializers.ModelSerializer):
     translations = PageBlockGalleryImageTranslationSerializer(many=True, read_only=True)
+    # CappedImageField enforces size + single-file BEFORE Pillow opens the
+    # spooled upload (otherwise the I/O is already done by the time
+    # `validate_image` runs).
+    image = CappedImageField(required=False, allow_null=True)
 
     class Meta:
         model = PageBlockGalleryImage
@@ -207,11 +188,6 @@ class PageBlockGalleryImageSerializer(serializers.ModelSerializer):
             except DjangoValidationError as exc:
                 raise serializers.ValidationError(str(exc))
         return value
-
-    def validate_image(self, value):
-        return _validate_uploaded_image(
-            value, self.context.get("request") if hasattr(self, "context") else None,
-        )
 
     def validate(self, attrs):
         # Exactly one of image / external_url must be set on create; on
@@ -246,6 +222,8 @@ class CategorySerializer(serializers.ModelSerializer):
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
+    image = CappedImageField()
+
     class Meta:
         model = ProductImage
         fields = ["id", "image", "alt_text", "order", "is_cover", "created_at", "updated_at"]
@@ -270,6 +248,9 @@ class ProductSerializer(serializers.ModelSerializer):
 class PageBlockSerializer(serializers.ModelSerializer):
     translations = PageBlockTranslationSerializer(many=True, read_only=True)
     gallery_images = PageBlockGalleryImageSerializer(many=True, read_only=True)
+    # Hero/image blocks accept multipart `image` here; cap size + reject
+    # multi-file BEFORE Pillow opens the spooled upload.
+    image = CappedImageField(required=False, allow_null=True)
 
     class Meta:
         model = PageBlock
@@ -288,14 +269,6 @@ class PageBlockSerializer(serializers.ModelSerializer):
                     "service_detail blocks are only allowed on Pages with type='service'."
                 )
         return value
-
-    def validate_image(self, value):
-        # Apply the same per-file cap + multi-file guard used for gallery
-        # uploads — `PageBlock.image` is the hero/image-block canonical
-        # field reachable via PATCH /api/pages/:p/blocks/:b/ with multipart.
-        return _validate_uploaded_image(
-            value, self.context.get("request") if hasattr(self, "context") else None,
-        )
 
 
 class PageSerializer(serializers.ModelSerializer):
@@ -429,6 +402,8 @@ class ServiceSerializer(serializers.ModelSerializer):
     availabilities = AvailabilitySerializer(many=True, read_only=True)
     translations = ServiceTranslationSerializer(many=True, read_only=True)
     landing_page_id = serializers.SerializerMethodField()
+    # Same size/multi-file guard the gallery and block endpoints have.
+    hero_image = CappedImageField(required=False, allow_null=True)
 
     class Meta:
         model = Service

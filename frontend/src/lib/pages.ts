@@ -366,12 +366,26 @@ export async function createGalleryImage(
 }
 
 export async function updateGalleryImage(
-  pageId: string, blockId: string, imageId: string, patch: GalleryImageUpdate,
+  pageId: string, blockId: string, imageId: string,
+  patch: GalleryImageUpdate,
+  file?: File | null,
 ): Promise<PageBlockGalleryImage> {
-  return apiFetch<PageBlockGalleryImage>(
-    `/pages/${pageId}/blocks/${blockId}/gallery-images/${imageId}/`,
-    { method: 'PATCH', body: JSON.stringify(patch) },
-  )
+  const url = `/pages/${pageId}/blocks/${blockId}/gallery-images/${imageId}/`
+  if (file instanceof File) {
+    // Replacing the uploaded image: multipart PATCH carrying the new file
+    // plus any other patch fields. Caller must clear `external_url` (empty
+    // string) if the row previously stored an external link, otherwise
+    // the BE rejects with "image and external_url are mutually exclusive".
+    const fd = new FormData()
+    fd.append('image', file)
+    if (patch.external_url !== undefined) fd.append('external_url', patch.external_url)
+    if (patch.order !== undefined) fd.append('order', String(patch.order))
+    if (patch.is_cover !== undefined) fd.append('is_cover', String(patch.is_cover))
+    return apiFetch<PageBlockGalleryImage>(url, { method: 'PATCH', body: fd })
+  }
+  return apiFetch<PageBlockGalleryImage>(url, {
+    method: 'PATCH', body: JSON.stringify(patch),
+  })
 }
 
 export async function deleteGalleryImage(
