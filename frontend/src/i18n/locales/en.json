@@ -593,6 +593,7 @@
       "caption": "Caption",
       "imageLink": "Link / CTA",
       "chooseImage": "Choose image",
+      "replaceImage": "Replace image",
       "autosaveHint": "Changes save automatically.",
       "addExternalUrl": "Add external URL",
       "externalUrlLabel": "Image URL",

@@ -267,6 +267,24 @@ export function GalleryImagesEditor({
     }
   }, [pageId, blockId, t])
 
+  const replaceFile = useCallback(async (img: PageBlockGalleryImage, file: File) => {
+    // No optimistic preview — the new file's bytes aren't yet a `/media/...`
+    // URL and a blob URL preview would have to be tracked + revoked, which
+    // is more complexity than the rare replace-image flow warrants. Show
+    // the row's spinner via the local `replacing` state in GalleryImageRow,
+    // then swap the saved row in when the BE returns.
+    try {
+      // Clear any prior `external_url` so the BE's mutual-exclusion check
+      // accepts the new image upload on rows that previously stored a URL.
+      const saved = await updateGalleryImage(
+        pageId, blockId, img.id, { external_url: '' }, file,
+      )
+      applyImages((prev) => prev.map((x) => x.id === img.id ? saved : x))
+    } catch (err) {
+      toast.error(readApiError(err) ?? t('pages.gallery.uploadError', { defaultValue: 'Could not upload image' }))
+    }
+  }, [pageId, blockId, t])
+
   const removeImage = useCallback(async (img: PageBlockGalleryImage) => {
     let snapshot: PageBlockGalleryImage[] | undefined
     applyImages((prev) => {
@@ -344,6 +362,7 @@ export function GalleryImagesEditor({
           onSetCover={setCover}
           onMove={move}
           onRemove={removeImage}
+          onReplaceFile={replaceFile}
         />
       ))}
 

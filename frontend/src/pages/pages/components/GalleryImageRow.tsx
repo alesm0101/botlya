@@ -1,6 +1,6 @@
-import { memo } from 'react'
+import { type ChangeEvent, memo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowUp, Star, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Star, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -26,6 +26,7 @@ interface Props {
   onSetCover: (img: PageBlockGalleryImage) => void
   onMove: (img: PageBlockGalleryImage, delta: -1 | 1) => void
   onRemove: (img: PageBlockGalleryImage) => void
+  onReplaceFile: (img: PageBlockGalleryImage, file: File) => Promise<void> | void
 }
 
 function translationFor(img: PageBlockGalleryImage, locale: string) {
@@ -44,7 +45,7 @@ function previewSrcOf(img: PageBlockGalleryImage): string {
  */
 function GalleryImageRowImpl({
   img, locale, isFirst, isLast, linkDestinations,
-  onTranslationPatch, onSetCover, onMove, onRemove,
+  onTranslationPatch, onSetCover, onMove, onRemove, onReplaceFile,
 }: Props) {
   const { t } = useTranslation()
   const tr = translationFor(img, locale)
@@ -58,6 +59,27 @@ function GalleryImageRowImpl({
     tr?.caption ?? '',
     (next) => onTranslationPatch(img, { caption: next }),
   )
+
+  const replaceInputRef = useRef<HTMLInputElement>(null)
+  const [replacing, setReplacing] = useState(false)
+
+  const handleReplaceClick = () => {
+    if (replacing || !replaceInputRef.current) return
+    // Reset before opening so picking the same file twice still fires `change`.
+    replaceInputRef.current.value = ''
+    replaceInputRef.current.click()
+  }
+
+  const handleReplacePick = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setReplacing(true)
+    try {
+      await onReplaceFile(img, file)
+    } finally {
+      setReplacing(false)
+    }
+  }
 
   return (
     <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
@@ -78,6 +100,22 @@ function GalleryImageRowImpl({
           <Textarea rows={2} {...captionField} />
         </div>
         <div className="flex flex-col items-center gap-1">
+          <Button
+            type="button" variant="ghost" size="icon-sm"
+            onClick={handleReplaceClick}
+            disabled={replacing}
+            aria-label={t('pages.gallery.replaceImage', { defaultValue: 'Replace image' })}
+            title={t('pages.gallery.replaceImage', { defaultValue: 'Replace image' })}
+          >
+            <Upload className="h-4 w-4" />
+          </Button>
+          <input
+            ref={replaceInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleReplacePick}
+          />
           <Button
             type="button" variant="ghost" size="icon-sm"
             onClick={() => onSetCover(img)}
