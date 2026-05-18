@@ -145,20 +145,31 @@ def _audit_update(viewset, serializer):
     )
 
 
-def _enforce_editor_on_object(request, viewset, obj):
-    """Re-check `IsTenantEditor` for a single-row mutation when the calling
+def _enforce_role_on_object(permission_cls, request, viewset, obj):
+    """Re-check a permission class for a single-row mutation when the calling
     @action has its `permission_classes` eclipsed by `TenantPermissionMixin.
     get_permissions` (which routes unknown actions to `IsTenantViewer`).
 
-    Without this, custom actions like `translate`, `reorder`, `clear_image`
-    silently run under viewer-level permission even when their decorator
-    declares `IsTenantEditor`. Raises PermissionDenied on failure.
+    Without this, custom actions like `translate`, `reorder`, `clear_image`,
+    `restore`, `permanent` silently run under viewer-level permission even
+    when their decorator declares a stricter class. Raises PermissionDenied
+    on failure.
     """
-    editor = IsTenantEditor()
-    if not editor.has_permission(request, viewset):
+    perm = permission_cls()
+    if not perm.has_permission(request, viewset):
         raise PermissionDenied
-    if not editor.has_object_permission(request, viewset, obj):
+    if not perm.has_object_permission(request, viewset, obj):
         raise PermissionDenied
+
+
+def _enforce_editor_on_object(request, viewset, obj):
+    """Shortcut for IsTenantEditor — see _enforce_role_on_object."""
+    _enforce_role_on_object(IsTenantEditor, request, viewset, obj)
+
+
+def _enforce_admin_on_object(request, viewset, obj):
+    """Shortcut for IsTenantAdmin — see _enforce_role_on_object."""
+    _enforce_role_on_object(IsTenantAdmin, request, viewset, obj)
 
 
 # Workspaces
@@ -532,8 +543,10 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         # has_object_permission gates by page.workspace's role, not the
         # request's active workspace — multi-workspace users no longer need
-        # to switch context to restore something they own.
-        self.check_object_permissions(request, page)
+        # to switch context to restore something they own. The explicit
+        # IsTenantAdmin re-check defeats the TenantPermissionMixin eclipsing
+        # bug that would otherwise let a viewer restore via this action.
+        _enforce_admin_on_object(request, self, page)
         page.restore()
         log_action(user=request.user, action="restore", instance=page)
         return Response(self.get_serializer(page).data)
@@ -1219,7 +1232,7 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         service = Service.all_objects.filter(pk=pk, deleted_at__isnull=False).first()
         if service is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, service)
+        _enforce_admin_on_object(request, self, service)
         service.restore()
         log_action(user=request.user, action="restore", instance=service)
         return Response(self.get_serializer(service).data)

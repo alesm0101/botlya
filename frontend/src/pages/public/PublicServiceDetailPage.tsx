@@ -22,6 +22,13 @@ function ServiceSeo({ service, translations, tenantSlug, workspaceSlug }: {
   tenantSlug: string
   workspaceSlug: string
 }) {
+  // JSON.stringify does NOT escape `<`, `>`, `&`, U+2028 or U+2029 — embedding
+  // its raw output inside an HTML <script> body would let editor-controlled
+  // fields (service.name / description) break out of the ld+json context
+  // with a literal `</script><script>...</script>` payload. Escape the
+  // dangerous code points BEFORE handing the string to dangerouslySetInnerHTML.
+  // U+2028 / U+2029 are JS line terminators that would also corrupt the
+  // surrounding parse if they leaked through into a JSON-embedded literal.
   const ldJson = JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'Service',
@@ -36,6 +43,11 @@ function ServiceSeo({ service, translations, tenantSlug, workspaceSlug }: {
         }
       : undefined,
   })
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
 
   return (
     <>

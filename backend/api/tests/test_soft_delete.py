@@ -114,6 +114,22 @@ class PageTrashEndpointTest(LifecycleTestBase):
         page.refresh_from_db()
         self.assertIsNone(page.deleted_at)
 
+    def test_restore_requires_admin(self):
+        """Regression: TenantPermissionMixin.get_permissions eclipses
+        @action(permission_classes=[IsTenantAdmin]) — viewer and editor
+        roles both fell through to IsTenantViewer. The restore action now
+        re-checks IsTenantAdmin explicitly."""
+        page = Page.objects.create(workspace=self.workspace)
+        page.soft_delete()
+        viewer = create_user_with_membership(
+            workspace=self.workspace, role="viewer",
+            username="viewer", password="test", tenant=self.tenant,
+        )
+        for user in (viewer, self.editor):
+            self.login(user)
+            res = self.client.post(f"/api/pages/{page.pk}/restore/")
+            self.assertEqual(res.status_code, 403, f"{user.username} should be 403")
+
 
 class PagePermanentDeleteTest(LifecycleTestBase):
     def test_permanent_delete_succeeds_when_no_blockers(self):
