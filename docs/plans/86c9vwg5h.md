@@ -1,0 +1,83 @@
+# Plan: feat(security) — Add CSP `<meta>` to index.html as XSS defense-in-depth
+
+**Task ID:** 86c9vwg5h
+**Branch:** `86c9vwg5h/csp-meta-tag`
+**Status:** IMPLEMENTED
+
+## Summary
+
+Add a `<meta http-equiv="Content-Security-Policy">` tag to `frontend/index.html` as a baseline browser-side defense against XSS. The motivation is the regression that pass v8 of the gallery PR adversarial review caught (commit `d067391`): a `dangerouslySetInnerHTML` sink that injected unescaped editor content into an ld+json `<script>` body. The specific sink was fixed; this task installs a wider net so the next sink that slips through code review is contained.
+
+This is a **stopgap**. The follow-up task `86c9vwgbh` (POSTPRODUCTION nice to have) migrates the policy to a Cloudflare Transform Rule once Cloudflare is in front of prod, which unlocks directives that `<meta>` ignores (`frame-ancestors`, `report-to`, `sandbox`).
+
+## Proposed policy (single line in the tag, expanded here for review)
+
+```
+default-src 'self';
+script-src 'self';
+style-src 'self' https://fonts.googleapis.com 'unsafe-inline';
+font-src 'self' https://fonts.gstatic.com;
+img-src 'self' data: blob: https:;
+connect-src 'self' ws: wss:;
+```
+
+Per directive, justification:
+
+- **`default-src 'self'`** — catch-all fallback for any resource type not enumerated below.
+- **`script-src 'self'`** — only scripts from this origin (the `/src/main.tsx` entry, Vite's HMR client). No inline `<script>` execution. The lone inline `<script type="application/ld+json">` in `PublicServiceDetailPage.tsx` is *data*, not executed JS, so it's not affected by `script-src` (verified in v9).
+- **`style-src 'self' https://fonts.googleapis.com 'unsafe-inline'`** — own styles + Google Fonts CSS. `'unsafe-inline'` is required because Tailwind 4 and shadcn/Radix inject styles via `<style>` tags and `style="..."` attributes at runtime (Dialog transitions, Tooltip positioning, etc.). Acceptance criteria #4 calls for trying without it first; the realistic expectation is we end up needing it.
+- **`font-src 'self' https://fonts.gstatic.com`** — Inter `.woff2` files. Google serves them from `fonts.gstatic.com`.
+- **`img-src 'self' data: blob: https:`** — local uploads (`/media/...`), inline `data:` images (Vite generates some), `blob:` URLs for `URL.createObjectURL` previews (gallery file pickers, hero/image block previews), and any `https:` for editor-supplied `external_url` on gallery images and other arbitrary external URLs in block content.
+- **`connect-src 'self' ws: wss:`** — same-origin fetch / XHR (API + media), plus WebSocket schemes for Vite HMR in dev. `ws:`/`wss:` schemes are intentionally permissive in the meta version; the Cloudflare prod policy will tighten to the actual hostname.
+
+**Not in this meta** (intentional, documented):
+- `frame-ancestors 'none'` — browsers ignore this directive when set via `<meta>`. The Cloudflare task adds it as an HTTP header (and `X-Frame-Options: DENY` as redundant legacy).
+- `report-to` / `report-uri` — also requires HTTP header. No violation reporting from this stopgap.
+- `Strict-Transport-Security`, `Permissions-Policy`, `Referrer-Policy` — all HTTP-only.
+
+## Steps
+
+1. **Edit `frontend/index.html`** — add the meta tag inside `<head>`, before the existing `<link rel="preconnect">` lines (the meta should come early so the browser starts enforcing as soon as possible).
+
+2. **Restart Vite dev server** (`docker compose restart frontend`) so the page reloads with the new meta. Open DevTools → Console / Security tab.
+
+3. **Smoke-test routes** (acceptance criterion #3). Walk through with the console open, watching for `Refused to load/execute/connect ... violates the following Content Security Policy directive` errors:
+   - Login (`/login`)
+   - Dashboard (`/`)
+   - Settings (`/settings`)
+   - Pages editor with a gallery block: open, upload an image, edit alt/caption, set cover, reorder, delete, add an external URL
+   - Pages public render (`/p/<tenant>/<workspace>/<locale>/pages/<slug>/`)
+   - Services list + detail public render (the ld+json sink lives here — verify the SEO block still renders + the `<script type="ld+json">` doesn't trip script-src)
+   - Bookings flow (public booking + admin appointments view)
+   - 2FA setup modal (TOTP QR is a data URI — verify it loads; covered by `img-src data:`)
+   - Hijack flow if accessible
+
+4. **Resolve any console CSP violations**:
+   - If `'unsafe-inline'` ends up unnecessary in `style-src`, drop it and document why we *could* drop it.
+   - If a new violation appears (e.g., an unforeseen CDN), add the minimum host needed and document why.
+
+5. **Document in `docs/ARCHITECTURE.md`** — new Decision row pointing at:
+   - The exact policy.
+   - Why it's only a stopgap (meta limitations).
+   - Cross-reference to task `86c9vwgbh` for the Cloudflare migration.
+   - Note the gaps (`frame-ancestors`, reporting, HTTP-only headers).
+
+6. **Commit + push** the branch.
+
+## Files to create/modify
+
+- `frontend/index.html` — add the meta tag.
+- `docs/ARCHITECTURE.md` — new Decision row.
+- `docs/plans/86c9vwg5h.md` — this plan (commits alongside the change).
+
+## Dependencies
+
+None. No new packages.
+
+## Risks / Considerations
+
+- **Smoke test depth**: the policy is strict by design. Anything missed in the route walkthrough surfaces as a console error and possibly a broken feature (broken image, dead font, dropped websocket). The fallback is: notice the violation in the console, add the minimum allowance, document, retest.
+- **`'unsafe-inline'` is a real weakening**: with it, a future XSS sink that inserts arbitrary HTML can also inject styles. The browser still blocks script execution, which is the main defense, but visual phishing tricks become possible. The Cloudflare task should explore CSP nonces or hashes to remove `'unsafe-inline'`.
+- **No reporting**: any client-side CSP violation in prod is invisible to us. The Cloudflare task adds `report-to` to fix this; until then, we're blind to violations users encounter.
+- **WebSocket scheme allowlist**: `ws: wss:` is wide. Acceptable trade-off for the stopgap given the only legitimate ws connection is dev HMR. Cloudflare task narrows to the exact hostname.
+- **CSP and the SPA shell only**: this meta only covers the SPA's `index.html`. Django admin pages (under `/admin/...`) serve their own HTML and don't pick up this meta. XSS in admin pages is a separate threat surface — addressed by the Cloudflare task setting the header globally.

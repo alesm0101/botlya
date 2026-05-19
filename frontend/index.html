@@ -2,6 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!--
+      Baseline Content-Security-Policy as XSS defense-in-depth.
+
+      Stopgap — set via <meta> so it ships with the SPA build. Cloudflare
+      task 86c9vwgbh moves this to an HTTP response header so we can also
+      cover directives browsers ignore here (frame-ancestors, report-to)
+      and the Django admin pages. See ARCHITECTURE.md "Content-Security-
+      Policy via <meta>" for the full rationale.
+
+      - script-src 'self': no inline scripts; ld+json data blocks are
+        unaffected (they're data, not executed JS).
+      - style-src 'unsafe-inline': required by Tailwind 4 + shadcn/Radix
+        runtime inline styles.
+      - img-src https:: editor-supplied external_url images can come from
+        any HTTPS host.
+      - connect-src ws: wss:: dev HMR websocket. Cloudflare task narrows.
+    -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' ws: wss:;" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
