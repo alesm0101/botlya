@@ -11,6 +11,14 @@ export default defineConfig({
     },
   },
   server: {
+    // Interim clickjacking defense for the SPA shell. Browsers ignore
+    // CSP `frame-ancestors` when set via <meta>, so the SPA's /login
+    // (credentials + TOTP entry) would otherwise be iframe-embeddable.
+    // Cloudflare task 86c9vwgbh moves this to an HTTP response header
+    // via Transform Rules (and adds `frame-ancestors 'none'` proper).
+    headers: {
+      'X-Frame-Options': 'DENY',
+    },
     proxy: {
       '/api': {
         // Vite runs inside the `frontend` Docker container, so it must reach

@@ -2,7 +2,7 @@
 
 **Task ID:** 86c9vwg5h
 **Branch:** `86c9vwg5h/csp-meta-tag`
-**Status:** IMPLEMENTED
+**Status:** IMPLEMENTED (with revisions from adversarial review passes v1 and v2 — see end of file)
 
 ## Summary
 
@@ -81,3 +81,43 @@ None. No new packages.
 - **No reporting**: any client-side CSP violation in prod is invisible to us. The Cloudflare task adds `report-to` to fix this; until then, we're blind to violations users encounter.
 - **WebSocket scheme allowlist**: `ws: wss:` is wide. Acceptable trade-off for the stopgap given the only legitimate ws connection is dev HMR. Cloudflare task narrows to the exact hostname.
 - **CSP and the SPA shell only**: this meta only covers the SPA's `index.html`. Django admin pages (under `/admin/...`) serve their own HTML and don't pick up this meta. XSS in admin pages is a separate threat surface — addressed by the Cloudflare task setting the header globally.
+
+## Revisions after adversarial review (v1 + v2)
+
+The as-shipped policy carries **7 directives**, not the 6 proposed above. Pass v1 added `base-uri` and `object-src`; pass v2 dropped the redundant `<link rel="preconnect">` fonts hints (they were emitting console violations against `connect-src`).
+
+Final policy in `frontend/index.html`:
+
+```
+default-src 'self';
+script-src 'self';
+base-uri 'self';
+object-src 'none';
+style-src 'self' https://fonts.googleapis.com 'unsafe-inline';
+font-src 'self' https://fonts.gstatic.com;
+img-src 'self' data: blob: https:;
+connect-src 'self' ws: wss:;
+```
+
+Per-directive notes added in revisions:
+
+- **`base-uri 'self'`** (v1) — forbids `<base href="...">` rebasing. Closes the realistic `script-src 'self'` bypass an HTML-injection sink would otherwise have (attacker injects `<base href="https://evil.com/">` then `<script src="/main.js">` resolves against evil.com — `base-uri 'self'` blocks the rebase outright).
+- **`object-src 'none'`** (v1) — bans `<object>` / `<embed>` (legacy Flash and Java applet vectors). Defense-in-depth even though modern browsers don't execute these plugins.
+
+Documentation changes in revisions:
+
+- HTML comment + `ARCHITECTURE.md` row clarified that Vite injects scripts before the **CSP meta** (not before `<meta charset>` as initially worded).
+- `ARCHITECTURE.md` row documents the allauth gap (`/accounts/password/reset/<key>/` etc.) and the interim `X-Frame-Options: DENY` shipped via `vite.config.ts` `server.headers` (since browsers ignore `frame-ancestors` from `<meta>`).
+- `frontend/index.html` comment explicitly carries the unmitigated `<meta http-equiv="refresh">` redirect note for completeness.
+
+Removed in v2:
+
+- `<link rel="preconnect" href="https://fonts.googleapis.com">` and `<link rel="preconnect" href="https://fonts.gstatic.com">` — per CSP3 §6.7.4 these are matched against `connect-src`, which doesn't allowlist the font hosts. The stylesheet `<link rel="stylesheet">` two lines below still works (governed by `style-src`); we drop the preconnect tags rather than widening `connect-src` because the perf delta is marginal for Inter.
+
+Other findings deferred to the Cloudflare task `86c9vwgbh`:
+
+- Drop `ws:`/`wss:` schemes from `connect-src` in prod (no app-level `new WebSocket` exists; only Vite HMR needs it in dev).
+- Narrow `img-src https:` to a tenant-configured allowlist or proxy editor-supplied `external_url` through `/media/proxy/` to neutralize a hostile editor planting tracking pixels in a tenant's public page.
+- Ship `frame-ancestors 'none'` as an HTTP header (interim `X-Frame-Options: DENY` is the placeholder until then).
+- Explore `style-src` nonces / hashes to remove `'unsafe-inline'` (the residual CSS-injection phishing surface).
+- Add `report-to` so client-side violations in prod stop being invisible.
