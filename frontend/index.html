@@ -7,19 +7,35 @@
 
       Stopgap — set via <meta> so it ships with the SPA build. Cloudflare
       task 86c9vwgbh moves this to an HTTP response header so we can also
-      cover directives browsers ignore here (frame-ancestors, report-to)
-      and the Django admin pages. See ARCHITECTURE.md "Content-Security-
-      Policy via <meta>" for the full rationale.
+      cover directives browsers ignore here (frame-ancestors, report-to),
+      the Django admin pages, and allauth-rendered pages. See
+      ARCHITECTURE.md "Content-Security-Policy via <meta>" for the full
+      rationale.
 
+      Directive notes:
       - script-src 'self': no inline scripts; ld+json data blocks are
         unaffected (they're data, not executed JS).
+      - base-uri 'self': forbids <base href="..."> rebasing — closes the
+        only realistic script-src 'self' bypass an HTML-injection sink
+        would otherwise have.
+      - object-src 'none': bans <object>/<embed> (legacy Flash vectors).
       - style-src 'unsafe-inline': required by Tailwind 4 + shadcn/Radix
         runtime inline styles.
       - img-src https:: editor-supplied external_url images can come from
         any HTTPS host.
       - connect-src ws: wss:: dev HMR websocket. Cloudflare task narrows.
+      - form-action: intentionally NOT set. HijackBanner POSTs to
+        ${VITE_BACKEND_URL}/hijack/release/ which is cross-origin in dev
+        (localhost:8000 vs localhost:5173). The Cloudflare task lands the
+        directive with the actual prod hostname.
+
+      Dev caveat: Vite injects @react-refresh + @vite/client <script>
+      tags BEFORE the <meta charset>, so they run UNRESTRICTED in dev.
+      The meta enforces only against elements parsed after it (HTML spec
+      §4.2.5.3). The prod `vite build` output doesn't inject anything
+      ahead of the meta, so the policy is fully active there.
     -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' ws: wss:;" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; base-uri 'self'; object-src 'none'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' ws: wss:;" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
