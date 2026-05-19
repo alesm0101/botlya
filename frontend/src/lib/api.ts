@@ -63,6 +63,35 @@ export async function apiFetch<T = unknown>(
   return res.json()
 }
 
+/** Surface the first DRF validation message from a thrown apiFetch error.
+ *  DRF wraps every field-level error in a list (`{"field": ["msg"]}`) and
+ *  emits bare-string only for the `detail` key (NotFound, PermissionDenied,
+ *  Throttled). Callers in the gallery / blocks flow need a single string
+ *  for `toast.error(...)`, so look in a small allow-list of common keys
+ *  and accept either `string` or `string[]`.
+ *
+ *  Returns undefined when no useful message is found — caller falls back
+ *  to a translated generic toast.
+ */
+export function readApiError(err: unknown): string | undefined {
+  if (!err || typeof err !== 'object') return undefined
+  const e = err as Record<string, unknown>
+  const keys = [
+    'non_field_errors', 'detail',
+    'image', 'external_url', 'link_url', 'link_label',
+    'alt', 'caption',
+    'block', 'block_type', 'items', 'order', 'is_cover',
+    'locale', 'content',
+  ]
+  for (const k of keys) {
+    const v = e[k]
+    if (typeof v === 'string' && v) return v
+    if (Array.isArray(v) && typeof v[0] === 'string' && v[0]) return v[0]
+  }
+  return undefined
+}
+
+
 /** DRF returns serializer errors as `{ field: [msg, ...] }` and nested
  *  ones as `{ field: [{ subfield: [msg] }] }`. The form-level toasts in
  *  the SPA expect a flat string per field. Recursively flatten anything

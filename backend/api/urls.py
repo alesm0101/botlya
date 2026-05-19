@@ -17,6 +17,8 @@ from .viewsets import (
     AvailabilityViewSet,
     CategoryTranslationViewSet,
     CategoryViewSet,
+    PageBlockGalleryImageTranslationViewSet,
+    PageBlockGalleryImageViewSet,
     PageBlockTranslationViewSet,
     PageBlockViewSet,
     PageTranslationViewSet,
@@ -65,6 +67,17 @@ pages_nested_router.register("translations", PageTranslationViewSet, basename="p
 pages_blocks_nested = NestedDefaultRouter(pages_nested_router, "blocks", lookup="block")
 pages_blocks_nested.register(
     "translations", PageBlockTranslationViewSet, basename="page-block-translation",
+)
+pages_blocks_nested.register(
+    "gallery-images", PageBlockGalleryImageViewSet, basename="page-block-gallery-image",
+)
+
+pages_gallery_nested = NestedDefaultRouter(
+    pages_blocks_nested, "gallery-images", lookup="gallery_image",
+)
+pages_gallery_nested.register(
+    "translations", PageBlockGalleryImageTranslationViewSet,
+    basename="page-block-gallery-image-translation",
 )
 
 # Blog
@@ -128,6 +141,7 @@ urlpatterns = [
     path("pages/", include(pages_router.urls)),
     path("pages/", include(pages_nested_router.urls)),
     path("pages/", include(pages_blocks_nested.urls)),
+    path("pages/", include(pages_gallery_nested.urls)),
     # Blog
     path("blog/", include(blog_router.urls)),
     path("blog/", include(blog_categories_nested.urls)),

@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -15,9 +15,12 @@ import {
 } from '@/components/ui/alert-dialog'
 import {
   createBlock, updateBlock, createBlockTranslation, updateBlockTranslation,
-  type BlockType, type PageBlock,
+  type BlockType, type PageBlock, type PageBlockGalleryImage,
 } from '@/lib/pages'
+import { readApiError } from '@/lib/api'
 import { LinkPicker, useLinkDestinations } from '@/components/blocks'
+import { GalleryImagesEditor } from './GalleryImagesEditor'
+import { BlockImageSection } from './BlockImageSection'
 
 export type BlockEditTarget =
   | { kind: 'edit'; block: PageBlock }
@@ -41,13 +44,12 @@ interface ContentState {
   cta_label: string
   cta_url: string
   items: ContentItem[]
-  images_text: string
 }
 
 const emptyState: ContentState = {
   title: '', body: '', caption: '', alt: '',
   cta_label: '', cta_url: '',
-  items: [], images_text: '',
+  items: [],
 }
 
 function itemKeysFor(type: BlockType): { first: string; second: string } {
@@ -59,7 +61,6 @@ function itemKeysFor(type: BlockType): { first: string; second: string } {
 function stateFromContent(type: BlockType, content: Record<string, unknown>): ContentState {
   const str = (key: string) => typeof content[key] === 'string' ? (content[key] as string) : ''
   const itemsArr = Array.isArray(content.items) ? content.items as Array<Record<string, unknown>> : []
-  const imagesArr = Array.isArray(content.images) ? content.images as Array<string | Record<string, unknown>> : []
   const keys = itemKeysFor(type)
   return {
     title: str('title'),
@@ -72,14 +73,14 @@ function stateFromContent(type: BlockType, content: Record<string, unknown>): Co
       first: typeof i[keys.first] === 'string' ? (i[keys.first] as string) : '',
       second: typeof i[keys.second] === 'string' ? (i[keys.second] as string) : '',
     })),
-    images_text: imagesArr
-      .map((img) => typeof img === 'string' ? img : (typeof (img as Record<string, unknown>).url === 'string' ? (img as Record<string, string>).url : ''))
-      .filter(Boolean)
-      .join('\n'),
   }
 }
 
-function contentFromState(type: BlockType, s: ContentState): Record<string, unknown> {
+function contentFromState(
+  type: BlockType,
+  s: ContentState,
+  existingContent?: Record<string, unknown>,
+): Record<string, unknown> {
   const cta = (s.cta_label || s.cta_url) ? { cta_label: s.cta_label, cta_url: s.cta_url } : {}
   switch (type) {
     case 'text':
@@ -91,11 +92,18 @@ function contentFromState(type: BlockType, s: ContentState): Record<string, unkn
     case 'cta':
     case 'booking':
       return { title: s.title, body: s.body, cta_label: s.cta_label, booking_url: s.cta_url }
-    case 'gallery':
-      return {
-        images: s.images_text.split('\n').map((x) => x.trim()).filter(Boolean),
-        ...cta,
-      }
+    case 'gallery': {
+      // Preserve the legacy `content.images` URL list. The new
+      // PageBlockGalleryImage model is the source of truth, and the public
+      // renderer overwrites this key at response time, but the plan calls
+      // for keeping the legacy JSON untouched until a future cleanup
+      // ticket strips it. Dropping it here would silently nuke pre-migration
+      // data on the next save of any unrelated CTA field.
+      const legacy = existingContent && Array.isArray(existingContent.images)
+        ? { images: existingContent.images }
+        : {}
+      return { ...legacy, ...cta }
+    }
     case 'faq':
     case 'highlights':
     case 'testimonials': {
@@ -121,28 +129,53 @@ export function BlockEditDialog({
   const existingTranslation = target.kind === 'edit'
     ? target.block.translations.find((tr) => tr.locale === locale)
     : undefined
+  // Depend on stable primitives, not on the `target` object identity, so
+  // an unrelated parent re-render doesn't recompute initial and reset state.
+  const targetIdentity = target.kind === 'edit' ? target.block.id : `new:${target.type}`
+  const translationContent = existingTranslation?.content
   const initial = useMemo<ContentState>(() => {
     if (target.kind === 'edit' && existingTranslation) {
       return stateFromContent(blockType, existingTranslation.content)
     }
     return { ...emptyState }
-  }, [target, existingTranslation, blockType])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetIdentity, locale])
 
   const [state, setState] = useState<ContentState>(initial)
   const [saving, setSaving] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
   const [imageFile, setImageFile] = useState<File | null>(null)
+  // Hold the latest block-level state inside the dialog. The parent's
+  // `target` prop only re-creates when the parent re-renders, so the
+  // gallery editor's onChange closure used to spread a stale
+  // `target.block` — silently reverting any block-level field the user
+  // had updated earlier in the session. Resync to `target.block` when
+  // the underlying id changes (switching blocks).
+  const [currentBlock, setCurrentBlock] = useState<PageBlock | null>(
+    target.kind === 'edit' ? target.block : null,
+  )
+  useEffect(() => {
+    setCurrentBlock(target.kind === 'edit' ? target.block : null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetIdentity])
   const linkDestinations = useLinkDestinations()
 
   useEffect(() => { setState(initial); setImageFile(null) }, [initial])
 
-  const imagePreviewUrl = useMemo(() => {
-    if (imageFile) return URL.createObjectURL(imageFile)
-    return null
-  }, [imageFile])
+  // Hold the blob URL in state so the cleanup effect runs deterministically
+  // when the picked file changes or the dialog unmounts. useMemo is not a
+  // lifecycle hook — React may discard its cache without invoking cleanup,
+  // leaking the URL.
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
   useEffect(() => {
-    return () => { if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl) }
-  }, [imagePreviewUrl])
+    if (!imageFile) {
+      setImagePreviewUrl(null)
+      return
+    }
+    const url = URL.createObjectURL(imageFile)
+    setImagePreviewUrl(url)
+    return () => { URL.revokeObjectURL(url) }
+  }, [imageFile])
 
   const dirty = JSON.stringify(state) !== JSON.stringify(initial) || imageFile !== null
   const supportsImage = blockType === 'image' || blockType === 'hero'
@@ -155,13 +188,13 @@ export function BlockEditDialog({
   const submit = async () => {
     setSaving(true)
     try {
-      const content = contentFromState(blockType, state)
+      const content = contentFromState(blockType, state, translationContent)
       if (target.kind === 'new') {
         const created = await createBlock(
           pageId, { block_type: blockType, order: 9999 }, imageFile,
         )
         const tr = await createBlockTranslation(pageId, created.id, { locale, content })
-        onSaved({ ...created, translations: [...(created.translations ?? []), tr] })
+        handleSaved({ ...created, translations: [...(created.translations ?? []), tr] })
         toast.success(t('pages.blocks.created', { defaultValue: 'Block created' }))
       } else {
         const block = target.block
@@ -175,12 +208,12 @@ export function BlockEditDialog({
         const nextTranslations = existingTranslation
           ? updatedBlock.translations.map((x) => (x.locale === tr.locale ? tr : x))
           : [...updatedBlock.translations, tr]
-        onSaved({ ...updatedBlock, translations: nextTranslations })
+        handleSaved({ ...updatedBlock, translations: nextTranslations })
         toast.success(t('common.saved', { defaultValue: 'Saved' }))
       }
       onClose()
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } catch (err) {
+      toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not save' }))
     } finally {
       setSaving(false)
     }
@@ -188,6 +221,14 @@ export function BlockEditDialog({
 
   const update = <K extends keyof ContentState>(key: K, value: ContentState[K]) =>
     setState((prev) => ({ ...prev, [key]: value }))
+
+  // Single source of truth for "the block changed" — update local state
+  // (so any subsequent child onChange spreads from the latest block) and
+  // notify the parent.
+  const handleSaved = (block: PageBlock) => {
+    setCurrentBlock(block)
+    onSaved(block)
+  }
 
   return (
     <Dialog open onOpenChange={(o) => !o && handleClose()}>
@@ -202,58 +243,15 @@ export function BlockEditDialog({
         </DialogHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-5 pb-4 space-y-3">
-          {(() => {
-            const blockImage = target.kind === 'edit' ? target.block.image : ''
-            const previewSrc = imagePreviewUrl ?? blockImage
-            const hasPreview = Boolean(previewSrc)
-            return (
-              <>
-                <DialogDescription className="text-muted-foreground text-sm">
-                  {supportsImage
-                    ? t('pages.blocks.editDescriptionWithImage', {
-                        defaultValue:
-                          'Edit the content for this locale. Block type, order and the image are shared across languages.',
-                      })
-                    : t('pages.blocks.editDescription', {
-                        defaultValue:
-                          'Edit the content for this locale. Block type and order are shared across languages.',
-                      })}
-                </DialogDescription>
-                {supportsImage && (
-                  <div className="space-y-1.5">
-                    <Label>{t('pages.blocks.fields.image', { defaultValue: 'Image' })}</Label>
-                    {hasPreview && (
-                      <div className="overflow-hidden rounded-md border border-border bg-muted">
-                        <img
-                          src={previewSrc}
-                          alt=""
-                          className="block max-h-48 w-full object-contain"
-                        />
-                      </div>
-                    )}
-                    <Input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
-                    />
-                    {imageFile && (
-                      <p className="text-xs text-muted-foreground">
-                        {t('pages.blocks.imagePending', {
-                          name: imageFile.name,
-                          defaultValue: 'New image: {{name}} (will be uploaded on save)',
-                        })}
-                      </p>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {t('pages.blocks.imageSharedHint', {
-                        defaultValue: 'Shared across all languages. Manage from the block actions menu.',
-                      })}
-                    </p>
-                  </div>
-                )}
-              </>
-            )
-          })()}
+          <BlockImageSection
+            pageId={pageId}
+            block={currentBlock}
+            supportsImage={supportsImage}
+            imageFile={imageFile}
+            setImageFile={setImageFile}
+            imagePreviewUrl={imagePreviewUrl}
+            onSaved={handleSaved}
+          />
           {(blockType === 'hero' || blockType === 'cta' || blockType === 'booking') && (
             <div className="space-y-1.5">
               <Label>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>
@@ -280,11 +278,25 @@ export function BlockEditDialog({
               </div>
             </>
           )}
-          {blockType === 'gallery' && (
-            <div className="space-y-1.5">
-              <Label>{t('pages.blocks.fields.imagesUrls', { defaultValue: 'Image URLs (one per line)' })}</Label>
-              <Textarea rows={5} value={state.images_text} onChange={(e) => update('images_text', e.target.value)} />
-            </div>
+          {blockType === 'gallery' && currentBlock && (
+            <GalleryImagesEditor
+              pageId={pageId}
+              blockId={currentBlock.id}
+              locale={locale}
+              initial={currentBlock.gallery_images ?? []}
+              onChange={(next: PageBlockGalleryImage[]) => {
+                // Spread from the latest local snapshot so prior block-level
+                // updates (image upload, translation save) survive.
+                handleSaved({ ...currentBlock, gallery_images: next })
+              }}
+            />
+          )}
+          {blockType === 'gallery' && target.kind === 'new' && (
+            <p className="rounded-md border border-dashed border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+              {t('pages.gallery.createFirst', {
+                defaultValue: 'Save this block first, then re-open it to upload images.',
+              })}
+            </p>
           )}
           {(blockType === 'faq' || blockType === 'highlights' || blockType === 'testimonials') && (() => {
             const labels: Record<string, { first: string; second: string; secondMultiline: boolean; firstMultiline: boolean; addLabel: string }> = {
@@ -390,13 +402,22 @@ export function BlockEditDialog({
             )
           })()}
           {(blockType === 'hero' || blockType === 'cta' || blockType === 'booking' || blockType === 'text' || blockType === 'image' || blockType === 'gallery') && (
-            <LinkPicker
-              value={state.cta_url}
-              label={state.cta_label}
-              destinations={linkDestinations}
-              onValueChange={(v) => update('cta_url', v)}
-              onLabelChange={(v) => update('cta_label', v)}
-            />
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">
+                {t('pages.blocks.fields.linkSection', { defaultValue: 'Link / CTA' })}
+                {' '}
+                <span className="text-muted-foreground/60">
+                  ({t('common.optional', { defaultValue: 'optional' })})
+                </span>
+              </Label>
+              <LinkPicker
+                value={state.cta_url}
+                label={state.cta_label}
+                destinations={linkDestinations}
+                onValueChange={(v) => update('cta_url', v)}
+                onLabelChange={(v) => update('cta_label', v)}
+              />
+            </div>
           )}
         </div>
 

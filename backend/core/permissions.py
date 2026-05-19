@@ -25,19 +25,25 @@ def _obj_workspace(obj):
     workspace = getattr(obj, "workspace", None)
     if workspace is not None:
         return workspace
-    for parent_attr in ("page", "service", "category", "product", "post", "block"):
+    for parent_attr in ("page", "service", "category", "product", "post", "block", "gallery_image"):
         parent = getattr(obj, parent_attr, None)
         if parent is not None:
             workspace = getattr(parent, "workspace", None)
             if workspace is not None:
                 return workspace
-            # One more hop: PageBlockTranslation -> block -> page -> workspace.
-            for grand_attr in ("page", "service"):
+            # One more hop: PageBlockTranslation -> block -> page -> workspace,
+            # or PageBlockGalleryImageTranslation -> gallery_image -> block -> page.
+            for grand_attr in ("page", "service", "block"):
                 grandparent = getattr(parent, grand_attr, None)
                 if grandparent is not None:
                     workspace = getattr(grandparent, "workspace", None)
                     if workspace is not None:
                         return workspace
+                    great = getattr(grandparent, "page", None)
+                    if great is not None:
+                        workspace = getattr(great, "workspace", None)
+                        if workspace is not None:
+                            return workspace
     return None
 
 

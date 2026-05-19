@@ -1,3 +1,4 @@
+import os
 import uuid
 
 from django.db import models, transaction
@@ -11,6 +12,13 @@ from core.mixins import (
     TimeStampedMixin,
     WorkspaceMixin,
 )
+
+
+def hashed_service_hero_upload(_instance, filename):
+    """Random UUID filename for Service.hero_image — same rationale as the
+    pages and products upload callables."""
+    ext = os.path.splitext(filename or "")[1].lower()
+    return f"services/{uuid.uuid4().hex}{ext}"
 
 STATUS_CHOICES = [
     ("draft", "Draft"),
@@ -96,7 +104,7 @@ class Service(SoftDeleteMixin, WorkspaceMixin, TimeStampedMixin):
     capacity = models.PositiveIntegerField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
     auto_confirm = models.BooleanField(default=True)
-    hero_image = models.ImageField(upload_to="services/", blank=True)
+    hero_image = models.ImageField(upload_to=hashed_service_hero_upload, blank=True)
     is_featured = models.BooleanField(default=False)
     order = models.PositiveIntegerField(default=0)
 

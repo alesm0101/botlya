@@ -10,66 +10,63 @@ interface TranslationLink {
   slug: string
 }
 
+/**
+ * React 19 hoists nested `<title>`, `<meta>`, `<link>`, `<script>` tags into
+ * the document head automatically — replaces the previous imperative
+ * `document.createElement('meta')` + manual cleanup with native JSX.
+ * See https://react.dev/reference/react-dom/components/title.
+ */
 function ServiceSeo({ service, translations, tenantSlug, workspaceSlug }: {
   service: PublicServiceDetail
   translations: TranslationLink[]
   tenantSlug: string
   workspaceSlug: string
 }) {
-  useEffect(() => {
-    const prevTitle = document.title
-    document.title = service.name
+  // JSON.stringify does NOT escape `<`, `>`, `&`, U+2028 or U+2029 — embedding
+  // its raw output inside an HTML <script> body would let editor-controlled
+  // fields (service.name / description) break out of the ld+json context
+  // with a literal `</script><script>...</script>` payload. Escape the
+  // dangerous code points BEFORE handing the string to dangerouslySetInnerHTML.
+  // U+2028 / U+2029 are JS line terminators that would also corrupt the
+  // surrounding parse if they leaked through into a JSON-embedded literal.
+  const ldJson = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: service.name,
+    description: service.description || undefined,
+    inLanguage: service.locale,
+    offers: service.price
+      ? {
+          '@type': 'Offer',
+          price: service.price,
+          priceCurrency: 'USD',
+        }
+      : undefined,
+  })
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
 
-    let metaDesc = document.querySelector('meta[name="description"]') as HTMLMetaElement | null
-    const prevDesc = metaDesc?.content ?? ''
-    if (!metaDesc) {
-      metaDesc = document.createElement('meta')
-      metaDesc.name = 'description'
-      document.head.appendChild(metaDesc)
-    }
-    metaDesc.content = service.description
-
-    let ldJson = document.querySelector('#service-ld-json') as HTMLScriptElement | null
-    if (!ldJson) {
-      ldJson = document.createElement('script')
-      ldJson.id = 'service-ld-json'
-      ldJson.type = 'application/ld+json'
-      document.head.appendChild(ldJson)
-    }
-    ldJson.textContent = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'Service',
-      name: service.name,
-      description: service.description || undefined,
-      inLanguage: service.locale,
-      offers: service.price
-        ? {
-            '@type': 'Offer',
-            price: service.price,
-            priceCurrency: 'USD',
-          }
-        : undefined,
-    })
-
-    const hreflangLinks: HTMLLinkElement[] = []
-    for (const tr of translations) {
-      const link = document.createElement('link')
-      link.rel = 'alternate'
-      link.hreflang = tr.locale
-      link.href = `/p/${tenantSlug}/${workspaceSlug}/${tr.locale}/services/${tr.slug}`
-      document.head.appendChild(link)
-      hreflangLinks.push(link)
-    }
-
-    return () => {
-      document.title = prevTitle
-      if (metaDesc) metaDesc.content = prevDesc
-      ldJson?.remove()
-      hreflangLinks.forEach((l) => l.remove())
-    }
-  }, [service, translations, tenantSlug, workspaceSlug])
-
-  return null
+  return (
+    <>
+      <title>{service.name}</title>
+      <meta name="description" content={service.description} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: ldJson }}
+      />
+      {translations.map((tr) => (
+        <link
+          key={tr.locale}
+          rel="alternate"
+          hrefLang={tr.locale}
+          href={`/p/${tenantSlug}/${workspaceSlug}/${tr.locale}/services/${tr.slug}`}
+        />
+      ))}
+    </>
+  )
 }
 
 export function PublicServiceDetailPage() {

@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { canDelete, canEdit } from '@/lib/permissions'
+import { canDelete } from '@/lib/permissions'
 import {
   listServicesTrash, permanentlyDeleteService, restoreService,
   type Service,
@@ -64,7 +64,8 @@ export function ServicesTrashPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
-  const editAllowed = canEdit(user)
+  // Restore and "Delete forever" both require admin (`canDelete`) — see
+  // note in PagesTrashPage. Backend enforces via `_enforce_admin_on_object`.
   const deleteAllowed = canDelete(user)
   const workspace = useActiveWorkspace()
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
@@ -216,7 +217,7 @@ export function ServicesTrashPage() {
                     <Badge variant="outline" className="capitalize">
                       {t(`services.status.${s.status}`, { defaultValue: s.status })}
                     </Badge>
-                    {editAllowed && (
+                    {deleteAllowed && (
                       <Button
                         size="sm" variant="outline"
                         disabled={busy}

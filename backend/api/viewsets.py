@@ -22,7 +22,14 @@ from core.permissions import (
 )
 from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
 from django.forms.models import model_to_dict
-from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
+from pages.models import (
+    Page,
+    PageBlock,
+    PageBlockGalleryImage,
+    PageBlockGalleryImageTranslation,
+    PageBlockTranslation,
+    PageTranslation,
+)
 from products.models import (
     Category, CategoryTranslation, Product, ProductImage, ProductTranslation,
 )
@@ -41,6 +48,8 @@ from .serializers import (
     CategorySerializer,
     CategoryTranslationSerializer,
     PageBlockSerializer,
+    PageBlockGalleryImageSerializer,
+    PageBlockGalleryImageTranslationSerializer,
     PageBlockTranslationSerializer,
     PageSerializer,
     PageTranslationSerializer,
@@ -134,6 +143,33 @@ def _audit_update(viewset, serializer):
         user=viewset.request.user, action="update", instance=serializer.instance,
         metadata={"changed_fields": changed},
     )
+
+
+def _enforce_role_on_object(permission_cls, request, viewset, obj):
+    """Re-check a permission class for a single-row mutation when the calling
+    @action has its `permission_classes` eclipsed by `TenantPermissionMixin.
+    get_permissions` (which routes unknown actions to `IsTenantViewer`).
+
+    Without this, custom actions like `translate`, `reorder`, `clear_image`,
+    `restore`, `permanent` silently run under viewer-level permission even
+    when their decorator declares a stricter class. Raises PermissionDenied
+    on failure.
+    """
+    perm = permission_cls()
+    if not perm.has_permission(request, viewset):
+        raise PermissionDenied
+    if not perm.has_object_permission(request, viewset, obj):
+        raise PermissionDenied
+
+
+def _enforce_editor_on_object(request, viewset, obj):
+    """Shortcut for IsTenantEditor — see _enforce_role_on_object."""
+    _enforce_role_on_object(IsTenantEditor, request, viewset, obj)
+
+
+def _enforce_admin_on_object(request, viewset, obj):
+    """Shortcut for IsTenantAdmin — see _enforce_role_on_object."""
+    _enforce_role_on_object(IsTenantAdmin, request, viewset, obj)
 
 
 # Workspaces
@@ -435,7 +471,7 @@ class ProductViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         product = Product.objects.filter(pk=pk).first()
         if product is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, product)
+        _enforce_editor_on_object(request, self, product)
         return perform_product_translate(request=request, product=product)
 
 
@@ -476,7 +512,9 @@ class ProductImageViewSet(TenantPermissionMixin, ModelViewSet):
 
 class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Page.objects.prefetch_related(
-        "translations", "blocks__translations",
+        "translations",
+        "blocks__translations",
+        "blocks__gallery_images__translations",
     ).all()
     serializer_class = PageSerializer
 
@@ -505,8 +543,10 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         # has_object_permission gates by page.workspace's role, not the
         # request's active workspace — multi-workspace users no longer need
-        # to switch context to restore something they own.
-        self.check_object_permissions(request, page)
+        # to switch context to restore something they own. The explicit
+        # IsTenantAdmin re-check defeats the TenantPermissionMixin eclipsing
+        # bug that would otherwise let a viewer restore via this action.
+        _enforce_admin_on_object(request, self, page)
         page.restore()
         log_action(user=request.user, action="restore", instance=page)
         return Response(self.get_serializer(page).data)
@@ -531,6 +571,12 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
                         Prefetch(
                             "translations",
                             queryset=PageBlockTranslation.all_objects.all(),
+                        ),
+                        Prefetch(
+                            "gallery_images",
+                            queryset=PageBlockGalleryImage.objects.prefetch_related(
+                                "translations",
+                            ),
                         ),
                     ),
                 ),
@@ -571,7 +617,7 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         page = Page.objects.filter(pk=pk).first()
         if page is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, page)
+        _enforce_editor_on_object(request, self, page)
         result = perform_page_translate(request=request, page=page)
         if result.status_code == status.HTTP_201_CREATED:
             log_action(
@@ -610,7 +656,14 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
         return page
 
     def get_queryset(self):
-        qs = PageBlock.objects.filter(page_id=self.kwargs["page_pk"]).prefetch_related("translations")
+        # PageBlockSerializer embeds both translations and gallery_images
+        # (nested with their own translations); prefetch both to keep the
+        # response a constant 3 queries regardless of block count.
+        qs = (
+            PageBlock.objects
+            .filter(page_id=self.kwargs["page_pk"])
+            .prefetch_related("translations", "gallery_images__translations")
+        )
         if self.action == "list":
             self._get_page()
         return qs
@@ -642,14 +695,40 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
             user=self.request.user, action="delete", instance=instance,
             workspace=getattr(instance.page, "workspace", None),
         )
-        super().perform_destroy(instance)
+        # Soft-delete (consistent with Page). Block cascade-soft-deletes its
+        # translations; gallery images stay attached to be visible again on
+        # parent restore.
+        instance.soft_delete()
+
+    @action(methods=["post"], detail=True, url_path="clear-image",
+            permission_classes=[IsTenantEditor])
+    def clear_image(self, request, page_pk=None, pk=None):
+        block = PageBlock.objects.filter(page_id=page_pk, pk=pk).first()
+        if block is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        # TenantPermissionMixin.get_permissions eclipses @action permissions;
+        # re-check editor at both permission levels.
+        _enforce_editor_on_object(request, self, block)
+        if not block.image:
+            return Response(self.get_serializer(block).data)
+        # Match the gallery image delete convention: clear the DB reference
+        # but leave the file in storage. A future janitor cron will purge
+        # orphans (see plan §4 + ARCHITECTURE).
+        block.image = ""
+        block.save(update_fields=["image"])
+        log_action(
+            user=request.user, action="update", instance=block,
+            workspace=getattr(block.page, "workspace", None),
+            metadata={"changed_fields": ["image"]},
+        )
+        return Response(self.get_serializer(block).data)
 
     @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, page_pk=None, pk=None):
         block = PageBlock.objects.filter(page_id=page_pk, pk=pk).first()
         if block is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, block)
+        _enforce_editor_on_object(request, self, block)
         block_workspace = block.page.workspace
         result = perform_page_block_translate(request=request, block=block)
         if result.status_code == status.HTTP_201_CREATED:
@@ -704,6 +783,265 @@ class PageBlockTranslationViewSet(ModelViewSet):
         default_locale = getattr(workspace, "default_locale", None) if workspace else None
         if default_locale and instance.locale == default_locale:
             raise ValidationError({"locale": "Cannot delete the workspace default_locale translation."})
+        instance.delete()
+
+
+class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
+    serializer_class = PageBlockGalleryImageSerializer
+    pagination_class = None
+
+    def _get_block(self):
+        from django.http import Http404
+
+        # PageBlock.objects (default manager) hides soft-deleted blocks, so
+        # detail/list flows for gallery images of a trashed block also 404.
+        block = PageBlock.objects.filter(
+            pk=self.kwargs["block_pk"], page_id=self.kwargs["page_pk"],
+        ).first()
+        if block is None:
+            raise Http404
+        if block.block_type != "gallery":
+            raise ValidationError(
+                {"block": "Gallery images are only allowed on gallery blocks."},
+            )
+        self.check_object_permissions(self.request, block)
+        return block
+
+    def get_queryset(self):
+        # Gate every action (incl. retrieve/update/destroy) on the parent
+        # block being alive + correct type + caller authorized. `_get_block`
+        # raises Http404 / ValidationError / PermissionDenied as appropriate.
+        self._get_block()
+        return PageBlockGalleryImage.objects.filter(
+            block_id=self.kwargs["block_pk"],
+            block__deleted_at__isnull=True,
+        ).prefetch_related("translations")
+
+    @staticmethod
+    def _demote_other_covers(block, keep_id=None):
+        qs = PageBlockGalleryImage.objects.select_for_update().filter(
+            block=block, is_cover=True,
+        )
+        if keep_id is not None:
+            qs = qs.exclude(pk=keep_id)
+        qs.update(is_cover=False)
+
+    def perform_create(self, serializer):
+        from django.db import IntegrityError, transaction
+
+        block = self._get_block()
+        try:
+            with transaction.atomic():
+                if serializer.validated_data.get("is_cover"):
+                    self._demote_other_covers(block)
+                serializer.save(block=block)
+        except IntegrityError as exc:
+            # Only translate the specific cover-uniqueness violation. Any
+            # other IntegrityError (new constraint added later, FK race, etc.)
+            # should re-raise so we don't return a misleading message.
+            if "unique_cover_per_block" not in str(exc):
+                raise
+            raise ValidationError(
+                {"is_cover": "Another image is already the cover for this block."},
+            )
+        log_action(
+            user=self.request.user, action="create", instance=serializer.instance,
+            workspace=getattr(block.page, "workspace", None),
+        )
+
+    def perform_update(self, serializer):
+        from django.db import IntegrityError, transaction
+        from django.forms.models import model_to_dict
+
+        # Field-level diff for audit consistency with the rest of the API
+        # (see _audit_update). Snapshot BEFORE the save so changed_fields
+        # reflects the user's intent, not the post-save state.
+        instance = serializer.instance
+        tracked = [f.name for f in instance._meta.concrete_fields]
+        before = model_to_dict(instance, fields=tracked)
+        try:
+            with transaction.atomic():
+                if serializer.validated_data.get("is_cover"):
+                    self._demote_other_covers(
+                        instance.block, keep_id=instance.pk,
+                    )
+                serializer.save()
+        except IntegrityError as exc:
+            if "unique_cover_per_block" not in str(exc):
+                raise
+            raise ValidationError(
+                {"is_cover": "Another image is already the cover for this block."},
+            )
+        changed = diff_changed_fields(before, serializer.instance, tracked)
+        log_action(
+            user=self.request.user, action="update", instance=serializer.instance,
+            workspace=getattr(serializer.instance.block.page, "workspace", None),
+            metadata={"changed_fields": changed},
+        )
+
+    def perform_destroy(self, instance):
+        log_action(
+            user=self.request.user, action="delete", instance=instance,
+            workspace=getattr(instance.block.page, "workspace", None),
+        )
+        instance.delete()
+
+    @action(detail=False, methods=["post"], url_path="reorder",
+            permission_classes=[IsTenantEditor])
+    def reorder(self, request, page_pk=None, block_pk=None):
+        import math
+        import uuid as _uuid
+        from django.db import transaction
+
+        block = self._get_block()
+        # TenantPermissionMixin.get_permissions eclipses @action permissions
+        # (active set falls through to IsTenantViewer for unknown actions);
+        # re-check editor at both permission levels.
+        _enforce_editor_on_object(request, self, block)
+        # Accept `{"items": [...]}` or a bare top-level list. A bare dict that
+        # isn't an items envelope falls through as invalid input.
+        if isinstance(request.data, list):
+            items = request.data
+        elif isinstance(request.data, dict):
+            items = request.data.get("items", request.data)
+        else:
+            items = None
+        if not isinstance(items, list):
+            raise ValidationError({"items": "Expected a list of {id, order} entries."})
+        ids = []
+        order_by_id = {}
+        # PostgreSQL PositiveIntegerField is INT4 — overflow above this raises
+        # DataError and returns 500. Clamp to a safe ceiling here.
+        ORDER_MAX = 2_147_483_647
+        for entry in items:
+            if not isinstance(entry, dict) or "id" not in entry or "order" not in entry:
+                raise ValidationError({"items": "Each entry needs an `id` and `order`."})
+            try:
+                item_id = _uuid.UUID(str(entry["id"]))
+            except (ValueError, TypeError):
+                raise ValidationError({"items": f"Invalid id: {entry['id']!r}"})
+            raw_order = entry["order"]
+            # json.loads accepts the bare tokens Infinity / -Infinity / NaN
+            # → float. int(inf) raises OverflowError (not ValueError) so we
+            # filter to finite numbers before the cast.
+            if isinstance(raw_order, float) and not math.isfinite(raw_order):
+                raise ValidationError({"items": f"Invalid order: {raw_order!r}"})
+            try:
+                order_val = int(raw_order)
+            except (TypeError, ValueError, OverflowError):
+                raise ValidationError({"items": f"Invalid order: {raw_order!r}"})
+            if order_val < 0 or order_val > ORDER_MAX:
+                raise ValidationError(
+                    {"items": f"order must be between 0 and {ORDER_MAX}."},
+                )
+            ids.append(item_id)
+            order_by_id[str(item_id)] = order_val
+        owned = set(
+            str(pk) for pk in PageBlockGalleryImage.objects.filter(
+                block=block, pk__in=ids,
+            ).values_list("pk", flat=True)
+        )
+        unknown = [pk for pk in ids if str(pk) not in owned]
+        if unknown:
+            raise ValidationError({"items": f"Unknown ids for this block: {unknown}"})
+        with transaction.atomic():
+            for image in PageBlockGalleryImage.objects.select_for_update().filter(
+                block=block, pk__in=ids,
+            ):
+                image.order = order_by_id[str(image.pk)]
+                image.save(update_fields=["order"])
+        log_action(
+            user=request.user, action="update", instance=block,
+            workspace=getattr(block.page, "workspace", None),
+            # Use a dedicated metadata key for the bulk-reorder action so
+            # queries that filter `metadata->changed_fields` for real column
+            # diffs aren't polluted by a synthetic field name.
+            metadata={"reorder": {"gallery_images_count": len(ids)}},
+        )
+        return Response(self.get_serializer(self.get_queryset(), many=True).data)
+
+
+class PageBlockGalleryImageTranslationViewSet(ModelViewSet):
+    serializer_class = PageBlockGalleryImageTranslationSerializer
+    pagination_class = None
+    lookup_field = "locale"
+    lookup_value_regex = "[a-z]{2,10}(-[A-Z]{2})?"
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [IsTenantViewer()]
+        if self.action == "destroy":
+            return [IsTenantAdmin()]
+        return [IsTenantEditor()]
+
+    def _get_gallery_image(self):
+        # block__deleted_at__isnull gates everything against a soft-deleted
+        # parent block. Use PageBlock default manager indirectly via the
+        # filter; a tombstoned block 404s the whole sub-tree.
+        gi = PageBlockGalleryImage.objects.filter(
+            pk=self.kwargs["gallery_image_pk"],
+            block_id=self.kwargs["block_pk"],
+            block__deleted_at__isnull=True,
+            block__page_id=self.kwargs["page_pk"],
+        ).select_related("block__page").first()
+        if gi is None:
+            from django.http import Http404
+            raise Http404
+        self.check_object_permissions(self.request, gi.block)
+        return gi
+
+    def get_queryset(self):
+        # Run the gate for every action — list / retrieve / update / destroy.
+        # _get_gallery_image raises Http404 / PermissionDenied; let it bubble.
+        gi = self._get_gallery_image()
+        return PageBlockGalleryImageTranslation.objects.filter(gallery_image=gi)
+
+    def perform_create(self, serializer):
+        gi = self._get_gallery_image()
+        locale = serializer.validated_data.get("locale")
+        if locale and PageBlockGalleryImageTranslation.objects.filter(
+            gallery_image=gi, locale=locale,
+        ).exists():
+            raise ValidationError(
+                {"locale": f"Translation for locale '{locale}' already exists."},
+            )
+        serializer.save(gallery_image=gi)
+        log_action(
+            user=self.request.user, action="create", instance=serializer.instance,
+            workspace=getattr(gi.block.page, "workspace", None),
+        )
+
+    def perform_update(self, serializer):
+        # _audit_update is the standard helper, but it relies on
+        # instance.workspace being defined; gallery image translations resolve
+        # workspace via .gallery_image.block.page — inline the audit so we
+        # can pass the workspace explicitly.
+        from django.forms.models import model_to_dict
+
+        instance = serializer.instance
+        fields = [f.name for f in instance._meta.concrete_fields]
+        before = model_to_dict(instance, fields=fields)
+        serializer.save()
+        changed = diff_changed_fields(before, serializer.instance, fields)
+        log_action(
+            user=self.request.user, action="update", instance=serializer.instance,
+            workspace=getattr(serializer.instance.gallery_image.block.page, "workspace", None),
+            metadata={"changed_fields": changed},
+        )
+
+    def perform_destroy(self, instance):
+        # Mirror PageBlockTranslationViewSet: don't let callers delete the
+        # workspace default_locale translation behind the editor's back.
+        workspace = getattr(instance.gallery_image.block.page, "workspace", None)
+        default_locale = getattr(workspace, "default_locale", None) if workspace else None
+        if default_locale and instance.locale == default_locale:
+            raise ValidationError(
+                {"locale": "Cannot delete the workspace default_locale translation."},
+            )
+        log_action(
+            user=self.request.user, action="delete", instance=instance,
+            workspace=workspace,
+        )
         instance.delete()
 
 
@@ -776,7 +1114,7 @@ class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         post = Post.objects.filter(pk=pk).first()
         if post is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, post)
+        _enforce_editor_on_object(request, self, post)
         result = perform_post_translate(request=request, post=post)
         if result.status_code == status.HTTP_201_CREATED:
             log_action(
@@ -839,7 +1177,7 @@ class ServiceCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, Model
         category = ServiceCategory.objects.filter(pk=pk).first()
         if category is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, category)
+        _enforce_editor_on_object(request, self, category)
         result = perform_category_translate(
             request=request, category=category,
             translation_model=ServiceCategoryTranslation, parent_fk="category",
@@ -894,7 +1232,7 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         service = Service.all_objects.filter(pk=pk, deleted_at__isnull=False).first()
         if service is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, service)
+        _enforce_admin_on_object(request, self, service)
         service.restore()
         log_action(user=request.user, action="restore", instance=service)
         return Response(self.get_serializer(service).data)
@@ -946,7 +1284,7 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         service = Service.objects.filter(pk=pk).first()
         if service is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        self.check_object_permissions(request, service)
+        _enforce_editor_on_object(request, self, service)
         result = perform_service_translate(request=request, service=service)
         if result.status_code == status.HTTP_201_CREATED:
             log_action(
@@ -1050,11 +1388,19 @@ class AuditLogViewSet(ReadOnlyModelViewSet):
             block_translation_ids = list(map(str, PageBlockTranslation.all_objects.filter(
                 block_id__in=block_ids,
             ).values_list("id", flat=True)))
+            gallery_image_ids = list(map(str, PageBlockGalleryImage.objects.filter(
+                block_id__in=block_ids,
+            ).values_list("id", flat=True)))
+            gallery_translation_ids = list(map(str, PageBlockGalleryImageTranslation.objects.filter(
+                gallery_image_id__in=gallery_image_ids,
+            ).values_list("id", flat=True)))
             return qs.filter(
                 Q(model_name="Page", object_id=parent_id)
                 | Q(model_name="PageTranslation", object_id__in=translation_ids)
                 | Q(model_name="PageBlock", object_id__in=block_ids)
                 | Q(model_name="PageBlockTranslation", object_id__in=block_translation_ids)
+                | Q(model_name="PageBlockGalleryImage", object_id__in=gallery_image_ids)
+                | Q(model_name="PageBlockGalleryImageTranslation", object_id__in=gallery_translation_ids)
             )
         if parent_model == "Service":
             translation_ids = list(map(str, ServiceTranslation.all_objects.filter(

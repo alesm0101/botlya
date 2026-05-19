@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useDraftField } from '@/hooks/useDraftField'
 
 export interface LinkDestination {
   type: string
@@ -48,6 +49,15 @@ export function LinkPicker({
 }: LinkPickerProps) {
   const { t } = useTranslation()
   const [mode, setMode] = useState(() => detectMode(value, destinations))
+
+  // Local drafts for the two free-text inputs (custom URL + button label).
+  // useDraftField holds the typed value locally, skips the upstream resync
+  // while the input is focused, and commits to the parent on blur — so the
+  // BE doesn't get hammered with partial schemes (e.g. "https" before "://"
+  // lands → 400 from the scheme allowlist) and an optimistic-rollback
+  // can't clobber the user's in-flight typing.
+  const valueField = useDraftField(value, onValueChange)
+  const labelField = useDraftField(label, onLabelChange)
 
   const activeDest = destinations.find((d) => d.type === mode)
 
@@ -99,8 +109,7 @@ export function LinkPicker({
           <Input
             type="url"
             placeholder="https://..."
-            value={value}
-            onChange={(e) => onValueChange(e.target.value)}
+            {...valueField}
           />
         </div>
       ) : activeDest ? (
@@ -139,8 +148,7 @@ export function LinkPicker({
         </Label>
         <Input
           placeholder={t('linkPicker.labelPlaceholder', { defaultValue: 'Learn more' })}
-          value={label}
-          onChange={(e) => onLabelChange(e.target.value)}
+          {...labelField}
         />
       </div>
     </div>

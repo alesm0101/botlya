@@ -1,9 +1,17 @@
 from rest_framework import serializers
 
+from api.fields import CappedImageField
 from billing.models import APIKey, Plan, Subscription
 from blog.models import Post, PostCategory, PostCategoryTranslation, PostTranslation
 from bookings.models import Appointment, Availability, AvailabilityOverride
-from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
+from pages.models import (
+    Page,
+    PageBlock,
+    PageBlockGalleryImage,
+    PageBlockGalleryImageTranslation,
+    PageBlockTranslation,
+    PageTranslation,
+)
 from products.models import (
     Category, CategoryTranslation, Product, ProductImage, ProductTranslation,
 )
@@ -132,6 +140,76 @@ class PageBlockTranslationSerializer(serializers.ModelSerializer):
         read_only_fields = ["created_at", "updated_at"]
 
 
+class PageBlockGalleryImageTranslationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PageBlockGalleryImageTranslation
+        fields = [
+            "id", "locale", "alt", "caption", "link_url", "link_label",
+            "created_at", "updated_at",
+        ]
+        read_only_fields = ["created_at", "updated_at"]
+
+    def validate_link_url(self, value):
+        # Defense in depth: the field validator already runs, but DRF
+        # may run model.full_clean only via .save() validation paths.
+        # Run the same allowlist here so bad schemes fail at the API edge.
+        from pages.models import _validate_safe_link
+        try:
+            _validate_safe_link(value)
+        except Exception as exc:
+            raise serializers.ValidationError(str(exc))
+        return value
+
+
+class PageBlockGalleryImageSerializer(serializers.ModelSerializer):
+    translations = PageBlockGalleryImageTranslationSerializer(many=True, read_only=True)
+    # CappedImageField enforces size + single-file BEFORE Pillow opens the
+    # spooled upload (otherwise the I/O is already done by the time
+    # `validate_image` runs).
+    image = CappedImageField(required=False, allow_null=True)
+
+    class Meta:
+        model = PageBlockGalleryImage
+        fields = [
+            "id", "image", "external_url", "order", "is_cover",
+            "translations", "created_at", "updated_at",
+        ]
+        read_only_fields = ["created_at", "updated_at"]
+
+    def validate_external_url(self, value):
+        # DRF's auto-generated URLField doesn't always inherit the model's
+        # custom validators. Re-run the scheme allowlist here so ftp(s) and
+        # any other scheme outside http/https are rejected at the API edge.
+        if value:
+            from django.core.validators import URLValidator
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            try:
+                URLValidator(schemes=["http", "https"])(value)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(str(exc))
+        return value
+
+    def validate(self, attrs):
+        # Exactly one of image / external_url must be set on create; on
+        # partial update we only enforce that we don't end up with both.
+        instance = self.instance
+        image = attrs.get("image", getattr(instance, "image", None))
+        external = attrs.get(
+            "external_url", getattr(instance, "external_url", "") if instance else "",
+        )
+        has_image = bool(image)
+        has_external = bool(external)
+        if not has_image and not has_external:
+            raise serializers.ValidationError(
+                "Provide either an uploaded image or an external_url.",
+            )
+        if has_image and has_external:
+            raise serializers.ValidationError(
+                "image and external_url are mutually exclusive.",
+            )
+        return attrs
+
+
 # -------------------- Products --------------------
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -144,6 +222,8 @@ class CategorySerializer(serializers.ModelSerializer):
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
+    image = CappedImageField()
+
     class Meta:
         model = ProductImage
         fields = ["id", "image", "alt_text", "order", "is_cover", "created_at", "updated_at"]
@@ -167,12 +247,16 @@ class ProductSerializer(serializers.ModelSerializer):
 
 class PageBlockSerializer(serializers.ModelSerializer):
     translations = PageBlockTranslationSerializer(many=True, read_only=True)
+    gallery_images = PageBlockGalleryImageSerializer(many=True, read_only=True)
+    # Hero/image blocks accept multipart `image` here; cap size + reject
+    # multi-file BEFORE Pillow opens the spooled upload.
+    image = CappedImageField(required=False, allow_null=True)
 
     class Meta:
         model = PageBlock
         fields = [
             "id", "block_type", "image", "order", "disabled_locales",
-            "translations", "created_at", "updated_at",
+            "translations", "gallery_images", "created_at", "updated_at",
         ]
         read_only_fields = ["created_at", "updated_at"]
 
@@ -318,6 +402,8 @@ class ServiceSerializer(serializers.ModelSerializer):
     availabilities = AvailabilitySerializer(many=True, read_only=True)
     translations = ServiceTranslationSerializer(many=True, read_only=True)
     landing_page_id = serializers.SerializerMethodField()
+    # Same size/multi-file guard the gallery and block endpoints have.
+    hero_image = CappedImageField(required=False, allow_null=True)
 
     class Meta:
         model = Service

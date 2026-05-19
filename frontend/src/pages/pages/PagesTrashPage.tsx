@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { canDelete, canEdit } from '@/lib/permissions'
+import { canDelete } from '@/lib/permissions'
 import {
   listPagesTrash, permanentlyDeletePage, restorePage,
   type Page,
@@ -52,7 +52,9 @@ export function PagesTrashPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
-  const editAllowed = canEdit(user)
+  // Restore and "Delete forever" both require admin (`canDelete`) — the
+  // backend enforces it via `_enforce_admin_on_object`. There's no role
+  // between the two that's allowed to restore but not permanent-delete.
   const deleteAllowed = canDelete(user)
   const workspace = useActiveWorkspace()
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
@@ -198,7 +200,7 @@ export function PagesTrashPage() {
                     <Badge variant="outline" className="capitalize">
                       {t(`pages.status.${p.status}`, { defaultValue: p.status })}
                     </Badge>
-                    {editAllowed && (
+                    {deleteAllowed && (
                       <Button
                         size="sm" variant="outline"
                         disabled={busy}

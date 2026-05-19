@@ -80,7 +80,10 @@
     "oneDayAgo": "1 day ago",
     "daysAgo": "{{count}} days ago",
     "moveUp": "Move up",
-    "moveDown": "Move down"
+    "moveDown": "Move down",
+    "optional": "optional",
+    "chooseFile": "Choose file",
+    "noFileSelected": "No file selected"
   },
   "errors": {
     "forbidden403": "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
@@ -500,6 +503,10 @@
       "editDescriptionWithImage": "Edit the content for this locale. Block type, order and the image are shared across languages.",
       "imageSharedHint": "Shared across all languages.",
       "imagePending": "New image: {{name}} (will be uploaded on save)",
+      "imageDelete": "Delete image",
+      "imageDeleted": "Image deleted",
+      "imageChoose": "Choose image",
+      "imageReplace": "Replace image",
       "itemsEmpty": "No items yet. Click below to add one.",
       "addQuestion": "Add question",
       "addHighlight": "Add highlight",
@@ -573,6 +580,25 @@
       "blockCreated": "Block added",
       "blockSaved": "Block saved",
       "blockDeleted": "Block deleted"
+    },
+    "gallery": {
+      "label": "Gallery images",
+      "emptyState": "No images yet. Click below to add one.",
+      "addImage": "Add image",
+      "upload": "Upload",
+      "uploading": "Uploading…",
+      "uploadError": "Could not upload image",
+      "setCover": "Set as cover",
+      "alt": "Alt text",
+      "caption": "Caption",
+      "imageLink": "Link / CTA",
+      "chooseImage": "Choose image",
+      "replaceImage": "Replace image",
+      "autosaveHint": "Changes save automatically.",
+      "addExternalUrl": "Add external URL",
+      "externalUrlLabel": "Image URL",
+      "addUrl": "Add",
+      "createFirst": "Save this block first, then re-open it to upload images."
     }
   },
   "services": {

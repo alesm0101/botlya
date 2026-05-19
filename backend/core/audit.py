@@ -31,8 +31,24 @@ def log_action(*, user, action, instance, workspace=None, metadata=None):
 def diff_changed_fields(before_dict, after_instance, fields):
     """Return the subset of `fields` whose value on `after_instance` differs
     from the snapshot in `before_dict`. Used by `perform_update` hooks to
-    populate metadata.changed_fields."""
+    populate metadata.changed_fields.
+
+    Two normalisation steps the naive `getattr` version got wrong:
+      * `model_to_dict` (used to build `before_dict`) returns FK fields as
+        the related pk. `getattr(instance, "fk_field")` returns the related
+        instance. To compare apples-to-apples we run `model_to_dict` on the
+        after-instance too — FK pk vs FK pk.
+      * `auto_now` fields (`updated_at` etc.) change on every save by
+        design. Filter them out so they don't pollute every diff.
+    """
+    from django.forms.models import model_to_dict
+
+    after_dict = model_to_dict(after_instance, fields=fields)
+    auto_now_fields = {
+        f.name for f in after_instance._meta.concrete_fields
+        if getattr(f, "auto_now", False)
+    }
     return [
         f for f in fields
-        if before_dict.get(f) != getattr(after_instance, f, None)
+        if f not in auto_now_fields and before_dict.get(f) != after_dict.get(f)
     ]

@@ -1,3 +1,4 @@
+import os
 import secrets
 import uuid
 
@@ -11,6 +12,15 @@ from core.mixins import (
     TenantMixin,
     TimeStampedMixin,
 )
+
+
+def hashed_tenant_logo_upload(_instance, filename):
+    """Random UUID filename for TenantProfile.logo — defeats /media URL
+    enumeration. Currently no serializer exposes this field but the
+    upload_to callable is in place so any future endpoint inherits the
+    anti-enumeration behaviour for free."""
+    ext = os.path.splitext(filename or "")[1].lower()
+    return f"tenants/logos/{uuid.uuid4().hex}{ext}"
 
 
 # Tenant-facing public identifier — distinct prefix from User.public_id
@@ -87,7 +97,7 @@ class TenantProfile(TimeStampedMixin):
     )
     tax_id = models.CharField(max_length=50, blank=True)
     fiscal_address = models.TextField(blank=True)
-    logo = models.ImageField(upload_to="tenants/logos/", blank=True)
+    logo = models.ImageField(upload_to=hashed_tenant_logo_upload, blank=True)
 
     def __str__(self):
         return f"Profile: {self.tenant.name}"

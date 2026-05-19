@@ -40,6 +40,30 @@ export interface PageBlockTranslation {
   updated_at: string
 }
 
+export interface PageBlockGalleryImageTranslation {
+  id: string
+  locale: string
+  alt: string
+  caption: string
+  link_url: string
+  link_label: string
+  created_at: string
+  updated_at: string
+}
+
+export interface PageBlockGalleryImage {
+  id: string
+  // DRF returns "" (empty string) for an unset ImageField with blank=True,
+  // not null. Keep this aligned with the wire shape.
+  image: string
+  external_url: string
+  order: number
+  is_cover: boolean
+  translations: PageBlockGalleryImageTranslation[]
+  created_at: string
+  updated_at: string
+}
+
 export interface PageBlock {
   id: string
   block_type: BlockType
@@ -47,6 +71,7 @@ export interface PageBlock {
   order: number
   disabled_locales: string[]
   translations: PageBlockTranslation[]
+  gallery_images: PageBlockGalleryImage[]
   created_at: string
   updated_at: string
 }
@@ -245,6 +270,12 @@ export async function deleteBlock(pageId: string, blockId: string): Promise<void
   await apiFetch<void>(`/pages/${pageId}/blocks/${blockId}/`, { method: 'DELETE' })
 }
 
+export async function clearBlockImage(pageId: string, blockId: string): Promise<PageBlock> {
+  return apiFetch<PageBlock>(`/pages/${pageId}/blocks/${blockId}/clear-image/`, {
+    method: 'POST',
+  })
+}
+
 // ----- Block translations -----
 
 export async function listBlockTranslations(
@@ -278,4 +309,120 @@ export async function deleteBlockTranslation(
   await apiFetch<void>(`/pages/${pageId}/blocks/${blockId}/translations/${locale}/`, {
     method: 'DELETE',
   })
+}
+
+// ----- Gallery images -----
+
+// Discriminated by an explicit `kind` literal so `{}` doesn't satisfy the
+// type (which it does under the `?: never` pattern). Forces callers to pick
+// one and one only; the BE enforces mutual exclusion server-side too.
+export type GalleryImageCreate =
+  | {
+      kind: 'file'
+      file: File
+      order?: number
+      is_cover?: boolean
+    }
+  | {
+      kind: 'url'
+      external_url: string
+      order?: number
+      is_cover?: boolean
+    }
+
+export interface GalleryImageUpdate {
+  external_url?: string
+  order?: number
+  is_cover?: boolean
+}
+
+export async function listGalleryImages(
+  pageId: string, blockId: string,
+): Promise<PageBlockGalleryImage[]> {
+  return apiFetch<PageBlockGalleryImage[]>(
+    `/pages/${pageId}/blocks/${blockId}/gallery-images/`,
+  )
+}
+
+export async function createGalleryImage(
+  pageId: string, blockId: string, data: GalleryImageCreate,
+): Promise<PageBlockGalleryImage> {
+  const base = `/pages/${pageId}/blocks/${blockId}/gallery-images/`
+  if (data.kind === 'file') {
+    const fd = new FormData()
+    fd.append('image', data.file)
+    if (data.order !== undefined) fd.append('order', String(data.order))
+    if (data.is_cover !== undefined) fd.append('is_cover', String(data.is_cover))
+    return apiFetch<PageBlockGalleryImage>(base, { method: 'POST', body: fd })
+  }
+  return apiFetch<PageBlockGalleryImage>(base, {
+    method: 'POST',
+    body: JSON.stringify({
+      external_url: data.external_url,
+      order: data.order,
+      is_cover: data.is_cover,
+    }),
+  })
+}
+
+export async function updateGalleryImage(
+  pageId: string, blockId: string, imageId: string,
+  patch: GalleryImageUpdate,
+  file?: File | null,
+): Promise<PageBlockGalleryImage> {
+  const url = `/pages/${pageId}/blocks/${blockId}/gallery-images/${imageId}/`
+  if (file instanceof File) {
+    // Replacing the uploaded image: multipart PATCH carrying the new file
+    // plus any other patch fields. Caller must clear `external_url` (empty
+    // string) if the row previously stored an external link, otherwise
+    // the BE rejects with "image and external_url are mutually exclusive".
+    const fd = new FormData()
+    fd.append('image', file)
+    if (patch.external_url !== undefined) fd.append('external_url', patch.external_url)
+    if (patch.order !== undefined) fd.append('order', String(patch.order))
+    if (patch.is_cover !== undefined) fd.append('is_cover', String(patch.is_cover))
+    return apiFetch<PageBlockGalleryImage>(url, { method: 'PATCH', body: fd })
+  }
+  return apiFetch<PageBlockGalleryImage>(url, {
+    method: 'PATCH', body: JSON.stringify(patch),
+  })
+}
+
+export async function deleteGalleryImage(
+  pageId: string, blockId: string, imageId: string,
+): Promise<void> {
+  await apiFetch<void>(
+    `/pages/${pageId}/blocks/${blockId}/gallery-images/${imageId}/`,
+    { method: 'DELETE' },
+  )
+}
+
+export async function reorderGalleryImages(
+  pageId: string, blockId: string, items: { id: string; order: number }[],
+): Promise<PageBlockGalleryImage[]> {
+  return apiFetch<PageBlockGalleryImage[]>(
+    `/pages/${pageId}/blocks/${blockId}/gallery-images/reorder/`,
+    { method: 'POST', body: JSON.stringify({ items }) },
+  )
+}
+
+export async function upsertGalleryImageTranslation(
+  pageId: string, blockId: string, imageId: string, locale: string,
+  data: { alt?: string; caption?: string; link_url?: string; link_label?: string },
+): Promise<PageBlockGalleryImageTranslation> {
+  const base = `/pages/${pageId}/blocks/${blockId}/gallery-images/${imageId}/translations/`
+  try {
+    return await apiFetch<PageBlockGalleryImageTranslation>(`${base}${locale}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  } catch (err) {
+    if ((err as { status?: number }).status === 404) {
+      return apiFetch<PageBlockGalleryImageTranslation>(base, {
+        method: 'POST',
+        body: JSON.stringify({ locale, ...data }),
+      })
+    }
+    throw err
+  }
 }

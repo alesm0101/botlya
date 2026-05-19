@@ -148,6 +148,21 @@ STATIC_URL = "static/"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# Upload size limits — cap the request body (including image uploads) so a
+# single editor can't fill the host disk or OOM a worker by uploading huge
+# files. 10 MB is comfortable for gallery / hero photos; raise per-endpoint
+# if/when a real case needs it.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10 MB request body excluding files
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # spool-to-disk threshold
+DATA_UPLOAD_MAX_NUMBER_FILES = 20
+
+# Hard cap per uploaded image is enforced by
+# `PageBlockGalleryImageSerializer.validate_image` (and any other endpoint
+# that accepts files); FILE_UPLOAD_MAX_MEMORY_SIZE is only the in-memory
+# threshold, not a hard limit. Pillow's per-image MAX_IMAGE_PIXELS is set
+# in `pages.apps.PagesConfig.ready()` to avoid touching PIL before Django
+# is fully initialised.
+
 # Default primary key field type
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

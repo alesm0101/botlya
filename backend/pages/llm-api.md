@@ -124,6 +124,51 @@
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
 - Response 404: `{"detail": "Not found."}`
 
+## Gallery Images (nested under gallery blocks)
+
+All endpoints below require `block.block_type == "gallery"`; otherwise 400 with `{"block": "Gallery images are only allowed on gallery blocks."}`.
+
+### GET /api/pages/:page_id/blocks/:block_id/gallery-images/
+- Auth: IsTenantViewer
+- Response 200: `[{id, image, external_url, order, is_cover, translations: [{id, locale, alt, caption, ...}], created_at, updated_at}]`
+- Notes: NOT paginated. Ordered by `is_cover DESC, order ASC`.
+
+### POST /api/pages/:page_id/blocks/:block_id/gallery-images/
+- Auth: IsTenantEditor
+- Request (multipart for file upload): `{image (file), order?, is_cover?}` OR (JSON for external URL): `{external_url, order?, is_cover?}`.
+- Exactly one of `image` / `external_url` must be provided (400 if both or neither).
+- Setting `is_cover=true` demotes any prior cover row in the same block atomically.
+- Response 201: same shape as list entries.
+
+### PATCH /api/pages/:page_id/blocks/:block_id/gallery-images/:id/
+- Auth: IsTenantEditor
+- Request: `{order?, is_cover?, external_url?}` (image replacement requires multipart).
+- Response 200: updated entry.
+
+### DELETE /api/pages/:page_id/blocks/:block_id/gallery-images/:id/
+- Auth: IsTenantAdmin
+- Response 204. Row removed; file in storage is not auto-deleted.
+
+### POST /api/pages/:page_id/blocks/:block_id/gallery-images/reorder/
+- Auth: IsTenantEditor
+- Request: `{"items": [{"id": "<uuid>", "order": <int>}, ...]}`.
+- Validates all ids belong to the block (400 otherwise).
+- Response 200: updated list (same shape as the list endpoint).
+
+### GET /api/pages/:page_id/blocks/:block_id/gallery-images/:image_id/translations/
+- Auth: IsTenantViewer
+- Response 200: `[{id, locale, alt, caption, ...}]`.
+
+### POST /api/pages/:page_id/blocks/:block_id/gallery-images/:image_id/translations/
+- Auth: IsTenantEditor
+- Request: `{locale, alt?, caption?}`.
+- 400 if a translation for `locale` already exists.
+
+### PATCH /api/pages/:page_id/blocks/:block_id/gallery-images/:image_id/translations/:locale/
+- Auth: IsTenantEditor
+- Request: `{alt?, caption?}`.
+- Response 200: updated translation.
+
 ---
 
 ## Public Endpoints
@@ -145,6 +190,7 @@ Public responses never expose internal ids. Navigation is by slug only. FK refer
   - `service_list.content.category_id` → `category_slug` (null if missing).
   - `booking.content.service_id` → `service_slug` (null if missing).
   - `service_detail.content.service` is materialized inline: `{slug, name, subtitle, short_description, price, price_max, price_type, duration_minutes, hero_image}`.
+  - `gallery.content.images` is materialized from `PageBlockGalleryImage` rows as `[{url, external_url, alt, caption, is_cover, order}]`. alt/caption fall back to the workspace default locale when missing for the requested locale.
 
 ### GET /api/public/:tenant_slug/:workspace_slug/pages/:slug/translations/
 - Auth: none (AllowAny)

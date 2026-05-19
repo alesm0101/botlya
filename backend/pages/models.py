@@ -1,10 +1,32 @@
+import os
 import uuid
 
 from django.contrib.postgres.fields import ArrayField
+from django.core.validators import URLValidator
 from django.db import models, transaction
 from django.db.models import Q, UniqueConstraint
 from django.utils import timezone
 from django.utils.text import slugify
+
+
+def _ext(filename: str) -> str:
+    return os.path.splitext(filename or "")[1].lower()
+
+
+def hashed_block_image_upload(_instance, filename):
+    """Random UUID filename for PageBlock.image (hero/image blocks).
+
+    Storing files under random names defeats URL enumeration of /media
+    even when the directory is served unauthenticated (dev) and prevents
+    collisions when two tenants upload files with the same original name.
+    """
+    return f"pages/blocks/{uuid.uuid4().hex}{_ext(filename)}"
+
+
+def hashed_gallery_image_upload(_instance, filename):
+    """Random UUID filename for PageBlockGalleryImage.image. See
+    `hashed_block_image_upload` for rationale."""
+    return f"pages/blocks/gallery/{uuid.uuid4().hex}{_ext(filename)}"
 
 from core.mixins import (
     AllObjectsManager,
@@ -166,7 +188,7 @@ class PageBlock(SoftDeleteMixin, TimeStampedMixin):
 
     page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="blocks")
     block_type = models.CharField(max_length=20, choices=BLOCK_TYPE_CHOICES)
-    image = models.ImageField(upload_to="pages/blocks/", blank=True)
+    image = models.ImageField(upload_to=hashed_block_image_upload, blank=True)
     order = models.PositiveIntegerField(default=0)
     disabled_locales = ArrayField(
         models.CharField(max_length=10), default=list, blank=True,
@@ -183,6 +205,26 @@ class PageBlock(SoftDeleteMixin, TimeStampedMixin):
 
     def is_enabled_for_locale(self, locale: str) -> bool:
         return locale not in (self.disabled_locales or [])
+
+    def soft_delete(self):
+        """Soft-delete the block and cascade to its translations.
+
+        Gallery images do not carry SoftDeleteMixin (matches ProductImage):
+        they remain attached to the soft-deleted block and re-appear if the
+        block is restored. The default manager already hides this block from
+        public/admin lists.
+        """
+        now = timezone.now()
+        with transaction.atomic():
+            self.deleted_at = now
+            self.save(update_fields=["deleted_at"])
+            PageBlockTranslation.all_objects.filter(block=self).update(deleted_at=now)
+
+    def restore(self):
+        with transaction.atomic():
+            self.deleted_at = None
+            self.save(update_fields=["deleted_at"])
+            PageBlockTranslation.all_objects.filter(block=self).update(deleted_at=None)
 
 
 class PageBlockTranslation(SoftDeleteMixin, TimeStampedMixin):
@@ -202,3 +244,112 @@ class PageBlockTranslation(SoftDeleteMixin, TimeStampedMixin):
 
     def __str__(self):
         return f"{self.block} [{self.locale}]"
+
+
+def _validate_safe_link(value: str) -> None:
+    """Allow http(s), mailto, tel, or root-relative paths. Reject schemes
+    that would execute in a browser (javascript:, data:, vbscript:, file:),
+    protocol-relative URLs (//host/path), the WHATWG `\\`-equivalent
+    bypass (/\\host/path), and URLs containing embedded TAB / CR / LF —
+    browsers strip those chars during parsing per the WHATWG URL spec, so
+    `/<TAB>\\host` collapses to `/\\host` which navigates off-origin."""
+    from django.core.exceptions import ValidationError as DjangoValidationError
+
+    err = DjangoValidationError(
+        "Link must be a root-relative path or use one of: "
+        "http, https, mailto, tel.",
+    )
+    if not value:
+        return
+    # Reject embedded ASCII tab / CR / LF — browsers strip these during URL
+    # parsing, so `/<TAB>\\evil.com` becomes a protocol-relative URL after the
+    # browser's normalization step.
+    if any(c in value for c in "\t\r\n"):
+        raise err
+    stripped = value.strip()
+    if not stripped:
+        return
+    if stripped.startswith("/"):
+        # `//host/x` is protocol-relative; `/\host/x` is the WHATWG-defined
+        # backslash equivalent that browsers normalise to `//host/x`. Both
+        # navigate off-origin.
+        if stripped.startswith("//") or (len(stripped) > 1 and stripped[1] == "\\"):
+            raise err
+        return
+    parsed_scheme = (
+        stripped.split(":", 1)[0].strip().lower() if ":" in stripped else ""
+    )
+    if parsed_scheme in {"http", "https", "mailto", "tel"}:
+        return
+    raise err
+
+
+class PageBlockGalleryImage(TimeStampedMixin):
+    """One image entry inside a `gallery`-type PageBlock.
+
+    Canonical row (FK + file/URL + ordering + cover flag) is locale-agnostic;
+    per-locale alt/caption text lives in PageBlockGalleryImageTranslation,
+    matching the Option B pattern used by every other content model.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    block = models.ForeignKey(
+        PageBlock, on_delete=models.CASCADE, related_name="gallery_images"
+    )
+    image = models.ImageField(
+        upload_to=hashed_gallery_image_upload, blank=True,
+    )
+    # Default URLField allows http/https/ftp/ftps. Gallery images get rendered
+    # straight into <img src> and <a href>; ftp(s) is dead in modern browsers
+    # and brings no value here. Lock the allowlist down to http/https.
+    external_url = models.URLField(
+        blank=True,
+        validators=[URLValidator(schemes=["http", "https"])],
+    )
+    order = models.PositiveIntegerField(default=0)
+    is_cover = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-is_cover", "order"]
+        constraints = [
+            # At most one cover per block. Enforced at DB level so two
+            # concurrent POSTs with is_cover=True can't both succeed and
+            # leave the gallery with two cover rows. The viewset still
+            # demotes prior covers in a transaction for the common path —
+            # this constraint is the safety net.
+            UniqueConstraint(
+                fields=["block"],
+                condition=Q(is_cover=True),
+                name="unique_cover_per_block",
+            ),
+        ]
+        indexes = [
+            # Hot listing path filters by block and orders by (-is_cover, order).
+            models.Index(fields=["block", "-is_cover", "order"], name="pblk_gi_block_cover_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.block} image {self.order}"
+
+
+class PageBlockGalleryImageTranslation(TimeStampedMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    gallery_image = models.ForeignKey(
+        PageBlockGalleryImage, on_delete=models.CASCADE, related_name="translations"
+    )
+    locale = models.CharField(max_length=10)
+    alt = models.CharField(max_length=255, blank=True)
+    caption = models.TextField(blank=True)
+    # Optional per-image link. The public renderer surfaces both fields; the
+    # consumer frontend decides whether the link wraps the whole image (when
+    # `link_label` is empty) or renders as an overlay button (when set).
+    link_url = models.CharField(
+        max_length=500, blank=True, validators=[_validate_safe_link],
+    )
+    link_label = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        unique_together = [["gallery_image", "locale"]]
+        ordering = ["locale"]
+
+    def __str__(self):
+        return f"{self.gallery_image} [{self.locale}]"

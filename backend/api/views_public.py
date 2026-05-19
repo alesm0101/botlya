@@ -234,8 +234,36 @@ def _rewrite_dynamic_block_content(block_type, content, page):
     return raw
 
 
+def _materialize_gallery_images(block, locale, default_locale):
+    """Build the public `content.images` list from PageBlockGalleryImage rows.
+
+    Each entry: {url, external_url, alt, caption, is_cover, order}. alt/caption
+    fall back to default_locale, then to empty.
+    """
+    images = []
+    # Don't re-apply prefetch_related here — the caller already prefetched
+    # gallery_images__translations on the blocks queryset, and reapplying
+    # invalidates that cache and runs an extra query per block.
+    for gi in block.gallery_images.all():
+        translations = {t.locale: t for t in gi.translations.all()}
+        tr = translations.get(locale) or translations.get(default_locale)
+        images.append({
+            "url": gi.image.url if gi.image else "",
+            "external_url": gi.external_url or "",
+            "alt": tr.alt if tr else "",
+            "caption": tr.caption if tr else "",
+            "link_url": tr.link_url if tr else "",
+            "link_label": tr.link_label if tr else "",
+            "is_cover": gi.is_cover,
+            "order": gi.order,
+        })
+    return images
+
+
 def _build_blocks_payload(page, locale, default_locale):
-    blocks = page.blocks.prefetch_related("translations").order_by("order")
+    blocks = page.blocks.prefetch_related(
+        "translations", "gallery_images__translations",
+    ).order_by("order")
     payload = []
     fallback_markers = {}
     for block in blocks:
@@ -247,6 +275,11 @@ def _build_blocks_payload(page, locale, default_locale):
         if tr is not None and tr.locale != locale:
             fallback_markers[str(block.id)] = tr.locale
         content = _rewrite_dynamic_block_content(block.block_type, content, page)
+        if block.block_type == "gallery":
+            content = {
+                **content,
+                "images": _materialize_gallery_images(block, locale, default_locale),
+            }
         payload.append({
             "block_type": block.block_type,
             "content": content,
