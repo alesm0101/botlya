@@ -2,7 +2,7 @@
 
 **Task ID:** 86c9vwg5h
 **Branch:** `86c9vwg5h/csp-meta-tag`
-**Status:** IMPLEMENTED (with revisions from adversarial review passes v1 and v2 — see end of file)
+**Status:** IMPLEMENTED (with revisions from adversarial review passes v1, v2, v3, and v4 — see end of file)
 
 ## Summary
 
@@ -82,9 +82,9 @@ None. No new packages.
 - **WebSocket scheme allowlist**: `ws: wss:` is wide. Acceptable trade-off for the stopgap given the only legitimate ws connection is dev HMR. Cloudflare task narrows to the exact hostname.
 - **CSP and the SPA shell only**: this meta only covers the SPA's `index.html`. Django admin pages (under `/admin/...`) serve their own HTML and don't pick up this meta. XSS in admin pages is a separate threat surface — addressed by the Cloudflare task setting the header globally.
 
-## Revisions after adversarial review (v1 + v2 + v3)
+## Revisions after adversarial review (v1 + v2 + v3 + v4)
 
-The as-shipped policy carries **8 directives**, not the 6 proposed above. Pass v1 added `base-uri` and `object-src`; pass v2 dropped the redundant `<link rel="preconnect">` fonts hints (they were emitting console violations against `connect-src`). Pass v3 corrected an off-by-one in the directive count narration, mirrored `X-Frame-Options: DENY` into `preview.headers` (Vite's `server.headers` doesn't carry over to `pnpm preview`), and documented three pre-existing "active gap" classes the meta CAN'T close.
+The as-shipped policy carries **8 directives**, not the 6 proposed above. Pass v1 added `base-uri` and `object-src`; pass v2 dropped the redundant `<link rel="preconnect">` fonts hints (they were emitting console violations against `connect-src`). Pass v3 corrected an off-by-one in the directive count narration, mirrored `X-Frame-Options: DENY` into `preview.headers` (Vite's `server.headers` doesn't carry over to `pnpm preview`), and documented four pre-existing "active gap" classes the meta CAN'T close. Pass v4 caught a self-inverting off-by-one in v3's own narration (the section claimed "three" gaps while the bullets enumerated four — same shape as the directive-count bug v3 had just fixed), restructured the `index.html` comment so the 4 data-exfil/code-exec gaps are visually separated from "other limitations" (`<meta refresh>`, frame-ancestors interim, srcdoc inheritance), and added explicit code citations (`HijackBanner.tsx:53` for the hidden CSRF input).
 
 Final policy in `frontend/index.html`:
 
