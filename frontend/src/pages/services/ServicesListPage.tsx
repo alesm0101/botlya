@@ -512,8 +512,8 @@ export function ServicesListPage() {
                   groupedMap.set(key, list)
                 }
                 // Sort group keys: real categories first by their order, then null last.
-                const sortedCategoryIds = [...categories]
-                  .sort((a, b) => a.order - b.order || (a.created_at < b.created_at ? -1 : 1))
+                const sortedCategoryIds = categories
+                  .toSorted((a, b) => a.order - b.order || (a.created_at < b.created_at ? -1 : 1))
                   .map((c) => c.id)
                   .filter((id) => groupedMap.has(id))
                 const groups: Array<[string | null, Service[]]> = sortedCategoryIds.map(
@@ -555,7 +555,7 @@ export function ServicesListPage() {
                 const positionInBucket = sameBucket.findIndex((x) => x.id === s.id)
                 const isFirstInBucket = positionInBucket === 0
                 const isLastInBucket = positionInBucket === sameBucket.length - 1
-                const sortedTranslations = [...s.translations].sort((a, b) => {
+                const sortedTranslations = s.translations.toSorted((a, b) => {
                   if (a.locale === defaultLocale) return -1
                   if (b.locale === defaultLocale) return 1
                   return a.locale.localeCompare(b.locale)

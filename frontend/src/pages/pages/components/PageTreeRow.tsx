@@ -73,7 +73,7 @@ export function PageTreeRow({
   const isCurrent = currentPageId === page.id
 
   const title = displayTitle(page, defaultLocale) || '(untitled)'
-  const sortedLocales = [...page.translations.map((tr) => tr.locale)].sort((a, b) => {
+  const sortedLocales = page.translations.map((tr) => tr.locale).toSorted((a, b) => {
     if (a === defaultLocale) return -1
     if (b === defaultLocale) return 1
     return a.localeCompare(b)

@@ -161,7 +161,6 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
                 placeholder="123456"
-                autoFocus
               />
               {error && <p className="mt-1 text-sm text-destructive">{error}</p>}
             </div>

@@ -52,9 +52,9 @@ export function PublicServicesListPage() {
 
       {loading ? (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-64 rounded-2xl" />
-          ))}
+          <Skeleton className="h-64 rounded-2xl" />
+          <Skeleton className="h-64 rounded-2xl" />
+          <Skeleton className="h-64 rounded-2xl" />
         </div>
       ) : services.length === 0 ? (
         <p className="text-muted-foreground">

@@ -51,7 +51,7 @@ export function BlockListEditor({
   const [pendingDelete, setPendingDelete] = useState<Block | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const sorted = [...blocks].sort((a, b) => a.order - b.order)
+  const sorted = blocks.toSorted((a, b) => a.order - b.order)
 
   const iconMap = Object.fromEntries(blockTypes.map((bt) => [bt.type, bt]))
 

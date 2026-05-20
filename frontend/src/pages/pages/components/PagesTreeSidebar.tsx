@@ -102,15 +102,15 @@ export function PagesTreeSidebar() {
     const match = location.pathname.match(/^\/pages\/([0-9a-f-]+)/)
     if (!match) return
     const id = match[1]
-    const target = pages.find((p) => p.id === id)
+    const byId = new Map(pages.map((p) => [p.id, p]))
+    const target = byId.get(id)
     if (!target) return
     let parentId = target.parent
     setExpanded((prev) => {
       const next = new Set(prev)
       while (parentId != null) {
         next.add(parentId)
-        const parent = pages.find((p) => p.id === parentId)
-        parentId = parent?.parent ?? null
+        parentId = byId.get(parentId)?.parent ?? null
       }
       return next
     })

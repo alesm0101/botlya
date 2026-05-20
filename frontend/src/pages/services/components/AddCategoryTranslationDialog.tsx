@@ -109,7 +109,7 @@ export function AddCategoryTranslationDialog({
           {!autoTranslate && (
             <div className="space-y-1.5">
               <Label>{t('serviceCategories.fields.name', { defaultValue: 'Name' })}</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+              <Input value={name} onChange={(e) => setName(e.target.value)} />
             </div>
           )}
         </div>

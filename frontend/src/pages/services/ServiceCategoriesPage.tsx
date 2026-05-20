@@ -67,7 +67,7 @@ export function ServiceCategoriesPage() {
   useEffect(() => { void refetch() }, [refetch, activeWorkspaceId])
 
   const handleMove = async (category: ServiceCategory, delta: -1 | 1) => {
-    const sorted = [...items].sort(
+    const sorted = items.toSorted(
       (a, b) =>
         a.order - b.order ||
         (a.created_at < b.created_at ? -1 : 1),
@@ -151,8 +151,8 @@ export function ServiceCategoriesPage() {
             </div>
           ) : (
             <ul className="divide-y divide-border">
-              {[...items]
-                .sort(
+              {items
+                .toSorted(
                   (a, b) =>
                     a.order - b.order ||
                     (a.created_at < b.created_at ? -1 : 1),
@@ -163,7 +163,7 @@ export function ServiceCategoriesPage() {
                 const isFirst = idx === 0
                 const isLast = idx === sorted.length - 1
                 const busy = busyIds.has(c.id)
-                const sortedTranslations = [...c.translations].sort((a, b) => {
+                const sortedTranslations = c.translations.toSorted((a, b) => {
                   if (a.locale === defaultLocale) return -1
                   if (b.locale === defaultLocale) return 1
                   return a.locale.localeCompare(b.locale)

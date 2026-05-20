@@ -222,7 +222,6 @@ export function PageDialog({ open, onClose, mode }: Props) {
                         <FormLabel>{t('pages.fields.title', { defaultValue: 'Title' })}</FormLabel>
                         <FormControl>
                           <Input
-                            autoFocus
                             {...field}
                             onChange={(e) => {
                               field.onChange(e)

@@ -25,7 +25,7 @@ interface BlockRendererProps {
 }
 
 export function BlockRenderer({ blocks }: BlockRendererProps) {
-  const sorted = [...blocks].sort((a, b) => a.order - b.order)
+  const sorted = blocks.toSorted((a, b) => a.order - b.order)
 
   return (
     <div className="flex flex-col gap-8">

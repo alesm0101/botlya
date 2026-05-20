@@ -13,8 +13,8 @@ export function TestimonialsBlock({ block }: { block: Block }) {
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      {items.map((t, idx) => (
-        <div key={idx} className="flex flex-col gap-3 rounded-xl bg-background p-5">
+      {items.map((t) => (
+        <div key={`${t.name}|${t.text}`} className="flex flex-col gap-3 rounded-xl bg-background p-5">
           <Quote className="h-5 w-5 text-slate-300" />
           <p className="text-sm text-foreground">{t.text}</p>
           <div className="mt-auto">

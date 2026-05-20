@@ -73,7 +73,7 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, onBlocksChange 
   const [pendingEnable, setPendingEnable] = useState<PageBlock | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const sorted = [...blocks].sort((a, b) => a.order - b.order)
+  const sorted = blocks.toSorted((a, b) => a.order - b.order)
 
   const target: BlockEditTarget | null = (() => {
     if (!canEdit || !editModal.open || !editModal.modalId) return null

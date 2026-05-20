@@ -511,7 +511,6 @@ export function SettingsPage() {
               id="ws-confirm"
               value={deleteConfirmName}
               onChange={(e) => setDeleteConfirmName(e.target.value)}
-              autoFocus
             />
           </div>
           <AlertDialogFooter>

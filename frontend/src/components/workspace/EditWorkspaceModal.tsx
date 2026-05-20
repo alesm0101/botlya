@@ -156,7 +156,7 @@ export function EditWorkspaceModal() {
                   <FormItem>
                     <FormLabel>{t('settings.general.name', { defaultValue: 'Name' })}</FormLabel>
                     <FormControl>
-                      <Input {...field} maxLength={255} autoFocus />
+                      <Input {...field} maxLength={255} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

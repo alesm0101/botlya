@@ -34,7 +34,7 @@ interface Props {
   onSaved: (block: PageBlock) => void
 }
 
-interface ContentItem { first: string; second: string }
+interface ContentItem { first: string; second: string; _clientId: string }
 
 interface ContentState {
   title: string
@@ -72,6 +72,7 @@ function stateFromContent(type: BlockType, content: Record<string, unknown>): Co
     items: itemsArr.map((i) => ({
       first: typeof i[keys.first] === 'string' ? (i[keys.first] as string) : '',
       second: typeof i[keys.second] === 'string' ? (i[keys.second] as string) : '',
+      _clientId: crypto.randomUUID(),
     })),
   }
 }
@@ -334,7 +335,7 @@ export function BlockEditDialog({
             const removeItem = (idx: number) =>
               update('items', state.items.filter((_, i) => i !== idx))
             const addItem = () =>
-              update('items', [...state.items, { first: '', second: '' }])
+              update('items', [...state.items, { first: '', second: '', _clientId: crypto.randomUUID() }])
             return (
               <div className="space-y-3">
                 {state.items.length === 0 && (
@@ -345,7 +346,7 @@ export function BlockEditDialog({
                   </p>
                 )}
                 {state.items.map((item, idx) => (
-                  <div key={idx} className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
+                  <div key={item._clientId} className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-muted-foreground">
                         #{idx + 1}

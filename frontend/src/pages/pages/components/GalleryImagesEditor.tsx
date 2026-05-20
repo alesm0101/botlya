@@ -83,7 +83,7 @@ export function GalleryImagesEditor({
   const linkDestinations = useLinkDestinations()
 
   const sorted = useMemo(
-    () => [...images].sort((a, b) => {
+    () => images.toSorted((a, b) => {
       if (a.is_cover !== b.is_cover) return a.is_cover ? -1 : 1
       return a.order - b.order
     }),
@@ -309,7 +309,7 @@ export function GalleryImagesEditor({
     let items: { id: string; order: number }[] = []
     applyImages((prev) => {
       snapshot = prev
-      const prevSorted = [...prev].sort((a, b) => {
+      const prevSorted = prev.toSorted((a, b) => {
         if (a.is_cover !== b.is_cover) return a.is_cover ? -1 : 1
         return a.order - b.order
       })

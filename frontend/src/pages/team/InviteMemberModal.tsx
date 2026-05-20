@@ -117,7 +117,7 @@ export function InviteMemberModal(props: Props) {
                 <FormItem>
                   <FormLabel>{t('team.invites.emailLabel', { defaultValue: 'Email' })}</FormLabel>
                   <FormControl>
-                    <Input type="email" autoFocus placeholder="someone@example.com" {...field} />
+                    <Input type="email" placeholder="someone@example.com" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

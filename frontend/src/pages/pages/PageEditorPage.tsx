@@ -109,7 +109,7 @@ export function PageEditorPage() {
     )
   }
 
-  const translatedLocales = [...page.translations.map((tr) => tr.locale)].sort((a, b) => {
+  const translatedLocales = page.translations.map((tr) => tr.locale).toSorted((a, b) => {
     if (a === defaultLocale) return -1
     if (b === defaultLocale) return 1
     return a.localeCompare(b)
@@ -819,7 +819,7 @@ function AddTranslationDialog({
           {!autoTranslate && (
             <div className="space-y-1.5">
               <Label>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+              <Input value={title} onChange={(e) => setTitle(e.target.value)} />
             </div>
           )}
         </div>

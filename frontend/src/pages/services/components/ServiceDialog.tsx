@@ -238,7 +238,6 @@ export function ServiceDialog({
                         <FormLabel>{t('services.fields.name', { defaultValue: 'Name' })}</FormLabel>
                         <FormControl>
                           <Input
-                            autoFocus
                             {...field}
                             onChange={(e) => {
                               field.onChange(e)

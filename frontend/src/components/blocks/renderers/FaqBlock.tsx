@@ -11,8 +11,8 @@ export function FaqBlock({ block }: { block: Block }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {items.map((item, idx) => (
-        <details key={idx} className="group rounded-xl border border-border px-4 py-3">
+      {items.map((item) => (
+        <details key={item.question} className="group rounded-xl border border-border px-4 py-3">
           <summary className="cursor-pointer text-sm font-medium text-foreground">
             {item.question}
           </summary>

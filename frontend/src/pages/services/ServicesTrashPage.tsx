@@ -272,7 +272,6 @@ export function ServicesTrashPage() {
                 id="svc-perm-confirm"
                 value={permanentConfirm}
                 onChange={(e) => setPermanentConfirm(e.target.value)}
-                autoFocus
               />
             </div>
           )}

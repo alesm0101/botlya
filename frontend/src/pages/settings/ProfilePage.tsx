@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/i18n'
 import { useForm } from 'react-hook-form'
@@ -76,6 +76,11 @@ export function ProfilePage() {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
+
+  const dateFormatter = useMemo(
+    () => new Intl.DateTimeFormat(i18n.language, { year: 'numeric', month: 'short', day: 'numeric' }),
+    [],
+  )
 
   const [uiLocale, setUiLocale] = useState(user?.ui_locale || i18n.language)
   // Theme is server-side now; localStorage is just a pre-auth cache. Server
@@ -182,7 +187,7 @@ export function ProfilePage() {
               {user && (
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t('profile.memberSince', {
-                    date: new Intl.DateTimeFormat(i18n.language, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(user.date_joined)),
+                    date: dateFormatter.format(new Date(user.date_joined)),
                     defaultValue: 'Member since {{date}}',
                   })}
                   {user.last_login && (

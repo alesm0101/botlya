@@ -218,9 +218,9 @@ export function DashboardPage() {
               <p className="text-sm text-muted-foreground">{t('dashboard.recentActivity.empty')}</p>
             ) : (
               <ul className="flex flex-col gap-3">
-                {activity.map((item, idx) => (
+                {activity.map((item) => (
                   <li
-                    key={`${item.type}-${idx}-${item.created_at}`}
+                    key={`${item.type}-${item.created_at}-${item.title}`}
                     className="flex items-center gap-3 text-sm text-foreground"
                   >
                     <span className={`h-2 w-2 shrink-0 rounded-full ${ACTIVITY_DOT[item.type]}`} />

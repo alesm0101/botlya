@@ -127,7 +127,6 @@ export function ServiceCategoryDialog({ open, onClose, mode, defaultLocale, onSa
                   <FormLabel>{t('serviceCategories.fields.name', { defaultValue: 'Name' })}</FormLabel>
                   <FormControl>
                     <Input
-                      autoFocus
                       {...field}
                       onChange={(e) => {
                         field.onChange(e)

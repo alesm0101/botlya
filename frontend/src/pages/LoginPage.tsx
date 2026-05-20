@@ -38,7 +38,7 @@ export function LoginPage() {
   const [remember, setRemember] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const [signupErrorCode, setSignupErrorCode] = useState<string | null>(
-    searchParams.get('error'),
+    () => searchParams.get('error'),
   )
 
   // Step is normally 'password'. Two ways to land in OTP / forced-setup:
@@ -225,7 +225,6 @@ export function LoginPage() {
               id="otp-code"
               inputMode="text"
               autoComplete="one-time-code"
-              autoFocus
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value.toUpperCase().replace(/\s/g, ''))}
               placeholder="123456 or RECOVERY01"

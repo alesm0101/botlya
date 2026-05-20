@@ -119,7 +119,7 @@ export function ServiceEditorPage() {
     )
   }
 
-  const translatedLocales = [...service.translations.map((tr) => tr.locale)].sort((a, b) => {
+  const translatedLocales = service.translations.map((tr) => tr.locale).toSorted((a, b) => {
     if (a === defaultLocale) return -1
     if (b === defaultLocale) return 1
     return a.localeCompare(b)
@@ -496,7 +496,7 @@ function EditServiceTranslationDialog({
                 render={({ field }) => (
                   <FormItem className="space-y-1.5">
                     <FormLabel>{t('services.fields.name', { defaultValue: 'Name' })}</FormLabel>
-                    <FormControl><Input autoFocus {...field} /></FormControl>
+                    <FormControl><Input {...field} /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -744,7 +744,7 @@ function AddServiceTranslationDialog({
           {!autoTranslate && (
             <div className="space-y-1.5">
               <Label>{t('services.fields.name', { defaultValue: 'Name' })}</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+              <Input value={name} onChange={(e) => setName(e.target.value)} />
             </div>
           )}
         </div>

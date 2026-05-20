@@ -255,7 +255,6 @@ export function PagesTrashPage() {
                 id="page-perm-confirm"
                 value={permanentConfirm}
                 onChange={(e) => setPermanentConfirm(e.target.value)}
-                autoFocus
               />
             </div>
           )}
