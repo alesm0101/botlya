@@ -10,7 +10,21 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  // Interim clickjacking defense for the SPA shell. Browsers ignore
+  // CSP `frame-ancestors` when set via <meta>, so the SPA's /login
+  // (credentials + TOTP entry) would otherwise be iframe-embeddable.
+  // Mirrored to BOTH `server` (pnpm dev) and `preview` (pnpm preview)
+  // because `server.headers` does NOT apply to `vite preview` — that
+  // uses its own `preview.headers` config. This Vite-side header
+  // remains in place as long as `pnpm dev` / `pnpm preview` are part
+  // of the local workflow; Cloudflare task 86c9vwgbh adds the proper
+  // HTTP `Content-Security-Policy: frame-ancestors 'none'` on the
+  // production response, which closes the gap for prod traffic but
+  // does not replace this dev-time header.
   server: {
+    headers: {
+      'X-Frame-Options': 'DENY',
+    },
     proxy: {
       '/api': {
         // Vite runs inside the `frontend` Docker container, so it must reach
@@ -25,6 +39,11 @@ export default defineConfig({
         target: 'http://backend:8000',
         changeOrigin: false,
       },
+    },
+  },
+  preview: {
+    headers: {
+      'X-Frame-Options': 'DENY',
     },
   },
 })
