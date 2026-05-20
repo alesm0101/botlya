@@ -109,12 +109,13 @@ function contentFromState(
     case 'highlights':
     case 'testimonials': {
       const keys = itemKeysFor(type)
-      const items = s.items
-        .filter((i) => i.first.trim() || i.second.trim())
-        .map((i) => ({
-          [keys.first]: i.first.trim(),
-          [keys.second]: i.second.trim(),
-        }))
+      const items = s.items.flatMap((i) => {
+        const first = i.first.trim()
+        const second = i.second.trim()
+        return (first || second)
+          ? [{ [keys.first]: first, [keys.second]: second }]
+          : []
+      })
       return { items, ...cta }
     }
     default:

@@ -94,7 +94,7 @@ export function TeamPage() {
     : user?.tenant_id
   const adminWorkspaceIds = new Set<string>(
     user?.is_staff || user?.is_tenant_owner
-      ? allWorkspaces.filter((w) => w.tenant === scopeTenantId).map((w) => w.id)
+      ? allWorkspaces.flatMap((w) => w.tenant === scopeTenantId ? [w.id] : [])
       : (user?.role === 'admin' && workspace ? [workspace.id] : []),
   )
   const inviteAvailable = allWorkspaces.filter((w) => adminWorkspaceIds.has(w.id))

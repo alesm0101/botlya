@@ -84,9 +84,9 @@ export function InviteMemberModal(props: Props) {
       const invite = await createInvite({
         email: values.email.trim(),
         is_tenant_owner: values.is_tenant_owner,
-        memberships: values.memberships
-          .filter((m) => m.selected)
-          .map(({ workspace_id, role }) => ({ workspace_id, role })),
+        memberships: values.memberships.flatMap((m) =>
+          m.selected ? [{ workspace_id: m.workspace_id, role: m.role }] : [],
+        ),
       })
       toast.success(t('team.invites.createdToast', { email: invite.email, defaultValue: 'Invite sent to {{email}}' }))
       onCreated(invite)

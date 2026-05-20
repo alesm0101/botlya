@@ -339,7 +339,7 @@ export function LoginPage() {
 
       <Button
         variant="default"
-        className="w-full gap-2 bg-black text-white hover:bg-black/90"
+        className="w-full gap-2 bg-gray-950 text-white hover:bg-gray-900"
         onClick={() => {
           window.location.href = `${import.meta.env.VITE_BACKEND_URL || ''}/accounts/google/login/`
         }}
@@ -350,9 +350,9 @@ export function LoginPage() {
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         {t('auth.login.noAccount')}{' '}
-        <a href="#" className="text-primary hover:underline">
+        <button type="button" className="text-primary hover:underline" onClick={() => navigate('/signup')}>
           {t('auth.login.signUp')}
-        </a>
+        </button>
       </p>
       </>
       )}

@@ -53,8 +53,8 @@ function sanitizeLinkUrl(url: string): string {
 export function GalleryBlock({ block }: { block: Block }) {
   const raw = (block.content as { images?: Array<GalleryImage | string> }).images
   if (!raw?.length) return null
-  const images: NormalizedImage[] = raw
-    .map((entry, idx) => (typeof entry === 'string'
+  const images: NormalizedImage[] = raw.flatMap((entry, idx) => {
+    const normalized: NormalizedImage = typeof entry === 'string'
       ? { id: `legacy-${idx}`, url: entry, alt: '', caption: '', link_url: '', link_label: '' }
       : {
           id: entry.id ?? `${entry.url ?? entry.external_url ?? 'img'}-${idx}`,
@@ -64,8 +64,8 @@ export function GalleryBlock({ block }: { block: Block }) {
           link_url: sanitizeLinkUrl(entry.link_url ?? ''),
           link_label: entry.link_label ?? '',
         }
-    ))
-    .filter((img) => img.url)
+    return normalized.url ? [normalized] : []
+  })
 
   if (!images.length) return null
 

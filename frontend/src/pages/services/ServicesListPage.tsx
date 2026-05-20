@@ -201,9 +201,9 @@ export function ServicesListPage() {
 
     const reordered = [...bucket]
     ;[reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]]
-    const updates = reordered
-      .map((s, i) => ({ service: s, newOrder: i }))
-      .filter((u) => u.service.order !== u.newOrder)
+    const updates = reordered.flatMap((s, i) =>
+      s.order !== i ? [{ service: s, newOrder: i }] : [],
+    )
 
     const affectedIds = new Set(updates.map((u) => u.service.id))
     setSavingIds((prev) => new Set([...prev, ...affectedIds]))
@@ -514,8 +514,7 @@ export function ServicesListPage() {
                 // Sort group keys: real categories first by their order, then null last.
                 const sortedCategoryIds = categories
                   .toSorted((a, b) => a.order - b.order || (a.created_at < b.created_at ? -1 : 1))
-                  .map((c) => c.id)
-                  .filter((id) => groupedMap.has(id))
+                  .flatMap((c) => groupedMap.has(c.id) ? [c.id] : [])
                 const groups: Array<[string | null, Service[]]> = sortedCategoryIds.map(
                   (id) => [id, groupedMap.get(id) as Service[]],
                 )
@@ -565,6 +564,9 @@ export function ServicesListPage() {
                     key={s.id}
                     className="flex cursor-pointer items-center gap-3 p-3 transition-colors hover:bg-accent/50"
                     onClick={() => navigate(`/services/${s.id}`)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/services/${s.id}`) } }}
+                    role="button"
+                    tabIndex={0}
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-foreground">{name}</p>
@@ -608,6 +610,8 @@ export function ServicesListPage() {
                       <div
                         className="flex shrink-0 items-center gap-2"
                         onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        role="presentation"
                       >
                         <Switch
                           checked={s.status === 'active'}
@@ -624,6 +628,8 @@ export function ServicesListPage() {
                       <div
                         className="flex shrink-0 items-center"
                         onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        role="presentation"
                       >
                         <Button
                           variant="ghost" size="icon-sm"
@@ -787,12 +793,12 @@ export function ServicesListPage() {
               })}
             </AlertDialogDescription>
             {pendingActivate && (() => {
-              const visible = pendingActivate.translations
-                .filter((tr) => tr.translation_status === 'published')
-                .map((tr) => tr.locale.toUpperCase())
-              const hidden = pendingActivate.translations
-                .filter((tr) => tr.translation_status !== 'published')
-                .map((tr) => `${tr.locale.toUpperCase()} (${tr.translation_status})`)
+              const visible = pendingActivate.translations.flatMap((tr) =>
+                tr.translation_status === 'published' ? [tr.locale.toUpperCase()] : [],
+              )
+              const hidden = pendingActivate.translations.flatMap((tr) =>
+                tr.translation_status !== 'published' ? [`${tr.locale.toUpperCase()} (${tr.translation_status})`] : [],
+              )
               return (
                 <div className="space-y-1.5 text-sm text-muted-foreground">
                   <p>

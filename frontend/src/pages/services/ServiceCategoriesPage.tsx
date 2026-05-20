@@ -78,9 +78,9 @@ export function ServiceCategoriesPage() {
 
     const reordered = [...sorted]
     ;[reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]]
-    const updates = reordered
-      .map((c, i) => ({ category: c, newOrder: i }))
-      .filter((u) => u.category.order !== u.newOrder)
+    const updates = reordered.flatMap((c, i) =>
+      c.order !== i ? [{ category: c, newOrder: i }] : [],
+    )
 
     const affectedIds = new Set(updates.map((u) => u.category.id))
     setBusyIds((prev) => new Set([...prev, ...affectedIds]))
@@ -173,6 +173,9 @@ export function ServiceCategoriesPage() {
                     key={c.id}
                     className="flex cursor-pointer items-center gap-3 p-3 transition-colors hover:bg-accent/50"
                     onClick={() => navigate(`/services/categories/${c.id}`)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/services/categories/${c.id}`) } }}
+                    role="button"
+                    tabIndex={0}
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-foreground">{name}</p>
@@ -191,6 +194,8 @@ export function ServiceCategoriesPage() {
                       <div
                         className="flex shrink-0 items-center"
                         onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        role="presentation"
                       >
                         <Button
                           variant="ghost" size="icon-sm"
