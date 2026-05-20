@@ -1,9 +1,8 @@
 import { apiFetch } from './api'
 
-export type ServiceStatus = 'draft' | 'active' | 'archived'
-export type Status = ServiceStatus
+type ServiceStatus = 'draft' | 'active' | 'archived'
 export type PriceType = 'fixed' | 'from' | 'free' | 'range'
-export type TranslationStatus = 'draft' | 'published' | 'stale'
+type TranslationStatus = 'draft' | 'published' | 'stale'
 
 export interface ServiceTranslation {
   id: string
@@ -36,7 +35,7 @@ export interface ServiceCategory {
   updated_at: string
 }
 
-export interface Availability {
+interface Availability {
   id: string
   day_of_week: number
   start_time: string

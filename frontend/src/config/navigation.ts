@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-export interface NavSubItem {
+interface NavSubItem {
   id: string
   labelKey: string
   path: string

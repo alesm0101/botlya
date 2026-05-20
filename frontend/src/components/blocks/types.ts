@@ -10,7 +10,7 @@ export interface Block {
   updated_at: string
 }
 
-export interface BlockWritable {
+interface BlockWritable {
   block_type: string
   content?: Record<string, unknown>
   order?: number

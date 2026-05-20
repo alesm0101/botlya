@@ -14,8 +14,8 @@ export type BlockType =
   | 'service_detail'
 
 export type Status = 'draft' | 'active' | 'archived'
-export type PageType = 'page' | 'service'
-export type TranslationStatus = 'draft' | 'published' | 'stale'
+type PageType = 'page' | 'service'
+type TranslationStatus = 'draft' | 'published' | 'stale'
 
 export interface PageTranslation {
   id: string

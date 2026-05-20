@@ -8,13 +8,13 @@ export type AuditAction =
   | 'permanent_delete'
   | 'translate'
 
-export interface AuditUser {
+interface AuditUser {
   id: string
   username: string | null
   email: string | null
 }
 
-export interface AuditWorkspace {
+interface AuditWorkspace {
   id: string
   name: string | null
 }

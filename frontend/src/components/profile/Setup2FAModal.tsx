@@ -25,7 +25,7 @@ type Step = 'qr' | 'codes' | 'done'
  *  pending-invite flow passes alternates that hit the team endpoints
  *  instead, so the deferred-creation path can reuse the same QR + code
  *  + recovery-codes UI without duplicating it. */
-export interface Setup2FAApi {
+interface Setup2FAApi {
   setup: (setupToken?: string) => Promise<SetupResponse>
   confirm: (code: string, setupToken?: string) => Promise<ConfirmResponse>
 }

@@ -49,14 +49,6 @@ function hasTenantContext(user: PermissionUser): boolean {
     || Boolean(user.tenant_id)
 }
 
-export function canView(user: PermissionUser | null | undefined): boolean {
-  if (!user) return false
-  if (user.is_staff) return true
-  if (user.is_tenant_owner) return true
-  if (!hasTenantContext(user)) return false
-  return rank(user.role) >= ROLE_RANK.viewer
-}
-
 export function canEdit(user: PermissionUser | null | undefined): boolean {
   if (!user) return false
   if (user.is_staff) return true
