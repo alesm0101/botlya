@@ -718,9 +718,7 @@ function EditTranslationDialog({
   )
 }
 
-function AddTranslationDialog({
-  open, onOpenChange, availableLocales, initialLocale, sourceLocale, onCreated, onTranslated, pageId,
-}: {
+interface AddTranslationDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   availableLocales: string[]
@@ -729,18 +727,26 @@ function AddTranslationDialog({
   onCreated: (tr: PageTranslation) => void
   onTranslated: () => Promise<void> | void
   pageId: string
-}) {
+}
+
+function AddTranslationDialog({ open, onOpenChange, ...rest }: AddTranslationDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {open && <AddTranslationDialogBody onClose={() => onOpenChange(false)} {...rest} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AddTranslationDialogBody({
+  onClose, availableLocales, initialLocale, sourceLocale, onCreated, onTranslated, pageId,
+}: Omit<AddTranslationDialogProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
   const { t } = useTranslation()
   const [locale, setLocale] = useState<string>(initialLocale ?? availableLocales[0] ?? '')
   const [title, setTitle] = useState('')
   const [autoTranslate, setAutoTranslate] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-
-  useEffect(() => {
-    setLocale(initialLocale ?? availableLocales[0] ?? '')
-    setTitle('')
-    setAutoTranslate(true)
-  }, [availableLocales, initialLocale, open])
 
   const submit = async () => {
     if (!locale) return
@@ -756,7 +762,7 @@ function AddTranslationDialog({
         onCreated(tr)
         toast.success(t('pages.translationCreated', { defaultValue: 'Translation added' }))
       }
-      onOpenChange(false)
+      onClose()
     } catch (err: unknown) {
       const apiErr = err as { error?: string }
       if (autoTranslate) {
@@ -783,16 +789,15 @@ function AddTranslationDialog({
         : t('common.add', { defaultValue: 'Add' }))
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {t('pages.addLanguageWithLocale', {
-              locale: locale.toUpperCase(),
-              defaultValue: 'Add {{locale}} translation',
-            })}
-          </DialogTitle>
-        </DialogHeader>
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          {t('pages.addLanguageWithLocale', {
+            locale: locale.toUpperCase(),
+            defaultValue: 'Add {{locale}} translation',
+          })}
+        </DialogTitle>
+      </DialogHeader>
         <div className="space-y-4">
           <div className="flex items-center justify-between rounded-md border border-border p-3">
             <div className="pr-3">
@@ -816,22 +821,21 @@ function AddTranslationDialog({
             />
           </div>
 
-          {!autoTranslate && (
-            <div className="space-y-1.5">
-              <Label>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} />
-            </div>
-          )}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button onClick={submit} disabled={submitting || !canSubmit}>
-            {submitLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        {!autoTranslate && (
+          <div className="space-y-1.5">
+            <Label>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+        )}
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          {t('common.cancel', { defaultValue: 'Cancel' })}
+        </Button>
+        <Button onClick={submit} disabled={submitting || !canSubmit}>
+          {submitLabel}
+        </Button>
+      </DialogFooter>
+    </>
   )
 }

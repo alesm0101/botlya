@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -26,6 +26,33 @@ import { useActiveWorkspace } from '@/stores/workspace'
 import { canManageTeam } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import type { NavItem } from '@/config/navigation'
+
+function MenuItemLeft({
+  Icon, label, isParentActive,
+}: {
+  Icon: ComponentType<{ className?: string }>
+  label: string
+  isParentActive: boolean
+}) {
+  return (
+    <div className="flex items-center gap-3.5">
+      <Icon
+        className={cn(
+          'h-[22px] w-[22px]',
+          isParentActive ? 'text-indigo-500' : 'text-muted-foreground',
+        )}
+      />
+      <span
+        className={cn(
+          'text-base',
+          isParentActive ? 'text-indigo-500' : 'text-foreground',
+        )}
+      >
+        {label}
+      </span>
+    </div>
+  )
+}
 
 function MenuItem({
   item,
@@ -59,30 +86,13 @@ function MenuItem({
     isParentActive && 'bg-indigo-50',
   )
 
-  const renderLeft = () => (
-    <div className="flex items-center gap-3.5">
-      <Icon
-        className={cn(
-          'h-[22px] w-[22px]',
-          isParentActive ? 'text-indigo-500' : 'text-muted-foreground',
-        )}
-      />
-      <span
-        className={cn(
-          'text-base',
-          isParentActive ? 'text-indigo-500' : 'text-foreground',
-        )}
-      >
-        {t(item.labelKey)}
-      </span>
-    </div>
-  )
+  const label = t(item.labelKey)
 
   if (!hasChildren) {
     return (
       <div className="border-b border-border last:border-b-0">
         <button onClick={() => onNavigate(item.path)} className={triggerClasses}>
-          {renderLeft()}
+          <MenuItemLeft Icon={Icon} label={label} isParentActive={isParentActive} />
           <ChevronRight
             className={cn(
               'h-[18px] w-[18px]',
@@ -98,7 +108,7 @@ function MenuItem({
     <div className="border-b border-border last:border-b-0">
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger render={<button className={triggerClasses} />}>
-          {renderLeft()}
+          <MenuItemLeft Icon={Icon} label={label} isParentActive={isParentActive} />
           <ChevronDown
             className={cn(
               'h-[18px] w-[18px] transition-transform duration-200',

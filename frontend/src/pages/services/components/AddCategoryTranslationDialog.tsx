@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -25,17 +25,36 @@ interface Props {
 export function AddCategoryTranslationDialog({
   open, onOpenChange, categoryId, locale, sourceLocale, onCreated,
 }: Props) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {open && (
+          <DialogBody
+            onClose={() => onOpenChange(false)}
+            categoryId={categoryId}
+            locale={locale}
+            sourceLocale={sourceLocale}
+            onCreated={onCreated}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface BodyProps {
+  onClose: () => void
+  categoryId: string
+  locale: string
+  sourceLocale: string
+  onCreated: (tr: ServiceCategoryTranslation) => void
+}
+
+function DialogBody({ onClose, categoryId, locale, sourceLocale, onCreated }: BodyProps) {
   const { t } = useTranslation()
   const [name, setName] = useState('')
   const [autoTranslate, setAutoTranslate] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-
-  useEffect(() => {
-    if (open) {
-      setName('')
-      setAutoTranslate(true)
-    }
-  }, [open])
 
   const submit = async () => {
     if (!autoTranslate && !name.trim()) return
@@ -50,7 +69,7 @@ export function AddCategoryTranslationDialog({
           ? t('serviceCategories.translated', { defaultValue: 'Translation created' })
           : t('serviceCategories.translationCreated', { defaultValue: 'Translation added' }),
       )
-      onOpenChange(false)
+      onClose()
     } catch (err: unknown) {
       const apiErr = err as { error?: string }
       toast.error(
@@ -75,53 +94,51 @@ export function AddCategoryTranslationDialog({
         : t('common.add', { defaultValue: 'Add' }))
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {t('serviceCategories.addLanguageWithLocale', {
-              locale: locale.toUpperCase(),
-              defaultValue: 'Add {{locale}} translation',
-            })}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="flex items-center justify-between rounded-md border border-border p-3">
-            <div className="pr-3">
-              <Label className="cursor-pointer" htmlFor="auto-translate-cat-switch">
-                {t('serviceCategories.autoTranslateLabel', { defaultValue: 'Auto-translate with AI' })}
-              </Label>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {t('serviceCategories.autoTranslateHint', {
-                  source: sourceLocale.toUpperCase(),
-                  defaultValue:
-                    'Uses DeepL to translate from {{source}} automatically. You can review and edit afterwards.',
-                })}
-              </p>
-            </div>
-            <Switch
-              id="auto-translate-cat-switch"
-              checked={autoTranslate}
-              onCheckedChange={setAutoTranslate}
-            />
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          {t('serviceCategories.addLanguageWithLocale', {
+            locale: locale.toUpperCase(),
+            defaultValue: 'Add {{locale}} translation',
+          })}
+        </DialogTitle>
+      </DialogHeader>
+      <div className="space-y-4">
+        <div className="flex items-center justify-between rounded-md border border-border p-3">
+          <div className="pr-3">
+            <Label className="cursor-pointer" htmlFor="auto-translate-cat-switch">
+              {t('serviceCategories.autoTranslateLabel', { defaultValue: 'Auto-translate with AI' })}
+            </Label>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('serviceCategories.autoTranslateHint', {
+                source: sourceLocale.toUpperCase(),
+                defaultValue:
+                  'Uses DeepL to translate from {{source}} automatically. You can review and edit afterwards.',
+              })}
+            </p>
           </div>
-
-          {!autoTranslate && (
-            <div className="space-y-1.5">
-              <Label>{t('serviceCategories.fields.name', { defaultValue: 'Name' })}</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-          )}
+          <Switch
+            id="auto-translate-cat-switch"
+            checked={autoTranslate}
+            onCheckedChange={setAutoTranslate}
+          />
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button onClick={submit} disabled={submitting || !canSubmit}>
-            {submitLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+
+        {!autoTranslate && (
+          <div className="space-y-1.5">
+            <Label>{t('serviceCategories.fields.name', { defaultValue: 'Name' })}</Label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+        )}
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          {t('common.cancel', { defaultValue: 'Cancel' })}
+        </Button>
+        <Button onClick={submit} disabled={submitting || !canSubmit}>
+          {submitLabel}
+        </Button>
+      </DialogFooter>
+    </>
   )
 }
