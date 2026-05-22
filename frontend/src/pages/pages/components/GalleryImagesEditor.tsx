@@ -5,7 +5,7 @@ import { Link2, Plus, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { FilePickerButton } from '@/components/ui/file-picker-button'
+import { FilePickerButton } from '@/components/ui/custom/file-picker-button'
 import {
   createGalleryImage,
   deleteGalleryImage,
@@ -29,8 +29,10 @@ interface Props {
   pageId: string
   blockId: string
   locale: string
-  initial: PageBlockGalleryImage[]
-  onChange: (images: PageBlockGalleryImage[]) => void
+  // Controlled: parent owns the images. `setImages` mirrors useState's
+  // functional API so optimistic + rollback chains read the latest snapshot.
+  images: PageBlockGalleryImage[]
+  setImages: (updater: (prev: PageBlockGalleryImage[]) => PageBlockGalleryImage[]) => void
 }
 
 interface FileDraft {
@@ -51,23 +53,9 @@ interface UrlDraft {
 type DraftRow = FileDraft | UrlDraft
 
 export function GalleryImagesEditor({
-  pageId, blockId, locale, initial, onChange,
+  pageId, blockId, locale, images, setImages,
 }: Props) {
   const { t } = useTranslation()
-  // Bootstrap once from the initial prop and treat the local state as the
-  // source of truth thereafter. The parent re-renders every keystroke
-  // through onChange; using useEffect+initial as a reset would clobber the
-  // local optimistic state on every blur. Resync only when the set of ids
-  // changes (block switch).
-  const [images, setImages] = useState<PageBlockGalleryImage[]>(initial)
-  const lastIdsRef = useRef<string>(initial.map((i) => i.id).sort().join(','))
-  useEffect(() => {
-    const nextIds = initial.map((i) => i.id).sort().join(',')
-    if (nextIds !== lastIdsRef.current) {
-      lastIdsRef.current = nextIds
-      setImages(initial)
-    }
-  }, [initial])
 
   const [drafts, setDrafts] = useState<DraftRow[]>([])
   // Keep a ref of the latest drafts so the unmount cleanup can revoke any
@@ -83,35 +71,12 @@ export function GalleryImagesEditor({
   const linkDestinations = useLinkDestinations()
 
   const sorted = useMemo(
-    () => [...images].sort((a, b) => {
+    () => images.toSorted((a, b) => {
       if (a.is_cover !== b.is_cover) return a.is_cover ? -1 : 1
       return a.order - b.order
     }),
     [images],
   )
-
-  // Always update via functional setState so concurrent mutations don't
-  // overwrite each other based on closed-over snapshots. The parent's
-  // onChange is notified from a useEffect on the resolved state — calling
-  // it inside the updater violates React's purity contract (StrictMode
-  // runs updaters twice in dev).
-  const applyImages = (
-    updater: (prev: PageBlockGalleryImage[]) => PageBlockGalleryImage[],
-  ) => {
-    setImages(updater)
-  }
-
-  // Propagate changes to the parent whenever `images` settles. Skip the
-  // very first effect call so the bootstrap doesn't re-emit `initial`.
-  const initialMountRef = useRef(true)
-  useEffect(() => {
-    if (initialMountRef.current) {
-      initialMountRef.current = false
-      return
-    }
-    onChange(images)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [images])
 
   const addFileDraft = () => {
     setDrafts((prev) => [
@@ -184,7 +149,7 @@ export function GalleryImagesEditor({
           kind: 'url', external_url: trimmed, order, is_cover: isCover,
         })
       }
-      applyImages((prev) => [...prev, created])
+      setImages((prev) => [...prev, created])
       removeDraft(draftId)
     } catch (err) {
       toast.error(readApiError(err) ?? t('pages.gallery.uploadError', { defaultValue: 'Could not upload image' }))
@@ -198,7 +163,7 @@ export function GalleryImagesEditor({
     img: PageBlockGalleryImage, patch: TranslationPatch,
   ) => {
     // Snapshot pre-optimistic state so we can roll back on failure.
-    // The closure write inside the setState updater violates the literal
+    // The closure write inside the setter updater violates the literal
     // "updaters must be pure" rule, but it is idempotent: React (incl.
     // StrictMode double-invoke and Concurrent re-renders) invokes the
     // updater with the same `prev` for one commit attempt, so `snapshot`
@@ -206,7 +171,7 @@ export function GalleryImagesEditor({
     // would re-introduce the stale-closure bug we already fixed for
     // back-to-back actions.
     let snapshot: PageBlockGalleryImage | undefined
-    applyImages((prev) => prev.map((x) => {
+    setImages((prev) => prev.map((x) => {
       if (x.id !== img.id) return x
       snapshot = x
       const existing = x.translations.find((tr) => tr.locale === locale)
@@ -233,7 +198,7 @@ export function GalleryImagesEditor({
       const saved = await upsertGalleryImageTranslation(
         pageId, blockId, img.id, locale, patch,
       )
-      applyImages((prev) => prev.map((x) => x.id === img.id ? {
+      setImages((prev) => prev.map((x) => x.id === img.id ? {
         ...x,
         translations: x.translations.some((tr) => tr.locale === locale)
           ? x.translations.map((tr) => tr.locale === locale ? saved : tr)
@@ -244,28 +209,28 @@ export function GalleryImagesEditor({
       // Roll back to the snapshot taken before the optimistic write.
       if (snapshot) {
         const restore = snapshot
-        applyImages((prev) => prev.map((x) => x.id === img.id ? restore : x))
+        setImages((prev) => prev.map((x) => x.id === img.id ? restore : x))
       }
     }
-  }, [pageId, blockId, locale, t])
+  }, [pageId, blockId, locale, t, setImages])
 
   const setCover = useCallback(async (img: PageBlockGalleryImage) => {
     let snapshot: PageBlockGalleryImage[] | undefined
-    applyImages((prev) => {
+    setImages((prev) => {
       snapshot = prev
       return prev.map((x) => ({ ...x, is_cover: x.id === img.id }))
     })
     try {
       const saved = await updateGalleryImage(pageId, blockId, img.id, { is_cover: true })
-      applyImages((prev) => prev.map((x) => x.id === img.id ? saved : { ...x, is_cover: false }))
+      setImages((prev) => prev.map((x) => x.id === img.id ? saved : { ...x, is_cover: false }))
     } catch (err) {
       toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not save' }))
       if (snapshot) {
         const restore = snapshot
-        applyImages(() => restore)
+        setImages(() => restore)
       }
     }
-  }, [pageId, blockId, t])
+  }, [pageId, blockId, t, setImages])
 
   const replaceFile = useCallback(async (img: PageBlockGalleryImage, file: File) => {
     // No optimistic preview — the new file's bytes aren't yet a `/media/...`
@@ -279,15 +244,15 @@ export function GalleryImagesEditor({
       const saved = await updateGalleryImage(
         pageId, blockId, img.id, { external_url: '' }, file,
       )
-      applyImages((prev) => prev.map((x) => x.id === img.id ? saved : x))
+      setImages((prev) => prev.map((x) => x.id === img.id ? saved : x))
     } catch (err) {
       toast.error(readApiError(err) ?? t('pages.gallery.uploadError', { defaultValue: 'Could not upload image' }))
     }
-  }, [pageId, blockId, t])
+  }, [pageId, blockId, t, setImages])
 
   const removeImage = useCallback(async (img: PageBlockGalleryImage) => {
     let snapshot: PageBlockGalleryImage[] | undefined
-    applyImages((prev) => {
+    setImages((prev) => {
       snapshot = prev
       return prev.filter((x) => x.id !== img.id)
     })
@@ -297,44 +262,44 @@ export function GalleryImagesEditor({
       toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not delete' }))
       if (snapshot) {
         const restore = snapshot
-        applyImages(() => restore)
+        setImages(() => restore)
       }
     }
-  }, [pageId, blockId, t])
+  }, [pageId, blockId, t, setImages])
 
   const move = useCallback(async (img: PageBlockGalleryImage, delta: -1 | 1) => {
     // Compute the reorder from inside the updater so rapid clicks chain
     // off the most-recent state, not a closure snapshot of `sorted`.
     let snapshot: PageBlockGalleryImage[] | undefined
     let items: { id: string; order: number }[] = []
-    applyImages((prev) => {
+    setImages((prev) => {
       snapshot = prev
-      const prevSorted = [...prev].sort((a, b) => {
+      const prevSorted = prev.toSorted((a, b) => {
         if (a.is_cover !== b.is_cover) return a.is_cover ? -1 : 1
         return a.order - b.order
       })
       const idx = prevSorted.findIndex((x) => x.id === img.id)
-      const target = idx + delta
-      if (idx === -1 || target < 0 || target >= prevSorted.length) {
+      const targetIdx = idx + delta
+      if (idx === -1 || targetIdx < 0 || targetIdx >= prevSorted.length) {
         return prev
       }
       const reordered = [...prevSorted]
-      ;[reordered[idx], reordered[target]] = [reordered[target], reordered[idx]]
+      ;[reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]]
       items = reordered.map((x, i) => ({ id: x.id, order: i }))
       return reordered.map((x, i) => ({ ...x, order: i }))
     })
     if (items.length === 0) return
     try {
       const saved = await reorderGalleryImages(pageId, blockId, items)
-      applyImages(() => saved)
+      setImages(() => saved)
     } catch (err) {
       toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not reorder' }))
       if (snapshot) {
         const restore = snapshot
-        applyImages(() => restore)
+        setImages(() => restore)
       }
     }
-  }, [pageId, blockId, t])
+  }, [pageId, blockId, t, setImages])
 
   return (
     <div className="space-y-2">

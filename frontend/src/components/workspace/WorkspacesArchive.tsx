@@ -332,7 +332,6 @@ export function WorkspacesArchive() {
                 id="ws-perm-confirm"
                 value={permanentConfirm}
                 onChange={(e) => setPermanentConfirm(e.target.value)}
-                autoFocus
               />
             </div>
           )}

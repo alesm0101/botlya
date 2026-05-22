@@ -8,7 +8,7 @@ export function AuthLayout() {
   return (
     <div className="flex min-h-screen">
       {/* Left panel - Decorative */}
-      <div className="hidden flex-1 flex-col bg-muted dark:bg-black lg:flex relative overflow-hidden">
+      <div className="hidden flex-1 flex-col bg-muted dark:bg-zinc-950 lg:flex relative overflow-hidden">
         <div className="flex flex-1 items-center justify-center">
           <div className="absolute -left-16 -top-16 h-32 w-32 rounded-full bg-primary/10" />
           <div className="absolute -right-8 bottom-0 h-24 w-24 rounded-full bg-primary/5" />

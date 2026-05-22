@@ -42,19 +42,7 @@ export function buildTree(pages: Page[], defaultLocale = 'es'): PageTreeNode[] {
   return buildLevel(null, 0)
 }
 
-export function flattenTree(nodes: PageTreeNode[]): PageTreeNode[] {
-  const out: PageTreeNode[] = []
-  const walk = (list: PageTreeNode[]) => {
-    for (const node of list) {
-      out.push(node)
-      walk(node.children)
-    }
-  }
-  walk(nodes)
-  return out
-}
-
-export function getDescendantIds(pages: Page[], pageId: string): Set<string> {
+function getDescendantIds(pages: Page[], pageId: string): Set<string> {
   const result = new Set<string>()
   const walk = (parentId: string) => {
     for (const page of pages) {
@@ -75,19 +63,3 @@ export function getAvailableParents(pages: Page[], currentId?: string): Page[] {
   return pages.filter((p) => !excluded.has(p.id))
 }
 
-export function getSiblings(
-  pages: Page[], pageId: string, defaultLocale = 'es',
-): Page[] {
-  const target = pages.find((p) => p.id === pageId)
-  if (!target) return []
-  return pages
-    .filter((p) => p.parent === target.parent)
-    .sort(
-      (a, b) =>
-        a.order - b.order ||
-        displayTitle(a, defaultLocale).localeCompare(displayTitle(b, defaultLocale)),
-    )
-}
-
-// Re-export slugify for backwards compatibility; canonical lives in lib/utils.
-export { slugify as slugifyPreview } from './utils'

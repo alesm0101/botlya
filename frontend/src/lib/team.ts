@@ -1,10 +1,10 @@
 import { apiFetch } from './api'
 import type { AuthUser } from './auth'
 
-export type Role = 'admin' | 'editor' | 'viewer'
-export type InviteStatus = 'pending' | 'accepted' | 'revoked' | 'expired'
+type Role = 'admin' | 'editor' | 'viewer'
+type InviteStatus = 'pending' | 'accepted' | 'revoked' | 'expired'
 
-export interface Membership {
+interface Membership {
   workspace_id: string
   workspace_name: string
   role: Role
@@ -22,7 +22,7 @@ export interface Member {
   memberships: Membership[]
 }
 
-export interface InviteWorkspaceRole {
+interface InviteWorkspaceRole {
   workspace_id: string
   workspace_name: string
   role: Role

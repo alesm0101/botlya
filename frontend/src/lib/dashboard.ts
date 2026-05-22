@@ -2,13 +2,13 @@ import { apiFetch } from './api'
 
 export type ActivityType = 'page' | 'product' | 'post' | 'service' | 'appointment'
 
-export interface ActivityItem {
+interface ActivityItem {
   type: ActivityType
   title: string
   created_at: string
 }
 
-export interface StatEntry {
+interface StatEntry {
   published: number
   draft: number
 }

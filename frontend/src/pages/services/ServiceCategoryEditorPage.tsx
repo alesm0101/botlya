@@ -74,7 +74,7 @@ export function ServiceCategoryEditorPage() {
     )
   }
 
-  const translatedLocales = [...category.translations.map((tr) => tr.locale)].sort((a, b) => {
+  const translatedLocales = category.translations.map((tr) => tr.locale).toSorted((a, b) => {
     if (a === defaultLocale) return -1
     if (b === defaultLocale) return 1
     return a.localeCompare(b)

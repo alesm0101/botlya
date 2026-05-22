@@ -194,7 +194,6 @@ export function CreateWorkspaceDialog() {
                     <Input
                       {...field}
                       maxLength={255}
-                      autoFocus
                       placeholder={t('workspace.namePlaceholder', {
                         defaultValue: 'e.g. Marketing site',
                       })}

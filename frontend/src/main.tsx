@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './i18n'
 import './index.css'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { Toaster } from '@/components/ui/sonner'
+import { Toaster } from '@/components/ui/custom/sonner'
 import { applyTheme } from '@/lib/theme'
 import { AppRouter } from './router'
 

@@ -2,24 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Activity, Archive, ArchiveRestore, ChevronDown, ChevronUp, Filter, Globe, MoreHorizontal, Pencil, Plus, Search, Star, Trash, Trash2 } from 'lucide-react'
+import { Globe, Plus, Trash } from 'lucide-react'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
-  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Switch } from '@/components/ui/switch'
 import { useUrlFlag } from '@/hooks/useUrlFlag'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { AuditLogSheet } from '@/components/AuditLogSheet'
@@ -32,6 +21,10 @@ import { updateWorkspace } from '@/lib/workspaces'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import { ServiceDialog } from './components/ServiceDialog'
+import { ServiceRow } from './components/ServiceRow'
+import { ServicesFilterBar } from './components/ServicesFilterBar'
+import { ServicesConfirmDialogs } from './components/ServicesConfirmDialogs'
+import { ALL_SERVICE_STATUSES, type ServiceStatus } from './components/services-filters-shared'
 
 function serviceName(s: Service, defaultLocale: string): string {
   const preferred = s.translations.find((t) => t.locale === defaultLocale)
@@ -40,17 +33,6 @@ function serviceName(s: Service, defaultLocale: string): string {
 function categoryName(c: ServiceCategory, defaultLocale: string): string {
   const preferred = c.translations.find((t) => t.locale === defaultLocale)
   return preferred?.name ?? c.translations[0]?.name ?? '(untitled)'
-}
-
-function formatRelative(iso: string, t: (key: string, opts?: Record<string, unknown>) => string): string {
-  const ms = Date.now() - new Date(iso).getTime()
-  const min = Math.floor(ms / 60000)
-  if (min < 1) return t('audit.justNow', { defaultValue: 'just now' })
-  if (min < 60) return t('audit.minutesAgo', { count: min, defaultValue: '{{count}}m ago' })
-  const hours = Math.floor(min / 60)
-  if (hours < 24) return t('audit.hoursAgo', { count: hours, defaultValue: '{{count}}h ago' })
-  const days = Math.floor(hours / 24)
-  return t('audit.daysAgo', { count: days, defaultValue: '{{count}}d ago' })
 }
 
 export function ServicesListPage() {
@@ -78,10 +60,8 @@ export function ServicesListPage() {
   const [pendingDeactivate, setPendingDeactivate] = useState<Service | null>(null)
   const [pendingActivate, setPendingActivate] = useState<Service | null>(null)
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
-  const ALL_STATUSES = ['draft', 'active', 'archived'] as const
-  type ServiceStatus = (typeof ALL_STATUSES)[number]
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<Set<ServiceStatus>>(new Set(ALL_STATUSES))
+  const [statusFilter, setStatusFilter] = useState<Set<ServiceStatus>>(new Set(ALL_SERVICE_STATUSES))
   const [categoryFilter, setCategoryFilter] = useState<Set<string>>(new Set())
   const [staleOnly, setStaleOnly] = useState(false)
 
@@ -122,7 +102,7 @@ export function ServicesListPage() {
   const filteredServices = useMemo(() => {
     const q = search.trim().toLowerCase()
     return services.filter((s) => {
-      if (statusFilter.size !== ALL_STATUSES.length && !statusFilter.has(s.status as ServiceStatus)) return false
+      if (statusFilter.size !== ALL_SERVICE_STATUSES.length && !statusFilter.has(s.status as ServiceStatus)) return false
       if (categoryFilter.size > 0) {
         const key = s.category ?? '__none__'
         if (!categoryFilter.has(key)) return false
@@ -136,10 +116,10 @@ export function ServicesListPage() {
       }
       return true
     })
-  }, [services, search, statusFilter, categoryFilter, staleOnly, ALL_STATUSES.length])
+  }, [services, search, statusFilter, categoryFilter, staleOnly])
 
   const isFiltering =
-    statusFilter.size !== ALL_STATUSES.length || categoryFilter.size > 0 || staleOnly
+    statusFilter.size !== ALL_SERVICE_STATUSES.length || categoryFilter.size > 0 || staleOnly
   const filtered = filteredServices.length !== services.length
 
   const handleLocaleChange = async (next: string | null) => {
@@ -201,9 +181,9 @@ export function ServicesListPage() {
 
     const reordered = [...bucket]
     ;[reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]]
-    const updates = reordered
-      .map((s, i) => ({ service: s, newOrder: i }))
-      .filter((u) => u.service.order !== u.newOrder)
+    const updates = reordered.flatMap((s, i) =>
+      s.order !== i ? [{ service: s, newOrder: i }] : [],
+    )
 
     const affectedIds = new Set(updates.map((u) => u.service.id))
     setSavingIds((prev) => new Set([...prev, ...affectedIds]))
@@ -262,6 +242,30 @@ export function ServicesListPage() {
       setPendingDelete(null)
     }
   }
+
+  // Group filteredServices by category. Categories appear in their manual
+  // order (categories.sort by .order/created_at); services without a
+  // category go in the trailing "Sin categoría" group.
+  const groups = useMemo<Array<[string | null, Service[]]>>(() => {
+    const groupedMap = new Map<string | null, Service[]>()
+    for (const s of filteredServices) {
+      const key = s.category ?? null
+      const list = groupedMap.get(key) ?? []
+      list.push(s)
+      groupedMap.set(key, list)
+    }
+    const sortedCategoryIds = categories
+      .toSorted((a, b) => a.order - b.order || (a.created_at < b.created_at ? -1 : 1))
+      .flatMap((c) => groupedMap.has(c.id) ? [c.id] : [])
+    const result: Array<[string | null, Service[]]> = sortedCategoryIds.map(
+      (id) => [id, groupedMap.get(id) as Service[]],
+    )
+    if (groupedMap.has(null)) result.push([null, groupedMap.get(null) as Service[]])
+    return result
+  }, [filteredServices, categories])
+
+  // Reorder is only meaningful when the full list is visible.
+  const reorderEnabled = !isFiltering && !search.trim()
 
   return (
     <div>
@@ -344,130 +348,18 @@ export function ServicesListPage() {
           </div>
         </section>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[220px] flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('services.searchPlaceholder', { defaultValue: 'Search by name or slug…' })}
-              className="pl-8"
-            />
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="relative shrink-0"
-                  aria-label={t('services.filter.button', { defaultValue: 'Filter' })}
-                >
-                  <Filter className="h-4 w-4" />
-                  {isFiltering && (
-                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-indigo-500" />
-                  )}
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="end" sideOffset={6} className="w-64">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>
-                  {t('services.filter.statusLabel', { defaultValue: 'Status' })}
-                </DropdownMenuLabel>
-                {ALL_STATUSES.map((s) => (
-                  <DropdownMenuItem
-                    key={s}
-                    closeOnClick={false}
-                    onClick={() => {
-                      setStatusFilter((prev) => {
-                        const next = new Set(prev)
-                        if (next.has(s)) next.delete(s)
-                        else next.add(s)
-                        return next
-                      })
-                    }}
-                    className="flex items-center justify-between gap-3"
-                  >
-                    <span>{t(`services.status.${s}`, { defaultValue: s })}</span>
-                    <Switch checked={statusFilter.has(s)} className="pointer-events-none" />
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>
-                  {t('services.filter.categoryLabel', { defaultValue: 'Categories' })}
-                </DropdownMenuLabel>
-                <DropdownMenuItem
-                  closeOnClick={false}
-                  onClick={() => {
-                    setCategoryFilter((prev) => {
-                      const next = new Set(prev)
-                      if (next.has('__none__')) next.delete('__none__')
-                      else next.add('__none__')
-                      return next
-                    })
-                  }}
-                  className="flex items-center justify-between gap-3"
-                >
-                  <span className="italic">
-                    {t('services.fields.noCategory', { defaultValue: '(no category)' })}
-                  </span>
-                  <Switch checked={categoryFilter.has('__none__')} className="pointer-events-none" />
-                </DropdownMenuItem>
-                {categories.map((c) => (
-                  <DropdownMenuItem
-                    key={c.id}
-                    closeOnClick={false}
-                    onClick={() => {
-                      setCategoryFilter((prev) => {
-                        const next = new Set(prev)
-                        if (next.has(c.id)) next.delete(c.id)
-                        else next.add(c.id)
-                        return next
-                      })
-                    }}
-                    className="flex items-center justify-between gap-3"
-                  >
-                    <span className="truncate">{categoryName(c, defaultLocale)}</span>
-                    <Switch checked={categoryFilter.has(c.id)} className="pointer-events-none" />
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>
-                  {t('services.filter.translationsLabel', { defaultValue: 'Translations' })}
-                </DropdownMenuLabel>
-                <DropdownMenuItem
-                  closeOnClick={false}
-                  onClick={() => setStaleOnly((v) => !v)}
-                  className="flex items-center justify-between gap-3"
-                >
-                  <span>{t('services.filter.staleOnly', { defaultValue: 'With stale translations' })}</span>
-                  <Switch checked={staleOnly} className="pointer-events-none" />
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              {isFiltering && (
-                <>
-                  <DropdownMenuSeparator />
-                  <button
-                    type="button"
-                    className="w-full rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-                    onClick={() => {
-                      setStatusFilter(new Set(ALL_STATUSES))
-                      setCategoryFilter(new Set())
-                      setStaleOnly(false)
-                    }}
-                  >
-                    {t('services.filter.reset', { defaultValue: 'Clear filters' })}
-                  </button>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        <ServicesFilterBar
+          search={search}
+          setSearch={setSearch}
+          statusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+          categoryFilter={categoryFilter}
+          setCategoryFilter={setCategoryFilter}
+          staleOnly={staleOnly}
+          setStaleOnly={setStaleOnly}
+          categories={categories}
+          defaultLocale={defaultLocale}
+        />
 
         <div className="rounded-lg border border-border bg-card">
           {loading ? (
@@ -499,231 +391,55 @@ export function ServicesListPage() {
                   })}
                 </p>
               )}
-              {(() => {
-                // Group filteredServices by category. Categories appear in
-                // their manual order (categories.sort by .order/created_at);
-                // services without a category go in the trailing "Sin categoría"
-                // group.
-                const groupedMap = new Map<string | null, Service[]>()
-                for (const s of filteredServices) {
-                  const key = s.category ?? null
-                  const list = groupedMap.get(key) ?? []
-                  list.push(s)
-                  groupedMap.set(key, list)
-                }
-                // Sort group keys: real categories first by their order, then null last.
-                const sortedCategoryIds = [...categories]
-                  .sort((a, b) => a.order - b.order || (a.created_at < b.created_at ? -1 : 1))
-                  .map((c) => c.id)
-                  .filter((id) => groupedMap.has(id))
-                const groups: Array<[string | null, Service[]]> = sortedCategoryIds.map(
-                  (id) => [id, groupedMap.get(id) as Service[]],
-                )
-                if (groupedMap.has(null)) {
-                  groups.push([null, groupedMap.get(null) as Service[]])
-                }
-
-                return groups.map(([catId, rows], groupIdx) => {
-                  const category = catId ? categoriesById[catId] : null
-                  const groupLabel = category
-                    ? categoryName(category, defaultLocale)
-                    : t('services.uncategorized', { defaultValue: 'Without category' })
-                  return (
-                    <div key={catId ?? '__none__'} className={groupIdx > 0 ? 'mt-3' : ''}>
-                      <div className="flex items-center gap-2 border-y border-border bg-indigo-500/10 px-3 py-2.5">
-                        <span aria-hidden className="h-4 w-1 rounded-full bg-indigo-500" />
-                        <h3 className="text-sm font-semibold text-foreground">
-                          {groupLabel}
-                        </h3>
-                        <span className="text-xs font-medium text-muted-foreground">
-                          {rows.length}
-                        </span>
-                      </div>
-                      <ul className="divide-y divide-border">
-                        {rows.map((s) => {
-                const name = serviceName(s, defaultLocale) || '(untitled)'
-                const cat = s.category ? categoriesById[s.category] : null
-                // Reorder is only meaningful when we see the full unfiltered list;
-                // hide the chevrons when search/filter narrows the view.
-                const reorderEnabled = !isFiltering && !search.trim()
-                // Compute first/last within the same (category, is_featured)
-                // bucket since ordering is per-bucket. Reorder can only swap
-                // adjacent siblings within the same bucket.
-                const sameBucket = filteredServices.filter(
-                  (x) => x.category === s.category && x.is_featured === s.is_featured,
-                )
-                const positionInBucket = sameBucket.findIndex((x) => x.id === s.id)
-                const isFirstInBucket = positionInBucket === 0
-                const isLastInBucket = positionInBucket === sameBucket.length - 1
-                const sortedTranslations = [...s.translations].sort((a, b) => {
-                  if (a.locale === defaultLocale) return -1
-                  if (b.locale === defaultLocale) return 1
-                  return a.locale.localeCompare(b.locale)
-                })
+              {groups.map(([catId, rows], groupIdx) => {
+                const category = catId ? categoriesById[catId] : null
+                const groupLabel = category
+                  ? categoryName(category, defaultLocale)
+                  : t('services.uncategorized', { defaultValue: 'Without category' })
                 return (
-                  <li
-                    key={s.id}
-                    className="flex cursor-pointer items-center gap-3 p-3 transition-colors hover:bg-accent/50"
-                    onClick={() => navigate(`/services/${s.id}`)}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-foreground">{name}</p>
-                      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                        {cat && <span className="truncate">{categoryName(cat, defaultLocale)}</span>}
-                        {cat && <span aria-hidden>·</span>}
-                        <span>
-                          {t('audit.updatedAt', {
-                            when: formatRelative(s.updated_at, t),
-                            defaultValue: 'Updated {{when}}',
-                          })}
-                        </span>
-                      </p>
+                  <div key={catId ?? '__none__'} className={groupIdx > 0 ? 'mt-3' : ''}>
+                    <div className="flex items-center gap-2 border-y border-border bg-indigo-500/10 px-3 py-2.5">
+                      <span aria-hidden className="h-4 w-1 rounded-full bg-indigo-500" />
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {groupLabel}
+                      </h3>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {rows.length}
+                      </span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {sortedTranslations.map((tr) => (
-                        <Badge
-                          key={tr.locale}
-                          variant={tr.translation_status === 'published' ? 'outline' : 'secondary'}
-                          className={
-                            tr.translation_status === 'published'
-                              ? 'text-xs'
-                              : 'text-xs opacity-60'
-                          }
-                          title={t(`services.translationStatus.${tr.translation_status}`, {
-                            defaultValue: tr.translation_status,
-                          })}
-                        >
-                          {tr.locale.toUpperCase()}
-                          {tr.translation_status === 'stale' && (
-                            <span className="ml-0.5 text-amber-500">⚠</span>
-                          )}
-                        </Badge>
-                      ))}
-                    </div>
-                    {s.status === 'archived' ? (
-                      <Badge variant="secondary" className="shrink-0 capitalize">
-                        {t('services.status.archived', { defaultValue: 'Archived' })}
-                      </Badge>
-                    ) : (
-                      <div
-                        className="flex shrink-0 items-center gap-2"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Switch
-                          checked={s.status === 'active'}
-                          onCheckedChange={() => handleToggleActive(s)}
-                          disabled={!editAllowed || savingIds.has(s.id)}
-                          aria-label={t('services.fields.active', { defaultValue: 'Active' })}
-                        />
-                        <span className="text-xs text-muted-foreground">
-                          {t(`services.status.${s.status}`, { defaultValue: s.status })}
-                        </span>
-                      </div>
-                    )}
-                    {editAllowed && (
-                      <div
-                        className="flex shrink-0 items-center"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Button
-                          variant="ghost" size="icon-sm"
-                          disabled={savingIds.has(s.id)}
-                          onClick={() => handleToggleFeatured(s)}
-                          aria-label={s.is_featured
-                            ? t('services.featured.unmark', { defaultValue: 'Unmark as featured' })
-                            : t('services.featured.mark', { defaultValue: 'Mark as featured' })}
-                          title={s.is_featured
-                            ? t('services.featured.unmark', { defaultValue: 'Unmark as featured' })
-                            : t('services.featured.mark', { defaultValue: 'Mark as featured' })}
-                        >
-                          <Star
-                            className={s.is_featured
-                              ? 'h-4 w-4 fill-amber-400 text-amber-400'
-                              : 'h-4 w-4 text-muted-foreground'}
+                    <ul className="divide-y divide-border">
+                      {rows.map((s) => {
+                        // First/last positions are per-bucket (category × is_featured)
+                        // because manual order ranks within a bucket only.
+                        const sameBucket = filteredServices.filter(
+                          (x) => x.category === s.category && x.is_featured === s.is_featured,
+                        )
+                        const positionInBucket = sameBucket.findIndex((x) => x.id === s.id)
+                        return (
+                          <ServiceRow
+                            key={s.id}
+                            service={s}
+                            category={s.category ? categoriesById[s.category] : null}
+                            defaultLocale={defaultLocale}
+                            isFirstInBucket={positionInBucket === 0}
+                            isLastInBucket={positionInBucket === sameBucket.length - 1}
+                            reorderEnabled={reorderEnabled}
+                            editAllowed={editAllowed}
+                            deleteAllowed={deleteAllowed}
+                            saving={savingIds.has(s.id)}
+                            onToggleActive={handleToggleActive}
+                            onToggleFeatured={handleToggleFeatured}
+                            onMove={handleMove}
+                            onToggleArchived={handleToggleArchived}
+                            onRequestDelete={setPendingDelete}
+                            onViewActivity={(id) => activityModal.openModal({ modalId: id })}
                           />
-                        </Button>
-                        {reorderEnabled && (
-                          <>
-                            <Button
-                              variant="ghost" size="icon-sm"
-                              disabled={isFirstInBucket || savingIds.has(s.id)}
-                              onClick={() => handleMove(s, -1)}
-                              aria-label={t('services.moveUp', { defaultValue: 'Move up' })}
-                            >
-                              <ChevronUp className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost" size="icon-sm"
-                              disabled={isLastInBucket || savingIds.has(s.id)}
-                              onClick={() => handleMove(s, 1)}
-                              aria-label={t('services.moveDown', { defaultValue: 'Move down' })}
-                            >
-                              <ChevronDown className="h-4 w-4" />
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {(editAllowed || deleteAllowed) && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost" size="icon-sm"
-                              aria-label={t('common.actions', { defaultValue: 'Actions' })}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          }
-                        />
-                        <DropdownMenuContent align="end" sideOffset={6} className="w-44">
-                          {editAllowed && (
-                            <DropdownMenuItem
-                              onClick={(e) => { e.stopPropagation(); navigate(`/services/${s.id}?edit=1`) }}
-                            >
-                              <Pencil />
-                              {t('common.edit', { defaultValue: 'Edit' })}
-                            </DropdownMenuItem>
-                          )}
-                          {editAllowed && (
-                            <DropdownMenuItem
-                              onClick={(e) => { e.stopPropagation(); activityModal.openModal({ modalId: s.id }) }}
-                            >
-                              <Activity />
-                              {t('audit.viewActivity', { defaultValue: 'View activity' })}
-                            </DropdownMenuItem>
-                          )}
-                          {editAllowed && (
-                            <DropdownMenuItem
-                              onClick={(e) => { e.stopPropagation(); void handleToggleArchived(s) }}
-                            >
-                              {s.status === 'archived' ? <ArchiveRestore /> : <Archive />}
-                              {s.status === 'archived'
-                                ? t('services.status.unarchive', { defaultValue: 'Unarchive' })
-                                : t('services.status.archive', { defaultValue: 'Archive' })}
-                            </DropdownMenuItem>
-                          )}
-                          {deleteAllowed && (
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onClick={(e) => { e.stopPropagation(); setPendingDelete(s) }}
-                            >
-                              <Trash2 />
-                              {t('common.delete', { defaultValue: 'Delete' })}
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
                 )
               })}
-                      </ul>
-                    </div>
-                  )
-                })
-              })()}
             </div>
           )}
         </div>
@@ -740,113 +456,18 @@ export function ServicesListPage() {
         />
       )}
 
-      <AlertDialog
-        open={pendingDeactivate !== null}
-        onOpenChange={(o) => !o && setPendingDeactivate(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t('services.confirmUnpublishTitle', { defaultValue: 'Unpublish this service?' })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('services.confirmUnpublishAllLocalesDescription', {
-                defaultValue:
-                  'The service will be hidden from the public site in every language. Per-locale publish state is preserved — when you reactivate the service, only translations marked as published will be visible again.',
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                const target = pendingDeactivate
-                setPendingDeactivate(null)
-                if (target) void applyStatusChange(target, 'draft')
-              }}
-            >
-              {t('services.confirmUnpublishAction', { defaultValue: 'Unpublish' })}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog
-        open={pendingActivate !== null}
-        onOpenChange={(o) => !o && setPendingActivate(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t('services.confirmActivateTitle', { defaultValue: 'Publish this service?' })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('services.confirmActivateDescription', {
-                defaultValue:
-                  'Only translations marked as published will be visible publicly. Drafts stay hidden until you publish them per language.',
-              })}
-            </AlertDialogDescription>
-            {pendingActivate && (() => {
-              const visible = pendingActivate.translations
-                .filter((tr) => tr.translation_status === 'published')
-                .map((tr) => tr.locale.toUpperCase())
-              const hidden = pendingActivate.translations
-                .filter((tr) => tr.translation_status !== 'published')
-                .map((tr) => `${tr.locale.toUpperCase()} (${tr.translation_status})`)
-              return (
-                <div className="space-y-1.5 text-sm text-muted-foreground">
-                  <p>
-                    <span className="font-medium text-foreground">
-                      {t('services.confirmActivateVisible', { defaultValue: 'Will be visible:' })}
-                    </span>{' '}
-                    <span className="font-mono">{visible.length > 0 ? visible.join(', ') : '—'}</span>
-                  </p>
-                  <p>
-                    <span className="font-medium text-foreground">
-                      {t('services.confirmActivateHidden', { defaultValue: 'Will stay hidden:' })}
-                    </span>{' '}
-                    <span className="font-mono">{hidden.length > 0 ? hidden.join(', ') : '—'}</span>
-                  </p>
-                </div>
-              )
-            })()}
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                const target = pendingActivate
-                setPendingActivate(null)
-                if (target) void applyStatusChange(target, 'active')
-              }}
-            >
-              {t('services.confirmActivateAction', { defaultValue: 'Publish' })}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={pendingDelete !== null} onOpenChange={(o) => !o && setPendingDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t('services.confirmDeleteTitle', { defaultValue: 'Move this service to trash?' })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('services.confirmDeleteDescription', {
-                name: pendingDelete ? serviceName(pendingDelete, defaultLocale) : '',
-                defaultValue: '"{{name}}" will be moved to the trash. You can restore it within 30 days from /services/trash; after that it will be permanently deleted.',
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete}>
-              {t('common.delete', { defaultValue: 'Delete' })}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ServicesConfirmDialogs
+        defaultLocale={defaultLocale}
+        pendingDelete={pendingDelete}
+        pendingDeactivate={pendingDeactivate}
+        pendingActivate={pendingActivate}
+        onCancelDelete={() => setPendingDelete(null)}
+        onCancelDeactivate={() => setPendingDeactivate(null)}
+        onCancelActivate={() => setPendingActivate(null)}
+        onConfirmDelete={handleDelete}
+        onConfirmDeactivate={(s) => void applyStatusChange(s, 'draft')}
+        onConfirmActivate={(s) => void applyStatusChange(s, 'active')}
+      />
 
       <AuditLogSheet
         open={activityModal.open}

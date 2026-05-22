@@ -342,9 +342,10 @@ export function SettingsPage() {
                 {t('settings.languages.supported', { defaultValue: 'Supported languages' })}
               </p>
               <div className="flex items-center gap-2">
-                {supported.filter(Boolean).map((code) => {
+                {supported.flatMap((code) => {
+                  if (!code) return []
                   const locale = ALL_LOCALES.find((l) => l.code === code)
-                  return (
+                  return [(
                     <Badge key={code} variant="secondary" className="gap-1.5 py-1.5 pl-3 pr-1.5">
                       {locale?.label ?? code.toUpperCase()}
                       {code === defaultLocale && (
@@ -361,7 +362,7 @@ export function SettingsPage() {
                         </button>
                       )}
                     </Badge>
-                  )
+                  )]
                 })}
                 {manageAllowed && availableToAdd.length > 0 && (
                   <Select onValueChange={(value: string | null) => { if (value) handleAddLocale(value) }}>
@@ -391,13 +392,14 @@ export function SettingsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {supported.filter(Boolean).map((code) => {
+                    {supported.flatMap((code) => {
+                      if (!code) return []
                       const locale = ALL_LOCALES.find((l) => l.code === code)
-                      return (
+                      return [(
                         <SelectItem key={code} value={code}>
                           {locale?.label ?? code.toUpperCase()}
                         </SelectItem>
-                      )
+                      )]
                     })}
                   </SelectContent>
                 </Select>
@@ -511,7 +513,6 @@ export function SettingsPage() {
               id="ws-confirm"
               value={deleteConfirmName}
               onChange={(e) => setDeleteConfirmName(e.target.value)}
-              autoFocus
             />
           </div>
           <AlertDialogFooter>

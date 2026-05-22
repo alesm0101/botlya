@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import {
   Activity,
   ArrowDown,
@@ -73,7 +73,7 @@ export function PageTreeRow({
   const isCurrent = currentPageId === page.id
 
   const title = displayTitle(page, defaultLocale) || '(untitled)'
-  const sortedLocales = [...page.translations.map((tr) => tr.locale)].sort((a, b) => {
+  const sortedLocales = page.translations.map((tr) => tr.locale).toSorted((a, b) => {
     if (a === defaultLocale) return -1
     if (b === defaultLocale) return 1
     return a.localeCompare(b)
@@ -127,53 +127,55 @@ export function PageTreeRow({
           <span className="h-6 w-6 shrink-0" aria-hidden />
         )}
 
-        <button
-          type="button"
-          onClick={() => !isCurrent && navigate(`/pages/${page.id}`)}
-          disabled={isCurrent}
-          className={cn(
-            'flex min-w-0 flex-1 flex-col items-start gap-1 text-left',
-            isCurrent && 'cursor-default',
-          )}
-        >
-          <p className="truncate text-sm font-medium">
-            {title}
-          </p>
-          {/* Pills sit below the title. Offset by -ml-2 to compensate for the
-              Badge's inner px-2, so pill text aligns with the title text. */}
-          <div className="-ml-2 flex flex-wrap items-center gap-1">
-            {page.status === 'archived' && (
-              <Badge
-                variant="outline"
-                className="border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-              >
-                {t('pages.status.archived', { defaultValue: 'Archived' })}
-              </Badge>
-            )}
-            {sortedLocales.length === 0 ? (
-              <span className="ml-2 text-xs text-muted-foreground">—</span>
-            ) : (
-              sortedLocales.map((loc) => {
-                const trStatus = page.translations.find((tr) => tr.locale === loc)?.translation_status
-                return (
+        {(() => {
+          const innerClasses = 'flex min-w-0 flex-1 flex-col items-start gap-1 text-left'
+          const inner = (
+            <>
+              <p className="truncate text-sm font-medium">
+                {title}
+              </p>
+              {/* Pills sit below the title. Offset by -ml-2 to compensate for the
+                  Badge's inner px-2, so pill text aligns with the title text. */}
+              <div className="-ml-2 flex flex-wrap items-center gap-1">
+                {page.status === 'archived' && (
                   <Badge
-                    key={loc}
-                    variant={loc === defaultLocale ? 'secondary' : 'outline'}
-                    className="uppercase"
-                    title={trStatus === 'stale'
-                      ? t('pages.translationStatus.stale', { defaultValue: 'Stale (source has changed)' })
-                      : undefined}
+                    variant="outline"
+                    className="border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-400"
                   >
-                    {loc}
-                    {trStatus === 'stale' && (
-                      <span aria-hidden className="ml-1 text-xs text-amber-500">⚠</span>
-                    )}
+                    {t('pages.status.archived', { defaultValue: 'Archived' })}
                   </Badge>
-                )
-              })
-            )}
-          </div>
-        </button>
+                )}
+                {sortedLocales.length === 0 ? (
+                  <span className="ml-2 text-xs text-muted-foreground">—</span>
+                ) : (
+                  sortedLocales.map((loc) => {
+                    const trStatus = page.translations.find((tr) => tr.locale === loc)?.translation_status
+                    return (
+                      <Badge
+                        key={loc}
+                        variant={loc === defaultLocale ? 'secondary' : 'outline'}
+                        className="uppercase"
+                        title={trStatus === 'stale'
+                          ? t('pages.translationStatus.stale', { defaultValue: 'Stale (source has changed)' })
+                          : undefined}
+                      >
+                        {loc}
+                        {trStatus === 'stale' && (
+                          <span aria-hidden className="ml-1 text-xs text-amber-500">⚠</span>
+                        )}
+                      </Badge>
+                    )
+                  })
+                )}
+              </div>
+            </>
+          )
+          // When this row is the currently-open page, render a non-interactive
+          // span instead of a Link — there's nowhere to navigate to.
+          return isCurrent
+            ? <span className={cn(innerClasses, 'cursor-default')}>{inner}</span>
+            : <Link to={`/pages/${page.id}`} className={innerClasses}>{inner}</Link>
+        })()}
 
         <Switch
           checked={page.status === 'active'}

@@ -75,9 +75,9 @@ export function EditMemberModal(props: Props) {
   const onSubmit = async (values: FormValues) => {
     if (!member) return
     try {
-      const memberships = values.memberships
-        .filter((r) => r.editable && r.selected)
-        .map(({ workspace_id, role }) => ({ workspace_id, role }))
+      const memberships = values.memberships.flatMap((r) =>
+        r.editable && r.selected ? [{ workspace_id: r.workspace_id, role: r.role }] : [],
+      )
       const payload: { is_tenant_owner?: boolean; memberships: typeof memberships } = { memberships }
       if (canPromote && member.is_tenant_owner !== values.is_tenant_owner) {
         payload.is_tenant_owner = values.is_tenant_owner

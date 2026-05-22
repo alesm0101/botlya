@@ -119,7 +119,7 @@ export function ServiceEditorPage() {
     )
   }
 
-  const translatedLocales = [...service.translations.map((tr) => tr.locale)].sort((a, b) => {
+  const translatedLocales = service.translations.map((tr) => tr.locale).toSorted((a, b) => {
     if (a === defaultLocale) return -1
     if (b === defaultLocale) return 1
     return a.localeCompare(b)
@@ -496,7 +496,7 @@ function EditServiceTranslationDialog({
                 render={({ field }) => (
                   <FormItem className="space-y-1.5">
                     <FormLabel>{t('services.fields.name', { defaultValue: 'Name' })}</FormLabel>
-                    <FormControl><Input autoFocus {...field} /></FormControl>
+                    <FormControl><Input {...field} /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -645,9 +645,7 @@ function EditServiceTranslationDialog({
   )
 }
 
-function AddServiceTranslationDialog({
-  open, onOpenChange, availableLocales, initialLocale, sourceLocale, onCreated, onTranslated, serviceId,
-}: {
+interface AddServiceTranslationDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   availableLocales: string[]
@@ -656,18 +654,26 @@ function AddServiceTranslationDialog({
   onCreated: (tr: ServiceTranslation) => void
   onTranslated: () => Promise<void> | void
   serviceId: string
-}) {
+}
+
+function AddServiceTranslationDialog({ open, onOpenChange, ...rest }: AddServiceTranslationDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {open && <AddServiceTranslationDialogBody onClose={() => onOpenChange(false)} {...rest} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AddServiceTranslationDialogBody({
+  onClose, availableLocales, initialLocale, sourceLocale, onCreated, onTranslated, serviceId,
+}: Omit<AddServiceTranslationDialogProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
   const { t } = useTranslation()
   const [locale, setLocale] = useState<string>(initialLocale ?? availableLocales[0] ?? '')
   const [name, setName] = useState('')
   const [autoTranslate, setAutoTranslate] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-
-  useEffect(() => {
-    setLocale(initialLocale ?? availableLocales[0] ?? '')
-    setName('')
-    setAutoTranslate(true)
-  }, [availableLocales, initialLocale, open])
 
   const submit = async () => {
     if (!locale) return
@@ -683,7 +689,7 @@ function AddServiceTranslationDialog({
         onCreated(tr)
         toast.success(t('services.translationCreated', { defaultValue: 'Translation added' }))
       }
-      onOpenChange(false)
+      onClose()
     } catch (err: unknown) {
       const apiErr = err as { error?: string }
       if (autoTranslate) {
@@ -710,53 +716,51 @@ function AddServiceTranslationDialog({
         : t('common.add', { defaultValue: 'Add' }))
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {t('services.addLanguageWithLocale', {
-              locale: locale.toUpperCase(),
-              defaultValue: 'Add {{locale}} translation',
-            })}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="flex items-center justify-between rounded-md border border-border p-3">
-            <div className="pr-3">
-              <Label className="cursor-pointer" htmlFor="auto-translate-service-switch">
-                {t('services.autoTranslateLabel', { defaultValue: 'Auto-translate with AI' })}
-              </Label>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {t('services.autoTranslateHint', {
-                  source: sourceLocale.toUpperCase(),
-                  defaultValue:
-                    'Uses DeepL to translate from {{source}} automatically. You can review and edit afterwards.',
-                })}
-              </p>
-            </div>
-            <Switch
-              id="auto-translate-service-switch"
-              checked={autoTranslate}
-              onCheckedChange={setAutoTranslate}
-            />
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          {t('services.addLanguageWithLocale', {
+            locale: locale.toUpperCase(),
+            defaultValue: 'Add {{locale}} translation',
+          })}
+        </DialogTitle>
+      </DialogHeader>
+      <div className="space-y-4">
+        <div className="flex items-center justify-between rounded-md border border-border p-3">
+          <div className="pr-3">
+            <Label className="cursor-pointer" htmlFor="auto-translate-service-switch">
+              {t('services.autoTranslateLabel', { defaultValue: 'Auto-translate with AI' })}
+            </Label>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('services.autoTranslateHint', {
+                source: sourceLocale.toUpperCase(),
+                defaultValue:
+                  'Uses DeepL to translate from {{source}} automatically. You can review and edit afterwards.',
+              })}
+            </p>
           </div>
-
-          {!autoTranslate && (
-            <div className="space-y-1.5">
-              <Label>{t('services.fields.name', { defaultValue: 'Name' })}</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-            </div>
-          )}
+          <Switch
+            id="auto-translate-service-switch"
+            checked={autoTranslate}
+            onCheckedChange={setAutoTranslate}
+          />
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button onClick={submit} disabled={submitting || !canSubmit}>
-            {submitLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+
+        {!autoTranslate && (
+          <div className="space-y-1.5">
+            <Label>{t('services.fields.name', { defaultValue: 'Name' })}</Label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+        )}
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          {t('common.cancel', { defaultValue: 'Cancel' })}
+        </Button>
+        <Button onClick={submit} disabled={submitting || !canSubmit}>
+          {submitLabel}
+        </Button>
+      </DialogFooter>
+    </>
   )
 }

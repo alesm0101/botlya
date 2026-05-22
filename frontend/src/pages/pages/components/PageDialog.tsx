@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, RefreshCw } from 'lucide-react'
+import { Archive, ArchiveRestore } from 'lucide-react'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -15,9 +15,8 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
+  Form, FormControl, FormField, FormItem, FormLabel,
 } from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
@@ -27,7 +26,7 @@ import {
   type Page, type PageTranslation, type Status,
 } from '@/lib/pages'
 import { displayTitle, getAvailableParents } from '@/lib/page-tree'
-import { slugify } from '@/lib/utils'
+import { TitleSlugFields } from '@/components/forms/TitleSlugFields'
 import { usePagesContext } from '../pages-context'
 
 const schema = z.object({
@@ -50,44 +49,56 @@ interface Props {
 }
 
 export function PageDialog({ open, onClose, mode }: Props) {
+  // Esc / outside-click need to defer to the Body so it can prompt
+  // "Discard unsaved changes?" — the form-dirty check lives in the Body
+  // since it owns the form.
+  const bodyRef = useRef<BodyHandle | null>(null)
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) return
+        if (bodyRef.current) bodyRef.current.requestClose()
+        else onClose()
+      }}
+    >
+      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh] gap-0 p-0">
+        {open && <PageDialogBody ref={bodyRef} onClose={onClose} mode={mode} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+type BodyProps = Omit<Props, 'open'> & { ref?: Ref<BodyHandle> }
+type BodyHandle = { requestClose: () => void }
+
+function PageDialogBody({ onClose, mode, ref }: BodyProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { pages, defaultLocale, refetch, upsertPage } = usePagesContext()
   const isCreate = mode.kind === 'create'
 
-  const initial: FormValues = useMemo(() => {
-    if (mode.kind === 'create') {
-      return {
-        title: '',
-        slug: '',
-        status: 'draft',
-        parent: mode.parentId ?? '__root__',
-        order: 'last',
-      }
-    }
-    const { page } = mode
-    return {
-      title: '',
-      slug: '',
-      status: page.status,
-      parent: page.parent ?? '__root__',
-      order: 'keep',
-    }
-  }, [mode])
-
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: initial,
+    defaultValues: mode.kind === 'create'
+      ? {
+          title: '',
+          slug: '',
+          status: 'draft',
+          parent: mode.parentId ?? '__root__',
+          order: 'last',
+        }
+      : {
+          title: '',
+          slug: '',
+          status: mode.page.status,
+          parent: mode.page.parent ?? '__root__',
+          order: 'keep',
+        },
   })
 
   const [discardOpen, setDiscardOpen] = useState(false)
   const [pendingArchive, setPendingArchive] = useState<FormValues | null>(null)
-
-  // Reset form when re-opened or when switching mode/page.
-  useEffect(() => {
-    if (open) form.reset(initial)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mode])
 
   const watchedStatus = form.watch('status')
   const wasActive = mode.kind === 'edit' && mode.page.status === 'active'
@@ -176,14 +187,15 @@ export function PageDialog({ open, onClose, mode }: Props) {
     await persist(values)
   }
 
-  const handleDialogOpenChange = (next: boolean) => {
-    if (next) return
+  const requestClose = () => {
     if (form.formState.isDirty) {
       setDiscardOpen(true)
     } else {
       onClose()
     }
   }
+
+  useImperativeHandle(ref, () => ({ requestClose }))
 
   const title = isCreate
     ? t('pages.newPage', { defaultValue: 'New page' })
@@ -195,213 +207,166 @@ export function PageDialog({ open, onClose, mode }: Props) {
       : t('common.save', { defaultValue: 'Save' })
 
   return (
-    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh] gap-0 p-0">
-        <DialogHeader className="shrink-0 p-4 pb-3 border-b">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            {isCreate
-              ? t('pages.dialog.createDescription', {
-                  defaultValue: 'Set the basics. You can edit the translation and add blocks afterwards.',
-                })
-              : t('pages.dialog.editDescription', {
-                  defaultValue: 'Edit shared page settings. Use "Edit translation" to change text per language.',
+    <>
+      <DialogHeader className="shrink-0 p-4 pb-3 border-b">
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>
+          {isCreate
+            ? t('pages.dialog.createDescription', {
+                defaultValue: 'Set the basics. You can edit the translation and add blocks afterwards.',
+              })
+            : t('pages.dialog.editDescription', {
+                defaultValue: 'Edit shared page settings. Use "Edit translation" to change text per language.',
+              })}
+        </DialogDescription>
+      </DialogHeader>
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col min-h-0 flex-1">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-5 pb-4 space-y-3">
+
+            {isCreate && (
+              <TitleSlugFields
+                sourceName="title"
+                sourceLabel={t('pages.fields.title', { defaultValue: 'Title' })}
+                slugPlaceholder="auto-from-title"
+                regenerateAriaLabel={t('pages.regenerateSlug', { defaultValue: 'Regenerate slug from title' })}
+                slugHint={t('pages.slugHint', {
+                  defaultValue: 'URL path segment. Click the refresh button to regenerate from the title.',
                 })}
-          </DialogDescription>
-        </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col min-h-0 flex-1">
-            <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-5 pb-4 space-y-3">
+              />
+            )}
 
-              {isCreate && (
-                <>
-                  <FormField
-                    control={form.control} name="title"
-                    render={({ field }) => (
-                      <FormItem className="space-y-1.5">
-                        <FormLabel>{t('pages.fields.title', { defaultValue: 'Title' })}</FormLabel>
-                        <FormControl>
-                          <Input
-                            autoFocus
-                            {...field}
-                            onChange={(e) => {
-                              field.onChange(e)
-                              if (!form.getValues('slug')) {
-                                form.setValue('slug', slugify(e.target.value), { shouldValidate: true })
-                              }
-                            }}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control} name="slug"
-                    render={({ field }) => (
-                      <FormItem className="space-y-1.5">
-                        <FormLabel>Slug</FormLabel>
-                        <div className="flex gap-2">
-                          <FormControl>
-                            <Input className="font-mono text-sm" placeholder="auto-from-title" {...field} />
-                          </FormControl>
-                          <Button
-                            type="button" variant="outline" size="icon"
-                            onClick={() => {
-                              form.setValue('slug', slugify(form.getValues('title')), {
-                                shouldDirty: true, shouldValidate: true,
-                              })
-                            }}
-                            aria-label={t('pages.regenerateSlug', { defaultValue: 'Regenerate slug from title' })}
-                          >
-                            <RefreshCw className="h-4 w-4" />
-                          </Button>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {t('pages.slugHint', {
-                            defaultValue: 'URL path segment. Click the refresh button to regenerate from the title.',
-                          })}
-                        </p>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </>
-              )}
-
-              <FormField
-                control={form.control} name="status"
-                render={({ field }) => {
-                  const isArchived = field.value === 'archived'
-                  const isActive = field.value === 'active'
-                  const stateLabel = isArchived
-                    ? t('pages.status.archived', { defaultValue: 'Archived' })
-                    : isActive
-                      ? t('pages.status.active', { defaultValue: 'Active' })
-                      : t('pages.status.draft', { defaultValue: 'Draft' })
-                  return (
-                    <FormItem className="flex items-center justify-between gap-3 space-y-0">
-                      <FormLabel className="w-24 shrink-0">
-                        {t('pages.fields.status', { defaultValue: 'Status' })}
-                      </FormLabel>
-                      <div className="flex flex-1 items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={isActive}
-                            disabled={isArchived}
-                            onCheckedChange={(checked) =>
-                              field.onChange(checked ? 'active' : 'draft')
-                            }
-                            aria-label={stateLabel}
-                          />
-                          <span className="text-sm text-foreground">{stateLabel}</span>
-                        </div>
-                        {isArchived ? (
-                          <Button
-                            type="button" variant="outline" size="sm"
-                            onClick={() => field.onChange('draft')}
-                          >
-                            <ArchiveRestore className="mr-1 h-4 w-4" />
-                            {t('pages.status.unarchive', { defaultValue: 'Unarchive' })}
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button" variant="outline" size="sm"
-                            onClick={() => field.onChange('archived')}
-                          >
-                            <Archive className="mr-1 h-4 w-4" />
-                            {t('pages.status.archive', { defaultValue: 'Archive' })}
-                          </Button>
-                        )}
+            <FormField
+              control={form.control} name="status"
+              render={({ field }) => {
+                const isArchived = field.value === 'archived'
+                const isActive = field.value === 'active'
+                const stateLabel = isArchived
+                  ? t('pages.status.archived', { defaultValue: 'Archived' })
+                  : isActive
+                    ? t('pages.status.active', { defaultValue: 'Active' })
+                    : t('pages.status.draft', { defaultValue: 'Draft' })
+                return (
+                  <FormItem className="flex items-center justify-between gap-3 space-y-0">
+                    <FormLabel className="w-24 shrink-0">
+                      {t('pages.fields.status', { defaultValue: 'Status' })}
+                    </FormLabel>
+                    <div className="flex flex-1 items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={isActive}
+                          disabled={isArchived}
+                          onCheckedChange={(checked) =>
+                            field.onChange(checked ? 'active' : 'draft')
+                          }
+                          aria-label={stateLabel}
+                        />
+                        <span className="text-sm text-foreground">{stateLabel}</span>
                       </div>
-                    </FormItem>
-                  )
-                }}
+                      {isArchived ? (
+                        <Button
+                          type="button" variant="outline" size="sm"
+                          onClick={() => field.onChange('draft')}
+                        >
+                          <ArchiveRestore className="mr-1 h-4 w-4" />
+                          {t('pages.status.unarchive', { defaultValue: 'Unarchive' })}
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button" variant="outline" size="sm"
+                          onClick={() => field.onChange('archived')}
+                        >
+                          <Archive className="mr-1 h-4 w-4" />
+                          {t('pages.status.archive', { defaultValue: 'Archive' })}
+                        </Button>
+                      )}
+                    </div>
+                  </FormItem>
+                )
+              }}
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField
+                control={form.control} name="parent"
+                render={({ field }) => (
+                  <FormItem className="flex items-center gap-3 space-y-0">
+                    <FormLabel className="w-24 shrink-0">
+                      {t('pages.fields.parent', { defaultValue: 'Parent' })}
+                    </FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger className="flex-1">
+                          <SelectValue>
+                            {field.value === '__root__'
+                              ? t('pages.fields.noParent', { defaultValue: '(no parent)' })
+                              : displayTitle(
+                                  pages.find((p) => p.id === field.value) ?? parentOptions[0],
+                                  defaultLocale,
+                                ) || '(untitled)'}
+                          </SelectValue>
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="__root__">
+                          {t('pages.fields.noParent', { defaultValue: '(no parent)' })}
+                        </SelectItem>
+                        {parentOptions.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {displayTitle(p, defaultLocale) || '(untitled)'}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormItem>
+                )}
               />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {mode.kind === 'edit' && (
                 <FormField
-                  control={form.control} name="parent"
-                  render={({ field }) => (
-                    <FormItem className="flex items-center gap-3 space-y-0">
-                      <FormLabel className="w-24 shrink-0">
-                        {t('pages.fields.parent', { defaultValue: 'Parent' })}
-                      </FormLabel>
-                      <Select value={field.value} onValueChange={field.onChange}>
-                        <FormControl>
-                          <SelectTrigger className="flex-1">
-                            <SelectValue>
-                              {field.value === '__root__'
-                                ? t('pages.fields.noParent', { defaultValue: '(no parent)' })
-                                : displayTitle(
-                                    pages.find((p) => p.id === field.value) ?? parentOptions[0],
-                                    defaultLocale,
-                                  ) || '(untitled)'}
-                            </SelectValue>
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="__root__">
-                            {t('pages.fields.noParent', { defaultValue: '(no parent)' })}
-                          </SelectItem>
-                          {parentOptions.map((p) => (
-                            <SelectItem key={p.id} value={p.id}>
-                              {displayTitle(p, defaultLocale) || '(untitled)'}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </FormItem>
-                  )}
+                  control={form.control} name="order"
+                  render={({ field }) => {
+                    const orderLabels: Record<string, string> = {
+                      keep: t('pages.order.keep', { defaultValue: 'Keep current position' }),
+                      first: t('pages.order.first', { defaultValue: 'First' }),
+                      last: t('pages.order.last', { defaultValue: 'Last' }),
+                    }
+                    return (
+                      <FormItem className="flex items-center gap-3 space-y-0">
+                        <FormLabel className="w-24 shrink-0">
+                          {t('pages.fields.order', { defaultValue: 'Order' })}
+                        </FormLabel>
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <FormControl>
+                            <SelectTrigger className="flex-1">
+                              <SelectValue>{orderLabels[field.value] ?? field.value}</SelectValue>
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="keep">{orderLabels.keep}</SelectItem>
+                            <SelectItem value="first">{orderLabels.first}</SelectItem>
+                            <SelectItem value="last">{orderLabels.last}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </FormItem>
+                    )
+                  }}
                 />
-
-                {mode.kind === 'edit' && (
-                  <FormField
-                    control={form.control} name="order"
-                    render={({ field }) => {
-                      const orderLabels: Record<string, string> = {
-                        keep: t('pages.order.keep', { defaultValue: 'Keep current position' }),
-                        first: t('pages.order.first', { defaultValue: 'First' }),
-                        last: t('pages.order.last', { defaultValue: 'Last' }),
-                      }
-                      return (
-                        <FormItem className="flex items-center gap-3 space-y-0">
-                          <FormLabel className="w-24 shrink-0">
-                            {t('pages.fields.order', { defaultValue: 'Order' })}
-                          </FormLabel>
-                          <Select value={field.value} onValueChange={field.onChange}>
-                            <FormControl>
-                              <SelectTrigger className="flex-1">
-                                <SelectValue>{orderLabels[field.value] ?? field.value}</SelectValue>
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              <SelectItem value="keep">{orderLabels.keep}</SelectItem>
-                              <SelectItem value="first">{orderLabels.first}</SelectItem>
-                              <SelectItem value="last">{orderLabels.last}</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </FormItem>
-                      )
-                    }}
-                  />
-                )}
-              </div>
-
+              )}
             </div>
 
-            <DialogFooter className="!mx-0 !mb-0 shrink-0 border-t">
-              <Button type="button" variant="outline" onClick={() => handleDialogOpenChange(false)}>
-                {t('common.cancel', { defaultValue: 'Cancel' })}
-              </Button>
-              <Button type="submit" disabled={form.formState.isSubmitting || (!isCreate && !form.formState.isDirty)}>
-                {submitLabel}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Form>
-      </DialogContent>
+          </div>
+
+          <DialogFooter className="!mx-0 !mb-0 shrink-0 border-t">
+            <Button type="button" variant="outline" onClick={requestClose}>
+              {t('common.cancel', { defaultValue: 'Cancel' })}
+            </Button>
+            <Button type="submit" disabled={form.formState.isSubmitting || (!isCreate && !form.formState.isDirty)}>
+              {submitLabel}
+            </Button>
+          </DialogFooter>
+        </form>
+      </Form>
 
       {/* Active→non-active confirmation. */}
       <AlertDialog open={pendingArchive !== null} onOpenChange={(o) => !o && setPendingArchive(null)}>
@@ -460,6 +425,6 @@ export function PageDialog({ open, onClose, mode }: Props) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Dialog>
+    </>
   )
 }

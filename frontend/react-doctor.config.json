@@ -1,0 +1,8 @@
+{
+  "ignore": {
+    "files": [
+      "src/components/ui/*.ts",
+      "src/components/ui/*.tsx"
+    ]
+  }
+}

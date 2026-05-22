@@ -94,7 +94,7 @@ export function TeamPage() {
     : user?.tenant_id
   const adminWorkspaceIds = new Set<string>(
     user?.is_staff || user?.is_tenant_owner
-      ? allWorkspaces.filter((w) => w.tenant === scopeTenantId).map((w) => w.id)
+      ? allWorkspaces.flatMap((w) => w.tenant === scopeTenantId ? [w.id] : [])
       : (user?.role === 'admin' && workspace ? [workspace.id] : []),
   )
   const inviteAvailable = allWorkspaces.filter((w) => adminWorkspaceIds.has(w.id))
@@ -134,60 +134,24 @@ export function TeamPage() {
     }
   }
 
-  const renderTabContent = (scope: 'workspace' | 'platform') => (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-end">
-        <Button onClick={() => setInviteOpen(true)}>
-          <Plus className="mr-1 h-4 w-4" />
-          {t('team.inviteAction', { defaultValue: 'Invite member' })}
-        </Button>
-      </div>
-      <Card className="p-4">
-        <h3 className="mb-3 text-sm font-semibold text-foreground">
-          {t('team.membersTitle', { defaultValue: 'Members' })}
-        </h3>
-        {loading ? (
-          <p className="text-sm text-muted-foreground">{t('common.loading', { defaultValue: 'Loading…' })}</p>
-        ) : (
-          <MembersList
-            members={members}
-            scopedWorkspaceId={scope === 'workspace' ? workspace.id : undefined}
-            // Per-row predicates that mirror the backend rule, so we
-            // never render Edit/Remove for rows the server will 403.
-            canEdit={(m) => {
-              if (m.id === user?.id) return false
-              if (m.is_tenant_owner && !canPromoteToOwner(user)) return false
-              if (scope === 'platform') return canViewPlatformTeam(user)
-              // Workspace tab: caller must admin THIS workspace, AND target
-              // must have a membership we'd touch (or be a tenant owner the
-              // caller can demote).
-              return adminWorkspaceIds.has(workspace.id)
-                && (m.memberships.some((x) => adminWorkspaceIds.has(x.workspace_id))
-                    || (m.is_tenant_owner && canPromoteToOwner(user)))
-            }}
-            canRemove={(m) => {
-              if (m.id === user?.id) return false
-              if (m.is_tenant_owner && !canPromoteToOwner(user)) return false
-              if (scope === 'platform') return canViewPlatformTeam(user)
-              // Workspace tab: removal drops THIS workspace's membership.
-              return adminWorkspaceIds.has(workspace.id)
-                && m.memberships.some((x) => x.workspace_id === workspace.id)
-            }}
-            onEdit={setEditing}
-            onRemove={(member) => setPendingRemove({ member, scope: scope === 'workspace' ? 'workspace' : 'tenant' })}
-          />
-        )}
-      </Card>
-      <Card className="p-4">
-        <h3 className="mb-3 text-sm font-semibold text-foreground">
-          {t('team.invites.title', { defaultValue: 'Pending invites' })}
-        </h3>
-        <PendingInvitesList invites={invites} onResend={handleResend} onRevoke={handleRevoke} />
-      </Card>
-    </div>
-  )
-
   const onlyOneTab = (showWorkspaceTab !== showPlatformTab)
+
+  const tabContentProps = {
+    loading,
+    members,
+    invites,
+    workspaceId: workspace.id,
+    userId: user?.id,
+    adminWorkspaceIds,
+    canPromote: canPromoteToOwner(user),
+    canSeePlatform: canViewPlatformTeam(user),
+    onInviteOpen: () => setInviteOpen(true),
+    onEdit: setEditing,
+    onRemove: (member: Member, scope: 'workspace' | 'platform') =>
+      setPendingRemove({ member, scope: scope === 'workspace' ? 'workspace' : 'tenant' }),
+    onResend: handleResend,
+    onRevoke: handleRevoke,
+  }
 
   return (
     <div>
@@ -200,7 +164,7 @@ export function TeamPage() {
         </div>
 
         {onlyOneTab ? (
-          renderTabContent(showWorkspaceTab ? 'workspace' : 'platform')
+          <TeamTabContent scope={showWorkspaceTab ? 'workspace' : 'platform'} {...tabContentProps} />
         ) : (
           <Tabs value={tab} onValueChange={(v) => v && setTab(v as TabValue)}>
             <TabsList variant="line" className="border-b border-border">
@@ -211,8 +175,12 @@ export function TeamPage() {
                 {t('team.tabs.platform', { defaultValue: 'Platform' })}
               </TabsTrigger>
             </TabsList>
-            <TabsContent value="workspace" className="mt-6">{renderTabContent('workspace')}</TabsContent>
-            <TabsContent value="platform" className="mt-6">{renderTabContent('platform')}</TabsContent>
+            <TabsContent value="workspace" className="mt-6">
+              <TeamTabContent scope="workspace" {...tabContentProps} />
+            </TabsContent>
+            <TabsContent value="platform" className="mt-6">
+              <TeamTabContent scope="platform" {...tabContentProps} />
+            </TabsContent>
           </Tabs>
         )}
       </div>
@@ -265,6 +233,82 @@ export function TeamPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  )
+}
+
+interface TeamTabContentProps {
+  scope: 'workspace' | 'platform'
+  loading: boolean
+  members: Member[]
+  invites: Invite[]
+  workspaceId: string
+  userId: string | undefined
+  adminWorkspaceIds: Set<string>
+  canPromote: boolean
+  canSeePlatform: boolean
+  onInviteOpen: () => void
+  onEdit: (m: Member) => void
+  onRemove: (m: Member, scope: 'workspace' | 'platform') => void
+  onResend: (inv: Invite) => Promise<void>
+  onRevoke: (inv: Invite) => Promise<void>
+}
+
+function TeamTabContent({
+  scope, loading, members, invites, workspaceId, userId, adminWorkspaceIds,
+  canPromote, canSeePlatform, onInviteOpen, onEdit, onRemove, onResend, onRevoke,
+}: TeamTabContentProps) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-end">
+        <Button onClick={onInviteOpen}>
+          <Plus className="mr-1 h-4 w-4" />
+          {t('team.inviteAction', { defaultValue: 'Invite member' })}
+        </Button>
+      </div>
+      <Card className="p-4">
+        <h3 className="mb-3 text-sm font-semibold text-foreground">
+          {t('team.membersTitle', { defaultValue: 'Members' })}
+        </h3>
+        {loading ? (
+          <p className="text-sm text-muted-foreground">{t('common.loading', { defaultValue: 'Loading…' })}</p>
+        ) : (
+          <MembersList
+            members={members}
+            scopedWorkspaceId={scope === 'workspace' ? workspaceId : undefined}
+            // Per-row predicates that mirror the backend rule, so we
+            // never render Edit/Remove for rows the server will 403.
+            canEdit={(m) => {
+              if (m.id === userId) return false
+              if (m.is_tenant_owner && !canPromote) return false
+              if (scope === 'platform') return canSeePlatform
+              // Workspace tab: caller must admin THIS workspace, AND target
+              // must have a membership we'd touch (or be a tenant owner the
+              // caller can demote).
+              return adminWorkspaceIds.has(workspaceId)
+                && (m.memberships.some((x) => adminWorkspaceIds.has(x.workspace_id))
+                    || (m.is_tenant_owner && canPromote))
+            }}
+            canRemove={(m) => {
+              if (m.id === userId) return false
+              if (m.is_tenant_owner && !canPromote) return false
+              if (scope === 'platform') return canSeePlatform
+              // Workspace tab: removal drops THIS workspace's membership.
+              return adminWorkspaceIds.has(workspaceId)
+                && m.memberships.some((x) => x.workspace_id === workspaceId)
+            }}
+            onEdit={onEdit}
+            onRemove={(member) => onRemove(member, scope)}
+          />
+        )}
+      </Card>
+      <Card className="p-4">
+        <h3 className="mb-3 text-sm font-semibold text-foreground">
+          {t('team.invites.title', { defaultValue: 'Pending invites' })}
+        </h3>
+        <PendingInvitesList invites={invites} onResend={onResend} onRevoke={onRevoke} />
+      </Card>
     </div>
   )
 }

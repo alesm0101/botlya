@@ -14,8 +14,8 @@ export type BlockType =
   | 'service_detail'
 
 export type Status = 'draft' | 'active' | 'archived'
-export type PageType = 'page' | 'service'
-export type TranslationStatus = 'draft' | 'published' | 'stale'
+type PageType = 'page' | 'service'
+type TranslationStatus = 'draft' | 'published' | 'stale'
 
 export interface PageTranslation {
   id: string
@@ -170,20 +170,7 @@ export async function permanentlyDeletePage(id: string): Promise<void> {
   await apiFetch<void>(`/pages/${id}/permanent/`, { method: 'DELETE' })
 }
 
-export async function restorePageTranslation(
-  pageId: string, locale: string,
-): Promise<PageTranslation> {
-  return apiFetch<PageTranslation>(
-    `/pages/${pageId}/translations/${locale}/restore/`,
-    { method: 'POST' },
-  )
-}
-
 // ----- Page translations -----
-
-export async function listPageTranslations(pageId: string): Promise<PageTranslation[]> {
-  return apiFetch<PageTranslation[]>(`/pages/${pageId}/translations/`)
-}
 
 export async function createPageTranslation(
   pageId: string,
@@ -206,10 +193,6 @@ export async function updatePageTranslation(
   })
 }
 
-export async function deletePageTranslation(pageId: string, locale: string): Promise<void> {
-  await apiFetch<void>(`/pages/${pageId}/translations/${locale}/`, { method: 'DELETE' })
-}
-
 export async function translatePage(
   pageId: string,
   locale: string,
@@ -222,10 +205,6 @@ export async function translatePage(
 }
 
 // ----- Blocks -----
-
-export async function listBlocks(pageId: string): Promise<PageBlock[]> {
-  return apiFetch<PageBlock[]>(`/pages/${pageId}/blocks/`)
-}
 
 export async function createBlock(
   pageId: string,
@@ -278,12 +257,6 @@ export async function clearBlockImage(pageId: string, blockId: string): Promise<
 
 // ----- Block translations -----
 
-export async function listBlockTranslations(
-  pageId: string, blockId: string,
-): Promise<PageBlockTranslation[]> {
-  return apiFetch<PageBlockTranslation[]>(`/pages/${pageId}/blocks/${blockId}/translations/`)
-}
-
 export async function createBlockTranslation(
   pageId: string, blockId: string, data: PageBlockTranslationWritable,
 ): Promise<PageBlockTranslation> {
@@ -301,14 +274,6 @@ export async function updateBlockTranslation(
     `/pages/${pageId}/blocks/${blockId}/translations/${locale}/`,
     { method: 'PATCH', body: JSON.stringify(data) },
   )
-}
-
-export async function deleteBlockTranslation(
-  pageId: string, blockId: string, locale: string,
-): Promise<void> {
-  await apiFetch<void>(`/pages/${pageId}/blocks/${blockId}/translations/${locale}/`, {
-    method: 'DELETE',
-  })
 }
 
 // ----- Gallery images -----
@@ -334,14 +299,6 @@ export interface GalleryImageUpdate {
   external_url?: string
   order?: number
   is_cover?: boolean
-}
-
-export async function listGalleryImages(
-  pageId: string, blockId: string,
-): Promise<PageBlockGalleryImage[]> {
-  return apiFetch<PageBlockGalleryImage[]>(
-    `/pages/${pageId}/blocks/${blockId}/gallery-images/`,
-  )
 }
 
 export async function createGalleryImage(

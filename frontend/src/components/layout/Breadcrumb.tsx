@@ -24,11 +24,10 @@ function useBreadcrumbLabels(): string[] {
 
     for (const item of allItems) {
       if (item.children) {
-        const child = item.children.find(
-          (c) => c.path === location.pathname && c.path !== item.path,
-        )
-        if (child) {
-          return [t(item.labelKey), t(child.labelKey)]
+        for (const child of item.children) {
+          if (child.path === location.pathname && child.path !== item.path) {
+            return [t(item.labelKey), t(child.labelKey)]
+          }
         }
       }
       if (item.path !== '/' && location.pathname.startsWith(item.path)) {
@@ -67,7 +66,7 @@ export function Breadcrumb({ className }: BreadcrumbProps) {
       {segments.map((segment, idx) => {
         const isLast = idx === segments.length - 1
         return (
-          <span key={idx} className="flex items-center gap-2">
+          <span key={segment} className="flex items-center gap-2">
             {idx > 0 && <span className="text-slate-300">/</span>}
             <span className={isLast ? 'font-medium text-foreground' : 'text-muted-foreground'}>
               {segment}

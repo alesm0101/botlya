@@ -118,6 +118,11 @@
         "completed": "2FA configurado. Iniciá sesión de nuevo para continuar."
       }
     },
+    "signup": {
+      "title": "Crear cuenta",
+      "comingSoon": "El registro público está en preparación. Vuelve pronto.",
+      "backToLogin": "Volver al inicio de sesión"
+    },
     "acceptInvite": {
       "title": "Aceptar invitación",
       "subtitle": "Completá tu nombre y elegí una contraseña para activar la cuenta.",

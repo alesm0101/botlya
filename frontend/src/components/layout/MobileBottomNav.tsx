@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Ellipsis } from 'lucide-react'
 import { mobileTabItems } from '@/config/navigation'
 import { useSidebarStore } from '@/stores/sidebar'
@@ -8,7 +8,6 @@ import { cn } from '@/lib/utils'
 export function MobileBottomNav() {
   const { t } = useTranslation()
   const location = useLocation()
-  const navigate = useNavigate()
   const { openMobileMenu } = useSidebarStore()
 
   const isActive = (path: string) => {
@@ -22,9 +21,9 @@ export function MobileBottomNav() {
         const Icon = item.icon
         const active = isActive(item.path)
         return (
-          <button
+          <Link
             key={item.id}
-            onClick={() => navigate(item.path)}
+            to={item.path}
             className={cn(
               'flex flex-col items-center gap-1',
               active ? 'text-indigo-500' : 'text-muted-foreground',
@@ -34,7 +33,7 @@ export function MobileBottomNav() {
             <span className={cn('text-[10px]', active && 'font-semibold')}>
               {t(item.labelKey)}
             </span>
-          </button>
+          </Link>
         )
       })}
       <button

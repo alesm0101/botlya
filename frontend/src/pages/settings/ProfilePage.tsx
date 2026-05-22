@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import i18n from '@/i18n'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -61,6 +60,18 @@ const ALL_LOCALES = [
   { code: 'it', label: 'Italiano' },
 ]
 
+// One Intl.DateTimeFormat per locale, cached at module scope so it survives
+// component unmounts and is allocated only once per language ever.
+const memberSinceFormatters = new Map<string, Intl.DateTimeFormat>()
+function getMemberSinceFormatter(locale: string): Intl.DateTimeFormat {
+  let f = memberSinceFormatters.get(locale)
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' })
+    memberSinceFormatters.set(locale, f)
+  }
+  return f
+}
+
 function formatRelativeShort(iso: string, t: ReturnType<typeof useTranslation>['t']): string {
   const ms = Date.now() - new Date(iso).getTime()
   const min = Math.floor(ms / 60000)
@@ -73,9 +84,11 @@ function formatRelativeShort(iso: string, t: ReturnType<typeof useTranslation>['
 }
 
 export function ProfilePage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
+
+  const dateFormatter = getMemberSinceFormatter(i18n.language)
 
   const [uiLocale, setUiLocale] = useState(user?.ui_locale || i18n.language)
   // Theme is server-side now; localStorage is just a pre-auth cache. Server
@@ -182,7 +195,7 @@ export function ProfilePage() {
               {user && (
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t('profile.memberSince', {
-                    date: new Intl.DateTimeFormat(i18n.language, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(user.date_joined)),
+                    date: dateFormatter.format(new Date(user.date_joined)),
                     defaultValue: 'Member since {{date}}',
                   })}
                   {user.last_login && (

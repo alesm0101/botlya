@@ -38,7 +38,7 @@ export function LoginPage() {
   const [remember, setRemember] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const [signupErrorCode, setSignupErrorCode] = useState<string | null>(
-    searchParams.get('error'),
+    () => searchParams.get('error'),
   )
 
   // Step is normally 'password'. Two ways to land in OTP / forced-setup:
@@ -225,7 +225,6 @@ export function LoginPage() {
               id="otp-code"
               inputMode="text"
               autoComplete="one-time-code"
-              autoFocus
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value.toUpperCase().replace(/\s/g, ''))}
               placeholder="123456 or RECOVERY01"
@@ -340,7 +339,7 @@ export function LoginPage() {
 
       <Button
         variant="default"
-        className="w-full gap-2 bg-black text-white hover:bg-black/90"
+        className="w-full gap-2 bg-gray-950 text-white hover:bg-gray-900"
         onClick={() => {
           window.location.href = `${import.meta.env.VITE_BACKEND_URL || ''}/accounts/google/login/`
         }}
@@ -351,9 +350,9 @@ export function LoginPage() {
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         {t('auth.login.noAccount')}{' '}
-        <a href="#" className="text-primary hover:underline">
+        <Link to="/signup" className="text-primary hover:underline">
           {t('auth.login.signUp')}
-        </a>
+        </Link>
       </p>
       </>
       )}

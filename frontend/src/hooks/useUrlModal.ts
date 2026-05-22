@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useSearchParams } from 'react-router'
 
-export interface UrlModalContext {
+interface UrlModalContext {
   /** Optional id for modals that target a specific entity (edit-block, edit-category, etc.). */
   modalId?: string | number
 }

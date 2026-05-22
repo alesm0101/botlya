@@ -102,15 +102,15 @@ export function PagesTreeSidebar() {
     const match = location.pathname.match(/^\/pages\/([0-9a-f-]+)/)
     if (!match) return
     const id = match[1]
-    const target = pages.find((p) => p.id === id)
+    const byId = new Map(pages.map((p) => [p.id, p]))
+    const target = byId.get(id)
     if (!target) return
     let parentId = target.parent
     setExpanded((prev) => {
       const next = new Set(prev)
       while (parentId != null) {
         next.add(parentId)
-        const parent = pages.find((p) => p.id === parentId)
-        parentId = parent?.parent ?? null
+        parentId = byId.get(parentId)?.parent ?? null
       }
       return next
     })
@@ -170,9 +170,9 @@ export function PagesTreeSidebar() {
     // even when siblings currently share the same `order` value (e.g. all zeros).
     const reordered = [...siblings]
     ;[reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]]
-    const updates = reordered
-      .map((p, i) => ({ page: p, newOrder: i }))
-      .filter((u) => u.page.order !== u.newOrder)
+    const updates = reordered.flatMap((p, i) =>
+      p.order !== i ? [{ page: p, newOrder: i }] : [],
+    )
 
     const affectedIds = updates.map((u) => u.page.id)
     affectedIds.forEach((id) => markSaving(id, true))
@@ -413,12 +413,12 @@ export function PagesTreeSidebar() {
               })}
             </AlertDialogDescription>
             {pendingActivate && (() => {
-              const visible = pendingActivate.translations
-                .filter((tr) => tr.translation_status === 'published')
-                .map((tr) => tr.locale.toUpperCase())
-              const hidden = pendingActivate.translations
-                .filter((tr) => tr.translation_status !== 'published')
-                .map((tr) => `${tr.locale.toUpperCase()} (${tr.translation_status})`)
+              const visible = pendingActivate.translations.flatMap((tr) =>
+                tr.translation_status === 'published' ? [tr.locale.toUpperCase()] : [],
+              )
+              const hidden = pendingActivate.translations.flatMap((tr) =>
+                tr.translation_status !== 'published' ? [`${tr.locale.toUpperCase()} (${tr.translation_status})`] : [],
+              )
               return (
                 <div className="space-y-1.5 text-sm text-muted-foreground">
                   <p>
