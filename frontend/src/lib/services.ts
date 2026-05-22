@@ -145,20 +145,7 @@ export async function permanentlyDeleteService(id: string): Promise<void> {
   await apiFetch<void>(`/services/${id}/permanent/`, { method: 'DELETE' })
 }
 
-export async function restoreServiceTranslation(
-  serviceId: string, locale: string,
-): Promise<ServiceTranslation> {
-  return apiFetch<ServiceTranslation>(
-    `/services/${serviceId}/translations/${locale}/restore/`,
-    { method: 'POST' },
-  )
-}
-
 // ----- Service translations -----
-
-export async function listServiceTranslations(serviceId: string): Promise<ServiceTranslation[]> {
-  return apiFetch<ServiceTranslation[]>(`/services/${serviceId}/translations/`)
-}
 
 export async function createServiceTranslation(
   serviceId: string,
@@ -179,10 +166,6 @@ export async function updateServiceTranslation(
     method: 'PATCH',
     body: JSON.stringify(data),
   })
-}
-
-export async function deleteServiceTranslation(serviceId: string, locale: string): Promise<void> {
-  await apiFetch<void>(`/services/${serviceId}/translations/${locale}/`, { method: 'DELETE' })
 }
 
 export async function translateService(
@@ -225,10 +208,6 @@ export async function updateServiceCategory(
   })
 }
 
-export async function listServiceCategoryTranslations(categoryId: string): Promise<ServiceCategoryTranslation[]> {
-  return apiFetch<ServiceCategoryTranslation[]>(`/services/categories/${categoryId}/translations/`)
-}
-
 export async function createServiceCategoryTranslation(
   categoryId: string,
   data: ServiceCategoryTranslationWritable,
@@ -258,8 +237,3 @@ export async function translateServiceCategory(
   })
 }
 
-export async function deleteServiceCategoryTranslation(
-  categoryId: string, locale: string,
-): Promise<void> {
-  await apiFetch<void>(`/services/categories/${categoryId}/translations/${locale}/`, { method: 'DELETE' })
-}

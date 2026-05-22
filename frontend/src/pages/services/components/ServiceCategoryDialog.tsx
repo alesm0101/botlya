@@ -1,24 +1,19 @@
-import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
-} from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
+import { Form } from '@/components/ui/form'
 import {
   createServiceCategory, createServiceCategoryTranslation,
   deleteServiceCategory, updateServiceCategoryTranslation,
   type ServiceCategory,
 } from '@/lib/services'
-import { slugify } from '@/lib/utils'
+import { TitleSlugFields } from '@/components/forms/TitleSlugFields'
 
 const schema = z.object({
   name: z.string().min(1, 'Name is required').max(255),
@@ -39,6 +34,25 @@ interface Props {
 }
 
 export function ServiceCategoryDialog({ open, onClose, mode, defaultLocale, onSaved }: Props) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent className="sm:max-w-md">
+        {open && (
+          <ServiceCategoryDialogBody
+            onClose={onClose}
+            mode={mode}
+            defaultLocale={defaultLocale}
+            onSaved={onSaved}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+type BodyProps = Omit<Props, 'open'>
+
+function ServiceCategoryDialogBody({ onClose, mode, defaultLocale, onSaved }: BodyProps) {
   const { t } = useTranslation()
   const isCreate = mode.kind === 'create'
 
@@ -46,19 +60,12 @@ export function ServiceCategoryDialog({ open, onClose, mode, defaultLocale, onSa
     ? mode.category.translations.find((tr) => tr.locale === mode.targetLocale) ?? null
     : null
 
-  const initial: FormValues = isCreate
-    ? { name: '', slug: '' }
-    : { name: targetTranslation?.name ?? '', slug: targetTranslation?.slug ?? '' }
-
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: initial,
+    defaultValues: isCreate
+      ? { name: '', slug: '' }
+      : { name: targetTranslation?.name ?? '', slug: targetTranslation?.slug ?? '' },
   })
-
-  useEffect(() => {
-    if (open) form.reset(initial)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mode])
 
   const persist = async (values: FormValues) => {
     if (isCreate) {
@@ -105,79 +112,41 @@ export function ServiceCategoryDialog({ open, onClose, mode, defaultLocale, onSa
       })
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            {isCreate
-              ? t('serviceCategories.createHint', { defaultValue: 'Create a category in the workspace default language. Translations can be added later.' })
-              : t('serviceCategories.editHint', {
-                  locale: localeLabel,
-                  defaultValue: 'Edit the {{locale}} translation. Other locales are managed separately.',
-                })}
-          </DialogDescription>
-        </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(persist)} className="space-y-3">
-            <FormField
-              control={form.control} name="name"
-              render={({ field }) => (
-                <FormItem className="space-y-1.5">
-                  <FormLabel>{t('serviceCategories.fields.name', { defaultValue: 'Name' })}</FormLabel>
-                  <FormControl>
-                    <Input
-                      {...field}
-                      onChange={(e) => {
-                        field.onChange(e)
-                        if (isCreate && !form.getValues('slug')) {
-                          form.setValue('slug', slugify(e.target.value), { shouldValidate: true })
-                        }
-                      }}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control} name="slug"
-              render={({ field }) => (
-                <FormItem className="space-y-1.5">
-                  <FormLabel>Slug</FormLabel>
-                  <div className="flex gap-2">
-                    <FormControl>
-                      <Input className="font-mono text-sm" placeholder="auto-from-name" {...field} />
-                    </FormControl>
-                    <Button
-                      type="button" variant="outline" size="icon"
-                      onClick={() => form.setValue('slug', slugify(form.getValues('name')), {
-                        shouldDirty: true, shouldValidate: true,
-                      })}
-                      aria-label={t('serviceCategories.regenerateSlug', { defaultValue: 'Regenerate slug from name' })}
-                    >
-                      <RefreshCw className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose}>
-                {t('common.cancel', { defaultValue: 'Cancel' })}
-              </Button>
-              <Button type="submit" disabled={form.formState.isSubmitting || (!isCreate && !form.formState.isDirty)}>
-                {form.formState.isSubmitting
-                  ? t('common.saving', { defaultValue: 'Saving…' })
-                  : isCreate
-                    ? t('common.create', { defaultValue: 'Create' })
-                    : t('common.save', { defaultValue: 'Save' })}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
+    <>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>
+          {isCreate
+            ? t('serviceCategories.createHint', { defaultValue: 'Create a category in the workspace default language. Translations can be added later.' })
+            : t('serviceCategories.editHint', {
+                locale: localeLabel,
+                defaultValue: 'Edit the {{locale}} translation. Other locales are managed separately.',
+              })}
+        </DialogDescription>
+      </DialogHeader>
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(persist)} className="space-y-3">
+          <TitleSlugFields
+            sourceName="name"
+            sourceLabel={t('serviceCategories.fields.name', { defaultValue: 'Name' })}
+            slugPlaceholder="auto-from-name"
+            regenerateAriaLabel={t('serviceCategories.regenerateSlug', { defaultValue: 'Regenerate slug from name' })}
+            autoSlugify={isCreate}
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t('common.cancel', { defaultValue: 'Cancel' })}
+            </Button>
+            <Button type="submit" disabled={form.formState.isSubmitting || (!isCreate && !form.formState.isDirty)}>
+              {form.formState.isSubmitting
+                ? t('common.saving', { defaultValue: 'Saving…' })
+                : isCreate
+                  ? t('common.create', { defaultValue: 'Create' })
+                  : t('common.save', { defaultValue: 'Save' })}
+            </Button>
+          </DialogFooter>
+        </form>
+      </Form>
+    </>
   )
 }

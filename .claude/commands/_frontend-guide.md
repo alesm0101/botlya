@@ -146,9 +146,45 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
   ```
 - Referencia: https://react.dev/learn/you-might-not-need-an-effect
 
+### React 19 APIs
+
+- **NUNCA** usar `forwardRef` en código nuevo. React 19 lo deprecó: `ref` ahora es una prop normal en componentes funcionales (también para shadcn/ui). `react-doctor` lo flagea como `no-react19-deprecated-apis`.
+  ```tsx
+  // ❌ Mal — patrón React 18
+  const Body = forwardRef<Handle, Props>(function Body({ onClose }, ref) {
+    useImperativeHandle(ref, () => ({ requestClose }))
+    return <>...</>
+  })
+
+  // ✅ Bien — React 19, ref es prop
+  type BodyProps = Props & { ref?: Ref<Handle> }
+  function Body({ onClose, ref }: BodyProps) {
+    useImperativeHandle(ref, () => ({ requestClose }))
+    return <>...</>
+  }
+  ```
+- Para context: preferir `use(SomeContext)` sobre `useContext(SomeContext)`. `use` funciona dentro de branches y loops (lo que `useContext` no); ambos coexisten pero `use` es la API actual.
+
 ### Fast Refresh
 
-- **NUNCA** exportar hooks, constantes o funciones en el mismo archivo que un componente. Mover a un archivo separado (`<name>-context.ts`, `<name>-utils.ts`, etc.). Romper esta regla rompe Fast Refresh y muestra el error `react-refresh/only-export-components`.
+- **NUNCA** exportar hooks, constantes, funciones o tipos compartidos en el mismo archivo `.tsx` que un componente. Mover a un sidecar `.ts` (`<name>-context.ts`, `<name>-utils.ts`, `<name>-shared.ts`, etc.). Romper esta regla rompe Fast Refresh y muestra el error `react-refresh/only-export-components`.
+  ```tsx
+  // ❌ Mal — el componente + constantes + tipo en el mismo .tsx
+  // ServicesFilterBar.tsx
+  export const ALL_STATUSES = ['draft', 'active'] as const
+  export type Status = typeof ALL_STATUSES[number]
+  export function ServicesFilterBar(...) { ... }
+
+  // ✅ Bien — sidecar .ts para lo no-componente
+  // services-filters-shared.ts
+  export const ALL_STATUSES = ['draft', 'active'] as const
+  export type Status = typeof ALL_STATUSES[number]
+
+  // ServicesFilterBar.tsx
+  import { ALL_STATUSES, type Status } from './services-filters-shared'
+  export function ServicesFilterBar(...) { ... }
+  ```
+- Aplica también a helpers locales (`function categoryName(...)`): si los necesita otro componente o test, mover a `<name>-helpers.ts` o `lib/`.
 
 ### shadcn Form
 

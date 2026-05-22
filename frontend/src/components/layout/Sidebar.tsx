@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { ChevronDown } from 'lucide-react'
 import { contentItems, systemItems, type NavItem } from '@/config/navigation'
 import {
@@ -15,7 +15,6 @@ import { canManageTeam } from '@/lib/permissions'
 
 function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const location = useLocation()
   const Icon = item.icon
   const hasChildren = !!item.children && item.children.length > 0
@@ -44,10 +43,10 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
 
   if (!hasChildren) {
     return (
-      <button onClick={() => navigate(item.path)} className={buttonClasses}>
+      <Link to={item.path} className={buttonClasses}>
         <Icon className="h-5 w-5 shrink-0" />
         <span>{t(item.labelKey)}</span>
-      </button>
+      </Link>
     )
   }
 
@@ -72,9 +71,9 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
                 ? location.pathname === child.path
                 : location.pathname.startsWith(child.path)
             return (
-              <button
+              <Link
                 key={child.id}
-                onClick={() => navigate(child.path)}
+                to={child.path}
                 className={cn(
                   'rounded-md px-3 py-2 text-left text-sm transition-colors',
                   childActive
@@ -83,7 +82,7 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
                 )}
               >
                 {t(child.labelKey)}
-              </button>
+              </Link>
             )
           })}
         </div>

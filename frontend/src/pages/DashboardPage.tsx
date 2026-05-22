@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import {
   Calendar,
   FileText,
@@ -15,7 +15,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { Card } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   getDashboardStats,
@@ -115,7 +115,6 @@ function formatRelative(iso: string, t: (k: string, o?: Record<string, unknown>)
 
 export function DashboardPage() {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const editAllowed = canEdit(user)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
@@ -243,15 +242,17 @@ export function DashboardPage() {
               </h2>
               <div className="flex flex-col gap-2">
                 {QUICK_ACTIONS.map((action, idx) => (
-                  <Button
+                  <Link
                     key={action.to}
-                    variant={idx === 0 ? 'default' : 'outline'}
-                    className="w-full justify-center"
-                    onClick={() => navigate(action.to)}
+                    to={action.to}
+                    className={buttonVariants({
+                      variant: idx === 0 ? 'default' : 'outline',
+                      className: 'w-full justify-center',
+                    })}
                   >
                     <Plus className="h-4 w-4" />
                     {t(action.labelKey)}
-                  </Button>
+                  </Link>
                 ))}
               </div>
             </Card>

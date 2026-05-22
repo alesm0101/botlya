@@ -350,9 +350,9 @@ export function LoginPage() {
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         {t('auth.login.noAccount')}{' '}
-        <button type="button" className="text-primary hover:underline" onClick={() => navigate('/signup')}>
+        <Link to="/signup" className="text-primary hover:underline">
           {t('auth.login.signUp')}
-        </button>
+        </Link>
       </p>
       </>
       )}

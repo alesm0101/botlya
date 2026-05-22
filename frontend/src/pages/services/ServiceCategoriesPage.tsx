@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ChevronDown, ChevronUp, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -171,84 +171,81 @@ export function ServiceCategoriesPage() {
                 return (
                   <li
                     key={c.id}
-                    className="flex cursor-pointer items-center gap-3 p-3 transition-colors hover:bg-accent/50"
-                    onClick={() => navigate(`/services/categories/${c.id}`)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/services/categories/${c.id}`) } }}
-                    role="button"
-                    tabIndex={0}
+                    className="flex items-center transition-colors hover:bg-accent/50"
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-foreground">{name}</p>
-                      {slug && (
-                        <p className="truncate text-xs font-mono text-muted-foreground">/{slug}</p>
+                    <Link
+                      to={`/services/categories/${c.id}`}
+                      className="flex min-w-0 flex-1 items-center gap-3 p-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-foreground">{name}</p>
+                        {slug && (
+                          <p className="truncate text-xs font-mono text-muted-foreground">/{slug}</p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {sortedTranslations.map((tr) => (
+                          <Badge key={tr.locale} variant="outline" className="text-xs">
+                            {tr.locale.toUpperCase()}
+                          </Badge>
+                        ))}
+                      </div>
+                    </Link>
+                    <div className="flex shrink-0 items-center gap-1 pr-3">
+                      {editAllowed && (
+                        <>
+                          <Button
+                            variant="ghost" size="icon-sm"
+                            disabled={isFirst || busy}
+                            onClick={() => handleMove(c, -1)}
+                            aria-label={t('serviceCategories.moveUp', { defaultValue: 'Move up' })}
+                          >
+                            <ChevronUp className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost" size="icon-sm"
+                            disabled={isLast || busy}
+                            onClick={() => handleMove(c, 1)}
+                            aria-label={t('serviceCategories.moveDown', { defaultValue: 'Move down' })}
+                          >
+                            <ChevronDown className="h-4 w-4" />
+                          </Button>
+                        </>
+                      )}
+                      {(editAllowed || deleteAllowed) && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                variant="ghost" size="icon-sm"
+                                aria-label={t('common.actions', { defaultValue: 'Actions' })}
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            }
+                          />
+                          <DropdownMenuContent align="end" sideOffset={6} className="w-44">
+                            {editAllowed && (
+                              <DropdownMenuItem
+                                onClick={() => navigate(`/services/categories/${c.id}`)}
+                              >
+                                <Pencil />
+                                {t('common.edit', { defaultValue: 'Edit' })}
+                              </DropdownMenuItem>
+                            )}
+                            {deleteAllowed && (
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => setPendingDelete(c)}
+                              >
+                                <Trash2 />
+                                {t('common.delete', { defaultValue: 'Delete' })}
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {sortedTranslations.map((tr) => (
-                        <Badge key={tr.locale} variant="outline" className="text-xs">
-                          {tr.locale.toUpperCase()}
-                        </Badge>
-                      ))}
-                    </div>
-                    {editAllowed && (
-                      <div
-                        className="flex shrink-0 items-center"
-                        onClick={(e) => e.stopPropagation()}
-                        onKeyDown={(e) => e.stopPropagation()}
-                        role="presentation"
-                      >
-                        <Button
-                          variant="ghost" size="icon-sm"
-                          disabled={isFirst || busy}
-                          onClick={() => handleMove(c, -1)}
-                          aria-label={t('serviceCategories.moveUp', { defaultValue: 'Move up' })}
-                        >
-                          <ChevronUp className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost" size="icon-sm"
-                          disabled={isLast || busy}
-                          onClick={() => handleMove(c, 1)}
-                          aria-label={t('serviceCategories.moveDown', { defaultValue: 'Move down' })}
-                        >
-                          <ChevronDown className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    )}
-                    {(editAllowed || deleteAllowed) && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost" size="icon-sm"
-                              aria-label={t('common.actions', { defaultValue: 'Actions' })}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          }
-                        />
-                        <DropdownMenuContent align="end" sideOffset={6} className="w-44">
-                          {editAllowed && (
-                            <DropdownMenuItem
-                              onClick={(e) => { e.stopPropagation(); navigate(`/services/categories/${c.id}`) }}
-                            >
-                              <Pencil />
-                              {t('common.edit', { defaultValue: 'Edit' })}
-                            </DropdownMenuItem>
-                          )}
-                          {deleteAllowed && (
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onClick={(e) => { e.stopPropagation(); setPendingDelete(c) }}
-                            >
-                              <Trash2 />
-                              {t('common.delete', { defaultValue: 'Delete' })}
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
                   </li>
                 )
               })}

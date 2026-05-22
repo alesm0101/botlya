@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { FilePickerButton } from '@/components/ui/file-picker-button'
+import { FilePickerButton } from '@/components/ui/custom/file-picker-button'
 import {
   DialogDescription,
 } from '@/components/ui/dialog'

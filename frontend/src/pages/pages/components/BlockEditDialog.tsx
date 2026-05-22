@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
@@ -131,38 +131,27 @@ export function BlockEditDialog({
   const existingTranslation = target.kind === 'edit'
     ? target.block.translations.find((tr) => tr.locale === locale)
     : undefined
-  // Depend on stable primitives, not on the `target` object identity, so
-  // an unrelated parent re-render doesn't recompute initial and reset state.
-  const targetIdentity = target.kind === 'edit' ? target.block.id : `new:${target.type}`
   const translationContent = existingTranslation?.content
-  const initial = useMemo<ContentState>(() => {
-    if (target.kind === 'edit' && existingTranslation) {
-      return stateFromContent(blockType, existingTranslation.content)
-    }
-    return { ...emptyState }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetIdentity, locale])
 
-  const [state, setState] = useState<ContentState>(initial)
+  // Bootstrapped once from props on mount. Parent uses `key=<id>:<locale>`
+  // to remount when switching blocks/locales, which gives us fresh state
+  // without a reset effect.
+  const [state, setState] = useState<ContentState>(() =>
+    target.kind === 'edit' && existingTranslation
+      ? stateFromContent(blockType, existingTranslation.content)
+      : { ...emptyState },
+  )
   const [saving, setSaving] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
   const [imageFile, setImageFile] = useState<File | null>(null)
-  // Hold the latest block-level state inside the dialog. The parent's
-  // `target` prop only re-creates when the parent re-renders, so the
-  // gallery editor's onChange closure used to spread a stale
-  // `target.block` — silently reverting any block-level field the user
-  // had updated earlier in the session. Resync to `target.block` when
-  // the underlying id changes (switching blocks).
+  // Block-level snapshot used by BlockImageSection and as the gallery
+  // source-of-truth. Initialized from the target once on mount; later
+  // updates flow through `handleSaved`.
   const [currentBlock, setCurrentBlock] = useState<PageBlock | null>(
     target.kind === 'edit' ? target.block : null,
   )
-  useEffect(() => {
-    setCurrentBlock(target.kind === 'edit' ? target.block : null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetIdentity])
-  const linkDestinations = useLinkDestinations()
 
-  useEffect(() => { setState(initial); setImageFile(null) }, [initial])
+  const linkDestinations = useLinkDestinations()
 
   // Hold the blob URL in state so the cleanup effect runs deterministically
   // when the picked file changes or the dialog unmounts. useMemo is not a
@@ -179,7 +168,17 @@ export function BlockEditDialog({
     return () => { URL.revokeObjectURL(url) }
   }, [imageFile])
 
-  const dirty = JSON.stringify(state) !== JSON.stringify(initial) || imageFile !== null
+  // Freeze the dirty-check baseline at mount. stateFromContent is NOT pure
+  // (it mints crypto.randomUUID() per item for _clientId), so recomputing
+  // every render would make `dirty` permanently true for blocks with items.
+  // Parent uses key={blockId:locale} → this snapshot always reflects the
+  // state at open time.
+  const [initialForDirty] = useState<ContentState>(() =>
+    target.kind === 'edit' && existingTranslation
+      ? stateFromContent(blockType, existingTranslation.content)
+      : { ...emptyState },
+  )
+  const dirty = JSON.stringify(state) !== JSON.stringify(initialForDirty) || imageFile !== null
   const supportsImage = blockType === 'image' || blockType === 'hero'
 
   const handleClose = () => {
@@ -224,12 +223,28 @@ export function BlockEditDialog({
   const update = <K extends keyof ContentState>(key: K, value: ContentState[K]) =>
     setState((prev) => ({ ...prev, [key]: value }))
 
-  // Single source of truth for "the block changed" — update local state
-  // (so any subsequent child onChange spreads from the latest block) and
-  // notify the parent.
+  // Single source of truth for "the block changed" — update local snapshot
+  // and notify the parent so its blocks list stays in sync.
   const handleSaved = (block: PageBlock) => {
     setCurrentBlock(block)
     onSaved(block)
+  }
+
+  // Owns the gallery images via `currentBlock.gallery_images`. The child
+  // editor reads them as a controlled prop and asks us to mutate via this
+  // functional setter, mirroring useState's API so optimistic updates +
+  // rollbacks chain correctly off the most-recent snapshot.
+  const setGalleryImages = (
+    updater: (prev: PageBlockGalleryImage[]) => PageBlockGalleryImage[],
+  ) => {
+    setCurrentBlock((prev) => {
+      if (!prev) return prev
+      const next = { ...prev, gallery_images: updater(prev.gallery_images ?? []) }
+      // Defer the parent notification to a microtask so we don't call
+      // setState (in the parent) during this setState updater.
+      queueMicrotask(() => onSaved(next))
+      return next
+    })
   }
 
   return (
@@ -285,12 +300,8 @@ export function BlockEditDialog({
               pageId={pageId}
               blockId={currentBlock.id}
               locale={locale}
-              initial={currentBlock.gallery_images ?? []}
-              onChange={(next: PageBlockGalleryImage[]) => {
-                // Spread from the latest local snapshot so prior block-level
-                // updates (image upload, translation save) survive.
-                handleSaved({ ...currentBlock, gallery_images: next })
-              }}
+              images={currentBlock.gallery_images ?? []}
+              setImages={setGalleryImages}
             />
           )}
           {blockType === 'gallery' && target.kind === 'new' && (
@@ -324,9 +335,9 @@ export function BlockEditDialog({
             const cfg = labels[blockType]
             const moveItem = (idx: number, delta: -1 | 1) => {
               const next = [...state.items]
-              const target = idx + delta
-              if (target < 0 || target >= next.length) return
-              ;[next[idx], next[target]] = [next[target], next[idx]]
+              const targetIdx = idx + delta
+              if (targetIdx < 0 || targetIdx >= next.length) return
+              ;[next[idx], next[targetIdx]] = [next[targetIdx], next[idx]]
               update('items', next)
             }
             const updateItem = (idx: number, key: 'first' | 'second', value: string) => {
@@ -458,4 +469,3 @@ export function BlockEditDialog({
     </Dialog>
   )
 }
-

@@ -118,6 +118,11 @@
         "completed": "2FA configured. Please log in again to continue."
       }
     },
+    "signup": {
+      "title": "Create account",
+      "comingSoon": "Public sign-up is on the way. Check back soon.",
+      "backToLogin": "Back to login"
+    },
     "acceptInvite": {
       "title": "Accept invitation",
       "subtitle": "Set your name and pick a password to activate your account.",
