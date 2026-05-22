@@ -10,6 +10,25 @@ def _is_staff(request):
     )
 
 
+def _is_tenant_owner(request, tenant=None):
+    """Resolve tenant ownership from `TenantMembership.is_owner`.
+
+    When `tenant` is None, falls back to `request.tenant_membership`
+    cached by `TenantMiddleware` (i.e. the active tenant). When `tenant`
+    is provided, hits the DB to look up the specific (user, tenant)
+    membership — used by `_has_object_role` for cross-workspace checks
+    where the object's tenant may differ from the active one.
+    """
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        return False
+    if tenant is None:
+        membership = getattr(request, "tenant_membership", None)
+        return bool(membership and membership.is_owner)
+    tenant_id = getattr(tenant, "pk", tenant)
+    return user.tenant_memberships.filter(tenant_id=tenant_id, is_owner=True).exists()
+
+
 def _obj_workspace(obj):
     """Resolve the workspace for a model instance.
 
@@ -77,29 +96,27 @@ def _has_object_role(request, obj, allowed_roles):
     workspace = _obj_workspace(obj)
     if workspace is None:
         return False
-    if bool(getattr(user, "is_tenant_owner", False)) and workspace.tenant_id == user.tenant_id:
+    if _is_tenant_owner(request, tenant=workspace.tenant_id):
         return True
     return _user_role_at_workspace(user, workspace) in allowed_roles
 
 
 class IsSuperAdmin(BasePermission):
     """
-    Platform-level superadmin: staff user without a tenant.
+    Platform-level superadmin: staff user without any tenant membership.
     Used for platform management operations.
     """
 
     def has_permission(self, request, view):
-        return (
-            request.user
-            and request.user.is_authenticated
-            and request.user.is_staff
-            and request.user.tenant is None
-        )
+        if not (request.user and request.user.is_authenticated and request.user.is_staff):
+            return False
+        return not request.user.tenant_memberships.exists()
 
 
 class IsTenantMember(BasePermission):
     """
-    Any authenticated user that belongs to a tenant.
+    Any authenticated user that belongs to a tenant (i.e. has at least
+    one `TenantMembership` and the request resolves to an active tenant).
     Staff users bypass this check.
     """
 
@@ -116,8 +133,8 @@ class IsTenantMember(BasePermission):
 class IsTenantOwner(BasePermission):
     """
     Cross-workspace authority within a tenant: create/delete workspaces,
-    billing, invite users to the tenant. Backed by `User.is_tenant_owner`.
-    Staff users bypass this check.
+    billing, invite users to the tenant. Backed by `TenantMembership.is_owner`
+    for the request's active tenant. Staff users bypass this check.
     """
 
     def has_permission(self, request, view):
@@ -127,7 +144,7 @@ class IsTenantOwner(BasePermission):
             request.user
             and request.user.is_authenticated
             and getattr(request, "tenant", None) is not None
-            and bool(getattr(request.user, "is_tenant_owner", False))
+            and _is_tenant_owner(request)
         )
 
 
@@ -135,7 +152,7 @@ class IsTenantAdmin(BasePermission):
     """
     Workspace admin: role for the active workspace is `admin`.
     Resolved from request.role (set by TenantMiddleware from WorkspaceMembership).
-    Staff users bypass this check. Tenant owners (`User.is_tenant_owner`)
+    Staff users bypass this check. Tenant owners (per TenantMembership)
     also bypass — they have authority over all content in their tenant.
 
     has_object_permission additionally checks the role on the *instance's*
@@ -157,7 +174,7 @@ class IsTenantAdmin(BasePermission):
             # fail when get_queryset enforces it for list, or when
             # has_object_permission denies the row for detail.
             return True
-        if bool(getattr(request.user, "is_tenant_owner", False)):
+        if _is_tenant_owner(request):
             return True
         return getattr(request, "role", None) in self.ALLOWED_ROLES
 
@@ -174,7 +191,7 @@ class IsTenantOwnerOrWorkspaceAdmin(BasePermission):
     that a workspace admin should also be allowed to perform on the workspace
     they're admin of.
 
-    Backed by `User.is_tenant_owner` OR `request.role == 'admin'`. Staff
+    Backed by `TenantMembership.is_owner` OR `request.role == 'admin'`. Staff
     users bypass. Object-level check applies the same logic against the
     instance's workspace.
     """
@@ -186,7 +203,7 @@ class IsTenantOwnerOrWorkspaceAdmin(BasePermission):
             return False
         if getattr(request, "tenant", None) is None:
             return False
-        if bool(getattr(request.user, "is_tenant_owner", False)):
+        if _is_tenant_owner(request):
             return True
         return getattr(request, "role", None) == "admin"
 
@@ -198,8 +215,8 @@ class IsTenantEditor(BasePermission):
     """
     Workspace editor or admin: role for the active workspace is `admin` or `editor`.
     Resolved from request.role (set by TenantMiddleware from WorkspaceMembership).
-    Staff users bypass this check. Tenant owners (`User.is_tenant_owner`)
-    also bypass — they have authority over all content in their tenant.
+    Staff users bypass this check. Tenant owners (per TenantMembership) also
+    bypass — they have authority over all content in their tenant.
 
     has_object_permission additionally checks the role on the *instance's*
     workspace.
@@ -214,7 +231,7 @@ class IsTenantEditor(BasePermission):
             return False
         if getattr(request, "tenant", None) is None:
             return False
-        if bool(getattr(request.user, "is_tenant_owner", False)):
+        if _is_tenant_owner(request):
             return True
         return getattr(request, "role", None) in self.ALLOWED_ROLES
 
@@ -226,8 +243,8 @@ class IsTenantViewer(BasePermission):
     """
     Workspace viewer or above: any active-workspace role (admin, editor, viewer).
     Resolved from request.role (set by TenantMiddleware from WorkspaceMembership).
-    Staff users bypass this check. Tenant owners (`User.is_tenant_owner`)
-    also bypass — they have authority over all content in their tenant.
+    Staff users bypass this check. Tenant owners (per TenantMembership) also
+    bypass — they have authority over all content in their tenant.
 
     has_object_permission additionally checks the role on the *instance's*
     workspace.
@@ -242,7 +259,7 @@ class IsTenantViewer(BasePermission):
             return False
         if getattr(request, "tenant", None) is None:
             return False
-        if bool(getattr(request.user, "is_tenant_owner", False)):
+        if _is_tenant_owner(request):
             return True
         return getattr(request, "role", None) in self.ALLOWED_ROLES
 

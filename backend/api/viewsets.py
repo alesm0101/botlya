@@ -203,8 +203,9 @@ class WorkspaceViewSet(ModelViewSet):
         # detail/PATCH actions, also include workspaces of their tenant when
         # they're a tenant owner — owners can edit any workspace in their
         # tenant without needing a per-workspace membership.
-        is_owner = bool(getattr(user, "is_tenant_owner", False))
         tenant = getattr(self.request, "tenant", None)
+        membership = getattr(self.request, "tenant_membership", None)
+        is_owner = bool(membership and membership.is_owner)
         if self.action in ("retrieve", "update", "partial_update", "activate") and is_owner and tenant is not None:
             return Workspace.objects.filter(tenant=tenant)
         return (
@@ -239,7 +240,7 @@ class WorkspaceViewSet(ModelViewSet):
         # membership). Skip for cross-tenant staff creates: the staff doesn't
         # belong to the target tenant and shouldn't be added as a member —
         # they can manage the workspace via the platform tab + hijack.
-        if not (self.request.user and self.request.user.is_staff and self.request.user.tenant_id is None):
+        if not (self.request.user and self.request.user.is_staff and not self.request.user.tenant_memberships.exists()):
             WorkspaceMembership.objects.get_or_create(
                 user=self.request.user, workspace=workspace,
                 defaults={"role": "admin"},

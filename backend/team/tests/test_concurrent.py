@@ -152,7 +152,9 @@ class ConcurrentLastOwnerDemotionTest(TransactionTestCase):
         # invariant testable.)
         self.assertIn(200, results, f"expected at least one success, got {results}")
         # Total active owners after the race must be >= 1.
-        remaining = User.objects.filter(
-            tenant_id=self.tenant.id, is_tenant_owner=True, is_active=True,
+        from tenants.models import TenantMembership
+
+        remaining = TenantMembership.objects.filter(
+            tenant_id=self.tenant.id, is_owner=True, user__is_active=True,
         ).count()
         self.assertGreaterEqual(remaining, 1, "tenant ended up with zero owners")

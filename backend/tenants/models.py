@@ -131,6 +131,50 @@ class Workspace(TenantMixin, TimeStampedMixin, SoftDeleteMixin):
         super().save(*args, **kwargs)
 
 
+class TenantMembership(TimeStampedMixin):
+    """Per-(user, tenant) row carrying tenant-level authority.
+
+    Replaces the historical `User.tenant` FK + `User.is_tenant_owner` boolean
+    so that a single user can belong to multiple tenants (one membership per
+    tenant). Tenant-level concerns live here: `is_owner` (billing, workspace
+    CRUD, tenant settings) and `branch` (the user's affiliated branch /
+    department within the tenant).
+
+    Workspace-level role (`admin`/`editor`/`viewer`) stays on the sibling
+    `WorkspaceMembership`.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        "accounts.User", on_delete=models.CASCADE, related_name="tenant_memberships"
+    )
+    tenant = models.ForeignKey(
+        Tenant, on_delete=models.CASCADE, related_name="tenant_memberships"
+    )
+    is_owner = models.BooleanField(
+        default=False,
+        help_text=(
+            "Cross-workspace authority within the tenant: create/delete workspaces, "
+            "billing, invite users. Per-workspace content roles live in WorkspaceMembership."
+        ),
+    )
+    branch = models.ForeignKey(
+        "tenants.TenantBranch",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="tenant_memberships",
+    )
+
+    class Meta:
+        unique_together = ("user", "tenant")
+        ordering = ["tenant__name", "user__email"]
+
+    def __str__(self):
+        suffix = " (owner)" if self.is_owner else ""
+        return f"{self.user} @ {self.tenant}{suffix}"
+
+
 class WorkspaceMembership(TimeStampedMixin):
     ROLE_CHOICES = [
         ("admin", "Admin"),

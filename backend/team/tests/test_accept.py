@@ -182,7 +182,12 @@ class AcceptExistingUserTest(_Base):
         invite.refresh_from_db()
         self.assertEqual(invite.status, "pending")
 
-    def test_existing_user_in_other_tenant_rejected(self):
+    def test_existing_user_in_other_tenant_can_join_second_tenant(self):
+        """Post 86c9qg28d: the same email may belong to multiple tenants via
+        separate `TenantMembership` rows. Joining a second tenant succeeds
+        and creates a new membership; the original tenant is preserved."""
+        from tenants.models import TenantMembership
+
         other_tenant = Tenant.objects.create(name="Other")
         existing = User.objects.create_user(
             email="busy@example.com", password="x", tenant=other_tenant,
@@ -192,7 +197,12 @@ class AcceptExistingUserTest(_Base):
         res = self.client.post("/api/team/accept-invite/", {
             "token": invite.token, "password": "verystrongpass-1",
         }, format="json")
-        self.assertEqual(res.status_code, 409, res.content)
+        self.assertEqual(res.status_code, 200, res.content)
+        # The user now belongs to BOTH tenants.
+        existing_tenants = set(
+            TenantMembership.objects.filter(user=existing).values_list("tenant_id", flat=True)
+        )
+        self.assertEqual(existing_tenants, {other_tenant.id, self.tenant.id})
 
 
 class AcceptErrorPathsTest(_Base):

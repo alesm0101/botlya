@@ -4,7 +4,13 @@ from rest_framework.test import APIClient
 
 from accounts.models import User
 from core.tests.factories import create_user_with_membership
-from tenants.models import Tenant, Workspace, WorkspaceMembership
+from tenants.models import Tenant, TenantMembership, Workspace, WorkspaceMembership
+
+
+def _set_owner(user, tenant, value=True):
+    """Toggle TenantMembership.is_owner — the post 86c9qg28d replacement
+    for the old `user.is_tenant_owner = X; user.save()` pattern."""
+    TenantMembership.objects.filter(user=user, tenant=tenant).update(is_owner=value)
 
 
 class WorkspaceAPITestBase(TestCase):
@@ -131,8 +137,7 @@ class WorkspaceCreateTests(WorkspaceAPITestBase):
     """Workspace creation is gated by IsTenantOwner, not by workspace admin."""
 
     def _make_owner(self):
-        self.user_a.is_tenant_owner = True
-        self.user_a.save(update_fields=["is_tenant_owner"])
+        _set_owner(self.user_a, self.tenant_a, True)
 
     def test_tenant_owner_can_create_workspace(self):
         self._make_owner()
@@ -214,11 +219,11 @@ class WorkspacePatchPermissionTests(WorkspaceAPITestBase):
         WorkspaceMembership.objects.filter(
             user=self.user_a, workspace=self.workspace_a1,
         ).delete()
-        self.user_a.is_tenant_owner = True
+        _set_owner(self.user_a, self.tenant_a, True)
         # active_workspace would resolve to None (no membership) — set explicitly
         # so the middleware loads workspace_a1 as request.workspace.
         self.user_a.active_workspace = self.workspace_a1
-        self.user_a.save(update_fields=["is_tenant_owner", "active_workspace"])
+        self.user_a.save(update_fields=["active_workspace"])
         self.login(self.user_a)
         res = self.client.patch(
             f"/api/workspaces/{self.workspace_a1.id}/",
@@ -276,8 +281,7 @@ class WorkspaceSlugValidationTests(WorkspaceAPITestBase):
     def test_same_slug_allowed_across_tenants(self):
         # Slug uniqueness is scoped per-tenant: workspace_b can share a slug
         # with a workspace in tenant_a.
-        self.user_b.is_tenant_owner = True
-        self.user_b.save(update_fields=["is_tenant_owner"])
+        _set_owner(self.user_b, self.tenant_b, True)
         self.login(self.user_b)
         res = self.client.patch(
             f"/api/workspaces/{self.workspace_b.id}/",
@@ -291,8 +295,7 @@ class WorkspaceLifecycleTests(WorkspaceAPITestBase):
 
     def setUp(self):
         super().setUp()
-        self.user_a.is_tenant_owner = True
-        self.user_a.save(update_fields=["is_tenant_owner"])
+        _set_owner(self.user_a, self.tenant_a, True)
         self.login(self.user_a)
 
     def test_destroy_soft_deletes_workspace(self):
@@ -312,8 +315,7 @@ class WorkspaceLifecycleTests(WorkspaceAPITestBase):
         self.assertIn("last active", res.json()["detail"].lower())
 
     def test_destroy_requires_tenant_owner(self):
-        self.user_a.is_tenant_owner = False
-        self.user_a.save(update_fields=["is_tenant_owner"])
+        _set_owner(self.user_a, self.tenant_a, False)
         res = self.client.delete(f"/api/workspaces/{self.workspace_a2.id}/")
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 

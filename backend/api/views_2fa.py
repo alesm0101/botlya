@@ -86,7 +86,7 @@ def _user_must_setup_2fa(user) -> bool:
     """The tenant requires 2FA but this user hasn't enrolled yet."""
     if _user_has_confirmed_2fa(user):
         return False
-    tenant = getattr(user, "tenant", None)
+    tenant = user.resolved_tenant() if hasattr(user, "resolved_tenant") else None
     return bool(tenant and getattr(tenant, "require_2fa", False))
 
 
@@ -305,7 +305,8 @@ def disable_view(request):
     user = request.user
     # Tenant enforcement blocks self-disable. Staff has to either lift the
     # tenant flag or remove the user's TOTPDevice via /admin.
-    if user.tenant and getattr(user.tenant, "require_2fa", False):
+    user_tenant = user.resolved_tenant()
+    if user_tenant and getattr(user_tenant, "require_2fa", False):
         return Response(
             {"detail": "Your tenant requires 2FA. Contact a tenant owner to disable enforcement."},
             status=status.HTTP_400_BAD_REQUEST,
@@ -442,17 +443,17 @@ def login_otp_view(request):
 @api_view(["PATCH"])
 @permission_classes([IsAuthenticated])
 def update_tenant_require_2fa_view(request):
-    """Flip Tenant.require_2fa. Gated by is_tenant_owner — workspace
-    admins / editors / viewers cannot enforce 2FA on the rest of the
-    tenant. Django staff can flip the same flag from /admin."""
+    """Flip Tenant.require_2fa. Gated by `TenantMembership.is_owner` —
+    workspace admins / editors / viewers cannot enforce 2FA on the rest
+    of the tenant. Django staff can flip the same flag from /admin."""
     user = request.user
-    tenant = user.tenant
+    tenant = user.resolved_tenant()
     if tenant is None:
         return Response(
             {"detail": "You are not in a tenant."},
             status=status.HTTP_404_NOT_FOUND,
         )
-    if not user.is_tenant_owner:
+    if not user.is_owner_of(tenant):
         return Response(
             {"detail": "Only a tenant owner can change this setting."},
             status=status.HTTP_403_FORBIDDEN,

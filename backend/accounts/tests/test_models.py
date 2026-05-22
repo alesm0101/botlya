@@ -4,7 +4,7 @@ from django.contrib.auth import authenticate
 from django.test import RequestFactory, TestCase
 
 from accounts.models import User
-from tenants.models import Tenant, TenantBranch, WorkspaceMembership
+from tenants.models import Tenant, TenantBranch, TenantMembership, WorkspaceMembership
 
 
 class UserAuthIdentifierTest(TestCase):
@@ -108,11 +108,14 @@ class UserModelTest(TestCase):
             username="john", password="testpass123",
             tenant=self.tenant, active_workspace=self.workspace,
         )
+        # Tenant pertenence now lives in TenantMembership.
         self.assertEqual(user.tenant, self.tenant)
         self.assertEqual(user.active_workspace, self.workspace)
         self.assertFalse(user.is_tenant_owner)
         self.assertIsNone(user.role_for(self.workspace))
-        self.assertIsNone(user.branch)
+        # Branch lives on the membership now.
+        membership = TenantMembership.objects.get(user=user, tenant=self.tenant)
+        self.assertIsNone(membership.branch)
 
     def test_create_user_without_tenant(self):
         user = User.objects.create_user(username="admin", password="testpass123")
@@ -161,7 +164,8 @@ class UserModelTest(TestCase):
             active_workspace=self.workspace,
             branch=branch,
         )
-        self.assertEqual(user.branch, branch)
+        membership = TenantMembership.objects.get(user=user, tenant=self.tenant)
+        self.assertEqual(membership.branch, branch)
 
     def test_branch_deleted_sets_null(self):
         branch = TenantBranch.objects.create(
@@ -175,14 +179,14 @@ class UserModelTest(TestCase):
             branch=branch,
         )
         branch.delete()
-        user.refresh_from_db()
-        self.assertIsNone(user.branch)
+        membership = TenantMembership.objects.get(user=user, tenant=self.tenant)
+        self.assertIsNone(membership.branch)
 
     def test_str_representation(self):
         user = User.objects.create_user(username="john", password="testpass123")
         self.assertEqual(str(user), "john")
 
-    def test_tenant_users_related_name(self):
+    def test_tenant_memberships_related_name(self):
         User.objects.create_user(
             username="user1", password="testpass123",
             tenant=self.tenant, active_workspace=self.workspace,
@@ -191,7 +195,7 @@ class UserModelTest(TestCase):
             username="user2", password="testpass123",
             tenant=self.tenant, active_workspace=self.workspace,
         )
-        self.assertEqual(self.tenant.users.count(), 2)
+        self.assertEqual(self.tenant.tenant_memberships.count(), 2)
 
 
 class WorkspaceMembershipTest(TestCase):

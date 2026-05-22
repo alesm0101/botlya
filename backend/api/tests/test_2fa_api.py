@@ -182,9 +182,16 @@ class TwoFactorDisableTest(TestCase):
         self.assertFalse(TOTPDevice.objects.filter(user=self.user).exists())
 
     def test_disable_blocked_by_tenant_enforcement(self):
+        from tenants.models import TenantMembership, Workspace
+
         tenant = Tenant.objects.create(name="Acme", require_2fa=True)
-        self.user.tenant = tenant
-        self.user.save(update_fields=["tenant"])
+        TenantMembership.objects.create(user=self.user, tenant=tenant)
+        # Anchor the user's active workspace inside the new tenant so the
+        # 2FA enforcement check resolves the tenant correctly.
+        workspace = Workspace.objects.filter(tenant=tenant).first()
+        if workspace is not None:
+            self.user.active_workspace = workspace
+            self.user.save(update_fields=["active_workspace"])
         res = self.client.post(
             "/api/auth/me/2fa/disable/",
             {"current_password": "testpass123", "code": _current_totp(self.device)},

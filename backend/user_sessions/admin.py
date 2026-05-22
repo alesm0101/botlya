@@ -9,7 +9,7 @@ class UserSessionAdmin(admin.ModelAdmin):
         "user", "ip_address", "user_agent_short", "is_hijack",
         "last_activity_at", "created_at",
     )
-    list_filter = ("is_hijack", "user__tenant")
+    list_filter = ("is_hijack", "user__tenant_memberships__tenant")
     search_fields = (
         "user__email", "user__public_id", "ip_address", "session_key",
     )

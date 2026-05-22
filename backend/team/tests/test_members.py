@@ -3,7 +3,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from tenants.models import Tenant, Workspace, WorkspaceMembership
+from tenants.models import Tenant, TenantMembership, Workspace, WorkspaceMembership
 
 from team.models import Invite, InviteWorkspaceRole
 
@@ -286,17 +286,17 @@ class MemberDeleteTest(_Base):
     def test_remove_last_owner_blocked(self):
         # Make admin_a1 also owner so we have 2; then try to remove owner_a; should succeed.
         # Reset: both owners → remove one → success.
-        self.admin_a1.is_tenant_owner = True
-        self.admin_a1.save(update_fields=["is_tenant_owner"])
+        TenantMembership.objects.update_or_create(
+            user=self.admin_a1, tenant=self.tenant_a, defaults={"is_owner": True},
+        )
         self.login(self.admin_a1)  # admin_a1 is now also an owner
         res = self.client.delete(f"/api/team/members/{self.owner_a.id}/delete/")
         self.assertEqual(res.status_code, 204)
         # Now admin_a1 is the sole owner; try to remove them.
         # Reload self.admin_a1.
         self.admin_a1.refresh_from_db()
-        self.staff.is_tenant_owner = False  # noise removal
-        self.staff.save()
-        # Login as a different staff that can attempt the removal.
+        # Login as staff to attempt the removal — they bypass the
+        # owner-membership requirement.
         self.login(self.staff)
         res = self.client.delete(f"/api/team/members/{self.admin_a1.id}/delete/")
         self.assertEqual(res.status_code, 400)

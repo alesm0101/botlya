@@ -45,10 +45,34 @@ class UserManager(BaseUserManager):
         return self._create_user(email, password, **extra_fields)
 
     def _create_user(self, email, password, **extra_fields):
+        # Legacy-kwarg shim. The historical User row carried `tenant`,
+        # `is_tenant_owner`, and `branch` directly. They were moved to
+        # `tenants.TenantMembership` (see ticket 86c9qg28d), but a lot
+        # of factory / fixture code still passes them to create_user().
+        # Translate them into a membership on the way out so test
+        # callers don't have to be rewritten one by one.
+        tenant = extra_fields.pop("tenant", None)
+        tenant_id = extra_fields.pop("tenant_id", None)
+        if tenant is not None and tenant_id is None:
+            tenant_id = getattr(tenant, "pk", tenant)
+        is_owner = bool(extra_fields.pop("is_tenant_owner", False))
+        branch = extra_fields.pop("branch", None)
+        branch_id = extra_fields.pop("branch_id", None)
+        if branch is not None and branch_id is None:
+            branch_id = getattr(branch, "pk", branch)
+
         normalized = self.normalize_email(email) if email else ""
         user = self.model(email=normalized, **extra_fields)
         user.set_password(password)
         user.save(using=self._db)
+
+        if tenant_id is not None:
+            from tenants.models import TenantMembership
+
+            TenantMembership.objects.update_or_create(
+                user=user, tenant_id=tenant_id,
+                defaults={"is_owner": is_owner, "branch_id": branch_id},
+            )
         return user
 
 
@@ -89,21 +113,6 @@ class User(AbstractUser):
             "not at the model level."
         ),
     )
-    tenant = models.ForeignKey(
-        "tenants.Tenant",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="users",
-    )
-    is_tenant_owner = models.BooleanField(
-        default=False,
-        help_text=(
-            "Cross-workspace authority within the tenant: create/delete workspaces, "
-            "billing, invite users to the tenant. Per-workspace content roles live in "
-            "WorkspaceMembership."
-        ),
-    )
     active_workspace = models.ForeignKey(
         "tenants.Workspace",
         on_delete=models.SET_NULL,
@@ -112,15 +121,9 @@ class User(AbstractUser):
         related_name="active_users",
         help_text=(
             "Currently active workspace for this user (UI session state — what "
-            "they see when they log in). Permissions live in WorkspaceMembership."
+            "they see when they log in). Tenant pertenence and ownership live in "
+            "TenantMembership; workspace role in WorkspaceMembership."
         ),
-    )
-    branch = models.ForeignKey(
-        "tenants.TenantBranch",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="users",
     )
     ui_locale = models.CharField(max_length=10, blank=True)
     THEME_CHOICES = [
@@ -178,3 +181,60 @@ class User(AbstractUser):
             return None
         membership = self.memberships.filter(workspace=workspace).first()
         return membership.role if membership else None
+
+    def is_owner_of(self, tenant):
+        """Return True if the user holds a `TenantMembership(is_owner=True)`
+        for `tenant`. Reads from the membership table — there is no longer
+        a global `is_tenant_owner` flag on the User row."""
+        if tenant is None:
+            return False
+        tenant_id = getattr(tenant, "pk", tenant)
+        return self.tenant_memberships.filter(tenant_id=tenant_id, is_owner=True).exists()
+
+    def tenants_qs(self):
+        """Return a queryset of `Tenant` rows this user has a membership in."""
+        from tenants.models import Tenant
+
+        return Tenant.objects.filter(tenant_memberships__user=self).distinct()
+
+    # ---------- Legacy read-only shims (post 86c9qg28d) ----------
+    # The `tenant`, `tenant_id`, and `is_tenant_owner` columns were
+    # moved into `tenants.TenantMembership`. A lot of consumer code
+    # (admin filters, tests, billing helpers) still expects them as
+    # attributes on the User. These properties resolve via the same
+    # `resolved_tenant()` anchor the middleware uses. They are
+    # READ-ONLY — writes happen via the membership model directly.
+
+    @property
+    def tenant(self):
+        return self.resolved_tenant()
+
+    @property
+    def tenant_id(self):
+        tenant = self.resolved_tenant()
+        return tenant.pk if tenant is not None else None
+
+    @property
+    def is_tenant_owner(self):
+        tenant = self.resolved_tenant()
+        return self.is_owner_of(tenant) if tenant is not None else False
+
+    def resolved_tenant(self):
+        """Best-guess tenant for this user.
+
+        Order of resolution:
+        1. The tenant of the user's `active_workspace`, if set.
+        2. If the user has exactly one `TenantMembership`, that tenant.
+        3. None.
+
+        Used by middleware and `/me` payload to derive `request.tenant` /
+        `tenant_id` after `User.tenant` was removed in favor of the
+        membership-driven model.
+        """
+        workspace = self.active_workspace
+        if workspace is not None and workspace.tenant_id is not None:
+            return workspace.tenant
+        memberships = list(self.tenant_memberships.select_related("tenant")[:2])
+        if len(memberships) == 1:
+            return memberships[0].tenant
+        return None

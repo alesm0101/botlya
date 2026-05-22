@@ -58,7 +58,7 @@ def _resolve_workspace(request):
         if user and user.is_staff:
             return workspace, True
         if user and user.is_authenticated:
-            if bool(getattr(user, "is_tenant_owner", False)) and workspace.tenant_id == user.tenant_id:
+            if user.is_owner_of(workspace.tenant_id):
                 return workspace, False
             from tenants.models import WorkspaceMembership
 
