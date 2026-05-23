@@ -23,10 +23,11 @@ type Phase =
   | { kind: 'form' }
   | { kind: 'submitting' }
   | { kind: 'forcedSetup'; setupToken: string; pendingInvite: boolean }
-  | { kind: 'invalid' | 'expired' | 'conflict' | 'wrongUser'; email?: string }
+  | { kind: 'invalid' | 'expired' | 'conflict' | 'wrongUser' | 'tenantInactive'; email?: string }
 
 interface AcceptApiError {
   status?: number
+  code?: string
   detail?: string
   password?: string
   email?: string
@@ -133,6 +134,15 @@ export function AcceptInvitePage() {
         return
       }
       if (apiError.status === 410) {
+        // The 410 has two flavors: invite expired (the historical case)
+        // and tenant suspended (post 86c9qg28d). Backend tags the
+        // latter with `code: tenant_inactive` so the SPA can show a
+        // distinct message — telling the user to "ask the inviter to
+        // resend" is misleading when the tenant can't issue any.
+        if (apiError.code === 'tenant_inactive') {
+          setPhase({ kind: 'tenantInactive' })
+          return
+        }
         setPhase({ kind: 'expired' })
         return
       }
@@ -198,6 +208,16 @@ export function AcceptInvitePage() {
         title={t('auth.acceptInvite.expiredTitle', { defaultValue: 'Invitation expired' })}
         body={t('auth.acceptInvite.expiredBody', {
           defaultValue: 'This invitation has expired. Ask the person who invited you to resend it.',
+        })}
+      />
+    )
+  }
+  if (phase.kind === 'tenantInactive') {
+    return (
+      <ErrorCard
+        title={t('auth.acceptInvite.tenantInactiveTitle', { defaultValue: 'Tenant no longer active' })}
+        body={t('auth.acceptInvite.tenantInactiveBody', {
+          defaultValue: 'The tenant that issued this invitation is no longer active. Please contact support.',
         })}
       />
     )

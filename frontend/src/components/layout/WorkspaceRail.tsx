@@ -10,7 +10,12 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { useUrlModal } from '@/hooks/useUrlModal'
-import { useActiveTenantId, useWorkspaceStore, type Workspace } from '@/stores/workspace'
+import {
+  useActiveTenantId,
+  useWorkspaceStore,
+  type SwitchResult,
+  type Workspace,
+} from '@/stores/workspace'
 import { cn } from '@/lib/utils'
 
 const COLOR_PALETTE = [
@@ -84,6 +89,7 @@ export function WorkspaceRail() {
   const activeId = useWorkspaceStore((s) => s.activeId)
   const activeTenantId = useActiveTenantId()
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
+  const setPendingSetup = useWorkspaceStore((s) => s.setPendingSetup)
   const createModal = useUrlModal('create-workspace')
   const user = useAuthStore((s) => s.user)
   const canCreateWorkspace = isTenantOwner(user)
@@ -113,16 +119,31 @@ export function WorkspaceRail() {
     <div className="flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
       <div className="flex flex-col items-center gap-3">
         {isBootstrapping && (
-          <Loader2
-            aria-hidden="true"
-            className="h-5 w-5 animate-spin text-white/40"
-          />
+          <span role="status" aria-label={t('common.loading', { defaultValue: 'Loading' })}>
+            <Loader2
+              aria-hidden="true"
+              className="h-5 w-5 animate-spin text-white/40"
+            />
+            <span className="sr-only">{t('common.loading', { defaultValue: 'Loading' })}</span>
+          </span>
         )}
         {tenantWorkspaces.map((ws) => {
           const isActive = ws.id === activeId
           const handleSwitch = async () => {
             try {
-              await switchWorkspace(ws.id)
+              const result: SwitchResult = await switchWorkspace(ws.id)
+              // Hand off the forced-enrollment challenge to the Header's
+              // shared `Setup2FAModal` via the workspace store so we
+              // don't fork a second modal here. Without this branch
+              // the rail would falsely toast "Switched" on a 202.
+              if (result.kind === 'requires_2fa_setup') {
+                setPendingSetup({
+                  setupToken: result.setup_token,
+                  targetWorkspaceId: ws.id,
+                  targetName: ws.name,
+                })
+                return
+              }
               toast.success(t('workspace.toasts.switched', { name: ws.name }))
             } catch (err: unknown) {
               const apiError = err as { detail?: string }

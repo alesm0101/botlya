@@ -137,6 +137,8 @@
       "invalidBody": "Este enlace es inválido o ya fue usado. Pedí a quien te invitó que envíe uno nuevo.",
       "expiredTitle": "Invitación expirada",
       "expiredBody": "Esta invitación ya expiró. Pedí a quien te invitó que la reenvíe.",
+      "tenantInactiveTitle": "El tenant ya no está activo",
+      "tenantInactiveBody": "El tenant que emitió esta invitación ya no está activo. Contactá a soporte.",
       "conflictTitle": "Email registrado recientemente en otro sitio",
       "conflictBody": "Acaba de crearse una cuenta con este email. Inicia sesión para aceptar la invitación.",
       "wrongUserTitle": "Cuenta incorrecta",
@@ -215,8 +217,8 @@
     "toasts": {
       "switched": "Cambiado a {{name}}",
       "switchError": "No se pudo cambiar de workspace",
-      "requires2faSetup": "Este tenant requiere 2FA. Configúralo primero para entrar al workspace.",
-      "stillRequires2fa": "Aún no terminaste la configuración de 2FA — completa el enrolamiento primero."
+      "requires2faSetup": "Este tenant requiere 2FA. Configurá la autenticación primero para entrar al workspace.",
+      "stillRequires2fa": "Aún no terminaste la configuración de 2FA — completá el enrolamiento primero."
     },
     "create": "Crear workspace",
     "createHint": "Elegí un nombre claro y corto. Lo podés cambiar después.",
@@ -244,7 +246,7 @@
   },
   "tenant": {
     "switch": "Cambiar de tenant",
-    "unknown": "Selecciona tenant",
+    "unknown": "Cargando…",
     "role": {
       "owner": "Propietario",
       "member": "Miembro",
@@ -257,7 +259,7 @@
     "toasts": {
       "switched": "Cambiado a {{name}}",
       "switchError": "No se pudo cambiar de tenant",
-      "loading": "Los workspaces aún están cargando, vuelve a intentarlo en un momento.",
+      "loading": "Los workspaces aún están cargando, volvé a intentarlo en un momento.",
       "noWorkspace": "Todavía no hay un workspace accesible en este tenant."
     }
   },
@@ -1230,7 +1232,7 @@
     },
     "notAuthorized": "No tenés permiso para gestionar este equipo.",
     "errors": {
-      "noActiveTenant": "No hay tenant activo; activa un workspace primero."
+      "noActiveTenant": "No hay tenant activo; activá un workspace primero."
     },
     "membersTitle": "Miembros",
     "empty": "Aún no hay miembros.",

@@ -137,6 +137,8 @@
       "invalidBody": "This link is invalid or has already been used. Ask the person who invited you to send a new one.",
       "expiredTitle": "Invitation expired",
       "expiredBody": "This invitation has expired. Ask the person who invited you to resend it.",
+      "tenantInactiveTitle": "Tenant no longer active",
+      "tenantInactiveBody": "The tenant that issued this invitation is no longer active. Please contact support.",
       "conflictTitle": "Email just registered elsewhere",
       "conflictBody": "An account with this email was just created. Please sign in to accept the invitation.",
       "wrongUserTitle": "Wrong account",
@@ -244,7 +246,7 @@
   },
   "tenant": {
     "switch": "Switch tenant",
-    "unknown": "Select tenant",
+    "unknown": "Loading…",
     "role": {
       "owner": "Owner",
       "member": "Member",

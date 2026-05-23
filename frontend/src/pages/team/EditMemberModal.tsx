@@ -87,10 +87,28 @@ export function EditMemberModal(props: Props) {
       onSaved(updated)
       onClose()
     } catch (err: unknown) {
-      const apiError = err as { detail?: string; memberships?: string; is_tenant_owner?: string }
-      if (apiError.memberships) form.setError('memberships', { message: apiError.memberships })
-      else if (apiError.is_tenant_owner) form.setError('is_tenant_owner', { message: apiError.is_tenant_owner })
-      else form.setError('root', { message: apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }) })
+      const apiError = err as {
+        code?: string
+        detail?: string
+        memberships?: string
+        is_tenant_owner?: string
+      }
+      if (apiError.memberships) {
+        form.setError('memberships', { message: apiError.memberships })
+      } else if (apiError.is_tenant_owner) {
+        form.setError('is_tenant_owner', { message: apiError.is_tenant_owner })
+      } else if (apiError.code === 'no_active_tenant') {
+        // Stable BE code → localized message. The raw `detail` is English-only.
+        form.setError('root', {
+          message: t('team.errors.noActiveTenant', {
+            defaultValue: 'No active tenant; activate a workspace first.',
+          }),
+        })
+      } else {
+        form.setError('root', {
+          message: apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }),
+        })
+      }
     }
   }
 

@@ -112,6 +112,27 @@ class MembersListPermissionsTest(_Base):
         res = self.client.get(f"/api/team/members/?workspace={self.workspace_b.id}")
         self.assertEqual(res.status_code, 403)
 
+    def test_owner_does_not_see_targets_cross_tenant_memberships(self):
+        """Tenant owners legitimately see the FULL graph of their own
+        tenant, but the membership response must not leak a
+        multi-tenant target's rows in OTHER tenants. Closes the
+        owner-scope leak found in the fourth adversarial pass."""
+        from tenants.models import TenantMembership
+
+        # editor_a1 also belongs to tenant_b's workspace_b.
+        TenantMembership.objects.create(user=self.editor_a1, tenant=self.tenant_b)
+        WorkspaceMembership.objects.create(
+            user=self.editor_a1, workspace=self.workspace_b, role="viewer",
+        )
+        self.login(self.owner_a)
+        res = self.client.get("/api/team/members/")
+        self.assertEqual(res.status_code, 200)
+        target_row = next(m for m in res.data if m["email"] == "editor-a1@example.com")
+        ws_ids = {str(m["workspace_id"]) for m in target_row["memberships"]}
+        self.assertNotIn(str(self.workspace_b.id), ws_ids)
+        # workspace_a1 (the target's home tenant) is the only one.
+        self.assertEqual(ws_ids, {str(self.workspace_a1.id)})
+
     def test_workspace_admin_does_not_see_targets_cross_tenant_memberships(self):
         """A workspace admin listing /team/members/?workspace=A1 must
         NOT receive the target user's WorkspaceMembership rows in
@@ -233,6 +254,32 @@ class StaffWithoutActiveTenantTest(_Base):
         # Clean 400 with a specific reason, not 204 or 403-on-empty-scope.
         self.assertEqual(res.status_code, 400, res.content)
         self.assertIn("active tenant", res.data.get("detail", "").lower())
+
+    def test_member_patch_accepts_workspace_param_when_staff_has_no_active_tenant(self):
+        """Mirror of `member_delete` — staff with no `active_workspace`
+        can mutate via `?workspace=<id>`. Without this, staff could
+        DELETE via the param but never PATCH the same membership
+        (the fix's headline parity claim)."""
+        from tenants.models import TenantMembership
+
+        self.staff.active_workspace = None
+        self.staff.save(update_fields=["active_workspace"])
+        # Multi-tenant staff so `resolved_tenant()` returns None.
+        TenantMembership.objects.create(user=self.staff, tenant=self.tenant_b)
+
+        self.login(self.staff)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/?workspace={self.workspace_a1.id}",
+            {"memberships": [
+                {"workspace_id": str(self.workspace_a1.id), "role": "viewer"},
+            ]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        membership = WorkspaceMembership.objects.get(
+            user=self.editor_a1, workspace=self.workspace_a1,
+        )
+        self.assertEqual(membership.role, "viewer")
 
     def test_member_delete_refuses_when_staff_has_no_active_tenant(self):
         from tenants.models import TenantMembership

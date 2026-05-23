@@ -307,6 +307,29 @@ class AcceptExistingUserTest(_Base):
         )
 
 
+class AcceptInactiveTenantTest(_Base):
+    """The new 410 + `code: tenant_inactive` guard prevents a stale
+    pending invite from provisioning a user inside a tenant that has
+    been suspended after the invite was issued."""
+
+    def test_accept_invite_rejects_inactive_tenant(self):
+        self.tenant.active = False
+        self.tenant.save(update_fields=["active"])
+        invite = self.make_invite()
+        res = self.client.post("/api/team/accept-invite/", {
+            "token": invite.token,
+            "password": "verystrongpass-1",
+            "first_name": "Newbie",
+        }, format="json")
+        self.assertEqual(res.status_code, 410, res.content)
+        self.assertEqual(res.data.get("code"), "tenant_inactive")
+        # Invite stays pending (we didn't consume it).
+        invite.refresh_from_db()
+        self.assertEqual(invite.status, "pending")
+        # No User landed in the inactive tenant.
+        self.assertFalse(User.objects.filter(email="newbie@example.com").exists())
+
+
 class AcceptErrorPathsTest(_Base):
     def test_invalid_token(self):
         res = self.client.post("/api/team/accept-invite/", {

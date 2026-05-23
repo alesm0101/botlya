@@ -46,7 +46,6 @@ from .permissions import (
     can_view_workspace_team,
     has_any_team_authority,
     is_owner_of,
-    user_owner_tenant_ids,
     user_tenant_ids,
 )
 from .serializers import (
@@ -408,13 +407,24 @@ def members_list(request):
         .order_by("email")
     )
 
-    # Non-staff / non-owner callers must not see the target's
-    # `WorkspaceMembership` rows in workspaces of OTHER tenants — a
-    # multi-tenant target's cross-tenant graph would otherwise leak via
-    # the workspace tab. `member_patch` already filters its response;
-    # the list endpoint now mirrors the same rule.
+    # `WorkspaceMembership` rows in workspaces of OTHER tenants must
+    # NOT leak via the team list. There are two filtering tiers:
+    #
+    # - Tenant owners and staff: get the FULL tenant graph for the
+    #   tenant they're listing, but NOT cross-tenant. We pass the
+    #   complete set of workspace ids in `tenant_id` so the
+    #   serializer drops any membership row whose `workspace_id` is
+    #   outside that tenant. (A multi-tenant target would otherwise
+    #   show their workspace memberships in tenant B to an owner of A.)
+    # - Workspace admins: narrower scope — only workspaces they
+    #   themselves administer in this tenant.
     if user.is_staff or is_owner_of(user, tenant_id):
-        scope_workspace_ids = None
+        from tenants.models import Workspace as _Workspace
+
+        scope_workspace_ids = set(
+            _Workspace.objects.filter(tenant_id=tenant_id)
+            .values_list("id", flat=True)
+        )
     else:
         scope_workspace_ids = admin_workspace_ids(user, tenant=tenant_id)
 
@@ -620,16 +630,21 @@ def member_patch(request, user_id):
             audit.log_member_role_changed(caller, target, changed)
 
         target.refresh_from_db()
-        # Staff / tenant owner see the full membership graph; everyone
-        # else sees only memberships in workspaces they administer.
+        # Staff / tenant owner see the full TENANT graph; everyone else
+        # sees only memberships in workspaces they administer. Tenant
+        # scope (not None scope) is required so a multi-tenant target's
+        # rows in OTHER tenants don't leak through.
         if caller.is_staff or is_owner_of(caller, tenant_id):
-            return Response(_serialize_member(target, tenant=tenant_id))
-        return Response(
-            _serialize_member(
-                target,
-                tenant=tenant_id,
-                scope_workspace_ids=admin_workspace_ids(caller, tenant=tenant_id),
+            from tenants.models import Workspace as _Workspace
+
+            scope = set(
+                _Workspace.objects.filter(tenant_id=tenant_id)
+                .values_list("id", flat=True)
             )
+        else:
+            scope = admin_workspace_ids(caller, tenant=tenant_id)
+        return Response(
+            _serialize_member(target, tenant=tenant_id, scope_workspace_ids=scope)
         )
 
 
@@ -1158,10 +1173,11 @@ def accept_invite(request):
         # suspended. Without this, the new active_workspace anchor
         # would happily land the user inside an inactive tenant, and
         # the SPA would render the dashboard until the next request
-        # got rejected by some downstream gate.
+        # got rejected by some downstream gate. `code: tenant_inactive`
+        # lets the SPA distinguish this 410 from "invite expired".
         if not invite.tenant.active:
             return Response(
-                {"detail": "This tenant is no longer active. Contact support."},
+                {"detail": "This tenant is no longer active. Contact support.", "code": "tenant_inactive"},
                 status=status.HTTP_410_GONE,
             )
 
@@ -1191,7 +1207,17 @@ def accept_invite(request):
                     {"detail": "This account is inactive. Contact support."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            user = existing
+            # Lock User FIRST (same order as `member_patch`) to avoid an
+            # ABBA deadlock against a concurrent role demotion that
+            # targets the same (user, tenant). member_patch acquires
+            # User → TenantMembership; without this we'd be acquiring
+            # TenantMembership → User and Postgres would abort one
+            # transaction with `40P01`.
+            user = (
+                User.objects.select_for_update(of=("self",))
+                .filter(pk=existing.pk)
+                .first()
+            ) or existing
             # Create or update the user's TenantMembership for this tenant.
             # Multi-tenant is allowed: the same user can hold memberships in
             # several tenants at once.
@@ -1486,6 +1512,18 @@ def pending_invite_2fa_confirm(request):
                 {"detail": "Invitation no longer valid."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Mirror the `accept_invite` 410 guard: if the tenant was
+        # suspended during the 30-min pending-invite TTL window (between
+        # initial accept and 2FA confirm), refuse to finalize signup
+        # into an inactive tenant. Without this gate the deferred-2FA
+        # path could provision User + TenantMembership + WorkspaceMembership
+        # in a tenant that no other endpoint will let them touch.
+        if not invite.tenant.active:
+            _delete_pending_invite(setup_token)
+            return Response(
+                {"detail": "This tenant is no longer active. Contact support.", "code": "tenant_inactive"},
+                status=status.HTTP_410_GONE,
+            )
         # Race-final check: nobody else has registered this email since
         # we issued the setup_token.
         if User.objects.filter(email__iexact=invite.email).exists():
@@ -1539,7 +1577,13 @@ def pending_invite_2fa_confirm(request):
             user=user, email=invite.email,
             defaults={"verified": True, "primary": True},
         )
-        for wr in invite.workspace_roles.select_related("workspace"):
+        # Match `accept_invite`: create the membership for every role
+        # row (active or not — the invite is the historical truth) but
+        # only consider active, non-deleted workspaces for any future
+        # anchor logic. `pending_invite_2fa_confirm` doesn't anchor an
+        # active_workspace today, but a future revision should consume
+        # this list.
+        for wr in invite.workspace_roles.select_related("workspace").order_by("workspace__created_at"):
             WorkspaceMembership.objects.update_or_create(
                 user=user, workspace=wr.workspace,
                 defaults={"role": wr.role},

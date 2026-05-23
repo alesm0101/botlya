@@ -27,13 +27,27 @@ export type SwitchResult =
   | { kind: 'ok' }
   | { kind: 'requires_2fa_setup'; setup_token?: string }
 
+/** Pending forced-enrollment payload — populated when any switch
+ *  endpoint returns HTTP 202 `{requires_2fa_setup}`. The Header owns
+ *  the matching `<Setup2FAModal>` and re-attempts the switch on
+ *  completion; producers (Header's own switchers, WorkspaceRail,
+ *  CreateWorkspaceDialog) all funnel through `setPendingSetup` so
+ *  the modal renders in exactly one place. */
+export interface PendingSetup {
+  setupToken?: string
+  targetWorkspaceId: string
+  targetName: string
+}
+
 interface WorkspaceState {
   workspaces: Workspace[]
   activeId: string | null
   loading: boolean
   error: string | null
+  pendingSetup: PendingSetup | null
   fetchWorkspaces: () => Promise<void>
   setActiveId: (id: string | null) => void
+  setPendingSetup: (setup: PendingSetup | null) => void
   /** Switch the active workspace. Resolves with `{ kind: 'ok' }` when
    *  the activation completes, or `{ kind: 'requires_2fa_setup', ... }`
    *  when the target tenant enforces 2FA and the user hasn't enrolled —
@@ -57,6 +71,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   activeId: null,
   loading: false,
   error: null,
+  pendingSetup: null,
+  setPendingSetup: (setup) => set({ pendingSetup: setup }),
 
   fetchWorkspaces: async () => {
     set({ loading: true, error: null })

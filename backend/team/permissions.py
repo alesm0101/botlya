@@ -18,7 +18,6 @@ from tenants.models import TenantMembership, Workspace, WorkspaceMembership
 
 if TYPE_CHECKING:
     from accounts.models import User
-    from tenants.models import Tenant
 
 
 def _resolve_tenant_id(user_or_tenant) -> str | None:

@@ -13,6 +13,7 @@ import {
   useActiveWorkspace,
   useWorkspaceStore,
   WorkspaceSwitchError,
+  type PendingSetup,
   type SwitchResult,
   type Workspace,
 } from '@/stores/workspace'
@@ -37,10 +38,12 @@ import { userDisplayName, userInitials } from '@/lib/user'
 
 type TenantEntry = AuthUser['tenants'][number]
 
-/** Callback passed by the parent `<Header>` so the individual switchers
- *  can hand off the 2FA enrollment challenge — the parent owns the
- *  `<Setup2FAModal>` instance and the retry side. */
-type On2FASetupRequired = (args: { setupToken?: string; targetWorkspaceId: string; targetName: string }) => void
+/** Callback that the individual switchers use to hand off the 2FA
+ *  enrollment challenge. The shared `<Setup2FAModal>` lives in
+ *  `<Header>` (mounted once); the rail and the dialogs funnel into
+ *  the same `setPendingSetup` Zustand setter so only one modal ever
+ *  renders. */
+type On2FASetupRequired = (args: PendingSetup) => void
 
 const WORKSPACE_COLORS = [
   'bg-indigo-500',
@@ -461,17 +464,11 @@ function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2
   )
 }
 
-interface PendingSetup {
-  /** Optional — only set on the unauthenticated forced-enrollment path. */
-  setupToken?: string
-  targetWorkspaceId: string
-  targetName: string
-}
-
 export function Header() {
   const { t } = useTranslation()
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
-  const [pendingSetup, setPendingSetup] = useState<PendingSetup | null>(null)
+  const pendingSetup = useWorkspaceStore((s) => s.pendingSetup)
+  const setPendingSetup = useWorkspaceStore((s) => s.setPendingSetup)
 
   const handle2FACompleted = async () => {
     if (pendingSetup == null) return

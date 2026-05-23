@@ -211,7 +211,13 @@ class User(AbstractUser):
         """Best-guess tenant for this user.
 
         Order of resolution:
-        1. The tenant of the user's `active_workspace`, if set.
+        1. The tenant of the user's `active_workspace` IF the user
+           still holds a `TenantMembership` in that tenant. Defense in
+           depth: the `member_delete` flow clears `active_workspace`
+           when the membership is dropped, but a stale row (deleted
+           via /admin, a migration, or a future code path that forgot
+           to clear) would otherwise resolve to a tenant the user no
+           longer belongs to.
         2. If the user has exactly one `TenantMembership`, that tenant.
         3. None.
 
@@ -221,7 +227,8 @@ class User(AbstractUser):
         """
         workspace = self.active_workspace
         if workspace is not None and workspace.tenant_id is not None:
-            return workspace.tenant
+            if self.tenant_memberships.filter(tenant_id=workspace.tenant_id).exists():
+                return workspace.tenant
         memberships = list(self.tenant_memberships.select_related("tenant")[:2])
         if len(memberships) == 1:
             return memberships[0].tenant
