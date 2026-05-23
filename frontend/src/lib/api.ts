@@ -5,9 +5,10 @@ const API_BASE = '/api'
 /** Shape thrown by `apiFetch` for any non-2xx response. The actual
  *  thrown value is `{ status, ...flattenedDrfErrors, detail }`, so
  *  every DRF field error lands as a top-level string. Catch sites
- *  destructure the keys they care about (e.g. `detail`, `code`,
- *  per-field strings); this type just documents the contract so
- *  individual callers don't redeclare it. */
+ *  that need extra field-level keys cast to a wider local type via
+ *  `as ApiError & { email?: string }` — the index signature was
+ *  removed because `[field: string]: unknown` silently swallowed
+ *  typos (`apiError.codez` returned `unknown` with zero error). */
 export interface ApiError {
   /** HTTP status; missing when the network call failed before a
    *  response landed. */
@@ -19,9 +20,6 @@ export interface ApiError {
   /** Human-readable error string (may be in the backend's locale,
    *  not the SPA's — branch on `code` for localized copy). */
   detail?: string
-  /** DRF field errors are flattened on the thrown object too —
-   *  e.g. an `email` validation error appears as `apiError.email`. */
-  [field: string]: unknown
 }
 
 // DRF returns this exact English string for any unhelpful PermissionDenied()

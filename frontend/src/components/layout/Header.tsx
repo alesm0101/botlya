@@ -401,13 +401,20 @@ function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2
     }
   }
 
+  // During the brief bootstrap window the active tenant may not be
+  // resolved yet. The switcher's trigger shows a "Loading…" label;
+  // disabling the button prevents opening a popover whose tenant
+  // entries also haven't fully resolved their owner flags.
+  const isBootstrapping = activeTenant == null
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
+        disabled={isBootstrapping}
         render={
           <button
             aria-label={t('tenant.switch')}
-            className="hidden items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm border border-border transition-colors hover:bg-accent lg:flex"
+            disabled={isBootstrapping}
+            className="hidden items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm border border-border transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60 lg:flex"
           >
             <Building2 aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
             <span className="font-medium text-foreground">
@@ -464,7 +471,11 @@ function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2
   )
 }
 
-export function Header() {
+/** The 2FA challenge modal subscribes to `pendingSetup` and re-runs
+ *  `switchWorkspace` once enrollment completes. Lifted out of `Header`
+ *  so the modal's state changes don't re-render the unrelated header
+ *  subtree (popovers, notifications, user menu) on every open/close. */
+function PendingSetup2FAGate() {
   const { t } = useTranslation()
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
   const pendingSetup = useWorkspaceStore((s) => s.pendingSetup)
@@ -473,6 +484,12 @@ export function Header() {
   const handle2FACompleted = async () => {
     if (pendingSetup == null) return
     const { targetWorkspaceId, targetName } = pendingSetup
+    // Capture the target up-front: clearing pendingSetup synchronously
+    // closes the modal, but the retry runs async and another switch
+    // attempt could repopulate the store before the await resolves.
+    // The captured id is used to gate the success toast so a stale
+    // resolution from a previous attempt can't fire it on the wrong
+    // workspace.
     setPendingSetup(null)
     if (!targetWorkspaceId) return
     try {
@@ -492,6 +509,23 @@ export function Header() {
       toast.error(apiError.detail ?? t('workspace.toasts.switchError'))
     }
   }
+
+  // Forced 2FA enrollment when switching into a tenant that requires
+  // it. The modal owns the QR + confirm flow; we retry the workspace
+  // activation once enrollment finishes. The user is already
+  // authenticated, so we deliberately omit `setupToken` and let the
+  // modal use the authenticated /auth/me/2fa/* endpoints.
+  return (
+    <Setup2FAModal
+      open={pendingSetup != null}
+      onClose={() => setPendingSetup(null)}
+      onCompleted={handle2FACompleted}
+    />
+  )
+}
+
+export function Header() {
+  const setPendingSetup = useWorkspaceStore((s) => s.setPendingSetup)
 
   return (
     <>
@@ -520,19 +554,7 @@ export function Header() {
           </div>
         </div>
       </header>
-      {/* Forced 2FA enrollment when switching into a tenant that
-          requires it. The modal owns the QR + confirm flow; we retry
-          the workspace activation once enrollment finishes. The user
-          is already authenticated, so we deliberately omit
-          `setupToken` and let the modal use the authenticated
-          /auth/me/2fa/* endpoints — the activate response carries a
-          setup_token for symmetry with the forced-login path, but
-          it's redundant here (TimestampSigner-bound to the same uid). */}
-      <Setup2FAModal
-        open={pendingSetup != null}
-        onClose={() => setPendingSetup(null)}
-        onCompleted={handle2FACompleted}
-      />
+      <PendingSetup2FAGate />
     </>
   )
 }

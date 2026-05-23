@@ -207,8 +207,11 @@ class User(AbstractUser):
         tenant = self.resolved_tenant()
         return self.is_owner_of(tenant) if tenant is not None else False
 
-    def resolved_tenant(self):
-        """Best-guess tenant for this user.
+    def resolved_tenant_context(self):
+        """Resolve `(tenant, tenant_membership)` for this user in one
+        pass so the middleware can cache the membership row without a
+        follow-up query. Returns `(None, None)` when no tenant can be
+        resolved.
 
         Order of resolution:
         1. The tenant of the user's `active_workspace` IF the user
@@ -220,16 +223,25 @@ class User(AbstractUser):
            longer belongs to.
         2. If the user has exactly one `TenantMembership`, that tenant.
         3. None.
-
-        Used by middleware and `/me` payload to derive `request.tenant` /
-        `tenant_id` after `User.tenant` was removed in favor of the
-        membership-driven model.
         """
         workspace = self.active_workspace
         if workspace is not None and workspace.tenant_id is not None:
-            if self.tenant_memberships.filter(tenant_id=workspace.tenant_id).exists():
-                return workspace.tenant
+            membership = (
+                self.tenant_memberships.select_related("tenant")
+                .filter(tenant_id=workspace.tenant_id)
+                .first()
+            )
+            if membership is not None:
+                return membership.tenant, membership
         memberships = list(self.tenant_memberships.select_related("tenant")[:2])
         if len(memberships) == 1:
-            return memberships[0].tenant
-        return None
+            return memberships[0].tenant, memberships[0]
+        return None, None
+
+    def resolved_tenant(self):
+        """Backward-compatible wrapper around `resolved_tenant_context`
+        that returns just the tenant. Used outside the request hot path
+        (e.g. signals, admin, /me payload) where the extra membership
+        lookup is not a perf concern."""
+        tenant, _ = self.resolved_tenant_context()
+        return tenant

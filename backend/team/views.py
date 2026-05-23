@@ -418,7 +418,11 @@ def members_list(request):
     #   show their workspace memberships in tenant B to an owner of A.)
     # - Workspace admins: narrower scope — only workspaces they
     #   themselves administer in this tenant.
-    if user.is_staff or is_owner_of(user, tenant_id):
+    #
+    # `owner_ids` is already precomputed above (used for is_owner
+    # propagation in the serializer), so reuse it here rather than
+    # firing another `TenantMembership.exists()` for the caller.
+    if user.is_staff or user.id in owner_ids:
         from tenants.models import Workspace as _Workspace
 
         scope_workspace_ids = set(
@@ -1453,6 +1457,7 @@ def pending_invite_2fa_setup(request):
         200: OpenApiResponse(description="User created, 2FA enabled, session opened. Returns recovery codes + user payload."),
         400: OpenApiResponse(description="Invalid token / no setup yet / wrong code / invite no longer valid"),
         409: OpenApiResponse(description="Email is now in use (race with another signup)"),
+        410: OpenApiResponse(description="Tenant was suspended during the 2FA enrollment window. Body includes `code: tenant_inactive`."),
         429: OpenApiResponse(description="Rate limited"),
     },
 )

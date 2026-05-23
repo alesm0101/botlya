@@ -119,7 +119,14 @@ export function WorkspaceRail() {
     <div className="flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
       <div className="flex flex-col items-center gap-3">
         {isBootstrapping && (
-          <span role="status" aria-label={t('common.loading', { defaultValue: 'Loading' })}>
+          // `role="status"` makes the spinner part of an ARIA live
+          // region so screen readers announce the loading state.
+          // The `<span class="sr-only">` provides the announced text
+          // (the Lucide icon is `aria-hidden` and contributes no
+          // accessible name). We deliberately do NOT also set
+          // `aria-label` on the wrapper — Radix would then announce
+          // the text twice ("Loading Loading").
+          <span role="status">
             <Loader2
               aria-hidden="true"
               className="h-5 w-5 animate-spin text-white/40"

@@ -261,6 +261,7 @@ export function AcceptInvitePage() {
         pendingInvite={phase.pendingInvite}
         onCompleted={handleSetupCompleted}
         onClose={() => navigate('/login', { replace: true })}
+        onTenantInactive={() => setPhase({ kind: 'tenantInactive' })}
       />
     )
   }
@@ -373,8 +374,9 @@ function ForcedSetupView(props: {
   pendingInvite: boolean
   onCompleted: (result: ConfirmResponse) => Promise<void>
   onClose: () => void
+  onTenantInactive: () => void
 }) {
-  const { setupToken, pendingInvite, onCompleted, onClose } = props
+  const { setupToken, pendingInvite, onCompleted, onClose, onTenantInactive } = props
   const api = useMemo(
     () => (
       pendingInvite
@@ -394,6 +396,7 @@ function ForcedSetupView(props: {
         onCompleted={onCompleted}
         setupToken={setupToken}
         api={api}
+        onTenantInactive={onTenantInactive}
       />
     </div>
   )
