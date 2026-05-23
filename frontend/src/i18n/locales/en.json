@@ -240,6 +240,18 @@
       "welcomeMessage": "Your dashboard is ready to use."
     }
   },
+  "tenant": {
+    "switch": "Switch tenant",
+    "unknown": "Select tenant",
+    "role": {
+      "owner": "Owner",
+      "member": "Member"
+    },
+    "toasts": {
+      "switched": "Switched to {{name}}",
+      "switchError": "Could not switch tenant"
+    }
+  },
   "dashboard": {
     "welcome": "Welcome",
     "welcomeBack": "Welcome back, {{name}}",

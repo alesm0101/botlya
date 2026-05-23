@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Plus } from 'lucide-react'
@@ -9,7 +10,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { useUrlModal } from '@/hooks/useUrlModal'
-import { useWorkspaceStore, type Workspace } from '@/stores/workspace'
+import { useActiveTenantId, useWorkspaceStore, type Workspace } from '@/stores/workspace'
 import { cn } from '@/lib/utils'
 
 const COLOR_PALETTE = [
@@ -81,15 +82,27 @@ export function WorkspaceRail() {
   const { t } = useTranslation()
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const activeId = useWorkspaceStore((s) => s.activeId)
+  const activeTenantId = useActiveTenantId()
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
   const createModal = useUrlModal('create-workspace')
   const user = useAuthStore((s) => s.user)
   const canCreateWorkspace = isTenantOwner(user)
 
+  // The store holds every workspace the user has access to across all
+  // tenants. The rail represents the *active tenant* only — the
+  // cross-tenant view lives in the header's DesktopTenantSwitcher.
+  const tenantWorkspaces = useMemo(
+    () =>
+      activeTenantId == null
+        ? workspaces
+        : workspaces.filter((ws) => ws.tenant === activeTenantId),
+    [workspaces, activeTenantId],
+  )
+
   return (
     <div className="flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
       <div className="flex flex-col items-center gap-3">
-        {workspaces.map((ws) => {
+        {tenantWorkspaces.map((ws) => {
           const isActive = ws.id === activeId
           const handleSwitch = async () => {
             try {

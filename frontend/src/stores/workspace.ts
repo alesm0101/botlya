@@ -13,6 +13,12 @@ interface WorkspaceState {
   fetchWorkspaces: () => Promise<void>
   setActiveId: (id: string | null) => void
   switchWorkspace: (id: string) => Promise<void>
+  /** Switch to the first available workspace of `tenantId`. No-op when the
+   *  tenant has no workspace the user can reach. Used by the desktop / mobile
+   *  tenant switcher: tenant pertenence is what the user picks, but
+   *  `active_workspace` is what the backend uses as the tenant anchor, so the
+   *  switcher hops via a workspace activation. */
+  switchTenant: (tenantId: string) => Promise<void>
 }
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
@@ -51,6 +57,22 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       throw err
     }
   },
+
+  switchTenant: async (tenantId) => {
+    // Find the first workspace of the target tenant. The store already
+    // holds every workspace the user has access to across all tenants
+    // (the backend `/workspaces/` list is membership-driven and not
+    // filtered by active tenant).
+    const target = get().workspaces.find((w) => w.tenant === tenantId)
+    if (target == null) {
+      // Defensive: the auth store says the user belongs to the tenant but
+      // they have no workspace there yet (owner without explicit membership
+      // is still resolved server-side via the tenant-owner bypass, so this
+      // is a rare race during workspace creation).
+      return
+    }
+    await get().switchWorkspace(target.id)
+  },
 }))
 
 /** Hook returning the currently active workspace object (or null if not loaded). */
@@ -59,4 +81,11 @@ export function useActiveWorkspace(): Workspace | null {
   const activeId = useWorkspaceStore((s) => s.activeId)
   if (activeId == null) return null
   return workspaces.find((w) => w.id === activeId) ?? null
+}
+
+/** Hook returning the tenant id of the currently active workspace.
+ *  Null when no workspace is active (anonymous, mid-login, or fresh staff). */
+export function useActiveTenantId(): string | null {
+  const active = useActiveWorkspace()
+  return active?.tenant ?? null
 }

@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { Bell, Check, ChevronsUpDown, LogOut, Plus, User as UserIcon } from 'lucide-react'
+import { Bell, Building2, Check, ChevronsUpDown, LogOut, Plus, User as UserIcon } from 'lucide-react'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { isTenantOwner } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
-import { useActiveWorkspace, useWorkspaceStore, type Workspace } from '@/stores/workspace'
+import { useActiveTenantId, useActiveWorkspace, useWorkspaceStore, type Workspace } from '@/stores/workspace'
 import { Breadcrumb } from './Breadcrumb'
 import {
   DropdownMenu,
@@ -53,6 +53,29 @@ function workspaceInitial(workspace: Workspace): string {
   return (workspace.name[0] ?? '?').toUpperCase()
 }
 
+/** Group workspaces by tenant id, preserving the order in which tenants
+ *  first appear in the input list. Returns `[tenantId, workspaces[]]`
+ *  tuples — using an array (not a Map.entries) so React's render order
+ *  is stable and the keys are tenant ids. */
+function groupWorkspacesByTenant(
+  workspaces: Workspace[],
+): Array<{ tenantId: string; tenantName: string; workspaces: Workspace[] }> {
+  const groups = new Map<string, { tenantId: string; tenantName: string; workspaces: Workspace[] }>()
+  for (const ws of workspaces) {
+    const existing = groups.get(ws.tenant)
+    if (existing) {
+      existing.workspaces.push(ws)
+    } else {
+      groups.set(ws.tenant, {
+        tenantId: ws.tenant,
+        tenantName: ws.tenant_name,
+        workspaces: [ws],
+      })
+    }
+  }
+  return Array.from(groups.values())
+}
+
 function MobileWorkspaceSwitcher() {
   const { t } = useTranslation()
   const workspaces = useWorkspaceStore((s) => s.workspaces)
@@ -62,6 +85,9 @@ function MobileWorkspaceSwitcher() {
   const user = useAuthStore((s) => s.user)
   const canCreateWorkspace = isTenantOwner(user)
   const [open, setOpen] = useState(false)
+
+  const grouped = useMemo(() => groupWorkspacesByTenant(workspaces), [workspaces])
+  const multiTenant = grouped.length > 1
 
   const handleSwitch = async (ws: { id: string; name: string }) => {
     try {
@@ -97,31 +123,41 @@ function MobileWorkspaceSwitcher() {
           </button>
         }
       />
-      <PopoverContent align="end" sideOffset={8} className="w-64 p-2">
+      <PopoverContent align="end" sideOffset={8} className="w-72 p-2">
         <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
           {t('header.switchWorkspace')}
         </p>
         <div className="flex flex-col">
-          {workspaces.map((ws) => (
-            <button
-              key={ws.id}
-              onClick={() => ws.id !== active.id && handleSwitch(ws)}
-              className="flex items-center gap-2.5 rounded-md px-2 py-2 text-left hover:bg-background"
-            >
-              <div
-                className={cn(
-                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
-                  workspaceColor(ws),
-                )}
-              >
-                <span className="text-xs font-bold text-white">{workspaceInitial(ws)}</span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground">{ws.name}</p>
-                <p className="truncate text-xs text-muted-foreground">{ws.slug}</p>
-              </div>
-              {ws.id === active.id && <Check className="h-4 w-4 shrink-0 text-indigo-500" />}
-            </button>
+          {grouped.map((group, idx) => (
+            <div key={group.tenantId} className={cn(idx > 0 && 'mt-2 border-t border-border pt-2')}>
+              {multiTenant && (
+                <p className="flex items-center gap-1.5 px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <Building2 className="h-3 w-3" />
+                  {group.tenantName}
+                </p>
+              )}
+              {group.workspaces.map((ws) => (
+                <button
+                  key={ws.id}
+                  onClick={() => ws.id !== active.id && handleSwitch(ws)}
+                  className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left hover:bg-background"
+                >
+                  <div
+                    className={cn(
+                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
+                      workspaceColor(ws),
+                    )}
+                  >
+                    <span className="text-xs font-bold text-white">{workspaceInitial(ws)}</span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-foreground">{ws.name}</p>
+                    <p className="truncate text-xs text-muted-foreground">{ws.slug}</p>
+                  </div>
+                  {ws.id === active.id && <Check className="h-4 w-4 shrink-0 text-indigo-500" />}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
         {canCreateWorkspace && (
@@ -278,6 +314,86 @@ function DesktopWorkspaceLabel() {
   )
 }
 
+/** Desktop-only tenant switcher. Only renders when the user belongs to
+ *  more than one tenant — single-tenant users see just the workspace
+ *  label (the `WorkspaceRail` on the left already covers their needs).
+ *
+ *  Picking a tenant activates the first available workspace of that
+ *  tenant; the backend treats `active_workspace` as the tenant anchor,
+ *  so the user immediately lands inside the target tenant. */
+function DesktopTenantSwitcher() {
+  const { t } = useTranslation()
+  const user = useAuthStore((s) => s.user)
+  const switchTenant = useWorkspaceStore((s) => s.switchTenant)
+  const activeTenantId = useActiveTenantId()
+  const [open, setOpen] = useState(false)
+
+  const tenants = user?.tenants ?? []
+  if (tenants.length <= 1) return null
+
+  const activeTenant = tenants.find((t) => t.id === activeTenantId) ?? null
+
+  const handleSwitch = async (tenant: { id: string; name: string }) => {
+    if (tenant.id === activeTenantId) {
+      setOpen(false)
+      return
+    }
+    setOpen(false)
+    try {
+      await switchTenant(tenant.id)
+      toast.success(t('tenant.toasts.switched', { name: tenant.name }))
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t('tenant.toasts.switchError'))
+    }
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button className="hidden items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm border border-border transition-colors hover:bg-accent lg:flex">
+            <Building2 className="h-4 w-4 text-muted-foreground" />
+            <span className="font-medium text-foreground">
+              {activeTenant?.name ?? t('tenant.unknown', { defaultValue: 'Select tenant' })}
+            </span>
+            <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" />
+          </button>
+        }
+      />
+      <PopoverContent align="end" sideOffset={8} className="w-64 p-2">
+        <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
+          {t('tenant.switch', { defaultValue: 'Switch tenant' })}
+        </p>
+        <div className="flex flex-col">
+          {tenants.map((tenant) => (
+            <button
+              key={tenant.id}
+              onClick={() => handleSwitch(tenant)}
+              className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left hover:bg-background"
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-700">
+                <Building2 className="h-4 w-4 text-white" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-foreground">{tenant.name}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {tenant.is_owner
+                    ? t('tenant.role.owner', { defaultValue: 'Owner' })
+                    : t('tenant.role.member', { defaultValue: 'Member' })}
+                </p>
+              </div>
+              {tenant.id === activeTenantId && (
+                <Check className="h-4 w-4 shrink-0 text-indigo-500" />
+              )}
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 export function Header() {
   return (
     <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background px-5 py-3 lg:static lg:z-auto lg:mx-6 lg:bg-transparent lg:px-0 lg:py-4">
@@ -295,6 +411,7 @@ export function Header() {
       {/* Right side */}
       <div className="flex items-center gap-4">
         <MobileWorkspaceSwitcher />
+        <DesktopTenantSwitcher />
         <DesktopWorkspaceLabel />
         <div className="hidden lg:block">
           <NotificationsMenu />

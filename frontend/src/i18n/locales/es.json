@@ -240,6 +240,18 @@
       "welcomeMessage": "Tu panel está listo para usar."
     }
   },
+  "tenant": {
+    "switch": "Cambiar de tenant",
+    "unknown": "Selecciona tenant",
+    "role": {
+      "owner": "Propietario",
+      "member": "Miembro"
+    },
+    "toasts": {
+      "switched": "Cambiado a {{name}}",
+      "switchError": "No se pudo cambiar de tenant"
+    }
+  },
   "dashboard": {
     "welcome": "Bienvenido",
     "welcomeBack": "Bienvenido de nuevo, {{name}}",
