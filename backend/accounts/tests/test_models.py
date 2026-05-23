@@ -4,6 +4,7 @@ from django.contrib.auth import authenticate
 from django.test import RequestFactory, TestCase
 
 from accounts.models import User
+from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant, TenantBranch, TenantMembership, WorkspaceMembership
 
 
@@ -104,9 +105,10 @@ class UserModelTest(TestCase):
         self.workspace = self.tenant.tenants_workspace_set.first()
 
     def test_create_user_with_tenant(self):
-        user = User.objects.create_user(
+        user = create_user_with_tenant(
+            tenant=self.tenant,
             username="john", password="testpass123",
-            tenant=self.tenant, active_workspace=self.workspace,
+            active_workspace=self.workspace,
         )
         # Tenant membership now lives in TenantMembership.
         self.assertEqual(user.tenant, self.tenant)
@@ -129,9 +131,10 @@ class UserModelTest(TestCase):
         self.assertIsNone(user.tenant)
 
     def test_role_for_returns_membership_role(self):
-        user = User.objects.create_user(
+        user = create_user_with_tenant(
+            tenant=self.tenant,
             username="editor", password="testpass123",
-            tenant=self.tenant, active_workspace=self.workspace,
+            active_workspace=self.workspace,
         )
         WorkspaceMembership.objects.create(
             user=user, workspace=self.workspace, role="editor"
@@ -139,9 +142,10 @@ class UserModelTest(TestCase):
         self.assertEqual(user.role_for(self.workspace), "editor")
 
     def test_role_for_returns_none_without_membership(self):
-        user = User.objects.create_user(
+        user = create_user_with_tenant(
+            tenant=self.tenant,
             username="orphan", password="testpass123",
-            tenant=self.tenant, active_workspace=self.workspace,
+            active_workspace=self.workspace,
         )
         self.assertIsNone(user.role_for(self.workspace))
 
@@ -157,12 +161,12 @@ class UserModelTest(TestCase):
         branch = TenantBranch.objects.create(
             tenant=self.tenant, name="Sales", type="department"
         )
-        user = User.objects.create_user(
+        user = create_user_with_tenant(
+            tenant=self.tenant,
+            branch=branch,
             username="salesperson",
             password="testpass123",
-            tenant=self.tenant,
             active_workspace=self.workspace,
-            branch=branch,
         )
         membership = TenantMembership.objects.get(user=user, tenant=self.tenant)
         self.assertEqual(membership.branch, branch)
@@ -171,12 +175,12 @@ class UserModelTest(TestCase):
         branch = TenantBranch.objects.create(
             tenant=self.tenant, name="Old Dept", type="department"
         )
-        user = User.objects.create_user(
+        user = create_user_with_tenant(
+            tenant=self.tenant,
+            branch=branch,
             username="worker",
             password="testpass123",
-            tenant=self.tenant,
             active_workspace=self.workspace,
-            branch=branch,
         )
         branch.delete()
         membership = TenantMembership.objects.get(user=user, tenant=self.tenant)
@@ -187,13 +191,15 @@ class UserModelTest(TestCase):
         self.assertEqual(str(user), "john")
 
     def test_tenant_memberships_related_name(self):
-        User.objects.create_user(
+        create_user_with_tenant(
+            tenant=self.tenant,
             username="user1", password="testpass123",
-            tenant=self.tenant, active_workspace=self.workspace,
+            active_workspace=self.workspace,
         )
-        User.objects.create_user(
+        create_user_with_tenant(
+            tenant=self.tenant,
             username="user2", password="testpass123",
-            tenant=self.tenant, active_workspace=self.workspace,
+            active_workspace=self.workspace,
         )
         self.assertEqual(self.tenant.tenant_memberships.count(), 2)
 
@@ -202,9 +208,10 @@ class WorkspaceMembershipTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme Corp")
         self.workspace = self.tenant.tenants_workspace_set.first()
-        self.user = User.objects.create_user(
+        self.user = create_user_with_tenant(
+            tenant=self.tenant,
             username="member", password="testpass123",
-            tenant=self.tenant, active_workspace=self.workspace,
+            active_workspace=self.workspace,
         )
 
     def test_create_membership(self):

@@ -4,6 +4,7 @@ from django.contrib.admin.sites import AdminSite
 from django.test import TestCase, RequestFactory
 
 from accounts.models import User
+from core.tests.factories import create_user_with_tenant
 from products.admin import CategoryAdmin, ProductAdmin
 from products.models import Category, CategoryTranslation, Product
 from tenants.models import Tenant
@@ -20,9 +21,10 @@ class TenantAdminMixinTest(TestCase):
         self.staff_user = User.objects.create_user(
             username="staff", password="test", is_staff=True
         )
-        self.tenant_admin = User.objects.create_user(
+        self.tenant_admin = create_user_with_tenant(
+            tenant=self.tenant_a,
             username="tenant_admin", password="test",
-            tenant=self.tenant_a, active_workspace=self.workspace_a,
+            active_workspace=self.workspace_a,
             is_staff=True,
         )
         self.cat_a = Category.objects.create(workspace=self.workspace_a)

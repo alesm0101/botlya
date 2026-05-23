@@ -3,6 +3,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from blog.models import Post, PostCategory, PostCategoryTranslation, PostTranslation
+from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant
 
 
@@ -25,9 +26,10 @@ class PostModelTest(TestCase):
         self.tenant = Tenant.objects.create(name="Acme Corp")
         self.workspace = self.tenant.tenants_workspace_set.first()
         self.category = PostCategory.objects.create(workspace=self.workspace)
-        self.user = User.objects.create_user(
+        self.user = create_user_with_tenant(
+            tenant=self.tenant,
             username="author", password="testpass123",
-            tenant=self.tenant, active_workspace=self.workspace,
+            active_workspace=self.workspace,
         )
 
     def _create(self, title="Hello", **extra):

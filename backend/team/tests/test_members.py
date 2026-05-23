@@ -3,6 +3,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant, TenantMembership, Workspace, WorkspaceMembership
 
 from team.models import Invite, InviteWorkspaceRole
@@ -19,37 +20,39 @@ class _Base(TestCase):
         self.workspace_b = self.tenant_b.tenants_workspace_set.first()
 
         # Owner of tenant A.
-        self.owner_a = User.objects.create_user(
+        self.owner_a = create_user_with_tenant(
+            tenant=self.tenant_a, is_owner=True,
             email="owner-a@example.com", password="x",
-            tenant=self.tenant_a, is_tenant_owner=True,
         )
 
         # Workspace admin of A1 only (NOT A2).
-        self.admin_a1 = User.objects.create_user(
-            email="admin-a1@example.com", password="x", tenant=self.tenant_a,
+        self.admin_a1 = create_user_with_tenant(
+            tenant=self.tenant_a,
+            email="admin-a1@example.com", password="x",
         )
         WorkspaceMembership.objects.create(
             user=self.admin_a1, workspace=self.workspace_a1, role="admin",
         )
 
         # Editor in A1.
-        self.editor_a1 = User.objects.create_user(
-            email="editor-a1@example.com", password="x", tenant=self.tenant_a,
+        self.editor_a1 = create_user_with_tenant(
+            tenant=self.tenant_a,
+            email="editor-a1@example.com", password="x",
         )
         WorkspaceMembership.objects.create(
             user=self.editor_a1, workspace=self.workspace_a1, role="editor",
         )
 
         # Owner of tenant B (separate tenant).
-        self.owner_b = User.objects.create_user(
+        self.owner_b = create_user_with_tenant(
+            tenant=self.tenant_b, is_owner=True,
             email="owner-b@example.com", password="x",
-            tenant=self.tenant_b, is_tenant_owner=True,
         )
 
         # Django staff loner.
-        self.staff = User.objects.create_user(
-            email="staff@example.com", password="x", is_staff=True, is_superuser=True,
+        self.staff = create_user_with_tenant(
             tenant=self.tenant_a,
+            email="staff@example.com", password="x", is_staff=True, is_superuser=True,
         )
 
     def login(self, user):
@@ -165,8 +168,9 @@ class MembersListPermissionsTest(_Base):
         def _add_members(count, prefix):
             users = []
             for i in range(count):
-                u = User.objects.create_user(
-                    email=f"{prefix}-{i}@example.com", password="x", tenant=self.tenant_a,
+                u = create_user_with_tenant(
+                    tenant=self.tenant_a,
+                    email=f"{prefix}-{i}@example.com", password="x",
                 )
                 WorkspaceMembership.objects.create(
                     user=u, workspace=self.workspace_a1, role="viewer",
@@ -360,8 +364,9 @@ class MemberPatchTest(_Base):
         self.assertEqual(ws_ids, {str(self.workspace_a1.id), str(self.workspace_a2.id)})
 
     def test_viewer_cannot_use_patch_as_read_channel(self):
-        viewer = User.objects.create_user(
-            email="viewer@example.com", password="x", tenant=self.tenant_a,
+        viewer = create_user_with_tenant(
+            tenant=self.tenant_a,
+            email="viewer@example.com", password="x",
         )
         WorkspaceMembership.objects.create(
             user=viewer, workspace=self.workspace_a1, role="viewer",

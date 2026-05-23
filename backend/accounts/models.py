@@ -45,39 +45,22 @@ class UserManager(BaseUserManager):
         return self._create_user(email, password, **extra_fields)
 
     def _create_user(self, email, password, **extra_fields):
-        # Legacy-kwarg shim. The historical User row carried `tenant`,
-        # `is_tenant_owner`, and `branch` directly. They were moved to
-        # `tenants.TenantMembership` (see ticket 86c9qg28d), but a lot
-        # of factory / fixture code still passes them to create_user().
-        # Translate them into a membership on the way out so test
-        # callers don't have to be rewritten one by one.
-        #
-        # Production flows (`accept_invite`, deferred-2FA accept) build
-        # the TenantMembership row explicitly with their own audit
-        # context and do NOT pass these kwargs — the shim is dormant
-        # in those code paths.
-        tenant = extra_fields.pop("tenant", None)
-        tenant_id = extra_fields.pop("tenant_id", None)
-        if tenant is not None and tenant_id is None:
-            tenant_id = getattr(tenant, "pk", tenant)
-        is_owner = bool(extra_fields.pop("is_tenant_owner", False))
-        branch = extra_fields.pop("branch", None)
-        branch_id = extra_fields.pop("branch_id", None)
-        if branch is not None and branch_id is None:
-            branch_id = getattr(branch, "pk", branch)
-
+        # `User` no longer carries `tenant` / `is_tenant_owner` /
+        # `branch` columns (see ticket 86c9qg28d). Production flows
+        # build the matching `TenantMembership` row explicitly with
+        # their own audit context (accept_invite, deferred-2FA accept,
+        # team.member_patch). Tests use the
+        # `core.tests.factories.create_user_with_tenant` helper, which
+        # composes a User + TenantMembership without any side-channel
+        # kwargs on this manager. Passing legacy `tenant=`,
+        # `is_tenant_owner=`, or `branch=` here now fails fast (raised
+        # by AbstractUser via the model __init__ when the unknown
+        # field is forwarded), which is intentional — the shim was a
+        # transitional smell and lives on the dedicated factory.
         normalized = self.normalize_email(email) if email else ""
         user = self.model(email=normalized, **extra_fields)
         user.set_password(password)
         user.save(using=self._db)
-
-        if tenant_id is not None:
-            from tenants.models import TenantMembership
-
-            TenantMembership.objects.update_or_create(
-                user=user, tenant_id=tenant_id,
-                defaults={"is_owner": is_owner, "branch_id": branch_id},
-            )
         return user
 
 

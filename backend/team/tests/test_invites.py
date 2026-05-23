@@ -3,6 +3,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant, Workspace, WorkspaceMembership
 
 from team.models import Invite, InviteWorkspaceRole
@@ -17,12 +18,13 @@ class _Base(TestCase):
         self.tenant_b = Tenant.objects.create(name="Tenant B")
         self.workspace_b = self.tenant_b.tenants_workspace_set.first()
 
-        self.owner_a = User.objects.create_user(
+        self.owner_a = create_user_with_tenant(
+            tenant=self.tenant_a, is_owner=True,
             email="owner-a@example.com", password="x",
-            tenant=self.tenant_a, is_tenant_owner=True,
         )
-        self.admin_a1 = User.objects.create_user(
-            email="admin-a1@example.com", password="x", tenant=self.tenant_a,
+        self.admin_a1 = create_user_with_tenant(
+            tenant=self.tenant_a,
+            email="admin-a1@example.com", password="x",
         )
         WorkspaceMembership.objects.create(
             user=self.admin_a1, workspace=self.workspace_a1, role="admin",
@@ -115,9 +117,9 @@ class InviteCreateTest(_Base):
         of another tenant creates a pending invite; on accept they get a
         new TenantMembership for THIS tenant. Only a user already in the
         SAME tenant is rejected (covered by the prior test)."""
-        owner_b = User.objects.create_user(
+        owner_b = create_user_with_tenant(
+            tenant=self.tenant_b, is_owner=True,
             email="owner-b@example.com", password="x",
-            tenant=self.tenant_b, is_tenant_owner=True,
         )
         self.login(self.owner_a)
         res = self.client.post("/api/team/invites/", {

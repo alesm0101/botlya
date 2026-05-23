@@ -2,6 +2,7 @@ from django.test import TestCase, RequestFactory
 from django.contrib.auth.models import AnonymousUser
 
 from accounts.models import User
+from core.tests.factories import create_user_with_tenant
 from tenants.middleware import TenantMiddleware
 from tenants.models import Tenant
 
@@ -20,8 +21,9 @@ class TenantMiddlewareTest(TestCase):
         self.assertIsNone(response.tenant)
 
     def test_authenticated_user_with_tenant(self):
-        user = User.objects.create_user(
-            username="john", password="testpass123", tenant=self.tenant, active_workspace=self.workspace
+        user = create_user_with_tenant(
+            tenant=self.tenant,
+            username="john", password="testpass123", active_workspace=self.workspace,
         )
         request = self.factory.get("/")
         request.user = user

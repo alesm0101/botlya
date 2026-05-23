@@ -17,6 +17,7 @@ from django.test import TransactionTestCase
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant, Workspace, WorkspaceMembership
 
 from team.models import Invite, InviteWorkspaceRole
@@ -61,9 +62,9 @@ class ConcurrentAcceptTest(TransactionTestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Race")
         self.workspace = self.tenant.tenants_workspace_set.first()
-        self.owner = User.objects.create_user(
+        self.owner = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             email="owner@race.test", password="x",
-            tenant=self.tenant, is_tenant_owner=True,
         )
         self.invite = Invite.objects.create(
             tenant=self.tenant, email="newcomer@race.test", invited_by=self.owner,
@@ -113,17 +114,18 @@ class ConcurrentLastOwnerDemotionTest(TransactionTestCase):
         # owner must remain (the actor, who can't demote themselves
         # without a second authority anyway — but they aren't being
         # demoted in this test).
-        self.actor = User.objects.create_user(
+        self.actor = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             email="actor@race.test", password="x",
-            tenant=self.tenant, is_tenant_owner=True, is_staff=True,
+            is_staff=True,
         )
-        self.victim_a = User.objects.create_user(
+        self.victim_a = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             email="vicA@race.test", password="x",
-            tenant=self.tenant, is_tenant_owner=True,
         )
-        self.victim_b = User.objects.create_user(
+        self.victim_b = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             email="vicB@race.test", password="x",
-            tenant=self.tenant, is_tenant_owner=True,
         )
 
     def test_parallel_demotion_keeps_at_least_one_owner(self):

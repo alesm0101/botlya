@@ -9,6 +9,7 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant, Workspace, WorkspaceMembership
 
 from team.models import Invite, InviteWorkspaceRole
@@ -24,9 +25,9 @@ class _Base(TestCase):
         self.tenant = Tenant.objects.create(name="Acme")
         self.workspace = self.tenant.tenants_workspace_set.first()
         self.workspace_2 = Workspace.objects.create(tenant=self.tenant, name="Second")
-        self.owner = User.objects.create_user(
+        self.owner = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             email="owner@example.com", password="x",
-            tenant=self.tenant, is_tenant_owner=True,
         )
 
     def make_invite(self, email="newbie@example.com", **kwargs):
@@ -144,8 +145,9 @@ class AcceptExistingUserTest(_Base):
         existing = User.objects.create_user(
             email="loner@example.com", password="x",
         )
-        other = User.objects.create_user(
-            email="other@example.com", password="x", tenant=self.tenant,
+        other = create_user_with_tenant(
+            tenant=self.tenant,
+            email="other@example.com", password="x",
         )
         self.client.force_login(other)
         invite = self.make_invite(email="loner@example.com")
@@ -189,8 +191,9 @@ class AcceptExistingUserTest(_Base):
         from tenants.models import TenantMembership
 
         other_tenant = Tenant.objects.create(name="Other")
-        existing = User.objects.create_user(
-            email="busy@example.com", password="x", tenant=other_tenant,
+        existing = create_user_with_tenant(
+            tenant=other_tenant,
+            email="busy@example.com", password="x",
         )
         self.client.force_login(existing)
         invite = self.make_invite(email="busy@example.com")
@@ -220,8 +223,9 @@ class AcceptExistingUserTest(_Base):
         from tenants.models import TenantMembership
 
         other_tenant = Tenant.objects.create(name="Other")
-        existing = User.objects.create_user(
-            email="boss@example.com", password="x", tenant=other_tenant,
+        existing = create_user_with_tenant(
+            tenant=other_tenant,
+            email="boss@example.com", password="x",
         )
         # Existing membership in `other_tenant` is a regular member.
         TenantMembership.objects.filter(
@@ -248,8 +252,9 @@ class AcceptExistingUserTest(_Base):
         which has its own last-owner guard."""
         from tenants.models import TenantMembership
 
-        existing = User.objects.create_user(
-            email="boss@example.com", password="x", tenant=self.tenant,
+        existing = create_user_with_tenant(
+            tenant=self.tenant,
+            email="boss@example.com", password="x",
         )
         # Promote to owner of self.tenant directly (skipping member_patch).
         TenantMembership.objects.filter(
@@ -280,9 +285,10 @@ class AcceptExistingUserTest(_Base):
 
         other_tenant = Tenant.objects.create(name="Other")
         other_workspace = other_tenant.tenants_workspace_set.first()
-        existing = User.objects.create_user(
+        existing = create_user_with_tenant(
+            tenant=other_tenant,
             email="hopper@example.com", password="x",
-            tenant=other_tenant, active_workspace=other_workspace,
+            active_workspace=other_workspace,
         )
         self.client.force_login(existing)
         invite = self.make_invite(email="hopper@example.com")
