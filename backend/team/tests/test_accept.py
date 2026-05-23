@@ -203,6 +203,72 @@ class AcceptExistingUserTest(_Base):
             TenantMembership.objects.filter(user=existing).values_list("tenant_id", flat=True)
         )
         self.assertEqual(existing_tenants, {other_tenant.id, self.tenant.id})
+        # Invariant: the invite was consumed (status flipped to accepted)
+        # and is no longer reusable. Re-POSTing the same token must 400.
+        invite.refresh_from_db()
+        self.assertEqual(invite.status, "accepted")
+        self.assertIsNotNone(invite.accepted_at)
+        replay = self.client.post("/api/team/accept-invite/", {
+            "token": invite.token, "password": "verystrongpass-1",
+        }, format="json")
+        self.assertEqual(replay.status_code, 400)
+
+    def test_owner_invite_to_second_tenant_sets_is_owner_on_new_membership(self):
+        """When `invite.is_tenant_owner=True`, accepting the invite into a
+        second tenant must mark the user as owner of THAT tenant only —
+        not retroactively promote / demote them in any other tenant."""
+        from tenants.models import TenantMembership
+
+        other_tenant = Tenant.objects.create(name="Other")
+        existing = User.objects.create_user(
+            email="boss@example.com", password="x", tenant=other_tenant,
+        )
+        # Existing membership in `other_tenant` is a regular member.
+        TenantMembership.objects.filter(
+            user=existing, tenant=other_tenant,
+        ).update(is_owner=False)
+        self.client.force_login(existing)
+        invite = self.make_invite(email="boss@example.com", is_tenant_owner=True)
+        res = self.client.post("/api/team/accept-invite/", {
+            "token": invite.token, "password": "verystrongpass-1",
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        # Owner of self.tenant, regular member of other_tenant — no spillover.
+        self.assertTrue(
+            TenantMembership.objects.get(user=existing, tenant=self.tenant).is_owner
+        )
+        self.assertFalse(
+            TenantMembership.objects.get(user=existing, tenant=other_tenant).is_owner
+        )
+
+    def test_accept_invite_anchors_active_workspace_in_the_new_tenant(self):
+        """After accepting an invite to a second tenant, /me must reflect
+        that tenant as the active one (active_workspace inside its tenant),
+        otherwise the SPA lands in the previous tenant with no visible
+        change after the accept."""
+        from tenants.models import TenantMembership
+
+        other_tenant = Tenant.objects.create(name="Other")
+        other_workspace = other_tenant.tenants_workspace_set.first()
+        existing = User.objects.create_user(
+            email="hopper@example.com", password="x",
+            tenant=other_tenant, active_workspace=other_workspace,
+        )
+        self.client.force_login(existing)
+        invite = self.make_invite(email="hopper@example.com")
+        res = self.client.post("/api/team/accept-invite/", {
+            "token": invite.token, "password": "verystrongpass-1",
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        existing.refresh_from_db()
+        # active_workspace now lives in the newly-joined tenant.
+        self.assertEqual(existing.active_workspace.tenant_id, self.tenant.id)
+        # And the /me payload returned by accept reflects it.
+        self.assertEqual(str(res.data["user"]["tenant_id"]), str(self.tenant.id))
+        # Membership in the previous tenant is intentionally preserved.
+        self.assertTrue(
+            TenantMembership.objects.filter(user=existing, tenant=other_tenant).exists()
+        )
 
 
 class AcceptErrorPathsTest(_Base):

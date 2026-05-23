@@ -144,14 +144,21 @@ class ConcurrentLastOwnerDemotionTest(TransactionTestCase):
 
         _run_in_threads([patch(self.victim_a.id), patch(self.victim_b.id)])
 
-        # Race outcomes: with select_for_update gating the
-        # last-active-owner check, exactly one demotion succeeds and
-        # the other 400s. (If the lock weren't there both would 200,
-        # leaving the actor as the last owner — also "correct" but
-        # bypasses the explicit guard. The lock is what makes the
-        # invariant testable.)
-        self.assertIn(200, results, f"expected at least one success, got {results}")
-        # Total active owners after the race must be >= 1.
+        # Race outcomes: tenant-row select_for_update serializes the two
+        # demotions but does NOT force one to fail — with 3 owners
+        # (actor + victim_a + victim_b), both demotions legitimately
+        # succeed because removing either victim still leaves at least
+        # one owner (the actor). The invariants we lock in:
+        #
+        #   1. No deadlock / 500: both calls completed (results has 2
+        #      entries, not [] which would indicate uncaught
+        #      OperationalError).
+        #   2. At least one owner remains afterwards — the last-owner
+        #      guard would have fired if the race had collapsed both
+        #      onto the last remaining owner.
+        self.assertEqual(len(results), 2, f"expected 2 completions, got {results}")
+        for code in results:
+            self.assertIn(code, (200, 400), f"unexpected status {code} in {results}")
         from tenants.models import TenantMembership
 
         remaining = TenantMembership.objects.filter(
