@@ -154,7 +154,7 @@ Email is the unique identifier. `User.username` is left as Django's default fiel
 
 | Field | Type | Public? | Mutable? | Purpose |
 |---|---|---|---|---|
-| `User.id` | UUID | **No** | No | Internal FK across the schema (memberships, audit log, etc.). Tenant pertenence lives in `TenantMembership(user, tenant)` rows — there is no longer a `User.tenant` FK |
+| `User.id` | UUID | **No** | No | Internal FK across the schema (memberships, audit log, etc.). Tenant membership lives in `TenantMembership(user, tenant)` rows — there is no longer a `User.tenant` FK |
 | `User.email` | Email | Yes | Yes (verification flow) | Login + identity |
 | `User.public_id` | `BTL-XXXXXX` | **Yes** | No (write-once at create) | Customer number — shown in `/profile`, used by support, embeddable in invoices, future external integrations |
 
@@ -267,7 +267,7 @@ All sensitive and environment-specific values are read via `django-environ` from
 |-----|--------|-------------|
 | `core` | Implemented | Shared mixins, permissions, and viewset utilities |
 | `tenants` | Implemented | Tenant, Workspace model, middleware, admin |
-| `accounts` | Implemented | Custom User model — auth identity + `active_workspace`. Tenant pertenence + ownership live in `tenants.TenantMembership` (post 86c9qg28d); per-workspace roles in `tenants.WorkspaceMembership` |
+| `accounts` | Implemented | Custom User model — auth identity + `active_workspace`. Tenant membership + ownership live in `tenants.TenantMembership` (post 86c9qg28d); per-workspace roles in `tenants.WorkspaceMembership` |
 | `products` | Implemented | Products, categories, and product images |
 | `pages` | Implemented | Hierarchical static pages with block-based content (Page + PageBlock) |
 | `blog` | Implemented | Blog posts with categories, featured flag, and scheduled publishing |

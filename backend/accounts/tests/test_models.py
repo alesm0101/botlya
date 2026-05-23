@@ -108,7 +108,7 @@ class UserModelTest(TestCase):
             username="john", password="testpass123",
             tenant=self.tenant, active_workspace=self.workspace,
         )
-        # Tenant pertenence now lives in TenantMembership.
+        # Tenant membership now lives in TenantMembership.
         self.assertEqual(user.tenant, self.tenant)
         self.assertEqual(user.active_workspace, self.workspace)
         self.assertFalse(user.is_tenant_owner)

@@ -19,7 +19,7 @@ def ensure_tenant_membership(sender, instance, created, **kwargs):
     without going through the invite flow (e.g. an admin manually adding
     a row via Django admin, a test fixture, or a future endpoint that
     grants per-workspace access without thinking about tenant
-    pertenence). Without this signal, the user appears in the
+    membership). Without this signal, the user appears in the
     workspace but `user.tenants[]` (driven by `TenantMembership`) does
     not list the tenant, so the SPA tenant switcher hides it and
     `request.tenant_membership` is None.
@@ -33,7 +33,7 @@ def ensure_tenant_membership(sender, instance, created, **kwargs):
 
     The signal is idempotent — `get_or_create` is a no-op when the row
     already exists. It does NOT touch `is_owner` on existing rows
-    (workspace pertenence is not authority over the tenant)."""
+    (workspace membership is not authority over the tenant)."""
     if not created:
         return
     from accounts.models import User

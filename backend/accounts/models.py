@@ -121,7 +121,7 @@ class User(AbstractUser):
         related_name="active_users",
         help_text=(
             "Currently active workspace for this user (UI session state — what "
-            "they see when they log in). Tenant pertenence and ownership live in "
+            "they see when they log in). Tenant membership and ownership live in "
             "TenantMembership; workspace role in WorkspaceMembership."
         ),
     )
