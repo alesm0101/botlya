@@ -743,7 +743,7 @@ function AddTranslationDialogBody({
   onClose, availableLocales, initialLocale, sourceLocale, onCreated, onTranslated, pageId,
 }: Omit<AddTranslationDialogProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
   const { t } = useTranslation()
-  const [locale] = useState<string>(initialLocale ?? availableLocales[0] ?? '')
+  const locale = initialLocale ?? availableLocales[0] ?? ''
   const [title, setTitle] = useState('')
   const [autoTranslate, setAutoTranslate] = useState(true)
   const [submitting, setSubmitting] = useState(false)

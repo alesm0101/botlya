@@ -20,7 +20,7 @@ const COLOR_PALETTE = [
   'bg-rose-500',
   'bg-cyan-500',
   'bg-fuchsia-500',
-  'bg-background0',
+  'bg-slate-500',
 ]
 
 function hashStringToIndex(s: string, len: number): number {

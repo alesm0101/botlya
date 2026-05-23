@@ -6,7 +6,10 @@ import { Bell, Building2, Check, ChevronsUpDown, LogOut, Plus, User as UserIcon 
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { isTenantOwner } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
+import type { AuthUser } from '@/lib/auth'
 import { useActiveTenantId, useActiveWorkspace, useWorkspaceStore, type Workspace } from '@/stores/workspace'
+
+type TenantEntry = AuthUser['tenants'][number]
 import { Breadcrumb } from './Breadcrumb'
 import {
   DropdownMenu,
@@ -83,11 +86,16 @@ function MobileWorkspaceSwitcher() {
   const active = useActiveWorkspace()
   const createModal = useUrlModal('create-workspace')
   const user = useAuthStore((s) => s.user)
-  const canCreateWorkspace = isTenantOwner(user)
   const [open, setOpen] = useState(false)
 
   const grouped = useMemo(() => groupWorkspacesByTenant(workspaces), [workspaces])
   const multiTenant = grouped.length > 1
+  // The mobile switcher spans workspaces from every tenant the user
+  // belongs to. The "+ Add workspace" button should follow the same
+  // span: visible when the user is owner of ANY tenant (or staff),
+  // not just the active one — otherwise switching tabs in the list
+  // flickers the button on/off based on the active tenant.
+  const canCreateWorkspace = Boolean(user?.is_staff) || (user?.tenants ?? []).some((t) => t.is_owner) || isTenantOwner(user)
 
   const handleSwitch = async (ws: { id: string; name: string }) => {
     try {
@@ -328,12 +336,12 @@ function DesktopTenantSwitcher() {
   const activeTenantId = useActiveTenantId()
   const [open, setOpen] = useState(false)
 
-  const tenants = user?.tenants ?? []
+  const tenants: TenantEntry[] = user?.tenants ?? []
   if (tenants.length <= 1) return null
 
-  const activeTenant = tenants.find((t) => t.id === activeTenantId) ?? null
+  const activeTenant = tenants.find((tenant) => tenant.id === activeTenantId) ?? null
 
-  const handleSwitch = async (tenant: { id: string; name: string }) => {
+  const handleSwitch = async (tenant: TenantEntry) => {
     if (tenant.id === activeTenantId) {
       setOpen(false)
       return
@@ -352,18 +360,21 @@ function DesktopTenantSwitcher() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <button className="hidden items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm border border-border transition-colors hover:bg-accent lg:flex">
-            <Building2 className="h-4 w-4 text-muted-foreground" />
+          <button
+            aria-label={t('tenant.switch')}
+            className="hidden items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm border border-border transition-colors hover:bg-accent lg:flex"
+          >
+            <Building2 aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
             <span className="font-medium text-foreground">
-              {activeTenant?.name ?? t('tenant.unknown', { defaultValue: 'Select tenant' })}
+              {activeTenant?.name ?? t('tenant.unknown')}
             </span>
-            <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" />
+            <ChevronsUpDown aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
           </button>
         }
       />
       <PopoverContent align="end" sideOffset={8} className="w-64 p-2">
         <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
-          {t('tenant.switch', { defaultValue: 'Switch tenant' })}
+          {t('tenant.switch')}
         </p>
         <div className="flex flex-col">
           {tenants.map((tenant) => (
@@ -373,18 +384,16 @@ function DesktopTenantSwitcher() {
               className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left hover:bg-background"
             >
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-700">
-                <Building2 className="h-4 w-4 text-white" />
+                <Building2 aria-hidden="true" className="h-4 w-4 text-white" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-foreground">{tenant.name}</p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {tenant.is_owner
-                    ? t('tenant.role.owner', { defaultValue: 'Owner' })
-                    : t('tenant.role.member', { defaultValue: 'Member' })}
+                  {tenant.is_owner ? t('tenant.role.owner') : t('tenant.role.member')}
                 </p>
               </div>
               {tenant.id === activeTenantId && (
-                <Check className="h-4 w-4 shrink-0 text-indigo-500" />
+                <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-indigo-500" />
               )}
             </button>
           ))}

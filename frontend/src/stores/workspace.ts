@@ -13,11 +13,14 @@ interface WorkspaceState {
   fetchWorkspaces: () => Promise<void>
   setActiveId: (id: string | null) => void
   switchWorkspace: (id: string) => Promise<void>
-  /** Switch to the first available workspace of `tenantId`. No-op when the
-   *  tenant has no workspace the user can reach. Used by the desktop / mobile
-   *  tenant switcher: tenant pertenence is what the user picks, but
-   *  `active_workspace` is what the backend uses as the tenant anchor, so the
-   *  switcher hops via a workspace activation. */
+  /** Switch to the first available workspace of `tenantId`. Throws
+   *  `{ detail: 'no_workspace_in_tenant' }` when the user has no
+   *  reachable workspace there — callers gate their success UI on the
+   *  resolved promise so a silent no-op doesn't surface as a false
+   *  "Switched to X" toast. Used by the desktop / mobile tenant switcher:
+   *  tenant membership is what the user picks, but `active_workspace`
+   *  is what the backend uses as the tenant anchor, so the switcher
+   *  hops via a workspace activation. */
   switchTenant: (tenantId: string) => Promise<void>
 }
 
@@ -65,11 +68,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     // filtered by active tenant).
     const target = get().workspaces.find((w) => w.tenant === tenantId)
     if (target == null) {
-      // Defensive: the auth store says the user belongs to the tenant but
-      // they have no workspace there yet (owner without explicit membership
-      // is still resolved server-side via the tenant-owner bypass, so this
-      // is a rare race during workspace creation).
-      return
+      // The auth store says the user belongs to the tenant but they have
+      // no workspace there yet (owner without explicit membership is
+      // still resolved server-side via the tenant-owner bypass, so this
+      // is a rare race during workspace creation). Throw so the caller
+      // doesn't display a "Switched to X" success toast for a no-op.
+      throw { detail: 'no_workspace_in_tenant' } as { detail: string }
     }
     await get().switchWorkspace(target.id)
   },
@@ -84,8 +88,12 @@ export function useActiveWorkspace(): Workspace | null {
 }
 
 /** Hook returning the tenant id of the currently active workspace.
- *  Null when no workspace is active (anonymous, mid-login, or fresh staff). */
+ *  Null when no workspace is active (anonymous, mid-login, or fresh staff).
+ *  Implemented as a single selector to avoid the double subscription
+ *  that calling `useActiveWorkspace()` here would induce. */
 export function useActiveTenantId(): string | null {
-  const active = useActiveWorkspace()
-  return active?.tenant ?? null
+  return useWorkspaceStore((s) => {
+    if (s.activeId == null) return null
+    return s.workspaces.find((w) => w.id === s.activeId)?.tenant ?? null
+  })
 }
