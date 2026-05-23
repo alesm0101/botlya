@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Plus } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import { isTenantOwner } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -103,9 +103,21 @@ export function WorkspaceRail() {
     [workspaces, activeTenantId],
   )
 
+  // Show a spinner during the brief bootstrap window where the active
+  // tenant hasn't resolved yet — otherwise non-owner members see a
+  // totally blank rail (no `+` button to fill the void) and the SPA
+  // looks frozen.
+  const isBootstrapping = activeTenantId == null
+
   return (
     <div className="flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
       <div className="flex flex-col items-center gap-3">
+        {isBootstrapping && (
+          <Loader2
+            aria-hidden="true"
+            className="h-5 w-5 animate-spin text-white/40"
+          />
+        )}
         {tenantWorkspaces.map((ws) => {
           const isActive = ws.id === activeId
           const handleSwitch = async () => {

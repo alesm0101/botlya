@@ -105,9 +105,7 @@ export function CreateWorkspaceDialog() {
         // toast and let the user enroll via /profile or the Header
         // tenant switcher, where the Setup2FAModal is wired.
         if (isActivateRequires2FASetup(activated)) {
-          toast.message(t('workspace.toasts.requires2faSetup', {
-            defaultValue: 'This tenant requires 2FA. Enroll first to enter the workspace.',
-          }))
+          toast.message(t('workspace.toasts.requires2faSetup'))
         } else {
           setActiveId(created.id)
           setUser(activated.user)

@@ -7,7 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -133,6 +133,15 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
               ? t('profile.twoFactor.saveCodesTitle', { defaultValue: 'Save your recovery codes' })
               : t('profile.twoFactor.setupTitle', { defaultValue: 'Set up two-factor authentication' })}
           </DialogTitle>
+          <DialogDescription className="sr-only">
+            {step === 'codes'
+              ? t('profile.twoFactor.saveCodesDescription', {
+                defaultValue: 'Save your one-time recovery codes before closing.',
+              })
+              : t('profile.twoFactor.setupDescription', {
+                defaultValue: 'Scan the QR code with an authenticator app and enter the 6-digit code to enable two-factor authentication.',
+              })}
+          </DialogDescription>
         </DialogHeader>
 
         {step === 'qr' && (

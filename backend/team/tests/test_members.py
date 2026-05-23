@@ -109,6 +109,49 @@ class MembersListPermissionsTest(_Base):
         res = self.client.get(f"/api/team/members/?workspace={self.workspace_b.id}")
         self.assertEqual(res.status_code, 403)
 
+    def test_workspace_admin_does_not_see_targets_cross_tenant_memberships(self):
+        """A workspace admin listing /team/members/?workspace=A1 must
+        NOT receive the target user's WorkspaceMembership rows in
+        workspaces of OTHER tenants. Post 86c9qg28d a user can hold
+        memberships in multiple tenants — without scope filtering, an
+        admin of A1 would see the target's full cross-tenant graph."""
+        from tenants.models import TenantMembership
+
+        # editor_a1 also belongs to tenant_b's workspace_b (cross-tenant).
+        TenantMembership.objects.create(user=self.editor_a1, tenant=self.tenant_b)
+        WorkspaceMembership.objects.create(
+            user=self.editor_a1, workspace=self.workspace_b, role="viewer",
+        )
+        self.login(self.admin_a1)
+        res = self.client.get(f"/api/team/members/?workspace={self.workspace_a1.id}")
+        self.assertEqual(res.status_code, 200)
+        target_row = next(m for m in res.data if m["email"] == "editor-a1@example.com")
+        ws_ids = {str(m["workspace_id"]) for m in target_row["memberships"]}
+        # workspace_b lives in tenant_b — must not appear in admin_a1's view.
+        self.assertNotIn(str(self.workspace_b.id), ws_ids)
+        # workspace_a1 (admin's scope) is the only one that should appear.
+        self.assertEqual(ws_ids, {str(self.workspace_a1.id)})
+
+    def test_owner_of_only_one_tenant_cannot_list_platform_of_other(self):
+        """Closes the `can_view_platform_team(user)` (no tenant kwarg)
+        leak: an owner of tenant_a who is only a workspace member of
+        tenant_b must NOT receive the platform roster of tenant_b just
+        by switching their active workspace there."""
+        from tenants.models import TenantMembership
+
+        # Promote owner_a to also be a non-owner member of tenant_b's workspace.
+        TenantMembership.objects.create(user=self.owner_a, tenant=self.tenant_b)
+        WorkspaceMembership.objects.create(
+            user=self.owner_a, workspace=self.workspace_b, role="viewer",
+        )
+        self.owner_a.active_workspace = self.workspace_b
+        self.owner_a.save(update_fields=["active_workspace"])
+        self.login(self.owner_a)
+        # Platform scope: no `?workspace=`. Must reject because owner_a
+        # is NOT owner of tenant_b (only of tenant_a).
+        res = self.client.get("/api/team/members/")
+        self.assertEqual(res.status_code, 403, res.content)
+
     def test_members_list_query_count_is_constant_in_n_members(self):
         """Regression guard for the N+1 fix in `_serialize_member`. Prior
         to the prefetch + precomputed owner_ids, the per-row

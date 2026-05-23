@@ -371,9 +371,14 @@ def members_list(request):
         tenant_id = workspace.tenant_id
         users_qs = User.objects.filter(id__in=member_ids | owner_ids)
     else:
-        if not can_view_platform_team(user):
-            return Response(status=status.HTTP_403_FORBIDDEN)
         tenant_id = _caller_tenant_id(request)
+        # Gate the platform tab on owner-of-THIS-tenant authority. The
+        # default `can_view_platform_team(user)` (no tenant kwarg) means
+        # "owns *any* tenant?", which would let an owner of A who is
+        # only a member of B see B's platform roster after switching
+        # active workspace to B. Scope the check to the active tenant.
+        if not can_view_platform_team(user, tenant=tenant_id):
+            return Response(status=status.HTTP_403_FORBIDDEN)
         if tenant_id is None:
             return Response([])
         member_user_ids = TenantMembership.objects.filter(
@@ -403,8 +408,22 @@ def members_list(request):
         .order_by("email")
     )
 
+    # Non-staff / non-owner callers must not see the target's
+    # `WorkspaceMembership` rows in workspaces of OTHER tenants — a
+    # multi-tenant target's cross-tenant graph would otherwise leak via
+    # the workspace tab. `member_patch` already filters its response;
+    # the list endpoint now mirrors the same rule.
+    if user.is_staff or is_owner_of(user, tenant_id):
+        scope_workspace_ids = None
+    else:
+        scope_workspace_ids = admin_workspace_ids(user, tenant=tenant_id)
+
     return Response([
-        _serialize_member(u, tenant=tenant_id, owner_user_ids=owner_ids)
+        _serialize_member(
+            u, tenant=tenant_id,
+            owner_user_ids=owner_ids,
+            scope_workspace_ids=scope_workspace_ids,
+        )
         for u in users
     ])
 
@@ -450,16 +469,30 @@ def member_patch(request, user_id):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    tenant_id = _caller_tenant_id(request)
+    # Mirror `member_delete`'s tenant resolution: prefer the explicit
+    # `?workspace=<id>` param when given (lets staff without an
+    # active_workspace operate on a specific tenant) and fall back to
+    # the caller's active tenant. Without this parity, staff could
+    # DELETE via `?workspace=` but never PATCH the same membership.
+    workspace_param = _resolve_workspace_param(request)
+    tenant_id = (
+        workspace_param.tenant_id if workspace_param is not None
+        else _caller_tenant_id(request)
+    )
     # `admin_workspace_ids(caller, tenant=None)` now returns an empty set
     # (closed in this PR to stop multi-tenant staff from fanning out to
     # every tenant they belong to). Require an explicit tenant context
     # before going further so the failure mode is a clean 400 instead of
     # an opaque "you can only edit memberships in workspaces you
-    # administer" 403 against an empty scope.
+    # administer" 403 against an empty scope. `code` is a stable
+    # machine-readable identifier so the SPA can localize without
+    # parsing the English `detail`.
     if tenant_id is None:
         return Response(
-            {"detail": "No active tenant; activate a workspace first."},
+            {
+                "detail": "No active tenant; activate a workspace first.",
+                "code": "no_active_tenant",
+            },
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -635,7 +668,10 @@ def member_delete(request, user_id):
     # 204 on a workspace they couldn't actually administer.
     if tenant_id is None:
         return Response(
-            {"detail": "No active tenant; activate a workspace first."},
+            {
+                "detail": "No active tenant; activate a workspace first.",
+                "code": "no_active_tenant",
+            },
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -965,11 +1001,18 @@ def invite_resend(request, invite_id):
     # owners / staff can refresh them — a workspace admin who happens
     # to share a workspace with the invite must NOT be able to extend
     # the lifetime of an owner-grant indefinitely (phishing surface
-    # widening flagged by the adversarial review).
+    # widening flagged by the adversarial review). `code` lets the SPA
+    # distinguish this 403 from the generic scope-mismatch 403 above.
     if invite.is_tenant_owner and not can_promote_to_tenant_owner(
         caller, tenant=invite.tenant_id,
     ):
-        return Response(status=status.HTTP_403_FORBIDDEN)
+        return Response(
+            {
+                "detail": "Only tenant owners can refresh owner invites.",
+                "code": "owner_invite_admin_forbidden",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
 
     if invite.status != "pending":
         return Response(
@@ -1108,6 +1151,17 @@ def accept_invite(request):
             invite.save(update_fields=["status"])
             return Response(
                 {"detail": "This invitation has expired."},
+                status=status.HTTP_410_GONE,
+            )
+
+        # Refuse invites issued against a tenant that has since been
+        # suspended. Without this, the new active_workspace anchor
+        # would happily land the user inside an inactive tenant, and
+        # the SPA would render the dashboard until the next request
+        # got rejected by some downstream gate.
+        if not invite.tenant.active:
+            return Response(
+                {"detail": "This tenant is no longer active. Contact support."},
                 status=status.HTTP_410_GONE,
             )
 
@@ -1264,13 +1318,22 @@ def accept_invite(request):
         # same workspace across re-acceptances and across replicas —
         # InviteWorkspaceRole has no default Meta.ordering and an
         # unordered iteration leaked a non-deterministic landing spot.
+        # We separate "memberships created" from "candidates for the
+        # active-workspace anchor": the membership is created even for
+        # inactive / soft-deleted workspaces (the invite predates the
+        # deactivation; the membership is the historical truth), but
+        # the anchor only considers active, non-deleted workspaces so
+        # the user doesn't land inside one they can't reach.
         accepted_workspaces = []
+        active_anchor_candidates = []
         for wr in invite.workspace_roles.select_related("workspace").order_by("workspace__created_at"):
             WorkspaceMembership.objects.update_or_create(
                 user=user, workspace=wr.workspace,
                 defaults={"role": wr.role},
             )
             accepted_workspaces.append(wr.workspace)
+            if wr.workspace.active and wr.workspace.deleted_at is None:
+                active_anchor_candidates.append(wr.workspace)
         invite.status = "accepted"
         invite.accepted_at = timezone.now()
         invite.save(update_fields=["status", "accepted_at"])
@@ -1283,14 +1346,31 @@ def accept_invite(request):
         # TenantMembership only becomes reachable after a manual switcher
         # click. Skip when the user already has an active workspace inside
         # this tenant (re-accept / same-tenant re-invite).
-        target_workspace = None
-        if accepted_workspaces:
-            current = user.active_workspace
-            if current is None or current.tenant_id != invite.tenant_id:
-                target_workspace = accepted_workspaces[0]
-        if target_workspace is not None:
-            user.active_workspace = target_workspace
-            user.save(update_fields=["active_workspace"])
+        #
+        # `select_for_update(of=("self",))` on the User row serializes
+        # this write against any concurrent /workspaces/<id>/activate/
+        # call from another tab — without the lock we'd have a benign
+        # last-writer-wins race that left the UI session out of sync
+        # with the just-accepted tenant.
+        if active_anchor_candidates:
+            locked_user = (
+                User.objects.select_for_update(of=("self",))
+                .filter(pk=user.pk)
+                .only("id", "active_workspace_id")
+                .first()
+            )
+            if locked_user is not None:
+                current_workspace_id = locked_user.active_workspace_id
+                current_tenant_id = None
+                if current_workspace_id is not None:
+                    current_tenant_id = (
+                        Workspace.objects.filter(pk=current_workspace_id)
+                        .values_list("tenant_id", flat=True).first()
+                    )
+                if current_workspace_id is None or current_tenant_id != invite.tenant_id:
+                    target = active_anchor_candidates[0]
+                    User.objects.filter(pk=user.pk).update(active_workspace=target)
+                    user.active_workspace = target
 
     # If tenant requires 2FA and this user hasn't enrolled, return the
     # forced-setup challenge instead of completing the login.

@@ -214,7 +214,9 @@
   "workspace": {
     "toasts": {
       "switched": "Cambiado a {{name}}",
-      "switchError": "No se pudo cambiar de workspace"
+      "switchError": "No se pudo cambiar de workspace",
+      "requires2faSetup": "Este tenant requiere 2FA. Configúralo primero para entrar al workspace.",
+      "stillRequires2fa": "Aún no terminaste la configuración de 2FA — completa el enrolamiento primero."
     },
     "create": "Crear workspace",
     "createHint": "Elegí un nombre claro y corto. Lo podés cambiar después.",
@@ -1227,6 +1229,9 @@
       "platform": "Plataforma"
     },
     "notAuthorized": "No tenés permiso para gestionar este equipo.",
+    "errors": {
+      "noActiveTenant": "No hay tenant activo; activa un workspace primero."
+    },
     "membersTitle": "Miembros",
     "empty": "Aún no hay miembros.",
     "removed": "Eliminado",
@@ -1255,6 +1260,7 @@
       "empty": "No hay invitaciones pendientes.",
       "pendingBadge": "pendiente",
       "ownerOnly": "owner del tenant",
+      "ownerResendForbidden": "Solo los propietarios del tenant pueden refrescar invitaciones de owner.",
       "expired": "expirada",
       "expiresInDays_one": "expira en {{count}}d",
       "expiresInDays_other": "expira en {{count}}d",

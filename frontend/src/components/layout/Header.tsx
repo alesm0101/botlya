@@ -482,7 +482,14 @@ export function Header() {
       const result = await switchWorkspace(targetWorkspaceId)
       if (result.kind === 'ok') {
         toast.success(t('workspace.toasts.switched', { name: targetName }))
+        return
       }
+      // Defensive: backend still refused the activation even after the
+      // user just completed enrollment — could happen on recovery-codes
+      // device confirmation latency, clock skew, or a backend-side
+      // policy change between the two requests. Surface a clear error
+      // instead of letting the user think the click did nothing.
+      toast.error(t('workspace.toasts.stillRequires2fa'))
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
       toast.error(apiError.detail ?? t('workspace.toasts.switchError'))
