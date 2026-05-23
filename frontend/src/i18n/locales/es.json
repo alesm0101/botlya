@@ -245,7 +245,12 @@
     "unknown": "Selecciona tenant",
     "role": {
       "owner": "Propietario",
-      "member": "Miembro"
+      "member": "Miembro",
+      "workspace": {
+        "admin": "Admin de workspace",
+        "editor": "Editor",
+        "viewer": "Visualizador"
+      }
     },
     "toasts": {
       "switched": "Cambiado a {{name}}",

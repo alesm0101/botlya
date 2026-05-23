@@ -354,13 +354,18 @@ class WorkspaceViewSet(ModelViewSet):
             getattr(target_tenant, "require_2fa", False)
             and not _user_has_confirmed_2fa(request.user)
         ):
-            return Response(
-                {
-                    "requires_2fa_setup": True,
-                    "setup_token": generate_setup_token(request.user),
-                },
-                status=status.HTTP_202_ACCEPTED,
-            )
+            # The setup_token is only meaningful for *unauthenticated*
+            # forced-enrollment paths (login / accept-invite). On this
+            # endpoint the caller always has a valid session, so the
+            # token would just duplicate what the auth'd
+            # `/auth/me/2fa/setup/` endpoint already gives them. We
+            # mint it conditionally to avoid leaking a redundant
+            # re-login primitive into response bodies and browser
+            # caches.
+            payload: dict = {"requires_2fa_setup": True}
+            if not request.user.is_authenticated:
+                payload["setup_token"] = generate_setup_token(request.user)
+            return Response(payload, status=status.HTTP_202_ACCEPTED)
         request.user.active_workspace = workspace
         request.user.save(update_fields=["active_workspace"])
         # Re-resolve role for the new active workspace so the response reflects it.

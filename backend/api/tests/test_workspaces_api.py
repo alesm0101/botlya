@@ -176,7 +176,11 @@ class WorkspaceActivateTests(WorkspaceAPITestBase):
         self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
         body = res.json()
         self.assertTrue(body.get("requires_2fa_setup"))
-        self.assertTrue(body.get("setup_token"))
+        # `setup_token` is intentionally NOT included on this endpoint:
+        # the caller is already authenticated (IsAuthenticated permission)
+        # and can enroll via /auth/me/2fa/setup/ with their session, so
+        # the token would be redundant.
+        self.assertNotIn("setup_token", body)
         # active_workspace must NOT have been touched yet.
         self.user_a.refresh_from_db()
         self.assertEqual(self.user_a.active_workspace_id, self.workspace_a1.id)

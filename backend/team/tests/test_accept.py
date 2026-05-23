@@ -241,6 +241,36 @@ class AcceptExistingUserTest(_Base):
             TenantMembership.objects.get(user=existing, tenant=other_tenant).is_owner
         )
 
+    def test_reaccepting_non_owner_invite_preserves_existing_is_owner(self):
+        """Never-demote semantics: if the user is already an owner of
+        this tenant, re-accepting a regular (non-owner) invite must NOT
+        clear `is_owner=True`. Demotion goes through `member_patch`
+        which has its own last-owner guard."""
+        from tenants.models import TenantMembership
+
+        existing = User.objects.create_user(
+            email="boss@example.com", password="x", tenant=self.tenant,
+        )
+        # Promote to owner of self.tenant directly (skipping member_patch).
+        TenantMembership.objects.filter(
+            user=existing, tenant=self.tenant,
+        ).update(is_owner=True)
+        self.client.force_login(existing)
+        # The duplicate-invite guard in invites_list_create normally
+        # blocks re-inviting a same-tenant member, so we bypass it by
+        # creating the invite directly (race scenario: existing pending
+        # invite + user got promoted by another admin in between).
+        invite = self.make_invite(email="boss@example.com", is_tenant_owner=False)
+        res = self.client.post("/api/team/accept-invite/", {
+            "token": invite.token, "password": "verystrongpass-1",
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        membership = TenantMembership.objects.get(user=existing, tenant=self.tenant)
+        self.assertTrue(
+            membership.is_owner,
+            "non-owner invite must not demote an existing owner",
+        )
+
     def test_accept_invite_anchors_active_workspace_in_the_new_tenant(self):
         """After accepting an invite to a second tenant, /me must reflect
         that tenant as the active one (active_workspace inside its tenant),

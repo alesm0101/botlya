@@ -25,7 +25,7 @@ export class WorkspaceSwitchError extends Error {
  *  Setup2FAModal flow before retrying. */
 export type SwitchResult =
   | { kind: 'ok' }
-  | { kind: 'requires_2fa_setup'; setup_token: string }
+  | { kind: 'requires_2fa_setup'; setup_token?: string }
 
 interface WorkspaceState {
   workspaces: Workspace[]
@@ -86,7 +86,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       // to the caller so it can drive the Setup2FAModal flow.
       if (isActivateRequires2FASetup(res)) {
         set({ loading: false })
-        return { kind: 'requires_2fa_setup', setup_token: res.setup_token }
+        return { kind: 'requires_2fa_setup', setup_token: res.setup_token ?? undefined }
       }
       // Propagate refreshed user (role + workspace_* fields) to auth store.
       useAuthStore.getState().setUser(res.user)

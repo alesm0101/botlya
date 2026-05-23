@@ -26,10 +26,14 @@ export interface ActivateWorkspaceOk {
 /** 2FA enrollment challenge. Returned by the backend with HTTP 202 when
  *  the target workspace's tenant has `require_2fa=True` and the user
  *  has no confirmed TOTP device — the activation is NOT applied; the
- *  caller must drive the setup flow and re-activate afterwards. */
+ *  caller must drive the setup flow and re-activate afterwards.
+ *  `setup_token` is only present on unauthenticated paths (login /
+ *  accept-invite); when activate is called from a logged-in session
+ *  the token is omitted because `/auth/me/2fa/setup/` covers the
+ *  same enrollment without it. */
 export interface ActivateWorkspaceRequires2FASetup {
   requires_2fa_setup: true
-  setup_token: string
+  setup_token?: string
 }
 
 export type ActivateWorkspaceResponse =

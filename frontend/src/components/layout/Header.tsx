@@ -40,7 +40,7 @@ type TenantEntry = AuthUser['tenants'][number]
 /** Callback passed by the parent `<Header>` so the individual switchers
  *  can hand off the 2FA enrollment challenge — the parent owns the
  *  `<Setup2FAModal>` instance and the retry side. */
-type On2FASetupRequired = (args: { setupToken: string; targetWorkspaceId: string; targetName: string }) => void
+type On2FASetupRequired = (args: { setupToken?: string; targetWorkspaceId: string; targetName: string }) => void
 
 const WORKSPACE_COLORS = [
   'bg-indigo-500',
@@ -431,7 +431,23 @@ function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-foreground">{tenant.name}</p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {tenant.is_owner ? t('tenant.role.owner') : t('tenant.role.member')}
+                  {(() => {
+                    // Owner of the tenant wins — it's the highest authority
+                    // and applies regardless of the active workspace.
+                    if (tenant.is_owner) return t('tenant.role.owner')
+                    // For the *active* tenant we know the user's role in
+                    // the currently selected workspace (carried on the
+                    // /me payload). Surfacing it here gives more useful
+                    // information than the generic "Member" label.
+                    // For non-active tenants we don't have per-workspace
+                    // role data (the workspaces store doesn't carry it),
+                    // so fall back to "Member" which is still accurate.
+                    if (tenant.id === activeTenantId && user?.role) {
+                      const key = `tenant.role.workspace.${user.role}` as const
+                      return t(key, { defaultValue: user.role })
+                    }
+                    return t('tenant.role.member')
+                  })()}
                 </p>
               </div>
               {tenant.id === activeTenantId && (
@@ -446,7 +462,8 @@ function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2
 }
 
 interface PendingSetup {
-  setupToken: string
+  /** Optional — only set on the unauthenticated forced-enrollment path. */
+  setupToken?: string
   targetWorkspaceId: string
   targetName: string
 }
