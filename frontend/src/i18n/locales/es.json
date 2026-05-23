@@ -249,7 +249,9 @@
     },
     "toasts": {
       "switched": "Cambiado a {{name}}",
-      "switchError": "No se pudo cambiar de tenant"
+      "switchError": "No se pudo cambiar de tenant",
+      "loading": "Los workspaces aún están cargando, vuelve a intentarlo en un momento.",
+      "noWorkspace": "Todavía no hay un workspace accesible en este tenant."
     }
   },
   "dashboard": {

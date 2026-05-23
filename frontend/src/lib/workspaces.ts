@@ -16,9 +16,30 @@ export interface Workspace {
   deleted_at: string | null
 }
 
-export interface ActivateWorkspaceResponse {
+/** Successful activation: the new active workspace + the refreshed user
+ *  payload (with the resolved tenant context). */
+export interface ActivateWorkspaceOk {
   workspace: Workspace
   user: AuthUser
+}
+
+/** 2FA enrollment challenge. Returned by the backend with HTTP 202 when
+ *  the target workspace's tenant has `require_2fa=True` and the user
+ *  has no confirmed TOTP device — the activation is NOT applied; the
+ *  caller must drive the setup flow and re-activate afterwards. */
+export interface ActivateWorkspaceRequires2FASetup {
+  requires_2fa_setup: true
+  setup_token: string
+}
+
+export type ActivateWorkspaceResponse =
+  | ActivateWorkspaceOk
+  | ActivateWorkspaceRequires2FASetup
+
+export function isActivateRequires2FASetup(
+  r: ActivateWorkspaceResponse,
+): r is ActivateWorkspaceRequires2FASetup {
+  return (r as ActivateWorkspaceRequires2FASetup).requires_2fa_setup === true
 }
 
 export async function listWorkspaces(): Promise<Workspace[]> {

@@ -51,6 +51,11 @@ class UserManager(BaseUserManager):
         # of factory / fixture code still passes them to create_user().
         # Translate them into a membership on the way out so test
         # callers don't have to be rewritten one by one.
+        #
+        # Production flows (`accept_invite`, deferred-2FA accept) build
+        # the TenantMembership row explicitly with their own audit
+        # context and do NOT pass these kwargs — the shim is dormant
+        # in those code paths.
         tenant = extra_fields.pop("tenant", None)
         tenant_id = extra_fields.pop("tenant_id", None)
         if tenant is not None and tenant_id is None:

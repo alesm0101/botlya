@@ -5,11 +5,17 @@ import { toast } from 'sonner'
 import { Bell, Building2, Check, ChevronsUpDown, LogOut, Plus, User as UserIcon } from 'lucide-react'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { isTenantOwner } from '@/lib/permissions'
+import { Setup2FAModal } from '@/components/profile/Setup2FAModal'
 import { useAuthStore } from '@/stores/auth'
 import type { AuthUser } from '@/lib/auth'
-import { useActiveTenantId, useActiveWorkspace, useWorkspaceStore, type Workspace } from '@/stores/workspace'
-
-type TenantEntry = AuthUser['tenants'][number]
+import {
+  useActiveTenantId,
+  useActiveWorkspace,
+  useWorkspaceStore,
+  WorkspaceSwitchError,
+  type SwitchResult,
+  type Workspace,
+} from '@/stores/workspace'
 import { Breadcrumb } from './Breadcrumb'
 import {
   DropdownMenu,
@@ -28,6 +34,13 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
 import { userDisplayName, userInitials } from '@/lib/user'
+
+type TenantEntry = AuthUser['tenants'][number]
+
+/** Callback passed by the parent `<Header>` so the individual switchers
+ *  can hand off the 2FA enrollment challenge — the parent owns the
+ *  `<Setup2FAModal>` instance and the retry side. */
+type On2FASetupRequired = (args: { setupToken: string; targetWorkspaceId: string; targetName: string }) => void
 
 const WORKSPACE_COLORS = [
   'bg-indigo-500',
@@ -79,7 +92,7 @@ function groupWorkspacesByTenant(
   return Array.from(groups.values())
 }
 
-function MobileWorkspaceSwitcher() {
+function MobileWorkspaceSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2FASetupRequired }) {
   const { t } = useTranslation()
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
@@ -95,11 +108,22 @@ function MobileWorkspaceSwitcher() {
   // span: visible when the user is owner of ANY tenant (or staff),
   // not just the active one — otherwise switching tabs in the list
   // flickers the button on/off based on the active tenant.
-  const canCreateWorkspace = Boolean(user?.is_staff) || (user?.tenants ?? []).some((t) => t.is_owner) || isTenantOwner(user)
+  // `isTenantOwner` already covers `is_staff`, so the staff branch is
+  // implicit and not repeated here.
+  const canCreateWorkspace = (user?.tenants ?? []).some((tenant) => tenant.is_owner) || isTenantOwner(user)
 
   const handleSwitch = async (ws: { id: string; name: string }) => {
+    setOpen(false)
     try {
-      await switchWorkspace(ws.id)
+      const result: SwitchResult = await switchWorkspace(ws.id)
+      if (result.kind === 'requires_2fa_setup') {
+        onRequires2FASetup({
+          setupToken: result.setup_token,
+          targetWorkspaceId: ws.id,
+          targetName: ws.name,
+        })
+        return
+      }
       toast.success(t('workspace.toasts.switched', { name: ws.name }))
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
@@ -175,7 +199,7 @@ function MobileWorkspaceSwitcher() {
                 setOpen(false)
                 createModal.openModal()
               }}
-              className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-sm text-indigo-500 hover:bg-indigo-50"
+              className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-sm text-indigo-500 hover:bg-accent"
             >
               <Plus className="h-4 w-4" />
               {t('nav.addWorkspace')}
@@ -329,10 +353,11 @@ function DesktopWorkspaceLabel() {
  *  Picking a tenant activates the first available workspace of that
  *  tenant; the backend treats `active_workspace` as the tenant anchor,
  *  so the user immediately lands inside the target tenant. */
-function DesktopTenantSwitcher() {
+function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2FASetupRequired }) {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
   const switchTenant = useWorkspaceStore((s) => s.switchTenant)
+  const workspaces = useWorkspaceStore((s) => s.workspaces)
   const activeTenantId = useActiveTenantId()
   const [open, setOpen] = useState(false)
 
@@ -348,9 +373,26 @@ function DesktopTenantSwitcher() {
     }
     setOpen(false)
     try {
-      await switchTenant(tenant.id)
+      const result: SwitchResult = await switchTenant(tenant.id)
+      if (result.kind === 'requires_2fa_setup') {
+        const targetWorkspace = workspaces.find((w) => w.tenant === tenant.id)
+        onRequires2FASetup({
+          setupToken: result.setup_token,
+          targetWorkspaceId: targetWorkspace?.id ?? '',
+          targetName: tenant.name,
+        })
+        return
+      }
       toast.success(t('tenant.toasts.switched', { name: tenant.name }))
     } catch (err: unknown) {
+      if (err instanceof WorkspaceSwitchError) {
+        const message =
+          err.code === 'workspaces_loading'
+            ? t('tenant.toasts.loading', { defaultValue: 'Workspaces still loading, try again in a moment.' })
+            : t('tenant.toasts.noWorkspace', { defaultValue: 'No reachable workspace in this tenant yet.' })
+        toast.error(message)
+        return
+      }
       const apiError = err as { detail?: string }
       toast.error(apiError.detail ?? t('tenant.toasts.switchError'))
     }
@@ -383,8 +425,8 @@ function DesktopTenantSwitcher() {
               onClick={() => handleSwitch(tenant)}
               className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left hover:bg-background"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-700">
-                <Building2 aria-hidden="true" className="h-4 w-4 text-white" />
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-secondary text-secondary-foreground">
+                <Building2 aria-hidden="true" className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-foreground">{tenant.name}</p>
@@ -403,32 +445,73 @@ function DesktopTenantSwitcher() {
   )
 }
 
+interface PendingSetup {
+  setupToken: string
+  targetWorkspaceId: string
+  targetName: string
+}
+
 export function Header() {
+  const { t } = useTranslation()
+  const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
+  const [pendingSetup, setPendingSetup] = useState<PendingSetup | null>(null)
+
+  const handle2FACompleted = async () => {
+    if (pendingSetup == null) return
+    const { targetWorkspaceId, targetName } = pendingSetup
+    setPendingSetup(null)
+    if (!targetWorkspaceId) return
+    try {
+      const result = await switchWorkspace(targetWorkspaceId)
+      if (result.kind === 'ok') {
+        toast.success(t('workspace.toasts.switched', { name: targetName }))
+      }
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t('workspace.toasts.switchError'))
+    }
+  }
+
   return (
-    <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background px-5 py-3 lg:static lg:z-auto lg:mx-6 lg:bg-transparent lg:px-0 lg:py-4">
-      {/* Mobile: logo */}
-      <div className="flex items-center gap-2 lg:hidden">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
-          <span className="text-base font-bold text-white">B</span>
+    <>
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background px-5 py-3 lg:static lg:z-auto lg:mx-6 lg:bg-transparent lg:px-0 lg:py-4">
+        {/* Mobile: logo */}
+        <div className="flex items-center gap-2 lg:hidden">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
+            <span className="text-base font-bold text-white">B</span>
+          </div>
+          <span className="text-lg font-semibold text-foreground">Botlya</span>
         </div>
-        <span className="text-lg font-semibold text-foreground">Botlya</span>
-      </div>
 
-      {/* Desktop: breadcrumb */}
-      <Breadcrumb className="hidden lg:flex" />
+        {/* Desktop: breadcrumb */}
+        <Breadcrumb className="hidden lg:flex" />
 
-      {/* Right side */}
-      <div className="flex items-center gap-4">
-        <MobileWorkspaceSwitcher />
-        <DesktopTenantSwitcher />
-        <DesktopWorkspaceLabel />
-        <div className="hidden lg:block">
-          <NotificationsMenu />
+        {/* Right side */}
+        <div className="flex items-center gap-4">
+          <MobileWorkspaceSwitcher onRequires2FASetup={setPendingSetup} />
+          <DesktopTenantSwitcher onRequires2FASetup={setPendingSetup} />
+          <DesktopWorkspaceLabel />
+          <div className="hidden lg:block">
+            <NotificationsMenu />
+          </div>
+          <div className="hidden lg:block">
+            <UserMenu />
+          </div>
         </div>
-        <div className="hidden lg:block">
-          <UserMenu />
-        </div>
-      </div>
-    </header>
+      </header>
+      {/* Forced 2FA enrollment when switching into a tenant that
+          requires it. The modal owns the QR + confirm flow; we retry
+          the workspace activation once enrollment finishes. The user
+          is already authenticated, so we deliberately omit
+          `setupToken` and let the modal use the authenticated
+          /auth/me/2fa/* endpoints — the activate response carries a
+          setup_token for symmetry with the forced-login path, but
+          it's redundant here (TimestampSigner-bound to the same uid). */}
+      <Setup2FAModal
+        open={pendingSetup != null}
+        onClose={() => setPendingSetup(null)}
+        onCompleted={handle2FACompleted}
+      />
+    </>
   )
 }

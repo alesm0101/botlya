@@ -91,10 +91,14 @@ export function WorkspaceRail() {
   // The store holds every workspace the user has access to across all
   // tenants. The rail represents the *active tenant* only — the
   // cross-tenant view lives in the header's DesktopTenantSwitcher.
+  // During the initial bootstrap (`activeTenantId == null`) we render
+  // an empty rail rather than the full cross-tenant list — otherwise
+  // a multi-tenant user briefly sees ALL workspaces before the active
+  // tenant resolves (visual flicker on every reload).
   const tenantWorkspaces = useMemo(
     () =>
       activeTenantId == null
-        ? workspaces
+        ? []
         : workspaces.filter((ws) => ws.tenant === activeTenantId),
     [workspaces, activeTenantId],
   )

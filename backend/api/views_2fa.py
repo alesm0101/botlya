@@ -19,7 +19,6 @@ mid-login) can still call /setup/ and /confirm/ to enroll.
 import secrets
 from typing import Optional
 
-from axes.signals import user_login_failed as axes_user_login_failed
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.signals import user_login_failed
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner

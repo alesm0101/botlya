@@ -109,6 +109,54 @@ class MembersListPermissionsTest(_Base):
         res = self.client.get(f"/api/team/members/?workspace={self.workspace_b.id}")
         self.assertEqual(res.status_code, 403)
 
+    def test_members_list_query_count_is_constant_in_n_members(self):
+        """Regression guard for the N+1 fix in `_serialize_member`. Prior
+        to the prefetch + precomputed owner_ids, the per-row
+        `is_owner_of` query + the broken outer prefetch made the team
+        list grow O(N) queries. Compare a baseline (3 extras) vs a
+        larger run (9 extras): the delta must be a fixed prefetch
+        overhead, NOT linear in N."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        def _add_members(count, prefix):
+            users = []
+            for i in range(count):
+                u = User.objects.create_user(
+                    email=f"{prefix}-{i}@example.com", password="x", tenant=self.tenant_a,
+                )
+                WorkspaceMembership.objects.create(
+                    user=u, workspace=self.workspace_a1, role="viewer",
+                )
+                users.append(u)
+            return users
+
+        baseline_extras = _add_members(3, "base")
+        self.login(self.owner_a)
+        with CaptureQueriesContext(connection) as ctx_a:
+            res_a = self.client.get("/api/team/members/")
+        self.assertEqual(res_a.status_code, 200)
+        baseline_queries = len(ctx_a.captured_queries)
+        # Now triple the population.
+        _add_members(6, "more")
+        with CaptureQueriesContext(connection) as ctx_b:
+            res_b = self.client.get("/api/team/members/")
+        self.assertEqual(res_b.status_code, 200)
+        larger_queries = len(ctx_b.captured_queries)
+        # A regression to O(N) would add ~6 queries (one per extra row);
+        # the prefetch path keeps the delta near zero. Allow a tiny
+        # constant slack for Django session / cache writes that vary by
+        # auth backend timing.
+        self.assertLessEqual(
+            larger_queries - baseline_queries, 2,
+            f"members_list query count is N-dependent: {baseline_queries} -> {larger_queries}",
+        )
+        # Sanity: the extras are present so the test wouldn't pass on
+        # an accidentally-empty queryset.
+        emails = {m["email"] for m in res_b.data}
+        for u in baseline_extras:
+            self.assertIn(u.email, emails)
+
 
 class MemberPatchTest(_Base):
     def test_workspace_admin_changes_role_in_their_workspace(self):

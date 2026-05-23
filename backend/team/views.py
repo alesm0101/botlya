@@ -941,6 +941,16 @@ def invite_resend(request, invite_id):
     if not (can_view_platform or overlaps_admin_scope):
         return Response(status=status.HTTP_403_FORBIDDEN)
 
+    # Owner-grant invites carry tenant-level authority. Only tenant
+    # owners / staff can refresh them — a workspace admin who happens
+    # to share a workspace with the invite must NOT be able to extend
+    # the lifetime of an owner-grant indefinitely (phishing surface
+    # widening flagged by the adversarial review).
+    if invite.is_tenant_owner and not can_promote_to_tenant_owner(
+        caller, tenant=invite.tenant_id,
+    ):
+        return Response(status=status.HTTP_403_FORBIDDEN)
+
     if invite.status != "pending":
         return Response(
             {"detail": "Invite is not pending."},
@@ -1117,9 +1127,22 @@ def accept_invite(request):
             # last-owner guard. The duplicate-invite check in
             # invites_list_create blocks the typical race, but this keeps
             # the property locally enforced.
-            existing_tm = TenantMembership.objects.filter(
-                user=user, tenant_id=invite.tenant_id,
-            ).first()
+            #
+            # The select_for_update on the existing membership (when one
+            # exists) closes the narrow race against a concurrent
+            # member_patch demotion: without the lock, accept could read
+            # `is_owner=True` here, member_patch could commit a demotion,
+            # then accept's update_or_create would overwrite the demoted
+            # value. With `select_for_update(of=("self",))` + `order_by()`
+            # the two paths serialize. order_by() is required because
+            # TenantMembership.Meta no longer carries a default ordering
+            # but the queryset would otherwise pick up FK joins.
+            existing_tm = (
+                TenantMembership.objects.select_for_update(of=("self",))
+                .filter(user=user, tenant_id=invite.tenant_id)
+                .order_by()
+                .first()
+            )
             new_is_owner = bool(invite.is_tenant_owner) or bool(
                 existing_tm and existing_tm.is_owner
             )
@@ -1216,9 +1239,13 @@ def accept_invite(request):
             defaults={"verified": True, "primary": True},
         )
 
-        # Apply per-workspace memberships, idempotently.
+        # Apply per-workspace memberships, idempotently. Order is
+        # deterministic so the active_workspace anchor below picks the
+        # same workspace across re-acceptances and across replicas —
+        # InviteWorkspaceRole has no default Meta.ordering and an
+        # unordered iteration leaked a non-deterministic landing spot.
         accepted_workspaces = []
-        for wr in invite.workspace_roles.select_related("workspace"):
+        for wr in invite.workspace_roles.select_related("workspace").order_by("workspace__created_at"):
             WorkspaceMembership.objects.update_or_create(
                 user=user, workspace=wr.workspace,
                 defaults={"role": wr.role},
