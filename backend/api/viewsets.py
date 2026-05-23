@@ -341,6 +341,26 @@ class WorkspaceViewSet(ModelViewSet):
             is_owner_of_workspace_tenant = request.user.is_owner_of(workspace.tenant_id)
             if not (has_membership or is_owner_of_workspace_tenant):
                 raise PermissionDenied("You are not a member of this workspace.")
+        # Enforce the target tenant's 2FA policy at switch time, not just at
+        # login. Without this gate, a user belonging to tenants A
+        # (require_2fa=True) and B (require_2fa=False) could log in via B
+        # without enrolling 2FA, then hop into A by activating one of A's
+        # workspaces — operating inside A under A's policies without ever
+        # passing the 2FA enrollment that A requires.
+        from .views_2fa import _user_has_confirmed_2fa, generate_setup_token
+
+        target_tenant = workspace.tenant
+        if (
+            getattr(target_tenant, "require_2fa", False)
+            and not _user_has_confirmed_2fa(request.user)
+        ):
+            return Response(
+                {
+                    "requires_2fa_setup": True,
+                    "setup_token": generate_setup_token(request.user),
+                },
+                status=status.HTTP_202_ACCEPTED,
+            )
         request.user.active_workspace = workspace
         request.user.save(update_fields=["active_workspace"])
         # Re-resolve role for the new active workspace so the response reflects it.

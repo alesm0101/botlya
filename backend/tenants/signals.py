@@ -24,10 +24,24 @@ def ensure_tenant_membership(sender, instance, created, **kwargs):
     not list the tenant, so the SPA tenant switcher hides it and
     `request.tenant_membership` is None.
 
+    Skips platform staff users without an existing TenantMembership —
+    `IsSuperAdmin` is defined as "staff AND no tenant memberships", so
+    auto-creating a row here would silently strip a staff's super-admin
+    status the first time they're added to a workspace. Staff with an
+    existing TenantMembership (already operating inside a tenant) are
+    not affected.
+
     The signal is idempotent — `get_or_create` is a no-op when the row
     already exists. It does NOT touch `is_owner` on existing rows
     (workspace pertenence is not authority over the tenant)."""
     if not created:
+        return
+    from accounts.models import User
+
+    user = User.objects.filter(pk=instance.user_id).only("id", "is_staff").first()
+    if user is None:
+        return
+    if user.is_staff and not TenantMembership.objects.filter(user_id=user.id).exists():
         return
     TenantMembership.objects.get_or_create(
         user_id=instance.user_id,

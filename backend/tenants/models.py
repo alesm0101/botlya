@@ -168,11 +168,33 @@ class TenantMembership(TimeStampedMixin):
 
     class Meta:
         unique_together = ("user", "tenant")
-        ordering = ["tenant__name", "user__email"]
+        # No default ordering: this model is read on every authenticated
+        # request via `TenantMiddleware`, and the previous
+        # `["tenant__name", "user__email"]` forced a 2-way JOIN on every
+        # `.first()` / `.exists()` even when the caller didn't need
+        # ordering. Admin / list views that want a stable order call
+        # `.order_by(...)` explicitly.
+        indexes = [
+            models.Index(
+                fields=["tenant", "is_owner"],
+                name="tm_tenant_owner_idx",
+            ),
+        ]
 
     def __str__(self):
         suffix = " (owner)" if self.is_owner else ""
         return f"{self.user} @ {self.tenant}{suffix}"
+
+    def clean(self):
+        """Disallow cross-tenant branches: a TenantMembership's `branch`
+        must belong to the same tenant as the membership itself."""
+        from django.core.exceptions import ValidationError as _VE
+
+        super().clean()
+        if self.branch_id and self.branch.tenant_id != self.tenant_id:
+            raise _VE({
+                "branch": "Branch must belong to the same tenant as the membership.",
+            })
 
 
 class WorkspaceMembership(TimeStampedMixin):
