@@ -10,7 +10,7 @@ from core.permissions import (
     IsTenantOwnerOrWorkspaceAdmin,
     IsTenantViewer,
 )
-from core.tests.factories import create_user_with_membership
+from core.tests.factories import create_user_with_membership, create_user_with_tenant
 from pages.models import Page
 from tenants.middleware import TenantMiddleware
 from tenants.models import Tenant, Workspace, WorkspaceMembership
@@ -149,9 +149,10 @@ class IsTenantAdminTest(PermissionTestBase):
 
     def test_no_membership_denied(self):
         # User belongs to tenant but has no membership in their active workspace.
-        user = User.objects.create_user(
+        user = create_user_with_tenant(
+            tenant=self.tenant,
             username="no_membership", password="test",
-            tenant=self.tenant, active_workspace=self.workspace,
+            active_workspace=self.workspace,
         )
         request = self._make_request(user)
         self.assertFalse(self.permission.has_permission(request, None))
@@ -165,10 +166,10 @@ class IsTenantAdminTest(PermissionTestBase):
 
     def test_tenant_owner_without_membership_bypasses(self):
         # Owner of the tenant but no WorkspaceMembership row in their active workspace.
-        user = User.objects.create_user(
+        user = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             username="owner_no_ws_membership", password="test",
-            tenant=self.tenant, active_workspace=self.workspace,
-            is_tenant_owner=True,
+            active_workspace=self.workspace,
         )
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
@@ -211,10 +212,10 @@ class IsTenantEditorTest(PermissionTestBase):
         self.assertTrue(self.permission.has_permission(request, None))
 
     def test_tenant_owner_without_membership_bypasses(self):
-        user = User.objects.create_user(
+        user = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             username="owner_no_ws_membership", password="test",
-            tenant=self.tenant, active_workspace=self.workspace,
-            is_tenant_owner=True,
+            active_workspace=self.workspace,
         )
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
@@ -250,10 +251,10 @@ class IsTenantViewerTest(PermissionTestBase):
         self.assertTrue(self.permission.has_permission(request, None))
 
     def test_tenant_owner_without_membership_bypasses(self):
-        user = User.objects.create_user(
+        user = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             username="owner_no_ws_membership", password="test",
-            tenant=self.tenant, active_workspace=self.workspace,
-            is_tenant_owner=True,
+            active_workspace=self.workspace,
         )
         request = self._make_request(user)
         self.assertTrue(self.permission.has_permission(request, None))
@@ -320,10 +321,10 @@ class HasObjectPermissionTests(TestCase):
         self.assertFalse(IsTenantAdmin().has_object_permission(request, None, self.page_in_b))
 
     def test_tenant_owner_without_membership_bypasses_object_check(self):
-        user = User.objects.create_user(
+        user = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             username="owner", password="x",
-            tenant=self.tenant, active_workspace=self.workspace_a,
-            is_tenant_owner=True,
+            active_workspace=self.workspace_a,
         )
         request = self._make_request(user)
         self.assertTrue(IsTenantAdmin().has_object_permission(request, None, self.page_in_b))
@@ -341,17 +342,18 @@ class HasObjectPermissionTests(TestCase):
 
     def test_owner_or_workspace_admin_object_check(self):
         # Tenant owner of the page's tenant → True.
-        owner = User.objects.create_user(
+        owner = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             username="o", password="x",
-            tenant=self.tenant, is_tenant_owner=True,
         )
         request = self._make_request(owner)
         self.assertTrue(
             IsTenantOwnerOrWorkspaceAdmin().has_object_permission(request, None, self.page_in_b)
         )
         # Workspace admin of B (no tenant_owner flag) → True.
-        ws_admin = User.objects.create_user(
-            username="wa", password="x", tenant=self.tenant,
+        ws_admin = create_user_with_tenant(
+            tenant=self.tenant,
+            username="wa", password="x",
         )
         WorkspaceMembership.objects.create(user=ws_admin, workspace=self.workspace_b, role="admin")
         request = self._make_request(ws_admin)
@@ -359,7 +361,7 @@ class HasObjectPermissionTests(TestCase):
             IsTenantOwnerOrWorkspaceAdmin().has_object_permission(request, None, self.page_in_b)
         )
         # Workspace editor of B → False (admin-or-owner only).
-        editor = User.objects.create_user(username="e", password="x", tenant=self.tenant)
+        editor = create_user_with_tenant(tenant=self.tenant, username="e", password="x")
         WorkspaceMembership.objects.create(user=editor, workspace=self.workspace_b, role="editor")
         request = self._make_request(editor)
         self.assertFalse(

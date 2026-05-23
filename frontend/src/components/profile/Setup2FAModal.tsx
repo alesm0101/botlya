@@ -7,7 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -49,9 +49,16 @@ interface Props {
   onCompleted?: (result: ConfirmResponse) => void
   /** Override the backend endpoints. See `Setup2FAApi`. */
   api?: Setup2FAApi
+  /** Optional handler for HTTP 410 from the confirm endpoint — the
+   *  pending-invite flow uses this to signal that the tenant was
+   *  suspended mid-enrollment. Without it, the machine-readable
+   *  `code` field would render as a bare identifier under the TOTP
+   *  input. Parents that wire it (`AcceptInvitePage`) typically
+   *  transition into a dedicated error phase instead. */
+  onTenantInactive?: () => void
 }
 
-export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DEFAULT_API }: Props) {
+export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DEFAULT_API, onTenantInactive }: Props) {
   const { t } = useTranslation()
   const [step, setStep] = useState<Step>('qr')
   const [otpauthUri, setOtpauthUri] = useState<string | null>(null)
@@ -89,8 +96,24 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
       setConfirmResponse(res)
       setStep('codes')
     } catch (err: unknown) {
-      const apiError = err as { code?: string; detail?: string }
-      setError(apiError.code ?? apiError.detail ?? t('profile.twoFactor.invalidCode', { defaultValue: 'Invalid code' }))
+      const apiError = err as { status?: number; code?: string; detail?: string }
+      // HTTP 410 from the pending-invite confirm endpoint signals the
+      // tenant was suspended after the user started 2FA enrollment.
+      // The modal can't recover — escalate to the parent so it can
+      // render a proper error phase instead of leaving the user stuck
+      // on the QR step with `tenant_inactive` rendered as a bare
+      // machine string under the TOTP input.
+      if (apiError.status === 410 && onTenantInactive) {
+        onTenantInactive()
+        return
+      }
+      // The BE uses `code` ambiguously: for TOTP-step errors it's the
+      // human "Invalid code. Try again." (the form field is also
+      // named `code`); for other paths it's a machine identifier.
+      // We prefer `detail` whenever it's present so machine codes
+      // never reach the UI raw. The legacy bad-TOTP path emits only
+      // `code` (no detail), so the fallback still works there.
+      setError(apiError.detail ?? apiError.code ?? t('profile.twoFactor.invalidCode', { defaultValue: 'Invalid code' }))
     } finally {
       setSubmitting(false)
     }
@@ -133,6 +156,15 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
               ? t('profile.twoFactor.saveCodesTitle', { defaultValue: 'Save your recovery codes' })
               : t('profile.twoFactor.setupTitle', { defaultValue: 'Set up two-factor authentication' })}
           </DialogTitle>
+          <DialogDescription className="sr-only">
+            {step === 'codes'
+              ? t('profile.twoFactor.saveCodesDescription', {
+                defaultValue: 'Save your one-time recovery codes before closing.',
+              })
+              : t('profile.twoFactor.setupDescription', {
+                defaultValue: 'Scan the QR code with an authenticator app and enter the 6-digit code to enable two-factor authentication.',
+              })}
+          </DialogDescription>
         </DialogHeader>
 
         {step === 'qr' && (

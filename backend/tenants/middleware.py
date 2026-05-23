@@ -27,14 +27,11 @@ class TenantMiddleware:
         if hasattr(request, "user") and request.user.is_authenticated:
             user = request.user
             request.workspace = getattr(user, "active_workspace", None)
-            request.tenant = user.resolved_tenant()
+            # Single pass that returns both the tenant AND the membership
+            # row, so we don't fire two near-identical queries against
+            # the same `(user, tenant)` unique index on every authenticated
+            # request.
+            request.tenant, request.tenant_membership = user.resolved_tenant_context()
             if request.workspace is not None:
                 request.role = user.role_for(request.workspace)
-            if request.tenant is not None:
-                membership = (
-                    user.tenant_memberships
-                    .filter(tenant_id=request.tenant.pk)
-                    .first()
-                )
-                request.tenant_membership = membership
         return self.get_response(request)

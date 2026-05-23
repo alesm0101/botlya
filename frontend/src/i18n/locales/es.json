@@ -137,8 +137,10 @@
       "invalidBody": "Este enlace es inválido o ya fue usado. Pedí a quien te invitó que envíe uno nuevo.",
       "expiredTitle": "Invitación expirada",
       "expiredBody": "Esta invitación ya expiró. Pedí a quien te invitó que la reenvíe.",
-      "conflictTitle": "Email ya en uso",
-      "conflictBody": "Este email está registrado en otro tenant. Usá un email diferente o contactá a soporte.",
+      "tenantInactiveTitle": "El tenant ya no está activo",
+      "tenantInactiveBody": "El tenant que emitió esta invitación ya no está activo. Contactá a soporte.",
+      "conflictTitle": "Email registrado recientemente en otro sitio",
+      "conflictBody": "Acaba de crearse una cuenta con este email. Inicia sesión para aceptar la invitación.",
       "wrongUserTitle": "Cuenta incorrecta",
       "wrongUserBody": "Estás logueado como {{currentEmail}}, pero esta invitación es para {{invitedEmail}}. Cerrá sesión e ingresá como el usuario invitado para aceptar.",
       "switchAccount": "Cerrar sesión y cambiar de cuenta",
@@ -214,7 +216,9 @@
   "workspace": {
     "toasts": {
       "switched": "Cambiado a {{name}}",
-      "switchError": "No se pudo cambiar de workspace"
+      "switchError": "No se pudo cambiar de workspace",
+      "requires2faSetup": "Este tenant requiere 2FA. Configurá la autenticación primero para entrar al workspace.",
+      "stillRequires2fa": "Aún no terminaste la configuración de 2FA — completá el enrolamiento primero."
     },
     "create": "Crear workspace",
     "createHint": "Elegí un nombre claro y corto. Lo podés cambiar después.",
@@ -238,6 +242,25 @@
     "notif": {
       "welcomeTitle": "Bienvenido a Botlya",
       "welcomeMessage": "Tu panel está listo para usar."
+    }
+  },
+  "tenant": {
+    "switch": "Cambiar de tenant",
+    "unknown": "Cargando…",
+    "role": {
+      "owner": "Propietario",
+      "member": "Miembro",
+      "workspace": {
+        "admin": "Admin de workspace",
+        "editor": "Editor",
+        "viewer": "Visualizador"
+      }
+    },
+    "toasts": {
+      "switched": "Cambiado a {{name}}",
+      "switchError": "No se pudo cambiar de tenant",
+      "loading": "Los workspaces aún están cargando, volvé a intentarlo en un momento.",
+      "noWorkspace": "Todavía no hay un workspace accesible en este tenant."
     }
   },
   "dashboard": {
@@ -1208,6 +1231,9 @@
       "platform": "Plataforma"
     },
     "notAuthorized": "No tenés permiso para gestionar este equipo.",
+    "errors": {
+      "noActiveTenant": "No hay tenant activo; activá un workspace primero."
+    },
     "membersTitle": "Miembros",
     "empty": "Aún no hay miembros.",
     "removed": "Eliminado",
@@ -1236,6 +1262,7 @@
       "empty": "No hay invitaciones pendientes.",
       "pendingBadge": "pendiente",
       "ownerOnly": "owner del tenant",
+      "ownerResendForbidden": "Solo los propietarios del tenant pueden refrescar invitaciones de owner.",
       "expired": "expirada",
       "expiresInDays_one": "expira en {{count}}d",
       "expiresInDays_other": "expira en {{count}}d",

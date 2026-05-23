@@ -36,6 +36,17 @@ export interface AuthUser {
    *  "Customer number" — the billing/account-level ID, distinct from `public_id`
    *  (the per-user identifier). Null when the user has no tenant. */
   tenant_public_id: string | null
+  /** Full list of tenants the user belongs to, derived from `TenantMembership`.
+   *  One entry per `(user, tenant)` row. Empty for platform staff with no memberships.
+   *  Used by the SPA tenant switcher to let multi-tenant users jump between tenants
+   *  (each switch activates the first available workspace of the target tenant). */
+  tenants: Array<{
+    id: string
+    name: string
+    slug: string
+    public_id: string
+    is_owner: boolean
+  }>
   /** True when the tenant owner has enforced 2FA for all members. The
    *  SettingsPage shows the toggle to flip this; non-owners get a read
    *  reflection here. False when the user has no tenant. */

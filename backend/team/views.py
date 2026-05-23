@@ -44,8 +44,8 @@ from .permissions import (
     can_promote_to_tenant_owner,
     can_view_platform_team,
     can_view_workspace_team,
+    has_any_team_authority,
     is_owner_of,
-    user_owner_tenant_ids,
     user_tenant_ids,
 )
 from .serializers import (
@@ -238,13 +238,26 @@ def _delete_pending_invite(setup_token: str) -> None:
 
 # --------- helpers ---------
 
-def _serialize_member(user, *, tenant=None, scope_workspace_ids: "set | None" = None) -> dict:
+def _serialize_member(
+    user,
+    *,
+    tenant,
+    scope_workspace_ids: "set | None" = None,
+    owner_user_ids: "set | None" = None,
+) -> dict:
     """Serialize a member for the team list / patch response.
 
-    `tenant` (a `Tenant` or its id) is the tenant whose ownership flag
-    we surface on `is_tenant_owner` — derived from `TenantMembership`.
-    Passing None means "no tenant context" (e.g. cross-tenant staff
-    view), in which case `is_tenant_owner=False`.
+    `tenant` (required, a `Tenant` or its id) is the tenant whose ownership
+    flag we surface on `is_tenant_owner` — derived from `TenantMembership`.
+    Pass `tenant=None` only when no tenant context exists at all (e.g. a
+    cross-tenant staff dump); in that case `is_tenant_owner=False`. We made
+    it positionally-required-by-keyword to surface the contract — earlier
+    revisions defaulted to None silently and any caller forgetting the
+    kwarg shipped `is_tenant_owner=False` for everyone.
+
+    `owner_user_ids` is an optional pre-computed set of user ids that
+    own `tenant`. When passed, the per-user `is_owner_of` query goes
+    away — used by `members_list` to collapse N queries to 1.
 
     If `scope_workspace_ids` is provided, only memberships in those
     workspaces are emitted. Used on PATCH responses to avoid leaking
@@ -253,16 +266,28 @@ def _serialize_member(user, *, tenant=None, scope_workspace_ids: "set | None" = 
     Pass None for staff / tenant owner — they see everything in the
     tenant by design.
     """
-    memberships = user.memberships.select_related("workspace").all()
+    # Honor outer `prefetch_related("memberships", ...)` if present
+    # (members_list does this); fall back to a per-call select_related
+    # for ad-hoc callers like `member_patch` that pass a single user.
+    if "memberships" in getattr(user, "_prefetched_objects_cache", {}):
+        memberships = user.memberships.all()
+    else:
+        memberships = user.memberships.select_related("workspace").all()
     if scope_workspace_ids is not None:
         memberships = [m for m in memberships if m.workspace_id in scope_workspace_ids]
+    if tenant is None:
+        is_owner = False
+    elif owner_user_ids is not None:
+        is_owner = user.id in owner_user_ids
+    else:
+        is_owner = is_owner_of(user, tenant)
     return {
         "id": user.id,
         "public_id": user.public_id,
         "email": user.email,
         "first_name": user.first_name,
         "last_name": user.last_name,
-        "is_tenant_owner": is_owner_of(user, tenant) if tenant is not None else False,
+        "is_tenant_owner": is_owner,
         "is_active": user.is_active,
         "last_login": user.last_login,
         "memberships": [
@@ -286,20 +311,33 @@ def _resolve_workspace_param(request) -> "Workspace | None":
         return None
 
 
+def _tenant_workspace_ids(tenant_id) -> set:
+    """All workspace ids that belong to `tenant_id`. Used as the
+    `scope_workspace_ids` passed to `_serialize_member` for staff and
+    tenant-owner callers — they legitimately see the FULL graph of
+    the tenant, but NOT cross-tenant. Without an explicit set the
+    serializer would emit the target's WorkspaceMembership rows in
+    other tenants too. `Workspace.objects` already filters out
+    soft-deleted rows via SoftDeleteManager."""
+    return set(
+        Workspace.objects.filter(tenant_id=tenant_id)
+        .values_list("id", flat=True)
+    )
+
+
 def _has_team_authority(caller) -> bool:
     """True when the caller can read any member detail in their tenant.
 
     Used as a top-level gate on per-member endpoints (PATCH/DELETE) so a
     plain editor/viewer in the same tenant cannot use them as a covert
     enumeration / read channel for member metadata they shouldn't see.
+
+    Delegates to `has_any_team_authority` which returns a boolean
+    *without* enumerating workspaces — `admin_workspace_ids` now
+    requires an explicit `tenant=` kwarg and is reserved for the
+    actual mutation scope.
     """
-    if not caller or not caller.is_authenticated:
-        return False
-    if caller.is_staff:
-        return True
-    if user_owner_tenant_ids(caller):
-        return True
-    return bool(admin_workspace_ids(caller))
+    return has_any_team_authority(caller)
 
 
 def _caller_tenant_id(request) -> "str | None":
@@ -343,30 +381,74 @@ def members_list(request):
                 tenant_id=workspace.tenant_id, is_owner=True,
             ).values_list("user_id", flat=True)
         )
-        users = (
-            User.objects
-            .filter(id__in=member_ids | owner_ids)
-            .prefetch_related("memberships__workspace")
-            .order_by("email")
-        )
         tenant_id = workspace.tenant_id
+        users_qs = User.objects.filter(id__in=member_ids | owner_ids)
     else:
-        if not can_view_platform_team(user):
-            return Response(status=status.HTTP_403_FORBIDDEN)
         tenant_id = _caller_tenant_id(request)
+        # Gate the platform tab on owner-of-THIS-tenant authority. The
+        # default `can_view_platform_team(user)` (no tenant kwarg) means
+        # "owns *any* tenant?", which would let an owner of A who is
+        # only a member of B see B's platform roster after switching
+        # active workspace to B. Scope the check to the active tenant.
+        if not can_view_platform_team(user, tenant=tenant_id):
+            return Response(status=status.HTTP_403_FORBIDDEN)
         if tenant_id is None:
             return Response([])
         member_user_ids = TenantMembership.objects.filter(
             tenant_id=tenant_id,
         ).values_list("user_id", flat=True)
-        users = (
-            User.objects
-            .filter(id__in=member_user_ids)
-            .prefetch_related("memberships__workspace")
-            .order_by("email")
+        owner_ids = set(
+            TenantMembership.objects.filter(
+                tenant_id=tenant_id, is_owner=True,
+            ).values_list("user_id", flat=True)
         )
+        users_qs = User.objects.filter(id__in=member_user_ids)
 
-    return Response([_serialize_member(u, tenant=tenant_id) for u in users])
+    # Prefetch memberships with their workspace in a single batch so
+    # `_serialize_member` doesn't re-query per user. Pre-computing
+    # `owner_ids` here lets the serializer answer the is_tenant_owner
+    # flag without N extra `TenantMembership.exists()` calls.
+    from django.db.models import Prefetch
+
+    users = (
+        users_qs
+        .prefetch_related(
+            Prefetch(
+                "memberships",
+                queryset=WorkspaceMembership.objects.select_related("workspace"),
+            )
+        )
+        .order_by("email")
+    )
+
+    # `WorkspaceMembership` rows in workspaces of OTHER tenants must
+    # NOT leak via the team list. There are two filtering tiers:
+    #
+    # - Tenant owners and staff: get the FULL tenant graph for the
+    #   tenant they're listing, but NOT cross-tenant. We pass the
+    #   complete set of workspace ids in `tenant_id` so the
+    #   serializer drops any membership row whose `workspace_id` is
+    #   outside that tenant. (A multi-tenant target would otherwise
+    #   show their workspace memberships in tenant B to an owner of A.)
+    # - Workspace admins: narrower scope — only workspaces they
+    #   themselves administer in this tenant.
+    #
+    # `owner_ids` is already precomputed above (used for is_owner
+    # propagation in the serializer), so reuse it here rather than
+    # firing another `TenantMembership.exists()` for the caller.
+    if user.is_staff or user.id in owner_ids:
+        scope_workspace_ids = _tenant_workspace_ids(tenant_id)
+    else:
+        scope_workspace_ids = admin_workspace_ids(user, tenant=tenant_id)
+
+    return Response([
+        _serialize_member(
+            u, tenant=tenant_id,
+            owner_user_ids=owner_ids,
+            scope_workspace_ids=scope_workspace_ids,
+        )
+        for u in users
+    ])
 
 
 @extend_schema(
@@ -410,14 +492,39 @@ def member_patch(request, user_id):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    tenant_id = _caller_tenant_id(request)
+    # Mirror `member_delete`'s tenant resolution: prefer the explicit
+    # `?workspace=<id>` param when given (lets staff without an
+    # active_workspace operate on a specific tenant) and fall back to
+    # the caller's active tenant. Without this parity, staff could
+    # DELETE via `?workspace=` but never PATCH the same membership.
+    workspace_param = _resolve_workspace_param(request)
+    tenant_id = (
+        workspace_param.tenant_id if workspace_param is not None
+        else _caller_tenant_id(request)
+    )
+    # `admin_workspace_ids(caller, tenant=None)` now returns an empty set
+    # (closed in this PR to stop multi-tenant staff from fanning out to
+    # every tenant they belong to). Require an explicit tenant context
+    # before going further so the failure mode is a clean 400 instead of
+    # an opaque "you can only edit memberships in workspaces you
+    # administer" 403 against an empty scope. `code` is a stable
+    # machine-readable identifier so the SPA can localize without
+    # parsing the English `detail`.
+    if tenant_id is None:
+        return Response(
+            {
+                "detail": "No active tenant; activate a workspace first.",
+                "code": "no_active_tenant",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     with transaction.atomic():
         # Serialize all ownership mutations against the same tenant on a
         # single row lock so two concurrent demotions can't deadlock on
         # the other-owners FOR UPDATE scan. Cheap (one indexed row) and
         # only happens inside the atomic block.
-        if tenant_id is not None and "is_tenant_owner" in payload:
+        if "is_tenant_owner" in payload:
             from tenants.models import Tenant
 
             list(
@@ -435,24 +542,22 @@ def member_patch(request, user_id):
         # Same-tenant check: caller's active tenant must overlap with one of
         # target's memberships. Staff bypasses.
         if not caller.is_staff:
-            if tenant_id is None or not TenantMembership.objects.filter(
+            if not TenantMembership.objects.filter(
                 user=target, tenant_id=tenant_id,
             ).exists():
                 return Response(status=status.HTTP_404_NOT_FOUND)
 
         changed: dict = {}
-        target_membership = None
-        if tenant_id is not None:
-            # `order_by()` strips the default Meta.ordering, which joins to
-            # `tenants_tenant` / `accounts_user`. Without that strip a
-            # `select_for_update().first()` locks rows in both joined tables
-            # and parallel demotions deadlock on `tenants_tenant`.
-            target_membership = (
-                TenantMembership.objects.select_for_update(of=("self",))
-                .filter(user=target, tenant_id=tenant_id)
-                .order_by()
-                .first()
-            )
+        # `order_by()` strips the default Meta.ordering, which joins to
+        # `tenants_tenant` / `accounts_user`. Without that strip a
+        # `select_for_update().first()` locks rows in both joined tables
+        # and parallel demotions deadlock on `tenants_tenant`.
+        target_membership = (
+            TenantMembership.objects.select_for_update(of=("self",))
+            .filter(user=target, tenant_id=tenant_id)
+            .order_by()
+            .first()
+        )
 
         if "is_tenant_owner" in payload:
             if not can_promote_to_tenant_owner(caller, tenant=tenant_id):
@@ -538,16 +643,17 @@ def member_patch(request, user_id):
             audit.log_member_role_changed(caller, target, changed)
 
         target.refresh_from_db()
-        # Staff / tenant owner see the full membership graph; everyone
-        # else sees only memberships in workspaces they administer.
+        # Staff / tenant owner see the full TENANT graph; everyone else
+        # sees only memberships in workspaces they administer. Tenant
+        # scope (not None scope) is required so a multi-tenant target's
+        # rows in OTHER tenants don't leak through. Shared helper —
+        # the listing endpoint applies the exact same rule.
         if caller.is_staff or is_owner_of(caller, tenant_id):
-            return Response(_serialize_member(target, tenant=tenant_id))
+            scope = _tenant_workspace_ids(tenant_id)
+        else:
+            scope = admin_workspace_ids(caller, tenant=tenant_id)
         return Response(
-            _serialize_member(
-                target,
-                tenant=tenant_id,
-                scope_workspace_ids=admin_workspace_ids(caller, tenant=tenant_id),
-            )
+            _serialize_member(target, tenant=tenant_id, scope_workspace_ids=scope)
         )
 
 
@@ -578,6 +684,20 @@ def member_delete(request, user_id):
 
     workspace = _resolve_workspace_param(request)
     tenant_id = workspace.tenant_id if workspace is not None else _caller_tenant_id(request)
+    # Same guard as `member_patch`: refuse the mutation cleanly when we
+    # can't resolve which tenant the caller is operating on. Without
+    # this, `admin_workspace_ids(caller, tenant=None)` returns an empty
+    # set and the workspace path would 403 anyway — but staff would
+    # have skated past the same-tenant check and produced a confusing
+    # 204 on a workspace they couldn't actually administer.
+    if tenant_id is None:
+        return Response(
+            {
+                "detail": "No active tenant; activate a workspace first.",
+                "code": "no_active_tenant",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     with transaction.atomic():
         target = (
@@ -590,7 +710,7 @@ def member_delete(request, user_id):
         # Same-tenant check: target must have a membership in the tenant
         # the caller is acting on. Staff bypass.
         if not caller.is_staff:
-            if tenant_id is None or not TenantMembership.objects.filter(
+            if not TenantMembership.objects.filter(
                 user=target, tenant_id=tenant_id,
             ).exists():
                 return Response(status=status.HTTP_404_NOT_FOUND)
@@ -888,16 +1008,35 @@ def invite_resend(request, invite_id):
     if invite is None:
         return Response(status=status.HTTP_404_NOT_FOUND)
     caller = request.user
-    if invite.tenant_id != caller.tenant_id and not caller.is_staff:
+    if invite.tenant_id not in user_tenant_ids(caller) and not caller.is_staff:
         return Response(status=status.HTTP_404_NOT_FOUND)
 
-    can_view_platform = can_view_platform_team(caller)
+    can_view_platform = can_view_platform_team(caller, tenant=invite.tenant_id)
     workspace_ids_in_invite = set(
         invite.workspace_roles.values_list("workspace_id", flat=True),
     )
-    overlaps_admin_scope = bool(workspace_ids_in_invite & admin_workspace_ids(caller))
+    overlaps_admin_scope = bool(
+        workspace_ids_in_invite & admin_workspace_ids(caller, tenant=invite.tenant_id)
+    )
     if not (can_view_platform or overlaps_admin_scope):
         return Response(status=status.HTTP_403_FORBIDDEN)
+
+    # Owner-grant invites carry tenant-level authority. Only tenant
+    # owners / staff can refresh them — a workspace admin who happens
+    # to share a workspace with the invite must NOT be able to extend
+    # the lifetime of an owner-grant indefinitely (phishing surface
+    # widening flagged by the adversarial review). `code` lets the SPA
+    # distinguish this 403 from the generic scope-mismatch 403 above.
+    if invite.is_tenant_owner and not can_promote_to_tenant_owner(
+        caller, tenant=invite.tenant_id,
+    ):
+        return Response(
+            {
+                "detail": "Only tenant owners can refresh owner invites.",
+                "code": "owner_invite_admin_forbidden",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
 
     if invite.status != "pending":
         return Response(
@@ -1039,6 +1178,18 @@ def accept_invite(request):
                 status=status.HTTP_410_GONE,
             )
 
+        # Refuse invites issued against a tenant that has since been
+        # suspended. Without this, the new active_workspace anchor
+        # would happily land the user inside an inactive tenant, and
+        # the SPA would render the dashboard until the next request
+        # got rejected by some downstream gate. `code: tenant_inactive`
+        # lets the SPA distinguish this 410 from "invite expired".
+        if not invite.tenant.active:
+            return Response(
+                {"detail": "This tenant is no longer active. Contact support.", "code": "tenant_inactive"},
+                status=status.HTTP_410_GONE,
+            )
+
         existing = User.objects.filter(email__iexact=invite.email).first()
         if existing is not None:
             # Existing account — caller MUST be authenticated as this user.
@@ -1065,13 +1216,48 @@ def accept_invite(request):
                     {"detail": "This account is inactive. Contact support."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            user = existing
+            # Lock User FIRST (same order as `member_patch`) to avoid an
+            # ABBA deadlock against a concurrent role demotion that
+            # targets the same (user, tenant). member_patch acquires
+            # User → TenantMembership; without this we'd be acquiring
+            # TenantMembership → User and Postgres would abort one
+            # transaction with `40P01`.
+            user = (
+                User.objects.select_for_update(of=("self",))
+                .filter(pk=existing.pk)
+                .first()
+            ) or existing
             # Create or update the user's TenantMembership for this tenant.
             # Multi-tenant is allowed: the same user can hold memberships in
             # several tenants at once.
+            # Never-demote semantics: if the user is already an owner of this
+            # tenant, a non-owner re-acceptance must NOT clear that flag —
+            # demotion goes through `member_patch`, which has its own
+            # last-owner guard. The duplicate-invite check in
+            # invites_list_create blocks the typical race, but this keeps
+            # the property locally enforced.
+            #
+            # The select_for_update on the existing membership (when one
+            # exists) closes the narrow race against a concurrent
+            # member_patch demotion: without the lock, accept could read
+            # `is_owner=True` here, member_patch could commit a demotion,
+            # then accept's update_or_create would overwrite the demoted
+            # value. With `select_for_update(of=("self",))` + `order_by()`
+            # the two paths serialize. order_by() is required because
+            # TenantMembership.Meta no longer carries a default ordering
+            # but the queryset would otherwise pick up FK joins.
+            existing_tm = (
+                TenantMembership.objects.select_for_update(of=("self",))
+                .filter(user=user, tenant_id=invite.tenant_id)
+                .order_by()
+                .first()
+            )
+            new_is_owner = bool(invite.is_tenant_owner) or bool(
+                existing_tm and existing_tm.is_owner
+            )
             TenantMembership.objects.update_or_create(
                 user=user, tenant_id=invite.tenant_id,
-                defaults={"is_owner": bool(invite.is_tenant_owner)},
+                defaults={"is_owner": new_is_owner},
             )
         else:
             # New account.
@@ -1162,16 +1348,64 @@ def accept_invite(request):
             defaults={"verified": True, "primary": True},
         )
 
-        # Apply per-workspace memberships, idempotently.
-        for wr in invite.workspace_roles.select_related("workspace"):
+        # Apply per-workspace memberships, idempotently. Order is
+        # deterministic so the active_workspace anchor below picks the
+        # same workspace across re-acceptances and across replicas —
+        # InviteWorkspaceRole has no default Meta.ordering and an
+        # unordered iteration leaked a non-deterministic landing spot.
+        # We separate "memberships created" from "candidates for the
+        # active-workspace anchor": the membership is created even for
+        # inactive / soft-deleted workspaces (the invite predates the
+        # deactivation; the membership is the historical truth), but
+        # the anchor only considers active, non-deleted workspaces so
+        # the user doesn't land inside one they can't reach.
+        accepted_workspaces = []
+        active_anchor_candidates = []
+        for wr in invite.workspace_roles.select_related("workspace").order_by("workspace__created_at"):
             WorkspaceMembership.objects.update_or_create(
                 user=user, workspace=wr.workspace,
                 defaults={"role": wr.role},
             )
+            accepted_workspaces.append(wr.workspace)
+            if wr.workspace.active and wr.workspace.deleted_at is None:
+                active_anchor_candidates.append(wr.workspace)
         invite.status = "accepted"
         invite.accepted_at = timezone.now()
         invite.save(update_fields=["status", "accepted_at"])
         audit.log_invite_accepted(invite, user)
+
+        # Anchor the user inside the just-joined tenant so `/me` and the SPA
+        # land them there. Without this, an existing user accepting an
+        # invite to a *second* tenant stays anchored to their old
+        # active_workspace (and hence old tenant), and the new
+        # TenantMembership only becomes reachable after a manual switcher
+        # click. Skip when the user already has an active workspace inside
+        # this tenant (re-accept / same-tenant re-invite).
+        #
+        # `select_for_update(of=("self",))` on the User row serializes
+        # this write against any concurrent /workspaces/<id>/activate/
+        # call from another tab — without the lock we'd have a benign
+        # last-writer-wins race that left the UI session out of sync
+        # with the just-accepted tenant.
+        if active_anchor_candidates:
+            locked_user = (
+                User.objects.select_for_update(of=("self",))
+                .filter(pk=user.pk)
+                .only("id", "active_workspace_id")
+                .first()
+            )
+            if locked_user is not None:
+                current_workspace_id = locked_user.active_workspace_id
+                current_tenant_id = None
+                if current_workspace_id is not None:
+                    current_tenant_id = (
+                        Workspace.objects.filter(pk=current_workspace_id)
+                        .values_list("tenant_id", flat=True).first()
+                    )
+                if current_workspace_id is None or current_tenant_id != invite.tenant_id:
+                    target = active_anchor_candidates[0]
+                    User.objects.filter(pk=user.pk).update(active_workspace=target)
+                    user.active_workspace = target
 
     # If tenant requires 2FA and this user hasn't enrolled, return the
     # forced-setup challenge instead of completing the login.
@@ -1228,6 +1462,7 @@ def pending_invite_2fa_setup(request):
         200: OpenApiResponse(description="User created, 2FA enabled, session opened. Returns recovery codes + user payload."),
         400: OpenApiResponse(description="Invalid token / no setup yet / wrong code / invite no longer valid"),
         409: OpenApiResponse(description="Email is now in use (race with another signup)"),
+        410: OpenApiResponse(description="Tenant was suspended during the 2FA enrollment window. Body includes `code: tenant_inactive`."),
         429: OpenApiResponse(description="Rate limited"),
     },
 )
@@ -1287,6 +1522,18 @@ def pending_invite_2fa_confirm(request):
                 {"detail": "Invitation no longer valid."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Mirror the `accept_invite` 410 guard: if the tenant was
+        # suspended during the 30-min pending-invite TTL window (between
+        # initial accept and 2FA confirm), refuse to finalize signup
+        # into an inactive tenant. Without this gate the deferred-2FA
+        # path could provision User + TenantMembership + WorkspaceMembership
+        # in a tenant that no other endpoint will let them touch.
+        if not invite.tenant.active:
+            _delete_pending_invite(setup_token)
+            return Response(
+                {"detail": "This tenant is no longer active. Contact support.", "code": "tenant_inactive"},
+                status=status.HTTP_410_GONE,
+            )
         # Race-final check: nobody else has registered this email since
         # we issued the setup_token.
         if User.objects.filter(email__iexact=invite.email).exists():
@@ -1340,7 +1587,13 @@ def pending_invite_2fa_confirm(request):
             user=user, email=invite.email,
             defaults={"verified": True, "primary": True},
         )
-        for wr in invite.workspace_roles.select_related("workspace"):
+        # Match `accept_invite`: create the membership for every role
+        # row (active or not — the invite is the historical truth) but
+        # only consider active, non-deleted workspaces for any future
+        # anchor logic. `pending_invite_2fa_confirm` doesn't anchor an
+        # active_workspace today, but a future revision should consume
+        # this list.
+        for wr in invite.workspace_roles.select_related("workspace").order_by("workspace__created_at"):
             WorkspaceMembership.objects.update_or_create(
                 user=user, workspace=wr.workspace,
                 defaults={"role": wr.role},

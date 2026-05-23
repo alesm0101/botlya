@@ -9,6 +9,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import type { ApiError } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import {
@@ -109,8 +110,17 @@ export function TeamPage() {
       toast.success(t('team.removed', { defaultValue: 'Removed' }))
       setPendingRemove(null)
       void refresh()
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } catch (err: unknown) {
+      const apiError = err as ApiError
+      // Backend emits a stable `code` for the no-active-tenant 400 so
+      // the SPA can localize without parsing the English detail.
+      if (apiError.code === 'no_active_tenant') {
+        toast.error(t('team.errors.noActiveTenant', {
+          defaultValue: 'No active tenant; activate a workspace first.',
+        }))
+        return
+      }
+      toast.error(apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }))
     }
   }
 
@@ -119,8 +129,15 @@ export function TeamPage() {
       await resendInvite(inv.id)
       toast.success(t('team.invites.resentToast', { defaultValue: 'Invite re-sent' }))
       void refresh()
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not resend' }))
+    } catch (err: unknown) {
+      const apiError = err as ApiError
+      if (apiError.code === 'owner_invite_admin_forbidden') {
+        toast.error(t('team.invites.ownerResendForbidden', {
+          defaultValue: 'Only tenant owners can refresh owner invites.',
+        }))
+        return
+      }
+      toast.error(apiError.detail ?? t('common.saveError', { defaultValue: 'Could not resend' }))
     }
   }
 

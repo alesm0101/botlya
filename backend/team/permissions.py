@@ -18,7 +18,6 @@ from tenants.models import TenantMembership, Workspace, WorkspaceMembership
 
 if TYPE_CHECKING:
     from accounts.models import User
-    from tenants.models import Tenant
 
 
 def _resolve_tenant_id(user_or_tenant) -> str | None:
@@ -58,44 +57,65 @@ def is_owner_of(user: "User", tenant) -> bool:
     ).exists()
 
 
-def admin_workspace_ids(user: "User", tenant=None) -> set:
-    """Set of workspace IDs the caller can administer.
+def admin_workspace_ids(user: "User", *, tenant) -> set:
+    """Set of workspace IDs the caller can administer **inside `tenant`**.
 
-    - Django staff with a tenant set: all workspaces of that tenant.
-    - Tenant owner: all workspaces of every tenant they own
-      (or just `tenant` if specified).
-    - Workspace admin: only the workspaces where they have role="admin".
-    - Anyone else: empty.
+    `tenant` is keyword-required (a `Tenant` instance or its id, or
+    explicit None). Passing `None` is now interpreted as "no tenant
+    context at all" and returns an empty set — even for staff. This
+    closes the blast radius where a multi-tenant staff with no
+    `active_workspace` could mutate memberships across every tenant
+    they happen to belong to. Mutation endpoints already resolve the
+    target tenant from `?workspace=` or the active workspace; if
+    neither yields a tenant, the mutation should refuse cleanly
+    rather than fan out cross-tenant.
+
+    - `tenant=None`            → set() (defensive).
+    - Django staff             → every workspace in `tenant`.
+    - Tenant owner of `tenant` → every workspace in `tenant`.
+    - Workspace admin          → only the workspaces in `tenant` where
+                                 they hold `WorkspaceMembership(role=admin)`.
+    - Anyone else              → set().
+
+    The previous "tenant=None means any" semantics is now exposed via
+    `has_any_team_authority(user)` (boolean only — does NOT enumerate
+    the workspaces).
     """
-    if not user or not user.is_authenticated:
+    if not user or not user.is_authenticated or tenant is None:
         return set()
-    tenant_ids = user_tenant_ids(user)
-    if tenant is not None:
-        tenant_ids = tenant_ids & {_resolve_tenant_id(tenant)}
-    if not tenant_ids and not user.is_staff:
-        return set()
-    owner_ids = user_owner_tenant_ids(user)
-    if tenant is not None:
-        owner_ids = owner_ids & {_resolve_tenant_id(tenant)}
+    tenant_id = _resolve_tenant_id(tenant)
     if user.is_staff:
-        # Staff sees every workspace; the resolver is normally narrowed
-        # by an explicit `tenant` param, so respect that scope.
-        qs = Workspace.objects.all()
-        if tenant is not None:
-            qs = qs.filter(tenant_id=_resolve_tenant_id(tenant))
-        elif tenant_ids:
-            qs = qs.filter(tenant_id__in=tenant_ids)
-        return set(qs.values_list("id", flat=True))
-    if owner_ids:
         return set(
-            Workspace.objects.filter(tenant_id__in=owner_ids)
+            Workspace.objects.filter(tenant_id=tenant_id)
+            .values_list("id", flat=True)
+        )
+    if is_owner_of(user, tenant_id):
+        return set(
+            Workspace.objects.filter(tenant_id=tenant_id)
             .values_list("id", flat=True)
         )
     return set(
         WorkspaceMembership.objects
-        .filter(user=user, role="admin")
+        .filter(user=user, role="admin", workspace__tenant_id=tenant_id)
         .values_list("workspace_id", flat=True)
     )
+
+
+def has_any_team_authority(user: "User") -> bool:
+    """Coarse boolean: "does this user have team-mutation authority
+    *somewhere*?" Used as the top-level gate on per-member endpoints
+    (`_has_team_authority` in views) so a plain editor / viewer in the
+    same tenant cannot use them as a covert read channel. The actual
+    mutation scope is still derived from the request's resolved tenant
+    via `admin_workspace_ids(user, tenant=...)`; this helper merely
+    decides whether the request gets to attempt the mutation at all."""
+    if not user or not user.is_authenticated:
+        return False
+    if user.is_staff:
+        return True
+    if user_owner_tenant_ids(user):
+        return True
+    return WorkspaceMembership.objects.filter(user=user, role="admin").exists()
 
 
 def can_view_workspace_team(user: "User", workspace: Workspace) -> bool:

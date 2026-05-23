@@ -132,6 +132,59 @@ class WorkspaceActivateTests(WorkspaceAPITestBase):
         res = self.client.post(f"/api/workspaces/{self.workspace_a1.id}/activate/")
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_user_with_memberships_in_two_tenants_can_activate_other_tenant_workspace(self):
+        """Headline path of the multi-tenant refactor: a user that holds a
+        WorkspaceMembership in workspace_b (a workspace of tenant_b) can
+        activate it from any starting tenant. Without the "reachable
+        workspaces" union in get_queryset this returned 404."""
+        # Give user_a a foothold in tenant_b via a WorkspaceMembership.
+        # The post_save signal on WorkspaceMembership also materializes
+        # the TenantMembership in tenant_b.
+        WorkspaceMembership.objects.create(
+            user=self.user_a, workspace=self.workspace_b, role="editor",
+        )
+        self.login(self.user_a)
+        # user_a's active workspace is still in tenant_a — we're testing
+        # the cross-tenant hop.
+        self.assertEqual(self.user_a.active_workspace_id, self.workspace_a1.id)
+
+        res = self.client.post(f"/api/workspaces/{self.workspace_b.id}/activate/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        body = res.json()
+        self.assertEqual(body["user"]["active_workspace_id"], str(self.workspace_b.id))
+        # The /me payload reflects the new tenant context.
+        self.assertEqual(body["user"]["tenant_id"], str(self.tenant_b.id))
+        # `tenants[]` is populated with both tenants the user belongs to.
+        tenant_ids = {t["id"] for t in body["user"]["tenants"]}
+        self.assertEqual(tenant_ids, {str(self.tenant_a.id), str(self.tenant_b.id)})
+
+    def test_activate_returns_2fa_setup_when_target_tenant_requires_2fa(self):
+        """Tenant.require_2fa must gate workspace activation, not just
+        login. Otherwise a user in tenant A (require_2fa=True) and B
+        (require_2fa=False) could log in via B (skipping 2FA) and then
+        hop into A — bypassing A's policy."""
+        from tenants.models import TenantMembership
+        # Mark tenant_b as 2FA-required and give user_a access there.
+        self.tenant_b.require_2fa = True
+        self.tenant_b.save(update_fields=["require_2fa"])
+        TenantMembership.objects.create(user=self.user_a, tenant=self.tenant_b)
+        WorkspaceMembership.objects.create(
+            user=self.user_a, workspace=self.workspace_b, role="editor",
+        )
+        self.login(self.user_a)
+        res = self.client.post(f"/api/workspaces/{self.workspace_b.id}/activate/")
+        self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+        body = res.json()
+        self.assertTrue(body.get("requires_2fa_setup"))
+        # `setup_token` is intentionally NOT included on this endpoint:
+        # the caller is already authenticated (IsAuthenticated permission)
+        # and can enroll via /auth/me/2fa/setup/ with their session, so
+        # the token would be redundant.
+        self.assertNotIn("setup_token", body)
+        # active_workspace must NOT have been touched yet.
+        self.user_a.refresh_from_db()
+        self.assertEqual(self.user_a.active_workspace_id, self.workspace_a1.id)
+
 
 class WorkspaceCreateTests(WorkspaceAPITestBase):
     """Workspace creation is gated by IsTenantOwner, not by workspace admin."""

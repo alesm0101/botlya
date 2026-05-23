@@ -9,6 +9,7 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant, Workspace, WorkspaceMembership
 
 from team.models import Invite, InviteWorkspaceRole
@@ -24,9 +25,9 @@ class _Base(TestCase):
         self.tenant = Tenant.objects.create(name="Acme")
         self.workspace = self.tenant.tenants_workspace_set.first()
         self.workspace_2 = Workspace.objects.create(tenant=self.tenant, name="Second")
-        self.owner = User.objects.create_user(
+        self.owner = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             email="owner@example.com", password="x",
-            tenant=self.tenant, is_tenant_owner=True,
         )
 
     def make_invite(self, email="newbie@example.com", **kwargs):
@@ -144,8 +145,9 @@ class AcceptExistingUserTest(_Base):
         existing = User.objects.create_user(
             email="loner@example.com", password="x",
         )
-        other = User.objects.create_user(
-            email="other@example.com", password="x", tenant=self.tenant,
+        other = create_user_with_tenant(
+            tenant=self.tenant,
+            email="other@example.com", password="x",
         )
         self.client.force_login(other)
         invite = self.make_invite(email="loner@example.com")
@@ -189,8 +191,9 @@ class AcceptExistingUserTest(_Base):
         from tenants.models import TenantMembership
 
         other_tenant = Tenant.objects.create(name="Other")
-        existing = User.objects.create_user(
-            email="busy@example.com", password="x", tenant=other_tenant,
+        existing = create_user_with_tenant(
+            tenant=other_tenant,
+            email="busy@example.com", password="x",
         )
         self.client.force_login(existing)
         invite = self.make_invite(email="busy@example.com")
@@ -203,6 +206,128 @@ class AcceptExistingUserTest(_Base):
             TenantMembership.objects.filter(user=existing).values_list("tenant_id", flat=True)
         )
         self.assertEqual(existing_tenants, {other_tenant.id, self.tenant.id})
+        # Invariant: the invite was consumed (status flipped to accepted)
+        # and is no longer reusable. Re-POSTing the same token must 400.
+        invite.refresh_from_db()
+        self.assertEqual(invite.status, "accepted")
+        self.assertIsNotNone(invite.accepted_at)
+        replay = self.client.post("/api/team/accept-invite/", {
+            "token": invite.token, "password": "verystrongpass-1",
+        }, format="json")
+        self.assertEqual(replay.status_code, 400)
+
+    def test_owner_invite_to_second_tenant_sets_is_owner_on_new_membership(self):
+        """When `invite.is_tenant_owner=True`, accepting the invite into a
+        second tenant must mark the user as owner of THAT tenant only —
+        not retroactively promote / demote them in any other tenant."""
+        from tenants.models import TenantMembership
+
+        other_tenant = Tenant.objects.create(name="Other")
+        existing = create_user_with_tenant(
+            tenant=other_tenant,
+            email="boss@example.com", password="x",
+        )
+        # Existing membership in `other_tenant` is a regular member.
+        TenantMembership.objects.filter(
+            user=existing, tenant=other_tenant,
+        ).update(is_owner=False)
+        self.client.force_login(existing)
+        invite = self.make_invite(email="boss@example.com", is_tenant_owner=True)
+        res = self.client.post("/api/team/accept-invite/", {
+            "token": invite.token, "password": "verystrongpass-1",
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        # Owner of self.tenant, regular member of other_tenant — no spillover.
+        self.assertTrue(
+            TenantMembership.objects.get(user=existing, tenant=self.tenant).is_owner
+        )
+        self.assertFalse(
+            TenantMembership.objects.get(user=existing, tenant=other_tenant).is_owner
+        )
+
+    def test_reaccepting_non_owner_invite_preserves_existing_is_owner(self):
+        """Never-demote semantics: if the user is already an owner of
+        this tenant, re-accepting a regular (non-owner) invite must NOT
+        clear `is_owner=True`. Demotion goes through `member_patch`
+        which has its own last-owner guard."""
+        from tenants.models import TenantMembership
+
+        existing = create_user_with_tenant(
+            tenant=self.tenant,
+            email="boss@example.com", password="x",
+        )
+        # Promote to owner of self.tenant directly (skipping member_patch).
+        TenantMembership.objects.filter(
+            user=existing, tenant=self.tenant,
+        ).update(is_owner=True)
+        self.client.force_login(existing)
+        # The duplicate-invite guard in invites_list_create normally
+        # blocks re-inviting a same-tenant member, so we bypass it by
+        # creating the invite directly (race scenario: existing pending
+        # invite + user got promoted by another admin in between).
+        invite = self.make_invite(email="boss@example.com", is_tenant_owner=False)
+        res = self.client.post("/api/team/accept-invite/", {
+            "token": invite.token, "password": "verystrongpass-1",
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        membership = TenantMembership.objects.get(user=existing, tenant=self.tenant)
+        self.assertTrue(
+            membership.is_owner,
+            "non-owner invite must not demote an existing owner",
+        )
+
+    def test_accept_invite_anchors_active_workspace_in_the_new_tenant(self):
+        """After accepting an invite to a second tenant, /me must reflect
+        that tenant as the active one (active_workspace inside its tenant),
+        otherwise the SPA lands in the previous tenant with no visible
+        change after the accept."""
+        from tenants.models import TenantMembership
+
+        other_tenant = Tenant.objects.create(name="Other")
+        other_workspace = other_tenant.tenants_workspace_set.first()
+        existing = create_user_with_tenant(
+            tenant=other_tenant,
+            email="hopper@example.com", password="x",
+            active_workspace=other_workspace,
+        )
+        self.client.force_login(existing)
+        invite = self.make_invite(email="hopper@example.com")
+        res = self.client.post("/api/team/accept-invite/", {
+            "token": invite.token, "password": "verystrongpass-1",
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        existing.refresh_from_db()
+        # active_workspace now lives in the newly-joined tenant.
+        self.assertEqual(existing.active_workspace.tenant_id, self.tenant.id)
+        # And the /me payload returned by accept reflects it.
+        self.assertEqual(str(res.data["user"]["tenant_id"]), str(self.tenant.id))
+        # Membership in the previous tenant is intentionally preserved.
+        self.assertTrue(
+            TenantMembership.objects.filter(user=existing, tenant=other_tenant).exists()
+        )
+
+
+class AcceptInactiveTenantTest(_Base):
+    """The new 410 + `code: tenant_inactive` guard prevents a stale
+    pending invite from provisioning a user inside a tenant that has
+    been suspended after the invite was issued."""
+
+    def test_accept_invite_rejects_inactive_tenant(self):
+        self.tenant.active = False
+        self.tenant.save(update_fields=["active"])
+        invite = self.make_invite()
+        res = self.client.post("/api/team/accept-invite/", {
+            "token": invite.token,
+            "password": "verystrongpass-1",
+            "first_name": "Newbie",
+        }, format="json")
+        self.assertEqual(res.status_code, 410, res.content)
+        self.assertEqual(res.data.get("code"), "tenant_inactive")
+        # Invite stays pending (we didn't consume it).
+        invite.refresh_from_db()
+        self.assertEqual(invite.status, "pending")
+        # No User landed in the inactive tenant.
+        self.assertFalse(User.objects.filter(email="newbie@example.com").exists())
 
 
 class AcceptErrorPathsTest(_Base):

@@ -2,7 +2,13 @@ import re
 
 from django.test import TestCase
 
-from tenants.models import Tenant, TenantBranch, TenantProfile, Workspace
+from tenants.models import (
+    Tenant,
+    TenantBranch,
+    TenantMembership,
+    TenantProfile,
+    Workspace,
+)
 
 
 class TenantModelTest(TestCase):
@@ -181,3 +187,61 @@ class TenantBranchModelTest(TestCase):
             tenant=self.tenant, name="New Location"
         )
         self.assertEqual(branch.type, "branch")
+
+
+class TenantMembershipModelTest(TestCase):
+    """Schema-level guarantees for the post 86c9qg28d membership model."""
+
+    def setUp(self):
+        from accounts.models import User
+
+        self.tenant = Tenant.objects.create(name="Acme")
+        self.other_tenant = Tenant.objects.create(name="Other")
+        self.user = User.objects.create_user(
+            username="u", password="x", email="u@example.com",
+        )
+
+    def test_composite_owner_index_exists(self):
+        """`tm_tenant_owner_idx` is the hot-path index for the
+        last-owner guard, `user_owner_tenant_ids`, and team-list owner
+        precomputation. Lock its existence so a future migration that
+        drops it silently is caught."""
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT indexname FROM pg_indexes "
+                "WHERE tablename = %s AND indexname = %s",
+                ["tenants_tenantmembership", "tm_tenant_owner_idx"],
+            )
+            self.assertIsNotNone(cursor.fetchone(), "tm_tenant_owner_idx missing")
+
+    def test_clean_rejects_cross_tenant_branch(self):
+        """A membership in tenant A cannot point its `branch` at a
+        branch owned by tenant B."""
+        from django.core.exceptions import ValidationError
+
+        foreign_branch = TenantBranch.objects.create(
+            tenant=self.other_tenant, name="Other HQ",
+        )
+        tm = TenantMembership(
+            user=self.user, tenant=self.tenant, branch=foreign_branch,
+        )
+        with self.assertRaises(ValidationError):
+            tm.clean()
+
+    def test_clean_allows_same_tenant_branch(self):
+        same_branch = TenantBranch.objects.create(
+            tenant=self.tenant, name="Acme HQ",
+        )
+        tm = TenantMembership(
+            user=self.user, tenant=self.tenant, branch=same_branch,
+        )
+        tm.clean()  # must not raise
+
+    def test_unique_per_user_tenant(self):
+        from django.db import IntegrityError
+
+        TenantMembership.objects.create(user=self.user, tenant=self.tenant)
+        with self.assertRaises(IntegrityError):
+            TenantMembership.objects.create(user=self.user, tenant=self.tenant)

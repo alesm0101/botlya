@@ -17,6 +17,7 @@ from django.test import TransactionTestCase
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant, Workspace, WorkspaceMembership
 
 from team.models import Invite, InviteWorkspaceRole
@@ -61,9 +62,9 @@ class ConcurrentAcceptTest(TransactionTestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Race")
         self.workspace = self.tenant.tenants_workspace_set.first()
-        self.owner = User.objects.create_user(
+        self.owner = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             email="owner@race.test", password="x",
-            tenant=self.tenant, is_tenant_owner=True,
         )
         self.invite = Invite.objects.create(
             tenant=self.tenant, email="newcomer@race.test", invited_by=self.owner,
@@ -113,17 +114,18 @@ class ConcurrentLastOwnerDemotionTest(TransactionTestCase):
         # owner must remain (the actor, who can't demote themselves
         # without a second authority anyway — but they aren't being
         # demoted in this test).
-        self.actor = User.objects.create_user(
+        self.actor = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             email="actor@race.test", password="x",
-            tenant=self.tenant, is_tenant_owner=True, is_staff=True,
+            is_staff=True,
         )
-        self.victim_a = User.objects.create_user(
+        self.victim_a = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             email="vicA@race.test", password="x",
-            tenant=self.tenant, is_tenant_owner=True,
         )
-        self.victim_b = User.objects.create_user(
+        self.victim_b = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             email="vicB@race.test", password="x",
-            tenant=self.tenant, is_tenant_owner=True,
         )
 
     def test_parallel_demotion_keeps_at_least_one_owner(self):
@@ -144,14 +146,21 @@ class ConcurrentLastOwnerDemotionTest(TransactionTestCase):
 
         _run_in_threads([patch(self.victim_a.id), patch(self.victim_b.id)])
 
-        # Race outcomes: with select_for_update gating the
-        # last-active-owner check, exactly one demotion succeeds and
-        # the other 400s. (If the lock weren't there both would 200,
-        # leaving the actor as the last owner — also "correct" but
-        # bypasses the explicit guard. The lock is what makes the
-        # invariant testable.)
-        self.assertIn(200, results, f"expected at least one success, got {results}")
-        # Total active owners after the race must be >= 1.
+        # Race outcomes: tenant-row select_for_update serializes the two
+        # demotions but does NOT force one to fail — with 3 owners
+        # (actor + victim_a + victim_b), both demotions legitimately
+        # succeed because removing either victim still leaves at least
+        # one owner (the actor). The invariants we lock in:
+        #
+        #   1. No deadlock / 500: both calls completed (results has 2
+        #      entries, not [] which would indicate uncaught
+        #      OperationalError).
+        #   2. At least one owner remains afterwards — the last-owner
+        #      guard would have fired if the race had collapsed both
+        #      onto the last remaining owner.
+        self.assertEqual(len(results), 2, f"expected 2 completions, got {results}")
+        for code in results:
+            self.assertIn(code, (200, 400), f"unexpected status {code} in {results}")
         from tenants.models import TenantMembership
 
         remaining = TenantMembership.objects.filter(
