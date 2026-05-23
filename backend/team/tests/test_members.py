@@ -158,6 +158,48 @@ class MembersListPermissionsTest(_Base):
             self.assertIn(u.email, emails)
 
 
+class StaffWithoutActiveTenantTest(_Base):
+    """A platform staff with no active_workspace (e.g. brand-new staff
+    user that hasn't selected a tenant yet) must NOT be able to fan
+    out a member mutation across every tenant they happen to belong
+    to. The endpoint should refuse cleanly until the staff anchors
+    themselves in a tenant via active_workspace or `?workspace=`."""
+
+    def test_member_patch_refuses_when_staff_has_no_active_tenant(self):
+        # The base staff user belongs to tenant_a; clear their anchor.
+        from tenants.models import TenantMembership
+
+        self.staff.active_workspace = None
+        self.staff.save(update_fields=["active_workspace"])
+        # Also add a second TenantMembership so resolved_tenant() falls
+        # back from "the only membership" to None.
+        TenantMembership.objects.create(user=self.staff, tenant=self.tenant_b)
+
+        self.login(self.staff)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/",
+            {"memberships": [
+                {"workspace_id": str(self.workspace_a1.id), "role": "viewer"},
+            ]},
+            format="json",
+        )
+        # Clean 400 with a specific reason, not 204 or 403-on-empty-scope.
+        self.assertEqual(res.status_code, 400, res.content)
+        self.assertIn("active tenant", res.data.get("detail", "").lower())
+
+    def test_member_delete_refuses_when_staff_has_no_active_tenant(self):
+        from tenants.models import TenantMembership
+
+        self.staff.active_workspace = None
+        self.staff.save(update_fields=["active_workspace"])
+        TenantMembership.objects.create(user=self.staff, tenant=self.tenant_b)
+
+        self.login(self.staff)
+        res = self.client.delete(f"/api/team/members/{self.editor_a1.id}/delete/")
+        self.assertEqual(res.status_code, 400, res.content)
+        self.assertIn("active tenant", res.data.get("detail", "").lower())
+
+
 class MemberPatchTest(_Base):
     def test_workspace_admin_changes_role_in_their_workspace(self):
         self.login(self.admin_a1)

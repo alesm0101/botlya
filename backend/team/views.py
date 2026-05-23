@@ -44,6 +44,7 @@ from .permissions import (
     can_promote_to_tenant_owner,
     can_view_platform_team,
     can_view_workspace_team,
+    has_any_team_authority,
     is_owner_of,
     user_owner_tenant_ids,
     user_tenant_ids,
@@ -317,14 +318,13 @@ def _has_team_authority(caller) -> bool:
     Used as a top-level gate on per-member endpoints (PATCH/DELETE) so a
     plain editor/viewer in the same tenant cannot use them as a covert
     enumeration / read channel for member metadata they shouldn't see.
+
+    Delegates to `has_any_team_authority` which returns a boolean
+    *without* enumerating workspaces — `admin_workspace_ids` now
+    requires an explicit `tenant=` kwarg and is reserved for the
+    actual mutation scope.
     """
-    if not caller or not caller.is_authenticated:
-        return False
-    if caller.is_staff:
-        return True
-    if user_owner_tenant_ids(caller):
-        return True
-    return bool(admin_workspace_ids(caller))
+    return has_any_team_authority(caller)
 
 
 def _caller_tenant_id(request) -> "str | None":
@@ -451,13 +451,24 @@ def member_patch(request, user_id):
         )
 
     tenant_id = _caller_tenant_id(request)
+    # `admin_workspace_ids(caller, tenant=None)` now returns an empty set
+    # (closed in this PR to stop multi-tenant staff from fanning out to
+    # every tenant they belong to). Require an explicit tenant context
+    # before going further so the failure mode is a clean 400 instead of
+    # an opaque "you can only edit memberships in workspaces you
+    # administer" 403 against an empty scope.
+    if tenant_id is None:
+        return Response(
+            {"detail": "No active tenant; activate a workspace first."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     with transaction.atomic():
         # Serialize all ownership mutations against the same tenant on a
         # single row lock so two concurrent demotions can't deadlock on
         # the other-owners FOR UPDATE scan. Cheap (one indexed row) and
         # only happens inside the atomic block.
-        if tenant_id is not None and "is_tenant_owner" in payload:
+        if "is_tenant_owner" in payload:
             from tenants.models import Tenant
 
             list(
@@ -475,24 +486,22 @@ def member_patch(request, user_id):
         # Same-tenant check: caller's active tenant must overlap with one of
         # target's memberships. Staff bypasses.
         if not caller.is_staff:
-            if tenant_id is None or not TenantMembership.objects.filter(
+            if not TenantMembership.objects.filter(
                 user=target, tenant_id=tenant_id,
             ).exists():
                 return Response(status=status.HTTP_404_NOT_FOUND)
 
         changed: dict = {}
-        target_membership = None
-        if tenant_id is not None:
-            # `order_by()` strips the default Meta.ordering, which joins to
-            # `tenants_tenant` / `accounts_user`. Without that strip a
-            # `select_for_update().first()` locks rows in both joined tables
-            # and parallel demotions deadlock on `tenants_tenant`.
-            target_membership = (
-                TenantMembership.objects.select_for_update(of=("self",))
-                .filter(user=target, tenant_id=tenant_id)
-                .order_by()
-                .first()
-            )
+        # `order_by()` strips the default Meta.ordering, which joins to
+        # `tenants_tenant` / `accounts_user`. Without that strip a
+        # `select_for_update().first()` locks rows in both joined tables
+        # and parallel demotions deadlock on `tenants_tenant`.
+        target_membership = (
+            TenantMembership.objects.select_for_update(of=("self",))
+            .filter(user=target, tenant_id=tenant_id)
+            .order_by()
+            .first()
+        )
 
         if "is_tenant_owner" in payload:
             if not can_promote_to_tenant_owner(caller, tenant=tenant_id):
@@ -618,6 +627,17 @@ def member_delete(request, user_id):
 
     workspace = _resolve_workspace_param(request)
     tenant_id = workspace.tenant_id if workspace is not None else _caller_tenant_id(request)
+    # Same guard as `member_patch`: refuse the mutation cleanly when we
+    # can't resolve which tenant the caller is operating on. Without
+    # this, `admin_workspace_ids(caller, tenant=None)` returns an empty
+    # set and the workspace path would 403 anyway — but staff would
+    # have skated past the same-tenant check and produced a confusing
+    # 204 on a workspace they couldn't actually administer.
+    if tenant_id is None:
+        return Response(
+            {"detail": "No active tenant; activate a workspace first."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     with transaction.atomic():
         target = (
@@ -630,7 +650,7 @@ def member_delete(request, user_id):
         # Same-tenant check: target must have a membership in the tenant
         # the caller is acting on. Staff bypass.
         if not caller.is_staff:
-            if tenant_id is None or not TenantMembership.objects.filter(
+            if not TenantMembership.objects.filter(
                 user=target, tenant_id=tenant_id,
             ).exists():
                 return Response(status=status.HTTP_404_NOT_FOUND)
