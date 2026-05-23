@@ -45,6 +45,18 @@ class UserManager(BaseUserManager):
         return self._create_user(email, password, **extra_fields)
 
     def _create_user(self, email, password, **extra_fields):
+        # `User` no longer carries `tenant` / `is_tenant_owner` /
+        # `branch` columns (see ticket 86c9qg28d). Production flows
+        # build the matching `TenantMembership` row explicitly with
+        # their own audit context (accept_invite, deferred-2FA accept,
+        # team.member_patch). Tests use the
+        # `core.tests.factories.create_user_with_tenant` helper, which
+        # composes a User + TenantMembership without any side-channel
+        # kwargs on this manager. Passing legacy `tenant=`,
+        # `is_tenant_owner=`, or `branch=` here now fails fast (raised
+        # by AbstractUser via the model __init__ when the unknown
+        # field is forwarded), which is intentional — the shim was a
+        # transitional smell and lives on the dedicated factory.
         normalized = self.normalize_email(email) if email else ""
         user = self.model(email=normalized, **extra_fields)
         user.set_password(password)
@@ -89,21 +101,6 @@ class User(AbstractUser):
             "not at the model level."
         ),
     )
-    tenant = models.ForeignKey(
-        "tenants.Tenant",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="users",
-    )
-    is_tenant_owner = models.BooleanField(
-        default=False,
-        help_text=(
-            "Cross-workspace authority within the tenant: create/delete workspaces, "
-            "billing, invite users to the tenant. Per-workspace content roles live in "
-            "WorkspaceMembership."
-        ),
-    )
     active_workspace = models.ForeignKey(
         "tenants.Workspace",
         on_delete=models.SET_NULL,
@@ -112,15 +109,9 @@ class User(AbstractUser):
         related_name="active_users",
         help_text=(
             "Currently active workspace for this user (UI session state — what "
-            "they see when they log in). Permissions live in WorkspaceMembership."
+            "they see when they log in). Tenant membership and ownership live in "
+            "TenantMembership; workspace role in WorkspaceMembership."
         ),
-    )
-    branch = models.ForeignKey(
-        "tenants.TenantBranch",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="users",
     )
     ui_locale = models.CharField(max_length=10, blank=True)
     THEME_CHOICES = [
@@ -178,3 +169,79 @@ class User(AbstractUser):
             return None
         membership = self.memberships.filter(workspace=workspace).first()
         return membership.role if membership else None
+
+    def is_owner_of(self, tenant):
+        """Return True if the user holds a `TenantMembership(is_owner=True)`
+        for `tenant`. Reads from the membership table — there is no longer
+        a global `is_tenant_owner` flag on the User row."""
+        if tenant is None:
+            return False
+        tenant_id = getattr(tenant, "pk", tenant)
+        return self.tenant_memberships.filter(tenant_id=tenant_id, is_owner=True).exists()
+
+    def tenants_qs(self):
+        """Return a queryset of `Tenant` rows this user has a membership in."""
+        from tenants.models import Tenant
+
+        return Tenant.objects.filter(tenant_memberships__user=self).distinct()
+
+    # ---------- Legacy read-only shims (post 86c9qg28d) ----------
+    # The `tenant`, `tenant_id`, and `is_tenant_owner` columns were
+    # moved into `tenants.TenantMembership`. A lot of consumer code
+    # (admin filters, tests, billing helpers) still expects them as
+    # attributes on the User. These properties resolve via the same
+    # `resolved_tenant()` anchor the middleware uses. They are
+    # READ-ONLY — writes happen via the membership model directly.
+
+    @property
+    def tenant(self):
+        return self.resolved_tenant()
+
+    @property
+    def tenant_id(self):
+        tenant = self.resolved_tenant()
+        return tenant.pk if tenant is not None else None
+
+    @property
+    def is_tenant_owner(self):
+        tenant = self.resolved_tenant()
+        return self.is_owner_of(tenant) if tenant is not None else False
+
+    def resolved_tenant_context(self):
+        """Resolve `(tenant, tenant_membership)` for this user in one
+        pass so the middleware can cache the membership row without a
+        follow-up query. Returns `(None, None)` when no tenant can be
+        resolved.
+
+        Order of resolution:
+        1. The tenant of the user's `active_workspace` IF the user
+           still holds a `TenantMembership` in that tenant. Defense in
+           depth: the `member_delete` flow clears `active_workspace`
+           when the membership is dropped, but a stale row (deleted
+           via /admin, a migration, or a future code path that forgot
+           to clear) would otherwise resolve to a tenant the user no
+           longer belongs to.
+        2. If the user has exactly one `TenantMembership`, that tenant.
+        3. None.
+        """
+        workspace = self.active_workspace
+        if workspace is not None and workspace.tenant_id is not None:
+            membership = (
+                self.tenant_memberships.select_related("tenant")
+                .filter(tenant_id=workspace.tenant_id)
+                .first()
+            )
+            if membership is not None:
+                return membership.tenant, membership
+        memberships = list(self.tenant_memberships.select_related("tenant")[:2])
+        if len(memberships) == 1:
+            return memberships[0].tenant, memberships[0]
+        return None, None
+
+    def resolved_tenant(self):
+        """Backward-compatible wrapper around `resolved_tenant_context`
+        that returns just the tenant. Used outside the request hot path
+        (e.g. signals, admin, /me payload) where the extra membership
+        lookup is not a perf concern."""
+        tenant, _ = self.resolved_tenant_context()
+        return tenant

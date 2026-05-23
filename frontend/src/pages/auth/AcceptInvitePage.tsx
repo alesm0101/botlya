@@ -23,10 +23,11 @@ type Phase =
   | { kind: 'form' }
   | { kind: 'submitting' }
   | { kind: 'forcedSetup'; setupToken: string; pendingInvite: boolean }
-  | { kind: 'invalid' | 'expired' | 'conflict' | 'wrongUser'; email?: string }
+  | { kind: 'invalid' | 'expired' | 'conflict' | 'wrongUser' | 'tenantInactive'; email?: string }
 
 interface AcceptApiError {
   status?: number
+  code?: string
   detail?: string
   password?: string
   email?: string
@@ -133,6 +134,15 @@ export function AcceptInvitePage() {
         return
       }
       if (apiError.status === 410) {
+        // The 410 has two flavors: invite expired (the historical case)
+        // and tenant suspended (post 86c9qg28d). Backend tags the
+        // latter with `code: tenant_inactive` so the SPA can show a
+        // distinct message — telling the user to "ask the inviter to
+        // resend" is misleading when the tenant can't issue any.
+        if (apiError.code === 'tenant_inactive') {
+          setPhase({ kind: 'tenantInactive' })
+          return
+        }
         setPhase({ kind: 'expired' })
         return
       }
@@ -202,6 +212,16 @@ export function AcceptInvitePage() {
       />
     )
   }
+  if (phase.kind === 'tenantInactive') {
+    return (
+      <ErrorCard
+        title={t('auth.acceptInvite.tenantInactiveTitle', { defaultValue: 'Tenant no longer active' })}
+        body={t('auth.acceptInvite.tenantInactiveBody', {
+          defaultValue: 'The tenant that issued this invitation is no longer active. Please contact support.',
+        })}
+      />
+    )
+  }
   if (phase.kind === 'conflict') {
     return (
       <ErrorCard
@@ -241,6 +261,7 @@ export function AcceptInvitePage() {
         pendingInvite={phase.pendingInvite}
         onCompleted={handleSetupCompleted}
         onClose={() => navigate('/login', { replace: true })}
+        onTenantInactive={() => setPhase({ kind: 'tenantInactive' })}
       />
     )
   }
@@ -353,8 +374,9 @@ function ForcedSetupView(props: {
   pendingInvite: boolean
   onCompleted: (result: ConfirmResponse) => Promise<void>
   onClose: () => void
+  onTenantInactive: () => void
 }) {
-  const { setupToken, pendingInvite, onCompleted, onClose } = props
+  const { setupToken, pendingInvite, onCompleted, onClose, onTenantInactive } = props
   const api = useMemo(
     () => (
       pendingInvite
@@ -374,6 +396,7 @@ function ForcedSetupView(props: {
         onCompleted={onCompleted}
         setupToken={setupToken}
         api={api}
+        onTenantInactive={onTenantInactive}
       />
     </div>
   )

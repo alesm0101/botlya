@@ -670,7 +670,7 @@ function AddServiceTranslationDialogBody({
   onClose, availableLocales, initialLocale, sourceLocale, onCreated, onTranslated, serviceId,
 }: Omit<AddServiceTranslationDialogProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
   const { t } = useTranslation()
-  const [locale, setLocale] = useState<string>(initialLocale ?? availableLocales[0] ?? '')
+  const locale = initialLocale ?? availableLocales[0] ?? ''
   const [name, setName] = useState('')
   const [autoTranslate, setAutoTranslate] = useState(true)
   const [submitting, setSubmitting] = useState(false)

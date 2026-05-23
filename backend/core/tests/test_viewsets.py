@@ -5,6 +5,7 @@ from rest_framework.test import force_authenticate
 from rest_framework.viewsets import ModelViewSet
 
 from accounts.models import User
+from core.tests.factories import create_user_with_tenant
 from core.viewsets import WorkspaceViewSetMixin
 from products.models import Category
 from tenants.middleware import TenantMiddleware
@@ -32,13 +33,15 @@ class WorkspaceViewSetMixinTest(TestCase):
         self.workspace_a = self.tenant_a.tenants_workspace_set.first()
         self.tenant_b = Tenant.objects.create(name="Tenant B")
         self.workspace_b = self.tenant_b.tenants_workspace_set.first()
-        self.user_a = User.objects.create_user(
+        self.user_a = create_user_with_tenant(
+            tenant=self.tenant_a,
             username="user_a", password="test",
-            tenant=self.tenant_a, active_workspace=self.workspace_a,
+            active_workspace=self.workspace_a,
         )
-        self.user_b = User.objects.create_user(
+        self.user_b = create_user_with_tenant(
+            tenant=self.tenant_b,
             username="user_b", password="test",
-            tenant=self.tenant_b, active_workspace=self.workspace_b,
+            active_workspace=self.workspace_b,
         )
         self.user_no_workspace = User.objects.create_user(
             username="no_workspace", password="test"
@@ -155,9 +158,9 @@ class WorkspaceViewSetMixinTest(TestCase):
     def test_tenant_owner_can_pin_to_any_workspace_in_their_tenant(self):
         # Tenant owner has implicit access to every workspace of their
         # tenant — no membership row required.
-        owner = User.objects.create_user(
+        owner = create_user_with_tenant(
+            tenant=self.tenant_a, is_owner=True,
             username="owner", password="x",
-            tenant=self.tenant_a, is_tenant_owner=True,
             active_workspace=self.workspace_a,
         )
         view = WorkspaceCategoryViewSet.as_view({"get": "list"})

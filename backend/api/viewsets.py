@@ -1,4 +1,4 @@
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils.text import slugify
 from rest_framework import status
 from rest_framework.decorators import action
@@ -198,19 +198,31 @@ class WorkspaceViewSet(ModelViewSet):
             return Workspace.objects.all()
         if not (user and user.is_authenticated):
             return Workspace.objects.none()
-        # List view: only show active workspaces the user is a member of (so the
-        # rail and switcher don't expose ones they can't reach). For
-        # detail/PATCH actions, also include workspaces of their tenant when
-        # they're a tenant owner — owners can edit any workspace in their
-        # tenant without needing a per-workspace membership.
-        is_owner = bool(getattr(user, "is_tenant_owner", False))
-        tenant = getattr(self.request, "tenant", None)
-        if self.action in ("retrieve", "update", "partial_update", "activate") and is_owner and tenant is not None:
-            return Workspace.objects.filter(tenant=tenant)
-        return (
-            Workspace.objects.filter(memberships__user=user, active=True)
-            .distinct()
+        # Visibility: a user can reach a workspace if they have an explicit
+        # WorkspaceMembership in it OR they own its tenant (via
+        # TenantMembership.is_owner). Both paths are unioned across ALL of
+        # the user's tenants, not just the active one — otherwise switching
+        # to a workspace in a different tenant via the desktop tenant
+        # switcher 404s (the workspace lives outside the active tenant at
+        # request time).
+        from tenants.models import TenantMembership
+
+        owned_tenant_ids = list(
+            TenantMembership.objects.filter(user=user, is_owner=True)
+            .values_list("tenant_id", flat=True)
         )
+        reachable = Q(memberships__user=user)
+        if owned_tenant_ids:
+            reachable |= Q(tenant_id__in=owned_tenant_ids)
+
+        # List view keeps the `active=True` filter so deactivated workspaces
+        # don't show up in the rail / switcher.
+        if self.action == "list":
+            return Workspace.objects.filter(reachable, active=True).distinct()
+        # Detail / activate / update / partial_update see all reachable
+        # workspaces regardless of `active` so admins can reactivate or
+        # patch a deactivated row.
+        return Workspace.objects.filter(reachable).distinct()
 
     def perform_create(self, serializer):
         from billing.limits import check_workspace_limit
@@ -239,7 +251,7 @@ class WorkspaceViewSet(ModelViewSet):
         # membership). Skip for cross-tenant staff creates: the staff doesn't
         # belong to the target tenant and shouldn't be added as a member —
         # they can manage the workspace via the platform tab + hijack.
-        if not (self.request.user and self.request.user.is_staff and self.request.user.tenant_id is None):
+        if not (self.request.user and self.request.user.is_staff and not self.request.user.tenant_memberships.exists()):
             WorkspaceMembership.objects.get_or_create(
                 user=self.request.user, workspace=workspace,
                 defaults={"role": "admin"},
@@ -317,13 +329,38 @@ class WorkspaceViewSet(ModelViewSet):
     @action(methods=["post"], detail=True, url_path="activate")
     def activate(self, request, pk=None):
         workspace = self.get_object()
-        # get_queryset already restricts to memberships, but be explicit for staff bypass:
+        # get_queryset already restricts to "reachable" workspaces (explicit
+        # membership OR ownership of the workspace's tenant). Keep the
+        # explicit double-check for defense in depth — accept either path.
         if not request.user.is_staff:
             from tenants.models import WorkspaceMembership
-            if not WorkspaceMembership.objects.filter(
-                user=request.user, workspace=workspace
-            ).exists():
+
+            has_membership = WorkspaceMembership.objects.filter(
+                user=request.user, workspace=workspace,
+            ).exists()
+            is_owner_of_workspace_tenant = request.user.is_owner_of(workspace.tenant_id)
+            if not (has_membership or is_owner_of_workspace_tenant):
                 raise PermissionDenied("You are not a member of this workspace.")
+        # Enforce the target tenant's 2FA policy at switch time, not just at
+        # login. Without this gate, a user belonging to tenants A
+        # (require_2fa=True) and B (require_2fa=False) could log in via B
+        # without enrolling 2FA, then hop into A by activating one of A's
+        # workspaces — operating inside A under A's policies without ever
+        # passing the 2FA enrollment that A requires.
+        # The endpoint is `IsAuthenticated`, so an unauthenticated caller
+        # never reaches here — we deliberately do NOT mint a setup_token.
+        # Authenticated callers drive enrollment via `/auth/me/2fa/setup/`.
+        from .views_2fa import _user_has_confirmed_2fa
+
+        target_tenant = workspace.tenant
+        if (
+            getattr(target_tenant, "require_2fa", False)
+            and not _user_has_confirmed_2fa(request.user)
+        ):
+            return Response(
+                {"requires_2fa_setup": True},
+                status=status.HTTP_202_ACCEPTED,
+            )
         request.user.active_workspace = workspace
         request.user.save(update_fields=["active_workspace"])
         # Re-resolve role for the new active workspace so the response reflects it.

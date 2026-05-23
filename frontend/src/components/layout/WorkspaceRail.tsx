@@ -1,6 +1,7 @@
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Plus } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import { isTenantOwner } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -9,7 +10,12 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { useUrlModal } from '@/hooks/useUrlModal'
-import { useWorkspaceStore, type Workspace } from '@/stores/workspace'
+import {
+  useActiveTenantId,
+  useWorkspaceStore,
+  type SwitchResult,
+  type Workspace,
+} from '@/stores/workspace'
 import { cn } from '@/lib/utils'
 
 const COLOR_PALETTE = [
@@ -19,7 +25,7 @@ const COLOR_PALETTE = [
   'bg-rose-500',
   'bg-cyan-500',
   'bg-fuchsia-500',
-  'bg-background0',
+  'bg-slate-500',
 ]
 
 function hashStringToIndex(s: string, len: number): number {
@@ -81,19 +87,70 @@ export function WorkspaceRail() {
   const { t } = useTranslation()
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const activeId = useWorkspaceStore((s) => s.activeId)
+  const activeTenantId = useActiveTenantId()
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
+  const setPendingSetup = useWorkspaceStore((s) => s.setPendingSetup)
   const createModal = useUrlModal('create-workspace')
   const user = useAuthStore((s) => s.user)
   const canCreateWorkspace = isTenantOwner(user)
 
+  // The store holds every workspace the user has access to across all
+  // tenants. The rail represents the *active tenant* only — the
+  // cross-tenant view lives in the header's DesktopTenantSwitcher.
+  // During the initial bootstrap (`activeTenantId == null`) we render
+  // an empty rail rather than the full cross-tenant list — otherwise
+  // a multi-tenant user briefly sees ALL workspaces before the active
+  // tenant resolves (visual flicker on every reload).
+  const tenantWorkspaces = useMemo(
+    () =>
+      activeTenantId == null
+        ? []
+        : workspaces.filter((ws) => ws.tenant === activeTenantId),
+    [workspaces, activeTenantId],
+  )
+
+  // Show a spinner during the brief bootstrap window where the active
+  // tenant hasn't resolved yet — otherwise non-owner members see a
+  // totally blank rail (no `+` button to fill the void) and the SPA
+  // looks frozen.
+  const isBootstrapping = activeTenantId == null
+
   return (
     <div className="flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
       <div className="flex flex-col items-center gap-3">
-        {workspaces.map((ws) => {
+        {isBootstrapping && (
+          // `role="status"` makes the spinner part of an ARIA live
+          // region so screen readers announce the loading state.
+          // The `<span class="sr-only">` provides the announced text
+          // (the Lucide icon is `aria-hidden` and contributes no
+          // accessible name). We deliberately do NOT also set
+          // `aria-label` on the wrapper — Radix would then announce
+          // the text twice ("Loading Loading").
+          <span role="status">
+            <Loader2
+              aria-hidden="true"
+              className="h-5 w-5 animate-spin text-white/40"
+            />
+            <span className="sr-only">{t('common.loading', { defaultValue: 'Loading' })}</span>
+          </span>
+        )}
+        {tenantWorkspaces.map((ws) => {
           const isActive = ws.id === activeId
           const handleSwitch = async () => {
             try {
-              await switchWorkspace(ws.id)
+              const result: SwitchResult = await switchWorkspace(ws.id)
+              // Hand off the forced-enrollment challenge to the Header's
+              // shared `Setup2FAModal` via the workspace store so we
+              // don't fork a second modal here. Without this branch
+              // the rail would falsely toast "Switched" on a 202.
+              if (result.kind === 'requires_2fa_setup') {
+                setPendingSetup({
+                  setupToken: result.setup_token,
+                  targetWorkspaceId: ws.id,
+                  targetName: ws.name,
+                })
+                return
+              }
               toast.success(t('workspace.toasts.switched', { name: ws.name }))
             } catch (err: unknown) {
               const apiError = err as { detail?: string }

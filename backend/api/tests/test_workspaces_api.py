@@ -4,7 +4,13 @@ from rest_framework.test import APIClient
 
 from accounts.models import User
 from core.tests.factories import create_user_with_membership
-from tenants.models import Tenant, Workspace, WorkspaceMembership
+from tenants.models import Tenant, TenantMembership, Workspace, WorkspaceMembership
+
+
+def _set_owner(user, tenant, value=True):
+    """Toggle TenantMembership.is_owner — the post 86c9qg28d replacement
+    for the old `user.is_tenant_owner = X; user.save()` pattern."""
+    TenantMembership.objects.filter(user=user, tenant=tenant).update(is_owner=value)
 
 
 class WorkspaceAPITestBase(TestCase):
@@ -126,13 +132,65 @@ class WorkspaceActivateTests(WorkspaceAPITestBase):
         res = self.client.post(f"/api/workspaces/{self.workspace_a1.id}/activate/")
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_user_with_memberships_in_two_tenants_can_activate_other_tenant_workspace(self):
+        """Headline path of the multi-tenant refactor: a user that holds a
+        WorkspaceMembership in workspace_b (a workspace of tenant_b) can
+        activate it from any starting tenant. Without the "reachable
+        workspaces" union in get_queryset this returned 404."""
+        # Give user_a a foothold in tenant_b via a WorkspaceMembership.
+        # The post_save signal on WorkspaceMembership also materializes
+        # the TenantMembership in tenant_b.
+        WorkspaceMembership.objects.create(
+            user=self.user_a, workspace=self.workspace_b, role="editor",
+        )
+        self.login(self.user_a)
+        # user_a's active workspace is still in tenant_a — we're testing
+        # the cross-tenant hop.
+        self.assertEqual(self.user_a.active_workspace_id, self.workspace_a1.id)
+
+        res = self.client.post(f"/api/workspaces/{self.workspace_b.id}/activate/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        body = res.json()
+        self.assertEqual(body["user"]["active_workspace_id"], str(self.workspace_b.id))
+        # The /me payload reflects the new tenant context.
+        self.assertEqual(body["user"]["tenant_id"], str(self.tenant_b.id))
+        # `tenants[]` is populated with both tenants the user belongs to.
+        tenant_ids = {t["id"] for t in body["user"]["tenants"]}
+        self.assertEqual(tenant_ids, {str(self.tenant_a.id), str(self.tenant_b.id)})
+
+    def test_activate_returns_2fa_setup_when_target_tenant_requires_2fa(self):
+        """Tenant.require_2fa must gate workspace activation, not just
+        login. Otherwise a user in tenant A (require_2fa=True) and B
+        (require_2fa=False) could log in via B (skipping 2FA) and then
+        hop into A — bypassing A's policy."""
+        from tenants.models import TenantMembership
+        # Mark tenant_b as 2FA-required and give user_a access there.
+        self.tenant_b.require_2fa = True
+        self.tenant_b.save(update_fields=["require_2fa"])
+        TenantMembership.objects.create(user=self.user_a, tenant=self.tenant_b)
+        WorkspaceMembership.objects.create(
+            user=self.user_a, workspace=self.workspace_b, role="editor",
+        )
+        self.login(self.user_a)
+        res = self.client.post(f"/api/workspaces/{self.workspace_b.id}/activate/")
+        self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+        body = res.json()
+        self.assertTrue(body.get("requires_2fa_setup"))
+        # `setup_token` is intentionally NOT included on this endpoint:
+        # the caller is already authenticated (IsAuthenticated permission)
+        # and can enroll via /auth/me/2fa/setup/ with their session, so
+        # the token would be redundant.
+        self.assertNotIn("setup_token", body)
+        # active_workspace must NOT have been touched yet.
+        self.user_a.refresh_from_db()
+        self.assertEqual(self.user_a.active_workspace_id, self.workspace_a1.id)
+
 
 class WorkspaceCreateTests(WorkspaceAPITestBase):
     """Workspace creation is gated by IsTenantOwner, not by workspace admin."""
 
     def _make_owner(self):
-        self.user_a.is_tenant_owner = True
-        self.user_a.save(update_fields=["is_tenant_owner"])
+        _set_owner(self.user_a, self.tenant_a, True)
 
     def test_tenant_owner_can_create_workspace(self):
         self._make_owner()
@@ -214,11 +272,11 @@ class WorkspacePatchPermissionTests(WorkspaceAPITestBase):
         WorkspaceMembership.objects.filter(
             user=self.user_a, workspace=self.workspace_a1,
         ).delete()
-        self.user_a.is_tenant_owner = True
+        _set_owner(self.user_a, self.tenant_a, True)
         # active_workspace would resolve to None (no membership) — set explicitly
         # so the middleware loads workspace_a1 as request.workspace.
         self.user_a.active_workspace = self.workspace_a1
-        self.user_a.save(update_fields=["is_tenant_owner", "active_workspace"])
+        self.user_a.save(update_fields=["active_workspace"])
         self.login(self.user_a)
         res = self.client.patch(
             f"/api/workspaces/{self.workspace_a1.id}/",
@@ -276,8 +334,7 @@ class WorkspaceSlugValidationTests(WorkspaceAPITestBase):
     def test_same_slug_allowed_across_tenants(self):
         # Slug uniqueness is scoped per-tenant: workspace_b can share a slug
         # with a workspace in tenant_a.
-        self.user_b.is_tenant_owner = True
-        self.user_b.save(update_fields=["is_tenant_owner"])
+        _set_owner(self.user_b, self.tenant_b, True)
         self.login(self.user_b)
         res = self.client.patch(
             f"/api/workspaces/{self.workspace_b.id}/",
@@ -291,8 +348,7 @@ class WorkspaceLifecycleTests(WorkspaceAPITestBase):
 
     def setUp(self):
         super().setUp()
-        self.user_a.is_tenant_owner = True
-        self.user_a.save(update_fields=["is_tenant_owner"])
+        _set_owner(self.user_a, self.tenant_a, True)
         self.login(self.user_a)
 
     def test_destroy_soft_deletes_workspace(self):
@@ -312,8 +368,7 @@ class WorkspaceLifecycleTests(WorkspaceAPITestBase):
         self.assertIn("last active", res.json()["detail"].lower())
 
     def test_destroy_requires_tenant_owner(self):
-        self.user_a.is_tenant_owner = False
-        self.user_a.save(update_fields=["is_tenant_owner"])
+        _set_owner(self.user_a, self.tenant_a, False)
         res = self.client.delete(f"/api/workspaces/{self.workspace_a2.id}/")
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 

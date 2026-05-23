@@ -35,15 +35,16 @@ def _user_payload(user, request=None):
     """Builds the user dict returned by login/me endpoints.
 
     `role` is the user's role for the *currently active* workspace
-    (per WorkspaceMembership), not a global field. `is_tenant_owner` is
-    surfaced separately so the frontend can gate tenant-level UI.
-    `request` is used to detect django-hijack sessions so the SPA can
-    render the impersonation banner — when present, `request.user` is
-    the impersonated target and `request.session["hijack_history"]`
-    holds the original (staff) user PKs.
+    (per WorkspaceMembership), not a global field. `is_tenant_owner`
+    is derived from the user's `TenantMembership` for the resolved
+    tenant. `request` is used to detect django-hijack sessions so the
+    SPA can render the impersonation banner — when present,
+    `request.user` is the impersonated target and
+    `request.session["hijack_history"]` holds the original (staff)
+    user PKs.
     """
     from django.conf import settings as django_settings
-    from tenants.models import Workspace, WorkspaceMembership
+    from tenants.models import TenantMembership, Workspace, WorkspaceMembership
 
     workspace = user.active_workspace
     # If the active workspace was deactivated (by the user via /settings or
@@ -62,19 +63,27 @@ def _user_payload(user, request=None):
             workspace = membership.workspace
             user.active_workspace = workspace
             user.save(update_fields=["active_workspace"])
-    # Staff fallback: a staff user with a tenant but no membership can still land somewhere.
-    if workspace is None and user.is_staff and user.tenant_id is not None:
-        workspace = (
-            Workspace.objects.filter(tenant_id=user.tenant_id, active=True)
-            .order_by("created_at")
-            .first()
-        )
-        if workspace is not None:
-            user.active_workspace = workspace
-            user.save(update_fields=["active_workspace"])
+    # Staff fallback: a staff user without a workspace membership but with a
+    # single TenantMembership can still land in some workspace of that tenant.
+    if workspace is None and user.is_staff:
+        only_tenant = user.resolved_tenant()
+        if only_tenant is not None:
+            workspace = (
+                Workspace.objects.filter(tenant_id=only_tenant.pk, active=True)
+                .order_by("created_at")
+                .first()
+            )
+            if workspace is not None:
+                user.active_workspace = workspace
+                user.save(update_fields=["active_workspace"])
 
-    tenant = user.tenant
+    tenant = workspace.tenant if workspace is not None else user.resolved_tenant()
     role = user.role_for(workspace) if workspace else None
+    tenant_membership = None
+    if tenant is not None:
+        tenant_membership = (
+            TenantMembership.objects.filter(user=user, tenant_id=tenant.pk).first()
+        )
 
     # django-hijack: detect impersonation so the SPA can render the banner
     # with the hijacker identity and a "Stop impersonating" action.
@@ -88,6 +97,14 @@ def _user_payload(user, request=None):
             if hijacker is not None:
                 hijacker_email = hijacker.email
 
+    # Tenant switcher data — full list of tenants the user can switch to.
+    # Additive field; the SPA may ignore it until the switcher UI ships.
+    user_tenants = list(
+        TenantMembership.objects.filter(user=user)
+        .select_related("tenant")
+        .values("tenant_id", "tenant__name", "tenant__slug", "tenant__public_id", "is_owner")
+    )
+
     return {
         "id": user.id,
         "public_id": user.public_id,
@@ -98,13 +115,23 @@ def _user_payload(user, request=None):
         "date_joined": user.date_joined,
         "last_login": user.last_login,
         "role": role,
-        "is_tenant_owner": user.is_tenant_owner,
+        "is_tenant_owner": bool(tenant_membership and tenant_membership.is_owner),
         "is_staff": user.is_staff,
-        "tenant_id": user.tenant_id,
+        "tenant_id": tenant.pk if tenant else None,
         "tenant_name": tenant.name if tenant else None,
         "tenant_slug": tenant.slug if tenant else None,
         "tenant_public_id": tenant.public_id if tenant else None,
         "tenant_require_2fa": bool(tenant.require_2fa) if tenant else False,
+        "tenants": [
+            {
+                "id": t["tenant_id"],
+                "name": t["tenant__name"],
+                "slug": t["tenant__slug"],
+                "public_id": t["tenant__public_id"],
+                "is_owner": bool(t["is_owner"]),
+            }
+            for t in user_tenants
+        ],
         "active_workspace_id": workspace.id if workspace else None,
         "active_workspace_name": workspace.name if workspace else None,
         "active_workspace_slug": workspace.slug if workspace else None,
@@ -151,10 +178,19 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "is_hijacked": serializers.BooleanField(),
             "hijacker_id": serializers.CharField(allow_null=True),
             "hijacker_email": serializers.CharField(allow_null=True),
-            "tenant_id": serializers.IntegerField(allow_null=True),
+            "tenant_id": serializers.UUIDField(allow_null=True),
+            "tenants": serializers.ListField(
+                child=inline_serializer("TenantSwitcherEntry", fields={
+                    "id": serializers.UUIDField(),
+                    "name": serializers.CharField(),
+                    "slug": serializers.CharField(),
+                    "public_id": serializers.CharField(),
+                    "is_owner": serializers.BooleanField(),
+                }),
+            ),
             "tenant_name": serializers.CharField(allow_null=True),
             "tenant_slug": serializers.CharField(allow_null=True),
-            "active_workspace_id": serializers.IntegerField(allow_null=True),
+            "active_workspace_id": serializers.UUIDField(allow_null=True),
             "active_workspace_name": serializers.CharField(allow_null=True),
             "active_workspace_slug": serializers.CharField(allow_null=True),
             "ui_locale": serializers.CharField(allow_null=True),
@@ -264,10 +300,19 @@ def logout_view(request):
             "is_hijacked": serializers.BooleanField(),
             "hijacker_id": serializers.CharField(allow_null=True),
             "hijacker_email": serializers.CharField(allow_null=True),
-            "tenant_id": serializers.IntegerField(allow_null=True),
+            "tenant_id": serializers.UUIDField(allow_null=True),
+            "tenants": serializers.ListField(
+                child=inline_serializer("TenantSwitcherEntry", fields={
+                    "id": serializers.UUIDField(),
+                    "name": serializers.CharField(),
+                    "slug": serializers.CharField(),
+                    "public_id": serializers.CharField(),
+                    "is_owner": serializers.BooleanField(),
+                }),
+            ),
             "tenant_name": serializers.CharField(allow_null=True),
             "tenant_slug": serializers.CharField(allow_null=True),
-            "active_workspace_id": serializers.IntegerField(allow_null=True),
+            "active_workspace_id": serializers.UUIDField(allow_null=True),
             "active_workspace_name": serializers.CharField(allow_null=True),
             "active_workspace_slug": serializers.CharField(allow_null=True),
             "ui_locale": serializers.CharField(allow_null=True),

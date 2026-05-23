@@ -137,8 +137,10 @@
       "invalidBody": "This link is invalid or has already been used. Ask the person who invited you to send a new one.",
       "expiredTitle": "Invitation expired",
       "expiredBody": "This invitation has expired. Ask the person who invited you to resend it.",
-      "conflictTitle": "Email already in use",
-      "conflictBody": "This email is registered to another tenant. Use a different email or contact support.",
+      "tenantInactiveTitle": "Tenant no longer active",
+      "tenantInactiveBody": "The tenant that issued this invitation is no longer active. Please contact support.",
+      "conflictTitle": "Email just registered elsewhere",
+      "conflictBody": "An account with this email was just created. Please sign in to accept the invitation.",
       "wrongUserTitle": "Wrong account",
       "wrongUserBody": "You are signed in as {{currentEmail}}, but this invitation is for {{invitedEmail}}. Sign out and sign in as the invited user to accept.",
       "switchAccount": "Sign out and switch account",
@@ -214,7 +216,9 @@
   "workspace": {
     "toasts": {
       "switched": "Switched to {{name}}",
-      "switchError": "Could not switch workspace"
+      "switchError": "Could not switch workspace",
+      "requires2faSetup": "This tenant requires 2FA. Enroll first to enter the workspace.",
+      "stillRequires2fa": "Two-factor setup wasn't completed yet — please finish enrollment first."
     },
     "create": "Create workspace",
     "createHint": "Pick a clear, short name. You can change it later.",
@@ -238,6 +242,25 @@
     "notif": {
       "welcomeTitle": "Welcome to Botlya",
       "welcomeMessage": "Your dashboard is ready to use."
+    }
+  },
+  "tenant": {
+    "switch": "Switch tenant",
+    "unknown": "Loading…",
+    "role": {
+      "owner": "Owner",
+      "member": "Member",
+      "workspace": {
+        "admin": "Workspace admin",
+        "editor": "Editor",
+        "viewer": "Viewer"
+      }
+    },
+    "toasts": {
+      "switched": "Switched to {{name}}",
+      "switchError": "Could not switch tenant",
+      "loading": "Workspaces are still loading, try again in a moment.",
+      "noWorkspace": "No reachable workspace in this tenant yet."
     }
   },
   "dashboard": {
@@ -1202,6 +1225,9 @@
       "platform": "Platform"
     },
     "notAuthorized": "You do not have permission to manage this team.",
+    "errors": {
+      "noActiveTenant": "No active tenant; activate a workspace first."
+    },
     "membersTitle": "Members",
     "empty": "No members yet.",
     "removed": "Removed",
@@ -1230,6 +1256,7 @@
       "empty": "No pending invites.",
       "pendingBadge": "pending",
       "ownerOnly": "tenant owner",
+      "ownerResendForbidden": "Only tenant owners can refresh owner invites.",
       "expired": "expired",
       "expiresInDays_one": "expires in {{count}}d",
       "expiresInDays_other": "expires in {{count}}d",

@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/select'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { isTenantOwner } from '@/lib/permissions'
-import { activateWorkspace, createWorkspace } from '@/lib/workspaces'
+import { activateWorkspace, createWorkspace, isActivateRequires2FASetup } from '@/lib/workspaces'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 
@@ -100,9 +100,17 @@ export function CreateWorkspaceDialog() {
       // the activate step in that case since activate requires membership.
       if (!needsTenantPick) {
         const activated = await activateWorkspace(created.id)
-        setActiveId(created.id)
-        setUser(activated.user)
-        navigate('/')
+        // 2FA-required tenants can't be auto-activated mid-create flow;
+        // the dialog isn't the place to drive the QR flow. Bail with a
+        // toast and let the user enroll via /profile or the Header
+        // tenant switcher, where the Setup2FAModal is wired.
+        if (isActivateRequires2FASetup(activated)) {
+          toast.message(t('workspace.toasts.requires2faSetup'))
+        } else {
+          setActiveId(created.id)
+          setUser(activated.user)
+          navigate('/')
+        }
       }
       toast.success(t('workspace.createdToast', {
         name: created.name,

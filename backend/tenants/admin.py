@@ -3,7 +3,7 @@ from django.contrib import admin
 from billing.models import Subscription
 from core.admin import TenantAdminMixin
 
-from .models import Tenant, TenantBranch, TenantProfile, Workspace, WorkspaceMembership
+from .models import Tenant, TenantBranch, TenantMembership, TenantProfile, Workspace, WorkspaceMembership
 
 
 class TenantProfileInline(admin.StackedInline):
@@ -54,3 +54,11 @@ class WorkspaceMembershipAdmin(admin.ModelAdmin):
     list_filter = ("role", "workspace")
     search_fields = ("user__username", "user__email", "workspace__name")
     autocomplete_fields = ("user", "workspace")
+
+
+@admin.register(TenantMembership)
+class TenantMembershipAdmin(admin.ModelAdmin):
+    list_display = ("user", "tenant", "is_owner", "branch", "created_at")
+    list_filter = ("is_owner", "tenant")
+    search_fields = ("user__username", "user__email", "tenant__name")
+    autocomplete_fields = ("user", "tenant", "branch")

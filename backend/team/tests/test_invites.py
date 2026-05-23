@@ -3,6 +3,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant, Workspace, WorkspaceMembership
 
 from team.models import Invite, InviteWorkspaceRole
@@ -17,12 +18,13 @@ class _Base(TestCase):
         self.tenant_b = Tenant.objects.create(name="Tenant B")
         self.workspace_b = self.tenant_b.tenants_workspace_set.first()
 
-        self.owner_a = User.objects.create_user(
+        self.owner_a = create_user_with_tenant(
+            tenant=self.tenant_a, is_owner=True,
             email="owner-a@example.com", password="x",
-            tenant=self.tenant_a, is_tenant_owner=True,
         )
-        self.admin_a1 = User.objects.create_user(
-            email="admin-a1@example.com", password="x", tenant=self.tenant_a,
+        self.admin_a1 = create_user_with_tenant(
+            tenant=self.tenant_a,
+            email="admin-a1@example.com", password="x",
         )
         WorkspaceMembership.objects.create(
             user=self.admin_a1, workspace=self.workspace_a1, role="admin",
@@ -109,23 +111,23 @@ class InviteCreateTest(_Base):
         self.assertEqual(res.status_code, 400)
         self.assertIn("email", res.data)
 
-    def test_invite_to_email_in_other_tenant_rejected(self):
-        """Email globally unique on User. Inviting an email belonging to
-        a user in another tenant must NOT proceed (would bridge tenants
-        on accept). Backend rejects with 400 'account exists' before any
-        Invite row is created."""
-        owner_b = User.objects.create_user(
+    def test_invite_to_email_in_other_tenant_allowed(self):
+        """Post 86c9qg28d: the same email can belong to multiple tenants
+        via separate `TenantMembership` rows. Inviting an existing user
+        of another tenant creates a pending invite; on accept they get a
+        new TenantMembership for THIS tenant. Only a user already in the
+        SAME tenant is rejected (covered by the prior test)."""
+        owner_b = create_user_with_tenant(
+            tenant=self.tenant_b, is_owner=True,
             email="owner-b@example.com", password="x",
-            tenant=self.tenant_b, is_tenant_owner=True,
         )
         self.login(self.owner_a)
         res = self.client.post("/api/team/invites/", {
             "email": owner_b.email,
             "memberships": [{"workspace_id": str(self.workspace_a1.id), "role": "viewer"}],
         }, format="json")
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("email", res.data)
-        self.assertFalse(
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertTrue(
             Invite.objects.filter(tenant=self.tenant_a, email=owner_b.email).exists()
         )
 

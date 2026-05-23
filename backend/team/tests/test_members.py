@@ -3,7 +3,8 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from tenants.models import Tenant, Workspace, WorkspaceMembership
+from core.tests.factories import create_user_with_tenant
+from tenants.models import Tenant, TenantMembership, Workspace, WorkspaceMembership
 
 from team.models import Invite, InviteWorkspaceRole
 
@@ -19,37 +20,39 @@ class _Base(TestCase):
         self.workspace_b = self.tenant_b.tenants_workspace_set.first()
 
         # Owner of tenant A.
-        self.owner_a = User.objects.create_user(
+        self.owner_a = create_user_with_tenant(
+            tenant=self.tenant_a, is_owner=True,
             email="owner-a@example.com", password="x",
-            tenant=self.tenant_a, is_tenant_owner=True,
         )
 
         # Workspace admin of A1 only (NOT A2).
-        self.admin_a1 = User.objects.create_user(
-            email="admin-a1@example.com", password="x", tenant=self.tenant_a,
+        self.admin_a1 = create_user_with_tenant(
+            tenant=self.tenant_a,
+            email="admin-a1@example.com", password="x",
         )
         WorkspaceMembership.objects.create(
             user=self.admin_a1, workspace=self.workspace_a1, role="admin",
         )
 
         # Editor in A1.
-        self.editor_a1 = User.objects.create_user(
-            email="editor-a1@example.com", password="x", tenant=self.tenant_a,
+        self.editor_a1 = create_user_with_tenant(
+            tenant=self.tenant_a,
+            email="editor-a1@example.com", password="x",
         )
         WorkspaceMembership.objects.create(
             user=self.editor_a1, workspace=self.workspace_a1, role="editor",
         )
 
         # Owner of tenant B (separate tenant).
-        self.owner_b = User.objects.create_user(
+        self.owner_b = create_user_with_tenant(
+            tenant=self.tenant_b, is_owner=True,
             email="owner-b@example.com", password="x",
-            tenant=self.tenant_b, is_tenant_owner=True,
         )
 
         # Django staff loner.
-        self.staff = User.objects.create_user(
-            email="staff@example.com", password="x", is_staff=True, is_superuser=True,
+        self.staff = create_user_with_tenant(
             tenant=self.tenant_a,
+            email="staff@example.com", password="x", is_staff=True, is_superuser=True,
         )
 
     def login(self, user):
@@ -108,6 +111,187 @@ class MembersListPermissionsTest(_Base):
         self.login(self.owner_a)
         res = self.client.get(f"/api/team/members/?workspace={self.workspace_b.id}")
         self.assertEqual(res.status_code, 403)
+
+    def test_owner_does_not_see_targets_cross_tenant_memberships(self):
+        """Tenant owners legitimately see the FULL graph of their own
+        tenant, but the membership response must not leak a
+        multi-tenant target's rows in OTHER tenants. Closes the
+        owner-scope leak found in the fourth adversarial pass."""
+        from tenants.models import TenantMembership
+
+        # editor_a1 also belongs to tenant_b's workspace_b.
+        TenantMembership.objects.create(user=self.editor_a1, tenant=self.tenant_b)
+        WorkspaceMembership.objects.create(
+            user=self.editor_a1, workspace=self.workspace_b, role="viewer",
+        )
+        self.login(self.owner_a)
+        res = self.client.get("/api/team/members/")
+        self.assertEqual(res.status_code, 200)
+        target_row = next(m for m in res.data if m["email"] == "editor-a1@example.com")
+        ws_ids = {str(m["workspace_id"]) for m in target_row["memberships"]}
+        self.assertNotIn(str(self.workspace_b.id), ws_ids)
+        # workspace_a1 (the target's home tenant) is the only one.
+        self.assertEqual(ws_ids, {str(self.workspace_a1.id)})
+
+    def test_workspace_admin_does_not_see_targets_cross_tenant_memberships(self):
+        """A workspace admin listing /team/members/?workspace=A1 must
+        NOT receive the target user's WorkspaceMembership rows in
+        workspaces of OTHER tenants. Post 86c9qg28d a user can hold
+        memberships in multiple tenants — without scope filtering, an
+        admin of A1 would see the target's full cross-tenant graph."""
+        from tenants.models import TenantMembership
+
+        # editor_a1 also belongs to tenant_b's workspace_b (cross-tenant).
+        TenantMembership.objects.create(user=self.editor_a1, tenant=self.tenant_b)
+        WorkspaceMembership.objects.create(
+            user=self.editor_a1, workspace=self.workspace_b, role="viewer",
+        )
+        self.login(self.admin_a1)
+        res = self.client.get(f"/api/team/members/?workspace={self.workspace_a1.id}")
+        self.assertEqual(res.status_code, 200)
+        target_row = next(m for m in res.data if m["email"] == "editor-a1@example.com")
+        ws_ids = {str(m["workspace_id"]) for m in target_row["memberships"]}
+        # workspace_b lives in tenant_b — must not appear in admin_a1's view.
+        self.assertNotIn(str(self.workspace_b.id), ws_ids)
+        # workspace_a1 (admin's scope) is the only one that should appear.
+        self.assertEqual(ws_ids, {str(self.workspace_a1.id)})
+
+    def test_owner_of_only_one_tenant_cannot_list_platform_of_other(self):
+        """Closes the `can_view_platform_team(user)` (no tenant kwarg)
+        leak: an owner of tenant_a who is only a workspace member of
+        tenant_b must NOT receive the platform roster of tenant_b just
+        by switching their active workspace there."""
+        from tenants.models import TenantMembership
+
+        # Promote owner_a to also be a non-owner member of tenant_b's workspace.
+        TenantMembership.objects.create(user=self.owner_a, tenant=self.tenant_b)
+        WorkspaceMembership.objects.create(
+            user=self.owner_a, workspace=self.workspace_b, role="viewer",
+        )
+        self.owner_a.active_workspace = self.workspace_b
+        self.owner_a.save(update_fields=["active_workspace"])
+        self.login(self.owner_a)
+        # Platform scope: no `?workspace=`. Must reject because owner_a
+        # is NOT owner of tenant_b (only of tenant_a).
+        res = self.client.get("/api/team/members/")
+        self.assertEqual(res.status_code, 403, res.content)
+
+    def test_members_list_query_count_is_constant_in_n_members(self):
+        """Regression guard for the N+1 fix in `_serialize_member`. Prior
+        to the prefetch + precomputed owner_ids, the per-row
+        `is_owner_of` query + the broken outer prefetch made the team
+        list grow O(N) queries. Compare a baseline (3 extras) vs a
+        larger run (9 extras): the delta must be a fixed prefetch
+        overhead, NOT linear in N."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        def _add_members(count, prefix):
+            users = []
+            for i in range(count):
+                u = create_user_with_tenant(
+                    tenant=self.tenant_a,
+                    email=f"{prefix}-{i}@example.com", password="x",
+                )
+                WorkspaceMembership.objects.create(
+                    user=u, workspace=self.workspace_a1, role="viewer",
+                )
+                users.append(u)
+            return users
+
+        baseline_extras = _add_members(3, "base")
+        self.login(self.owner_a)
+        with CaptureQueriesContext(connection) as ctx_a:
+            res_a = self.client.get("/api/team/members/")
+        self.assertEqual(res_a.status_code, 200)
+        baseline_queries = len(ctx_a.captured_queries)
+        # Now triple the population.
+        _add_members(6, "more")
+        with CaptureQueriesContext(connection) as ctx_b:
+            res_b = self.client.get("/api/team/members/")
+        self.assertEqual(res_b.status_code, 200)
+        larger_queries = len(ctx_b.captured_queries)
+        # A regression to O(N) would add ~6 queries (one per extra row);
+        # the prefetch path keeps the delta near zero. Allow a tiny
+        # constant slack for Django session / cache writes that vary by
+        # auth backend timing.
+        self.assertLessEqual(
+            larger_queries - baseline_queries, 2,
+            f"members_list query count is N-dependent: {baseline_queries} -> {larger_queries}",
+        )
+        # Sanity: the extras are present so the test wouldn't pass on
+        # an accidentally-empty queryset.
+        emails = {m["email"] for m in res_b.data}
+        for u in baseline_extras:
+            self.assertIn(u.email, emails)
+
+
+class StaffWithoutActiveTenantTest(_Base):
+    """A platform staff with no active_workspace (e.g. brand-new staff
+    user that hasn't selected a tenant yet) must NOT be able to fan
+    out a member mutation across every tenant they happen to belong
+    to. The endpoint should refuse cleanly until the staff anchors
+    themselves in a tenant via active_workspace or `?workspace=`."""
+
+    def test_member_patch_refuses_when_staff_has_no_active_tenant(self):
+        # The base staff user belongs to tenant_a; clear their anchor.
+        from tenants.models import TenantMembership
+
+        self.staff.active_workspace = None
+        self.staff.save(update_fields=["active_workspace"])
+        # Also add a second TenantMembership so resolved_tenant() falls
+        # back from "the only membership" to None.
+        TenantMembership.objects.create(user=self.staff, tenant=self.tenant_b)
+
+        self.login(self.staff)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/",
+            {"memberships": [
+                {"workspace_id": str(self.workspace_a1.id), "role": "viewer"},
+            ]},
+            format="json",
+        )
+        # Clean 400 with a specific reason, not 204 or 403-on-empty-scope.
+        self.assertEqual(res.status_code, 400, res.content)
+        self.assertIn("active tenant", res.data.get("detail", "").lower())
+
+    def test_member_patch_accepts_workspace_param_when_staff_has_no_active_tenant(self):
+        """Mirror of `member_delete` — staff with no `active_workspace`
+        can mutate via `?workspace=<id>`. Without this, staff could
+        DELETE via the param but never PATCH the same membership
+        (the fix's headline parity claim)."""
+        from tenants.models import TenantMembership
+
+        self.staff.active_workspace = None
+        self.staff.save(update_fields=["active_workspace"])
+        # Multi-tenant staff so `resolved_tenant()` returns None.
+        TenantMembership.objects.create(user=self.staff, tenant=self.tenant_b)
+
+        self.login(self.staff)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/?workspace={self.workspace_a1.id}",
+            {"memberships": [
+                {"workspace_id": str(self.workspace_a1.id), "role": "viewer"},
+            ]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        membership = WorkspaceMembership.objects.get(
+            user=self.editor_a1, workspace=self.workspace_a1,
+        )
+        self.assertEqual(membership.role, "viewer")
+
+    def test_member_delete_refuses_when_staff_has_no_active_tenant(self):
+        from tenants.models import TenantMembership
+
+        self.staff.active_workspace = None
+        self.staff.save(update_fields=["active_workspace"])
+        TenantMembership.objects.create(user=self.staff, tenant=self.tenant_b)
+
+        self.login(self.staff)
+        res = self.client.delete(f"/api/team/members/{self.editor_a1.id}/delete/")
+        self.assertEqual(res.status_code, 400, res.content)
+        self.assertIn("active tenant", res.data.get("detail", "").lower())
 
 
 class MemberPatchTest(_Base):
@@ -227,8 +411,9 @@ class MemberPatchTest(_Base):
         self.assertEqual(ws_ids, {str(self.workspace_a1.id), str(self.workspace_a2.id)})
 
     def test_viewer_cannot_use_patch_as_read_channel(self):
-        viewer = User.objects.create_user(
-            email="viewer@example.com", password="x", tenant=self.tenant_a,
+        viewer = create_user_with_tenant(
+            tenant=self.tenant_a,
+            email="viewer@example.com", password="x",
         )
         WorkspaceMembership.objects.create(
             user=viewer, workspace=self.workspace_a1, role="viewer",
@@ -286,17 +471,17 @@ class MemberDeleteTest(_Base):
     def test_remove_last_owner_blocked(self):
         # Make admin_a1 also owner so we have 2; then try to remove owner_a; should succeed.
         # Reset: both owners → remove one → success.
-        self.admin_a1.is_tenant_owner = True
-        self.admin_a1.save(update_fields=["is_tenant_owner"])
+        TenantMembership.objects.update_or_create(
+            user=self.admin_a1, tenant=self.tenant_a, defaults={"is_owner": True},
+        )
         self.login(self.admin_a1)  # admin_a1 is now also an owner
         res = self.client.delete(f"/api/team/members/{self.owner_a.id}/delete/")
         self.assertEqual(res.status_code, 204)
         # Now admin_a1 is the sole owner; try to remove them.
         # Reload self.admin_a1.
         self.admin_a1.refresh_from_db()
-        self.staff.is_tenant_owner = False  # noise removal
-        self.staff.save()
-        # Login as a different staff that can attempt the removal.
+        # Login as staff to attempt the removal — they bypass the
+        # owner-membership requirement.
         self.login(self.staff)
         res = self.client.delete(f"/api/team/members/{self.admin_a1.id}/delete/")
         self.assertEqual(res.status_code, 400)

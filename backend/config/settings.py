@@ -78,7 +78,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     # django-hijack must come AFTER AuthenticationMiddleware so request.user is
     # already resolved to the hijacked target by the time TenantMiddleware
-    # below reads `request.user.tenant` / `active_workspace`.
+    # below derives `request.tenant` from `active_workspace` / TenantMembership.
     "hijack.middleware.HijackUserMiddleware",
     "tenants.middleware.TenantMiddleware",
     # Touches UserSession.last_activity_at on authenticated requests with a

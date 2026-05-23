@@ -1,18 +1,69 @@
 import { create } from 'zustand'
 import * as workspacesApi from '@/lib/workspaces'
-import type { Workspace } from '@/lib/workspaces'
+import { isActivateRequires2FASetup, type Workspace } from '@/lib/workspaces'
 import { useAuthStore } from './auth'
 
 export type { Workspace }
+
+/** Domain error thrown by `switchTenant` / `switchWorkspace` when the
+ *  precondition for switching can't be satisfied locally. Carries a
+ *  short machine-readable code so callers can branch and pick the
+ *  right toast. Extends `Error` so stack traces and `instanceof`
+ *  checks work in DevTools / Sentry. */
+export class WorkspaceSwitchError extends Error {
+  code: 'no_workspace_in_tenant' | 'workspaces_loading'
+  constructor(code: 'no_workspace_in_tenant' | 'workspaces_loading') {
+    super(code)
+    this.name = 'WorkspaceSwitchError'
+    this.code = code
+  }
+}
+
+/** Result returned by the switch helpers. `'ok'` means the active
+ *  workspace was actually updated; `{ requires_2fa_setup }` is the
+ *  forced-enrollment branch that the caller must drive into the
+ *  Setup2FAModal flow before retrying. */
+export type SwitchResult =
+  | { kind: 'ok' }
+  | { kind: 'requires_2fa_setup'; setup_token?: string }
+
+/** Pending forced-enrollment payload — populated when any switch
+ *  endpoint returns HTTP 202 `{requires_2fa_setup}`. The Header owns
+ *  the matching `<Setup2FAModal>` and re-attempts the switch on
+ *  completion; producers (Header's own switchers, WorkspaceRail,
+ *  CreateWorkspaceDialog) all funnel through `setPendingSetup` so
+ *  the modal renders in exactly one place. */
+export interface PendingSetup {
+  setupToken?: string
+  targetWorkspaceId: string
+  targetName: string
+}
 
 interface WorkspaceState {
   workspaces: Workspace[]
   activeId: string | null
   loading: boolean
   error: string | null
+  pendingSetup: PendingSetup | null
   fetchWorkspaces: () => Promise<void>
   setActiveId: (id: string | null) => void
-  switchWorkspace: (id: string) => Promise<void>
+  setPendingSetup: (setup: PendingSetup | null) => void
+  /** Switch the active workspace. Resolves with `{ kind: 'ok' }` when
+   *  the activation completes, or `{ kind: 'requires_2fa_setup', ... }`
+   *  when the target tenant enforces 2FA and the user hasn't enrolled —
+   *  the auth store is NOT touched on the 2FA branch so the SPA stays
+   *  in the previous tenant until enrollment finishes. */
+  switchWorkspace: (id: string) => Promise<SwitchResult>
+  /** Switch to the first available workspace of `tenantId`. Throws
+   *  `WorkspaceSwitchError('no_workspace_in_tenant')` when the user
+   *  has no reachable workspace there, or
+   *  `WorkspaceSwitchError('workspaces_loading')` when the workspace
+   *  store hasn't finished loading yet. Otherwise delegates to
+   *  `switchWorkspace` and surfaces the same SwitchResult.
+   *  Tenant membership is what the user picks; `active_workspace` is
+   *  what the backend uses as the tenant anchor, so the switcher
+   *  hops via a workspace activation. */
+  switchTenant: (tenantId: string) => Promise<SwitchResult>
 }
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
@@ -20,6 +71,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   activeId: null,
   loading: false,
   error: null,
+  pendingSetup: null,
+  setPendingSetup: (setup) => set({ pendingSetup: setup }),
 
   fetchWorkspaces: async () => {
     set({ loading: true, error: null })
@@ -41,22 +94,71 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   switchWorkspace: async (id) => {
     set({ loading: true, error: null })
     try {
-      const { user } = await workspacesApi.activateWorkspace(id)
+      const res = await workspacesApi.activateWorkspace(id)
+      // The backend may return 202 instead of 200 when the target
+      // tenant requires 2FA and the user has no confirmed TOTP device.
+      // The activation is NOT applied server-side in that case; we
+      // must NOT touch the auth store, and we surface the challenge
+      // to the caller so it can drive the Setup2FAModal flow.
+      if (isActivateRequires2FASetup(res)) {
+        set({ loading: false })
+        return { kind: 'requires_2fa_setup', setup_token: res.setup_token ?? undefined }
+      }
       // Propagate refreshed user (role + workspace_* fields) to auth store.
-      useAuthStore.getState().setUser(user)
+      useAuthStore.getState().setUser(res.user)
       set({ activeId: id, loading: false })
+      return { kind: 'ok' }
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
       set({ loading: false, error: apiError.detail ?? 'Could not switch workspace' })
       throw err
     }
   },
+
+  switchTenant: async (tenantId) => {
+    // Guard against a race between auth bootstrap (which already shows
+    // user.tenants[]) and the workspaces fetch — without this, clicking
+    // the switcher mid-bootstrap would throw `no_workspace_in_tenant`
+    // for what is actually a transient state.
+    const state = get()
+    if (state.loading || state.workspaces.length === 0) {
+      throw new WorkspaceSwitchError('workspaces_loading')
+    }
+    // Find the first workspace of the target tenant. The store holds
+    // every workspace the user has access to across all tenants (the
+    // backend `/workspaces/` list is membership-driven and not filtered
+    // by active tenant).
+    const target = state.workspaces.find((w) => w.tenant === tenantId)
+    if (target == null) {
+      // The auth store says the user belongs to the tenant but they
+      // have no workspace there yet. Tenant-owner without explicit
+      // workspace membership is still resolved server-side via the
+      // owner bypass, so this is rare (workspace creation in flight).
+      // Throw so the caller doesn't show a "Switched to X" toast for
+      // a silent no-op.
+      throw new WorkspaceSwitchError('no_workspace_in_tenant')
+    }
+    return get().switchWorkspace(target.id)
+  },
 }))
 
-/** Hook returning the currently active workspace object (or null if not loaded). */
+/** Hook returning the currently active workspace object (or null if not loaded).
+ *  Single selector to avoid the double subscription that two
+ *  `useWorkspaceStore` calls would induce. */
 export function useActiveWorkspace(): Workspace | null {
-  const workspaces = useWorkspaceStore((s) => s.workspaces)
-  const activeId = useWorkspaceStore((s) => s.activeId)
-  if (activeId == null) return null
-  return workspaces.find((w) => w.id === activeId) ?? null
+  return useWorkspaceStore((s) => {
+    if (s.activeId == null) return null
+    return s.workspaces.find((w) => w.id === s.activeId) ?? null
+  })
+}
+
+/** Hook returning the tenant id of the currently active workspace.
+ *  Null when no workspace is active (anonymous, mid-login, or fresh staff).
+ *  Implemented as a single selector to avoid the double subscription
+ *  that calling `useActiveWorkspace()` here would induce. */
+export function useActiveTenantId(): string | null {
+  return useWorkspaceStore((s) => {
+    if (s.activeId == null) return null
+    return s.workspaces.find((w) => w.id === s.activeId)?.tenant ?? null
+  })
 }

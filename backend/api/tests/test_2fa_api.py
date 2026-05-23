@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import User
 from api.views_2fa import generate_otp_token, generate_setup_token
+from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant
 
 
@@ -182,9 +183,16 @@ class TwoFactorDisableTest(TestCase):
         self.assertFalse(TOTPDevice.objects.filter(user=self.user).exists())
 
     def test_disable_blocked_by_tenant_enforcement(self):
+        from tenants.models import TenantMembership, Workspace
+
         tenant = Tenant.objects.create(name="Acme", require_2fa=True)
-        self.user.tenant = tenant
-        self.user.save(update_fields=["tenant"])
+        TenantMembership.objects.create(user=self.user, tenant=tenant)
+        # Anchor the user's active workspace inside the new tenant so the
+        # 2FA enforcement check resolves the tenant correctly.
+        workspace = Workspace.objects.filter(tenant=tenant).first()
+        if workspace is not None:
+            self.user.active_workspace = workspace
+            self.user.save(update_fields=["active_workspace"])
         res = self.client.post(
             "/api/auth/me/2fa/disable/",
             {"current_password": "testpass123", "code": _current_totp(self.device)},
@@ -215,8 +223,9 @@ class TwoFactorRegenerateCodesTest(TestCase):
 class TwoFactorTenantEnforcementTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme", require_2fa=True)
-        self.user = User.objects.create_user(
-            email="ada@example.com", password="testpass123", tenant=self.tenant,
+        self.user = create_user_with_tenant(
+            tenant=self.tenant,
+            email="ada@example.com", password="testpass123",
         )
         self.client = APIClient()
 
@@ -401,12 +410,13 @@ class TwoFactorEdgeCasesTest(TestCase):
 class TwoFactorTenantToggleTest(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Acme")
-        self.owner = User.objects.create_user(
+        self.owner = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True,
             email="owner@example.com", password="x",
-            tenant=self.tenant, is_tenant_owner=True,
         )
-        self.member = User.objects.create_user(
-            email="member@example.com", password="x", tenant=self.tenant,
+        self.member = create_user_with_tenant(
+            tenant=self.tenant,
+            email="member@example.com", password="x",
         )
         self.client = APIClient()
 
