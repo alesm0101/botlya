@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -480,20 +480,23 @@ function PendingSetup2FAGate() {
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
   const pendingSetup = useWorkspaceStore((s) => s.pendingSetup)
   const setPendingSetup = useWorkspaceStore((s) => s.setPendingSetup)
+  // In-flight token — if a second enrollment finishes while the first
+  // is mid-retry, the older retry's resolution must not fire a toast
+  // for the wrong target. We bump the token before each retry and
+  // bail when the resolved retry doesn't match.
+  const inFlightRef = useRef(0)
 
   const handle2FACompleted = async () => {
     if (pendingSetup == null) return
     const { targetWorkspaceId, targetName } = pendingSetup
-    // Capture the target up-front: clearing pendingSetup synchronously
-    // closes the modal, but the retry runs async and another switch
-    // attempt could repopulate the store before the await resolves.
-    // The captured id is used to gate the success toast so a stale
-    // resolution from a previous attempt can't fire it on the wrong
-    // workspace.
     setPendingSetup(null)
     if (!targetWorkspaceId) return
+    const myToken = ++inFlightRef.current
     try {
       const result = await switchWorkspace(targetWorkspaceId)
+      // Drop the result if a newer retry started in the meantime —
+      // its own resolution will show its own toast.
+      if (myToken !== inFlightRef.current) return
       if (result.kind === 'ok') {
         toast.success(t('workspace.toasts.switched', { name: targetName }))
         return
@@ -505,6 +508,7 @@ function PendingSetup2FAGate() {
       // instead of letting the user think the click did nothing.
       toast.error(t('workspace.toasts.stillRequires2fa'))
     } catch (err: unknown) {
+      if (myToken !== inFlightRef.current) return
       const apiError = err as { detail?: string }
       toast.error(apiError.detail ?? t('workspace.toasts.switchError'))
     }

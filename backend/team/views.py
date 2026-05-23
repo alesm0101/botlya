@@ -311,6 +311,20 @@ def _resolve_workspace_param(request) -> "Workspace | None":
         return None
 
 
+def _tenant_workspace_ids(tenant_id) -> set:
+    """All workspace ids that belong to `tenant_id`. Used as the
+    `scope_workspace_ids` passed to `_serialize_member` for staff and
+    tenant-owner callers — they legitimately see the FULL graph of
+    the tenant, but NOT cross-tenant. Without an explicit set the
+    serializer would emit the target's WorkspaceMembership rows in
+    other tenants too. `Workspace.objects` already filters out
+    soft-deleted rows via SoftDeleteManager."""
+    return set(
+        Workspace.objects.filter(tenant_id=tenant_id)
+        .values_list("id", flat=True)
+    )
+
+
 def _has_team_authority(caller) -> bool:
     """True when the caller can read any member detail in their tenant.
 
@@ -423,12 +437,7 @@ def members_list(request):
     # propagation in the serializer), so reuse it here rather than
     # firing another `TenantMembership.exists()` for the caller.
     if user.is_staff or user.id in owner_ids:
-        from tenants.models import Workspace as _Workspace
-
-        scope_workspace_ids = set(
-            _Workspace.objects.filter(tenant_id=tenant_id)
-            .values_list("id", flat=True)
-        )
+        scope_workspace_ids = _tenant_workspace_ids(tenant_id)
     else:
         scope_workspace_ids = admin_workspace_ids(user, tenant=tenant_id)
 
@@ -637,14 +646,10 @@ def member_patch(request, user_id):
         # Staff / tenant owner see the full TENANT graph; everyone else
         # sees only memberships in workspaces they administer. Tenant
         # scope (not None scope) is required so a multi-tenant target's
-        # rows in OTHER tenants don't leak through.
+        # rows in OTHER tenants don't leak through. Shared helper —
+        # the listing endpoint applies the exact same rule.
         if caller.is_staff or is_owner_of(caller, tenant_id):
-            from tenants.models import Workspace as _Workspace
-
-            scope = set(
-                _Workspace.objects.filter(tenant_id=tenant_id)
-                .values_list("id", flat=True)
-            )
+            scope = _tenant_workspace_ids(tenant_id)
         else:
             scope = admin_workspace_ids(caller, tenant=tenant_id)
         return Response(
