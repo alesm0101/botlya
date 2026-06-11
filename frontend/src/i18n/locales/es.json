@@ -83,7 +83,8 @@
     "moveDown": "Bajar",
     "optional": "opcional",
     "chooseFile": "Elegir archivo",
-    "noFileSelected": "Ningún archivo seleccionado"
+    "noFileSelected": "Ningún archivo seleccionado",
+    "confirm": "Confirmar"
   },
   "errors": {
     "forbidden403": "Tu rol no tiene acceso a este recurso en el workspace activo. Cambiá a un workspace donde seas miembro, o pedile a un admin que te asigne el rol correcto.",
@@ -899,11 +900,14 @@
       "confirm": "Eliminar"
     },
     "toasts": {
-      "deleted": "Bloque eliminado"
+      "deleted": "Bloque eliminado",
+      "saved": "Bloque guardado",
+      "created": "Bloque agregado"
     },
     "errors": {
       "reorder": "No se pudo reordenar los bloques",
-      "delete": "No se pudo eliminar el bloque"
+      "delete": "No se pudo eliminar el bloque",
+      "save": "No se pudo guardar el bloque"
     },
     "bookingCta": {
       "button": "Reservar ahora"
@@ -937,16 +941,6 @@
       "description": "Tenés cambios sin guardar que se perderán.",
       "keep": "Seguir editando",
       "discard": "Descartar"
-    },
-    "toasts": {
-      "deleted": "Bloque eliminado",
-      "saved": "Bloque guardado",
-      "created": "Bloque agregado"
-    },
-    "errors": {
-      "reorder": "No se pudo reordenar los bloques",
-      "delete": "No se pudo eliminar el bloque",
-      "save": "No se pudo guardar el bloque"
     }
   },
   "settings": {
@@ -1003,7 +997,13 @@
       "none": "No hay idiomas configurados. Agregá al menos uno.",
       "add": "Agregar",
       "default": "Idioma por defecto",
-      "defaultHint": "Los listados de contenido mostrarán este idioma por defecto."
+      "defaultHint": "Los listados de contenido mostrarán este idioma por defecto.",
+      "minOne": "Necesitás al menos un idioma.",
+      "hasContent": "No podés eliminar un idioma que tiene contenido.",
+      "defaultConfirmTitle": "¿Cambiar el idioma por defecto?",
+      "defaultConfirmDescription": "Los listados de contenido mostrarán \"{{lang}}\" por defecto. El contenido existente no se ve afectado.",
+      "isDefault": "Cambiá el idioma por defecto antes de eliminar este.",
+      "removeRejected": "No se pudieron actualizar los idiomas — uno está ahora en uso o es el predeterminado."
     },
     "toasts": {
       "saved": "Configuración guardada",

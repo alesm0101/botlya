@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { canManageWorkspace, isTenantOwner } from '@/lib/permissions'
@@ -32,6 +33,7 @@ import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 
 const ALL_LOCALES = [
   { code: 'es', label: 'Español' },
+  { code: 'ca', label: 'Català' },
   { code: 'en', label: 'English' },
   { code: 'pt', label: 'Português' },
   { code: 'fr', label: 'Français' },
@@ -44,6 +46,7 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const workspace = useActiveWorkspace()
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
+  const refreshWorkspace = useWorkspaceStore((s) => s.refreshWorkspace)
   const setActiveId = useWorkspaceStore((s) => s.setActiveId)
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const user = useAuthStore((s) => s.user)
@@ -78,10 +81,19 @@ export function SettingsPage() {
     })
   }, [setSearchParams])
 
+  // Refresh just the active workspace on mount so `locales_with_content`
+  // reflects any translations created elsewhere — otherwise the per-locale
+  // removal guard would use stale data until a full page reload.
+  const activeWorkspaceId = workspace?.id
+  useEffect(() => {
+    if (activeWorkspaceId) void refreshWorkspace(activeWorkspaceId)
+  }, [activeWorkspaceId, refreshWorkspace])
+
   const [supported, setSupported] = useState<string[]>([])
   const [defaultLocale, setDefaultLocale] = useState('es')
   const [initialized, setInitialized] = useState(false)
   const [savingLocales, setSavingLocales] = useState(false)
+  const [pendingDefault, setPendingDefault] = useState<string | null>(null)
   const [togglingActive, setTogglingActive] = useState(false)
   const editModal = useUrlModal('edit-workspace')
   const [pendingDeactivate, setPendingDeactivate] = useState<{ id: string; name: string } | null>(null)
@@ -105,36 +117,86 @@ export function SettingsPage() {
 
   const availableToAdd = ALL_LOCALES.filter((l) => !supported.includes(l.code))
 
-  const handleAddLocale = (code: string) => {
-    if (!supported.includes(code)) {
-      const next = [...supported, code]
-      setSupported(next)
-      if (next.length === 1) setDefaultLocale(code)
-    }
-  }
-
-  const handleRemoveLocale = (code: string) => {
-    const next = supported.filter((l) => l !== code)
-    setSupported(next)
-    if (defaultLocale === code && next.length > 0) {
-      setDefaultLocale(next[0])
-    }
-  }
-
-  const saveLocales = async () => {
+  const persistLocales = async (nextSupported: string[], nextDefault: string) => {
+    // Snapshot for rollback if the optimistic update is rejected by the backend.
+    const prevSupported = supported
+    const prevDefault = defaultLocale
     setSavingLocales(true)
     try {
       await updateWorkspace(workspace.id, {
-        supported_locales: supported,
-        default_locale: defaultLocale,
+        supported_locales: nextSupported,
+        default_locale: nextDefault,
       })
-      await fetchWorkspaces()
+      await refreshWorkspace(workspace.id)
       toast.success(t('settings.toasts.saved', { defaultValue: 'Settings saved' }))
-    } catch {
-      toast.error(t('settings.toasts.error', { defaultValue: 'Could not save settings' }))
+    } catch (err) {
+      setSupported(prevSupported)
+      setDefaultLocale(prevDefault)
+      // The rejection may be because content now exists in a locale we tried
+      // to drop (e.g. another user created a page in it while this tab was
+      // open) — refresh so `locales_with_content` and the tooltip update.
+      await refreshWorkspace(workspace.id)
+      const apiErr = err as { supported_locales?: string; default_locale?: string }
+      const localeError = apiErr.supported_locales ?? apiErr.default_locale
+      toast.error(
+        localeError
+          ? t('settings.languages.removeRejected', {
+              defaultValue: 'Could not update languages — one of them is now in use or is the default.',
+            })
+          : t('settings.toasts.error', { defaultValue: 'Could not save settings' }),
+      )
     } finally {
       setSavingLocales(false)
     }
+  }
+
+  const handleAddLocale = (code: string) => {
+    if (!supported.includes(code)) {
+      const next = [...supported, code]
+      const nextDefault = next.length === 1 ? code : defaultLocale
+      setSupported(next)
+      setDefaultLocale(nextDefault)
+      void persistLocales(next, nextDefault)
+    }
+  }
+
+  const localeRemovalBlock = (code: string): string | null => {
+    if (supported.length <= 1) {
+      return t('settings.languages.minOne', { defaultValue: 'You need at least one language.' })
+    }
+    if (code === defaultLocale) {
+      return t('settings.languages.isDefault', {
+        defaultValue: 'Change the default language before removing this one.',
+      })
+    }
+    if ((workspace.locales_with_content ?? []).includes(code)) {
+      return t('settings.languages.hasContent', {
+        defaultValue: 'You cannot remove a language that has content.',
+      })
+    }
+    return null
+  }
+
+  const handleRemoveLocale = (code: string) => {
+    if (localeRemovalBlock(code)) return
+    const next = supported.filter((l) => l !== code)
+    const nextDefault = defaultLocale === code && next.length > 0 ? next[0] : defaultLocale
+    setSupported(next)
+    setDefaultLocale(nextDefault)
+    void persistLocales(next, nextDefault)
+  }
+
+  const handleDefaultLocaleChange = (value: string | null) => {
+    if (!value || value === defaultLocale) return
+    setPendingDefault(value)
+  }
+
+  const confirmDefaultLocale = () => {
+    if (!pendingDefault) return
+    const next = pendingDefault
+    setPendingDefault(null)
+    setDefaultLocale(next)
+    void persistLocales(supported, next)
   }
 
   const handleToggleActive = async (next: boolean) => {
@@ -201,9 +263,6 @@ export function SettingsPage() {
     }
   }
 
-  const localesChanged =
-    JSON.stringify(supported) !== JSON.stringify(workspace.supported_locales) ||
-    defaultLocale !== workspace.default_locale
   const deleteCanProceed = deleteConfirmName === workspace.name
 
   return (
@@ -351,16 +410,29 @@ export function SettingsPage() {
                       {code === defaultLocale && (
                         <Check className="h-3 w-3 text-emerald-500" />
                       )}
-                      {manageAllowed && (
-                        <button
-                          type="button"
-                          className="ml-1 rounded-full p-0.5 hover:bg-slate-200"
-                          onClick={() => handleRemoveLocale(code)}
-                          aria-label={`Remove ${code}`}
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      )}
+                      {manageAllowed && (() => {
+                        const blockReason = localeRemovalBlock(code)
+                        const removeButton = (
+                          <button
+                            type="button"
+                            className="ml-1 rounded-full p-0.5 enabled:hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+                            onClick={() => handleRemoveLocale(code)}
+                            disabled={!!blockReason || savingLocales}
+                            aria-label={`Remove ${code}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )
+                        if (!blockReason) return removeButton
+                        return (
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={<span className="inline-flex">{removeButton}</span>}
+                            />
+                            <TooltipContent>{blockReason}</TooltipContent>
+                          </Tooltip>
+                        )
+                      })()}
                     </Badge>
                   )]
                 })}
@@ -382,12 +454,12 @@ export function SettingsPage() {
               </div>
             </div>
 
-            {supported.length >= 2 && (
+            {supported.length >= 1 && (
               <div>
                 <p className="mb-2 text-sm font-medium text-foreground">
                   {t('settings.languages.default', { defaultValue: 'Default language' })}
                 </p>
-                <Select value={defaultLocale} onValueChange={(value) => value && setDefaultLocale(value)} disabled={!manageAllowed}>
+                <Select value={defaultLocale} onValueChange={handleDefaultLocaleChange} disabled={!manageAllowed || savingLocales || supported.length < 2}>
                   <SelectTrigger className="w-48">
                     <SelectValue />
                   </SelectTrigger>
@@ -410,16 +482,6 @@ export function SettingsPage() {
             )}
           </div>
         </Card>
-
-        {manageAllowed && localesChanged && (
-          <div className="flex justify-end">
-            <Button onClick={saveLocales} disabled={savingLocales}>
-              {savingLocales
-                ? t('settings.saving', { defaultValue: 'Saving...' })
-                : t('settings.save', { defaultValue: 'Save changes' })}
-            </Button>
-          </div>
-        )}
 
         {canDeleteWorkspace && (
           <TenantRequire2FACard />
@@ -463,6 +525,31 @@ export function SettingsPage() {
       {/* Edit modal lives in DashboardLayout (URL-driven via
           ?modal=edit-workspace&modal_id=<uuid>); the Edit button above
           opens it through editModal.openModal(). */}
+
+      <AlertDialog
+        open={pendingDefault !== null}
+        onOpenChange={(o) => !o && setPendingDefault(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('settings.languages.defaultConfirmTitle', { defaultValue: 'Change default language?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('settings.languages.defaultConfirmDescription', {
+                lang: ALL_LOCALES.find((l) => l.code === pendingDefault)?.label ?? pendingDefault ?? '',
+                defaultValue: 'Content lists will show "{{lang}}" by default. Existing content is not affected.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDefaultLocale} disabled={savingLocales}>
+              {t('common.confirm', { defaultValue: 'Confirm' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={pendingDeactivate !== null}

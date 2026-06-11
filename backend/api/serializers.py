@@ -21,19 +21,33 @@ from services.models import (
 from tenants.models import Workspace
 
 
+# Per-locale content models with a direct workspace FK and a `locale` field.
+# Used to detect which locales hold content so the UI can block their removal.
+LOCALE_CONTENT_MODELS = (
+    PageTranslation,
+    ServiceTranslation,
+    ServiceCategoryTranslation,
+    PostTranslation,
+    PostCategoryTranslation,
+    ProductTranslation,
+    CategoryTranslation,
+)
+
+
 # Workspaces
 
 class WorkspaceSerializer(serializers.ModelSerializer):
     slug = serializers.SlugField(max_length=255, required=False, allow_blank=True)
     tenant_slug = serializers.CharField(source="tenant.slug", read_only=True)
     tenant_name = serializers.CharField(source="tenant.name", read_only=True)
+    locales_with_content = serializers.SerializerMethodField()
 
     class Meta:
         model = Workspace
         fields = [
             "id", "tenant", "tenant_slug", "tenant_name",
             "name", "slug", "active",
-            "default_locale", "supported_locales",
+            "default_locale", "supported_locales", "locales_with_content",
             "created_at", "updated_at", "deleted_at",
         ]
         read_only_fields = ["tenant", "created_at", "updated_at", "deleted_at"]
@@ -41,8 +55,63 @@ class WorkspaceSerializer(serializers.ModelSerializer):
         # collision under non_field_errors) with the field-level check below.
         validators = []
 
+    def get_locales_with_content(self, obj) -> list[str]:
+        """Locales that have at least one translation row in this workspace."""
+        locales: set[str] = set()
+        for model in LOCALE_CONTENT_MODELS:
+            locales.update(
+                model.objects.filter(workspace=obj)
+                .values_list("locale", flat=True)
+                .distinct()
+            )
+        return sorted(locales)
+
+    def _validate_locales(self, attrs):
+        if "supported_locales" not in attrs and "default_locale" not in attrs:
+            return
+        instance = self.instance
+        supported = attrs.get(
+            "supported_locales",
+            instance.supported_locales if instance else [],
+        )
+        supported = [code for code in (supported or []) if code]
+        default = attrs.get(
+            "default_locale",
+            instance.default_locale if instance else None,
+        )
+        if not supported:
+            raise serializers.ValidationError(
+                {"supported_locales": "At least one language is required."}
+            )
+        if default and default not in supported:
+            raise serializers.ValidationError(
+                {"default_locale": "Default language must be one of the supported languages."}
+            )
+        if instance is not None and "supported_locales" in attrs:
+            removed = set(instance.supported_locales or []) - set(supported)
+            if instance.default_locale in removed:
+                raise serializers.ValidationError(
+                    {
+                        "supported_locales": (
+                            "Cannot remove the default language. "
+                            "Change the default language first."
+                        )
+                    }
+                )
+            blocked = sorted(removed & set(self.get_locales_with_content(instance)))
+            if blocked:
+                raise serializers.ValidationError(
+                    {
+                        "supported_locales": (
+                            "Cannot remove language(s) with existing content: "
+                            f"{', '.join(blocked)}."
+                        )
+                    }
+                )
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        self._validate_locales(attrs)
         slug = attrs.get("slug")
         if not slug:
             return attrs

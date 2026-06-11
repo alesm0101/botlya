@@ -414,6 +414,77 @@ class WorkspaceLifecycleTests(WorkspaceAPITestBase):
         self.assertEqual(res.status_code, 201, res.content)
 
 
+class WorkspaceLocaleValidationTests(WorkspaceAPITestBase):
+    """supported_locales changes must keep at least one locale, keep the
+    default within the supported set, and never drop a locale that holds
+    content (which would orphan translation rows)."""
+
+    def setUp(self):
+        super().setUp()
+        from pages.models import Page, PageTranslation
+
+        # Default "es" (no content), "en" has content, "pt" is empty.
+        self.workspace_a1.supported_locales = ["es", "en", "pt"]
+        self.workspace_a1.default_locale = "es"
+        self.workspace_a1.save(update_fields=["supported_locales", "default_locale"])
+        self.page = Page.objects.create(workspace=self.workspace_a1)
+        PageTranslation.objects.create(
+            page=self.page, workspace=self.workspace_a1, locale="en", title="Hello",
+        )
+        self.login(self.user_a)
+
+    def _patch(self, data):
+        return self.client.patch(
+            f"/api/workspaces/{self.workspace_a1.id}/", data, format="json",
+        )
+
+    def test_list_exposes_locales_with_content(self):
+        res = self.client.get("/api/workspaces/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        a1 = next(w for w in res.json() if w["id"] == str(self.workspace_a1.id))
+        self.assertEqual(a1["locales_with_content"], ["en"])
+
+    def test_cannot_remove_locale_with_content(self):
+        # "en" holds content → cannot be dropped.
+        res = self._patch({"supported_locales": ["es", "pt"]})
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+        self.assertIn("supported_locales", res.data)
+
+    def test_can_remove_locale_without_content(self):
+        # "pt" is non-default and empty → removable.
+        res = self._patch({"supported_locales": ["es", "en"]})
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+
+    def test_cannot_remove_last_locale(self):
+        res = self._patch({"supported_locales": []})
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+        self.assertIn("supported_locales", res.data)
+
+    def test_default_must_be_within_supported(self):
+        res = self._patch({"default_locale": "fr"})
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+        self.assertIn("default_locale", res.data)
+
+    def test_cannot_remove_default_even_with_reassignment(self):
+        # Atomic swap: drop "es" (current default) while moving default to "en"
+        # in the same request. Rejected — the default must be changed first.
+        res = self._patch({"supported_locales": ["en"], "default_locale": "en"})
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+        self.assertIn("supported_locales", res.data)
+
+    def test_remove_default_requires_changing_default_first(self):
+        # Step 1: change the default away from "es".
+        res = self._patch({"default_locale": "en"})
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        # Step 2: now "es" is no longer the default and has no content → removable.
+        res = self._patch({"supported_locales": ["en"]})
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+
+    def test_can_add_locale(self):
+        res = self._patch({"supported_locales": ["es", "en", "pt"]})
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+
+
 class MeIncludesWorkspaceTests(WorkspaceAPITestBase):
     def test_me_returns_workspace_info(self):
         self.login(self.user_a)

@@ -46,6 +46,10 @@ interface WorkspaceState {
   error: string | null
   pendingSetup: PendingSetup | null
   fetchWorkspaces: () => Promise<void>
+  /** Refetch a single workspace and upsert it into the store, leaving the
+   *  rest of the list untouched. Cheaper than fetchWorkspaces when only the
+   *  active workspace's data (e.g. locales_with_content) needs refreshing. */
+  refreshWorkspace: (id: string) => Promise<void>
   setActiveId: (id: string | null) => void
   setPendingSetup: (setup: PendingSetup | null) => void
   /** Switch the active workspace. Resolves with `{ kind: 'ok' }` when
@@ -86,6 +90,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
       set({ loading: false, error: apiError.detail ?? 'Could not load workspaces' })
+    }
+  },
+
+  refreshWorkspace: async (id) => {
+    try {
+      const fresh = await workspacesApi.getWorkspace(id)
+      set((state) => ({
+        workspaces: state.workspaces.map((w) => (w.id === id ? fresh : w)),
+      }))
+    } catch {
+      // Best-effort refresh; leave the cached workspace in place on failure.
     }
   },
 

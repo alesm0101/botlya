@@ -83,7 +83,8 @@
     "moveDown": "Move down",
     "optional": "optional",
     "chooseFile": "Choose file",
-    "noFileSelected": "No file selected"
+    "noFileSelected": "No file selected",
+    "confirm": "Confirm"
   },
   "errors": {
     "forbidden403": "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
@@ -893,11 +894,14 @@
       "confirm": "Delete"
     },
     "toasts": {
-      "deleted": "Block deleted"
+      "deleted": "Block deleted",
+      "saved": "Block saved",
+      "created": "Block added"
     },
     "errors": {
       "reorder": "Could not reorder blocks",
-      "delete": "Could not delete block"
+      "delete": "Could not delete block",
+      "save": "Could not save block"
     },
     "bookingCta": {
       "button": "Book now"
@@ -931,16 +935,6 @@
       "description": "You have unsaved changes that will be lost.",
       "keep": "Keep editing",
       "discard": "Discard"
-    },
-    "toasts": {
-      "deleted": "Block deleted",
-      "saved": "Block saved",
-      "created": "Block added"
-    },
-    "errors": {
-      "reorder": "Could not reorder blocks",
-      "delete": "Could not delete block",
-      "save": "Could not save block"
     }
   },
   "settings": {
@@ -997,7 +991,13 @@
       "none": "No languages configured. Add at least one.",
       "add": "Add",
       "default": "Default language",
-      "defaultHint": "Content lists will show this language by default."
+      "defaultHint": "Content lists will show this language by default.",
+      "minOne": "You need at least one language.",
+      "hasContent": "You cannot remove a language that has content.",
+      "defaultConfirmTitle": "Change default language?",
+      "defaultConfirmDescription": "Content lists will show \"{{lang}}\" by default. Existing content is not affected.",
+      "isDefault": "Change the default language before removing this one.",
+      "removeRejected": "Could not update languages — one of them is now in use or is the default."
     },
     "toasts": {
       "saved": "Settings saved",

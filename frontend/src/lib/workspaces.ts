@@ -11,6 +11,7 @@ export interface Workspace {
   active: boolean
   default_locale: string
   supported_locales: string[]
+  locales_with_content: string[]
   created_at: string
   updated_at: string
   deleted_at: string | null
@@ -48,6 +49,10 @@ export function isActivateRequires2FASetup(
 
 export async function listWorkspaces(): Promise<Workspace[]> {
   return apiFetch<Workspace[]>('/workspaces/')
+}
+
+export async function getWorkspace(id: string): Promise<Workspace> {
+  return apiFetch<Workspace>(`/workspaces/${id}/`)
 }
 
 export async function createWorkspace(
