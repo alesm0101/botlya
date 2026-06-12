@@ -1299,7 +1299,8 @@
       "localeConflict": "A live {{locale}} translation already exists. Delete it first to restore this one.",
       "conflictTitle": "Slug already in use",
       "conflictDescription": "The URL {{slugs}} is now used by other content. Restoring anyway will rename the restored translation (e.g. \"home\" → \"home-2\"); the existing content keeps its URL.",
-      "restoreAnyway": "Restore anyway"
+      "restoreAnyway": "Restore anyway",
+      "refreshError": "Restored, but the editor could not refresh — reload the page."
     }
   }
 }

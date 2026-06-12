@@ -1305,7 +1305,8 @@
       "localeConflict": "Ya existe una traducción {{locale}} activa. Eliminala primero para restaurar esta.",
       "conflictTitle": "Slug ya en uso",
       "conflictDescription": "La URL {{slugs}} ahora la usa otro contenido. Si restaurás igualmente, la traducción restaurada se renombra (p. ej. \"home\" → \"home-2\"); el contenido existente conserva su URL.",
-      "restoreAnyway": "Restaurar igualmente"
+      "restoreAnyway": "Restaurar igualmente",
+      "refreshError": "Restaurada, pero el editor no pudo refrescar — recargá la página."
     }
   }
 }

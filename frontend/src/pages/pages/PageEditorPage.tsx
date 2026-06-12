@@ -211,13 +211,23 @@ export function PageEditorPage() {
           onDelete={async () => {
             try {
               await deletePageTranslation(page.id, currentTr.locale)
-              const nextPage = {
-                ...page,
-                translations: page.translations.filter((tr) => tr.id !== currentTr.id),
-              }
-              setPage(nextPage)
-              upsertPage(nextPage)
-              setActiveLocale(defaultLocale)
+              // Functional update — don't clobber concurrent block changes.
+              let nextPage: Page | null = null
+              setPage((prev) => {
+                if (!prev) return prev
+                nextPage = {
+                  ...prev,
+                  translations: prev.translations.filter((tr) => tr.id !== currentTr.id),
+                }
+                return nextPage
+              })
+              if (nextPage) upsertPage(nextPage)
+              const remaining = (nextPage ?? page).translations
+              setActiveLocale(
+                remaining.some((tr) => tr.locale === defaultLocale)
+                  ? defaultLocale
+                  : (remaining[0]?.locale ?? defaultLocale),
+              )
               setTrashRefreshKey((k) => k + 1)
               toast.success(
                 t('translations.deleted', {
@@ -257,7 +267,7 @@ export function PageEditorPage() {
         canRestore={deleteAllowed}
         load={async () => {
           const trashed = await listPageTranslationsTrash(page.id)
-          return trashed.map((tr) => ({ locale: tr.locale, title: tr.title }))
+          return trashed.map((tr) => ({ id: tr.id, locale: tr.locale, title: tr.title }))
         }}
         restore={async (locale, override) => {
           await restorePageTranslation(page.id, locale, override)

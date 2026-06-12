@@ -95,19 +95,25 @@ class Product(SoftDeleteMixin, WorkspaceMixin, TimeStampedMixin):
         return tr.name if tr else f"<Product {self.pk}>"
 
     def soft_delete(self):
-        """Cascade soft-delete to all translations atomically (mirrors Service)."""
+        """Cascade soft-delete to LIVE translations atomically (mirrors
+        Service). Individually trashed translations keep their `deleted_at`."""
         now = timezone.now()
         with transaction.atomic():
             self.deleted_at = now
             self.save(update_fields=["deleted_at"])
-            ProductTranslation.all_objects.filter(product=self).update(deleted_at=now)
+            ProductTranslation.all_objects.filter(
+                product=self, deleted_at__isnull=True,
+            ).update(deleted_at=now)
 
     def restore(self):
-        """Cascade restore to translations soft-deleted with this product."""
+        """Timestamp-matched cascade restore (see Service.restore)."""
+        cascade_ts = self.deleted_at
         with transaction.atomic():
             self.deleted_at = None
             self.save(update_fields=["deleted_at"])
-            ProductTranslation.all_objects.filter(product=self).update(deleted_at=None)
+            ProductTranslation.all_objects.filter(
+                product=self, deleted_at=cascade_ts,
+            ).update(deleted_at=None)
 
 
 class ProductTranslation(SoftDeleteMixin, TimeStampedMixin):

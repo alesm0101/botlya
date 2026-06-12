@@ -137,8 +137,14 @@ export async function listServicesTrash(): Promise<Service[]> {
   return apiFetch<Service[]>('/services/trash/')
 }
 
-export async function restoreService(id: string): Promise<Service> {
-  return apiFetch<Service>(`/services/${id}/restore/`, { method: 'POST' })
+/** Throws a 409 slug_conflict error when a translation slug was reused by
+ *  live content while in the trash — retry with override=true to restore
+ *  with auto-suffixed slugs (see lib/lifecycle.ts). */
+export async function restoreService(id: string, override = false): Promise<Service> {
+  return apiFetch<Service>(`/services/${id}/restore/`, {
+    method: 'POST',
+    body: JSON.stringify({ override }),
+  })
 }
 
 export async function permanentlyDeleteService(id: string): Promise<void> {

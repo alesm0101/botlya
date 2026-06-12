@@ -407,12 +407,25 @@ class CategoryInUseGuardTest(TranslationLifecycleTestBase):
         self.assertEqual(res.json()["code"], "category_in_use")
         self.assertTrue(ServiceCategory.objects.filter(pk=category.pk).exists())
 
-    def test_service_category_with_only_soft_deleted_services_deletes(self):
+    def test_service_category_with_trashed_services_blocks_delete(self):
+        # Trashed services count too — restoring one must not bring it back
+        # categoryless because the taxonomy was deleted in the meantime.
         category = ServiceCategory.objects.create(workspace=self.workspace)
         service = Service.objects.create(
             workspace=self.workspace, price=10, category=category,
         )
         service.soft_delete()
+        res = self.client.delete(f"/api/services/categories/{category.id}/")
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT, res.content)
+        self.assertEqual(res.json()["code"], "category_in_use")
+
+    def test_service_category_deletes_after_service_permanent_delete(self):
+        category = ServiceCategory.objects.create(workspace=self.workspace)
+        service = Service.objects.create(
+            workspace=self.workspace, price=10, category=category,
+        )
+        service.soft_delete()
+        service.delete()  # hard purge — the category is genuinely free now
         res = self.client.delete(f"/api/services/categories/{category.id}/")
         self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT, res.content)
 
@@ -438,6 +451,168 @@ class CategoryInUseGuardTest(TranslationLifecycleTestBase):
         category = PostCategory.objects.create(workspace=self.workspace)
         res = self.client.delete(f"/api/blog/categories/{category.id}/")
         self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT, res.content)
+
+
+class DuplicateTrashedLocaleTest(TranslationLifecycleTestBase):
+    """delete → recreate → trash the entity used to flip two rows of the
+    same (parent, locale) live at once on restore (IntegrityError 500).
+    The timestamp-matched cascade restores only the cascade set."""
+
+    def setUp(self):
+        super().setUp()
+        self.page = Page.objects.create(workspace=self.workspace)
+        PageTranslation.objects.create(
+            page=self.page, workspace=self.workspace, locale="es",
+            title="Hola", slug="hola",
+        )
+        # First EN version, individually deleted...
+        self.old_en = PageTranslation.objects.create(
+            page=self.page, workspace=self.workspace, locale="en",
+            title="Old hello", slug="old-hello",
+        )
+        self.old_en.soft_delete()
+        # ...then recreated.
+        self.new_en = PageTranslation.objects.create(
+            page=self.page, workspace=self.workspace, locale="en",
+            title="New hello", slug="new-hello",
+        )
+
+    def test_entity_restore_with_duplicate_trashed_locale(self):
+        self.page.soft_delete()
+        res = self.client.post(f"/api/pages/{self.page.id}/restore/", {}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        # Only the cascade set comes back; the individually deleted EN stays trashed.
+        self.new_en.refresh_from_db()
+        self.old_en.refresh_from_db()
+        self.assertIsNone(self.new_en.deleted_at)
+        self.assertIsNotNone(self.old_en.deleted_at)
+        self.assertEqual(
+            PageTranslation.objects.filter(page=self.page, locale="en").count(), 1,
+        )
+
+    def test_entity_soft_delete_preserves_individual_trash_timestamps(self):
+        before = self.old_en.deleted_at
+        self.page.soft_delete()
+        self.old_en.refresh_from_db()
+        self.assertEqual(self.old_en.deleted_at, before)
+
+    def test_translation_restore_picks_latest_trashed_version(self):
+        self.new_en.soft_delete()  # now two trashed EN rows
+        res = self.client.post(
+            f"/api/pages/{self.page.id}/translations/en/restore/", {}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(res.json()["title"], "New hello")
+        self.old_en.refresh_from_db()
+        self.assertIsNotNone(self.old_en.deleted_at)
+
+
+class RestorePermissionTest(TranslationLifecycleTestBase):
+    """Restore mirrors delete authority: admin-only everywhere."""
+
+    def setUp(self):
+        super().setUp()
+        self.editor = create_user_with_membership(
+            workspace=self.workspace, role="editor",
+            username="editor", password="test", tenant=self.tenant,
+        )
+        self.page = Page.objects.create(workspace=self.workspace)
+        PageTranslation.objects.create(
+            page=self.page, workspace=self.workspace, locale="es",
+            title="Hola", slug="hola",
+        )
+        self.tr_en = PageTranslation.objects.create(
+            page=self.page, workspace=self.workspace, locale="en",
+            title="Hello", slug="hello",
+        )
+        self.tr_en.soft_delete()
+
+    def test_editor_cannot_restore_translation(self):
+        self.client.force_login(self.editor)
+        res = self.client.post(
+            f"/api/pages/{self.page.id}/translations/en/restore/", {}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN, res.content)
+
+    def test_editor_cannot_delete_translation(self):
+        self.client.force_login(self.editor)
+        res = self.client.delete(f"/api/pages/{self.page.id}/translations/es/")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN, res.content)
+
+    def test_override_string_false_is_not_truthy(self):
+        # Squat the slug so restore conflicts.
+        other = Page.objects.create(workspace=self.workspace)
+        PageTranslation.objects.create(
+            page=other, workspace=self.workspace, locale="en",
+            title="Squatter", slug="hello",
+        )
+        res = self.client.post(
+            f"/api/pages/{self.page.id}/translations/en/restore/",
+            {"override": "false"}, format="json",
+        )
+        # JSON string "false" must NOT trigger the override path.
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT, res.content)
+        self.assertEqual(res.json()["code"], "slug_conflict")
+
+
+class BlockTranslationTrashRestoreTest(TranslationLifecycleTestBase):
+    def setUp(self):
+        super().setUp()
+        self.page = Page.objects.create(workspace=self.workspace)
+        self.block = PageBlock.objects.create(page=self.page, block_type="text", order=0)
+        self.tr_en = PageBlockTranslation.objects.create(
+            block=self.block, locale="en", content={"body": "hello"},
+        )
+        self.tr_en.soft_delete()
+
+    def _base(self):
+        return f"/api/pages/{self.page.id}/blocks/{self.block.id}/translations"
+
+    def test_trash_lists_deleted_block_translations(self):
+        res = self.client.get(f"{self._base()}/trash/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual([t["locale"] for t in res.json()], ["en"])
+
+    def test_restore_block_translation(self):
+        res = self.client.post(f"{self._base()}/en/restore/", {}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.tr_en.refresh_from_db()
+        self.assertIsNone(self.tr_en.deleted_at)
+
+    def test_restore_block_translation_locale_conflict(self):
+        PageBlockTranslation.objects.create(
+            block=self.block, locale="en", content={"body": "newer"},
+        )
+        res = self.client.post(f"{self._base()}/en/restore/", {}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT, res.content)
+        self.assertEqual(res.json()["code"], "locale_conflict")
+
+
+class ProductAuditTrailTest(TranslationLifecycleTestBase):
+    """Product delete/restore/permanent must leave the same audit trail as
+    Post — irreversible destruction without a trace is an accountability hole."""
+
+    def test_product_lifecycle_writes_audit_rows(self):
+        from core.models import AuditLog
+
+        product = Product.objects.create(workspace=self.workspace, price=5)
+        ProductTranslation.objects.create(
+            product=product, workspace=self.workspace, locale="es",
+            name="Taza", slug="taza",
+        )
+        self.client.delete(f"/api/products/{product.id}/")
+        self.client.post(f"/api/products/{product.id}/restore/", {}, format="json")
+        product.refresh_from_db()
+        product.soft_delete()
+        self.client.delete(f"/api/products/{product.id}/permanent/")
+        actions = list(
+            AuditLog.objects.filter(
+                model_name="Product", object_id=str(product.id),
+            ).values_list("action", flat=True)
+        )
+        self.assertIn("delete", actions)
+        self.assertIn("restore", actions)
+        self.assertIn("permanent_delete", actions)
 
 
 class LocalesWithContentSoftDeleteTest(TranslationLifecycleTestBase):

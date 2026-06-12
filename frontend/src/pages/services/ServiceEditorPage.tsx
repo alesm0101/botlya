@@ -218,11 +218,17 @@ export function ServiceEditorPage() {
             onDelete={async () => {
               try {
                 await deleteServiceTranslation(service.id, currentTr.locale)
-                setService((prev) => prev && {
-                  ...prev,
-                  translations: prev.translations.filter((tr) => tr.id !== currentTr.id),
+                let remaining: ServiceTranslation[] = []
+                setService((prev) => {
+                  if (!prev) return prev
+                  remaining = prev.translations.filter((tr) => tr.id !== currentTr.id)
+                  return { ...prev, translations: remaining }
                 })
-                setActiveLocale(defaultLocale)
+                setActiveLocale(
+                  remaining.some((tr) => tr.locale === defaultLocale)
+                    ? defaultLocale
+                    : (remaining[0]?.locale ?? defaultLocale),
+                )
                 setTrashRefreshKey((k) => k + 1)
                 toast.success(
                   t('translations.deleted', {
@@ -260,7 +266,7 @@ export function ServiceEditorPage() {
           canRestore={deleteAllowed}
           load={async () => {
             const trashed = await listServiceTranslationsTrash(service.id)
-            return trashed.map((tr) => ({ locale: tr.locale, title: tr.name }))
+            return trashed.map((tr) => ({ id: tr.id, locale: tr.locale, title: tr.name }))
           }}
           restore={async (locale, override) => {
             await restoreServiceTranslation(service.id, locale, override)

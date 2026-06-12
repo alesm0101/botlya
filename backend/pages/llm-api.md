@@ -125,7 +125,7 @@
 - Response 200: array of soft-deleted translation objects for a LIVE page (newest first). Translations cascade-deleted with a trashed page appear in the page trash instead.
 
 ### POST /api/pages/:page_id/translations/:locale/restore/
-- Auth: IsTenantEditor
+- Auth: IsTenantAdmin (restore mirrors delete authority)
 - Request: `{override?: bool}` (default false)
 - Response 200: translation object. Clears `deleted_at` on the translation row.
 - Response 409 `{code: "locale_conflict", detail}`: a live translation for the same locale was created after the delete — no override possible; delete the live one first.
@@ -142,6 +142,16 @@
 - Auth: IsTenantAdmin
 - Response 204: No content. Soft delete (the same locale can be recreated afterwards).
 - Response 400: `{"locale": "Cannot delete the workspace default_locale translation."}`
+
+### GET /api/pages/:page_id/blocks/:block_id/translations/trash/
+- Auth: IsTenantViewer
+- Response 200: array of soft-deleted block translations (newest first).
+
+### POST /api/pages/:page_id/blocks/:block_id/translations/:locale/restore/
+- Auth: IsTenantAdmin (restore mirrors delete authority)
+- Response 200: block translation object. Block translations have no slug — the only conflict is a live row for the same locale.
+- Response 409 `{code: "locale_conflict", detail}`: a live translation for the same locale exists; delete it first.
+- Response 404: page/block not found, or translation not soft-deleted.
 
 ### GET /api/pages/:page_id/blocks/trash/
 - Auth: IsTenantViewer

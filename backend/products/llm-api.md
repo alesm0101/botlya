@@ -35,7 +35,7 @@
 ### DELETE /api/products/categories/:id/
 - Auth: IsTenantAdmin
 - Response 204: No content (hard delete — categories have no trash)
-- Response 409: `{code: "category_in_use", details: {count}}` — the category still has live products assigned; reassign or delete them first.
+- Response 409: `{code: "category_in_use", details: {count}}` — the category still has products (live or trashed) assigned; reassign or delete them first.
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
 - Response 404: `{"detail": "Not found."}`
 
@@ -96,7 +96,7 @@
 ### Product translations lifecycle
 - `DELETE /api/products/:product_id/translations/:locale/` — Auth IsTenantAdmin. Soft delete (slug released; same locale/slug recreatable afterwards). 400 when targeting the workspace `default_locale` translation.
 - `GET /api/products/:product_id/translations/trash/` — Auth IsTenantViewer. Soft-deleted translations of a LIVE product.
-- `POST /api/products/:product_id/translations/:locale/restore/` — Auth IsTenantEditor. Body `{override?: bool}`. 409 `locale_conflict` (no override) when a live row exists for the locale; 409 `slug_conflict` + retry with `override: true` re-slugs the restored row.
+- `POST /api/products/:product_id/translations/:locale/restore/` — Auth IsTenantAdmin (restore mirrors delete authority). Body `{override?: bool}`. 409 `locale_conflict` (no override) when a live row exists for the locale; 409 `slug_conflict` + retry with `override: true` re-slugs the restored row.
 
 ---
 

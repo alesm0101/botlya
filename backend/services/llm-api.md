@@ -21,7 +21,7 @@
 #### DELETE /api/services/categories/:id/
 - Auth: session (IsTenantAdmin+)
 - Response 204 (hard delete — categories have no trash)
-- Response 409 `{code: "category_in_use", details: {count}}`: the category still has live services assigned; reassign or delete them first.
+- Response 409 `{code: "category_in_use", details: {count}}`: the category still has services (live or trashed) assigned; reassign or delete them first.
 
 ### Services
 
@@ -97,7 +97,7 @@ Services are pure bookable data: no blocks, no SEO fields. Presentation lives on
 - Response 200: array of soft-deleted translation objects for a LIVE service (newest first). Translations cascade-deleted with a trashed service appear in the service trash instead.
 
 #### POST /api/services/:service_id/translations/:locale/restore/
-- Auth: session (IsTenantEditor+)
+- Auth: session (IsTenantAdmin+ — restore mirrors delete authority)
 - Body: `{override?: bool}` (default false)
 - Response 200: translation object. Clears `deleted_at` on the translation row.
 - Response 409 `{code: "locale_conflict", detail}`: a live translation for the same locale was created after the delete — no override possible; delete the live one first.

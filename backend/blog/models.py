@@ -87,19 +87,25 @@ class Post(SoftDeleteMixin, WorkspaceMixin, TimeStampedMixin):
         return tr.title if tr else f"<Post {self.pk}>"
 
     def soft_delete(self):
-        """Cascade soft-delete to all translations atomically (mirrors Page)."""
+        """Cascade soft-delete to LIVE translations atomically (mirrors
+        Page). Individually trashed translations keep their `deleted_at`."""
         now = timezone.now()
         with transaction.atomic():
             self.deleted_at = now
             self.save(update_fields=["deleted_at"])
-            PostTranslation.all_objects.filter(post=self).update(deleted_at=now)
+            PostTranslation.all_objects.filter(
+                post=self, deleted_at__isnull=True,
+            ).update(deleted_at=now)
 
     def restore(self):
-        """Cascade restore to translations soft-deleted with this post."""
+        """Timestamp-matched cascade restore (see Page.restore)."""
+        cascade_ts = self.deleted_at
         with transaction.atomic():
             self.deleted_at = None
             self.save(update_fields=["deleted_at"])
-            PostTranslation.all_objects.filter(post=self).update(deleted_at=None)
+            PostTranslation.all_objects.filter(
+                post=self, deleted_at=cascade_ts,
+            ).update(deleted_at=None)
 
 
 class PostTranslation(SoftDeleteMixin, TimeStampedMixin):

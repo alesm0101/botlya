@@ -1,3 +1,4 @@
+from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
 from django.utils.text import slugify
 from rest_framework import status
@@ -405,7 +406,9 @@ class NestedTranslationViewSet(ModelViewSet):
     def get_permissions(self):
         if self.action in ("list", "retrieve", "trash"):
             return [IsTenantViewer()]
-        if self.action == "destroy":
+        # Restore mirrors delete authority — an editor must not resurrect
+        # what only admins may delete.
+        if self.action in ("destroy", "restore"):
             return [IsTenantAdmin()]
         return [IsTenantEditor()]
 
@@ -540,9 +543,11 @@ class NestedTranslationViewSet(ModelViewSet):
         except self.parent_model.DoesNotExist:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         locale = kwargs.get(self.lookup_field) or self.kwargs.get(self.lookup_field)
+        # Newest first: with multiple trashed versions of the same locale
+        # (delete → recreate → delete), restore the latest, not an arbitrary row.
         instance = self.model.all_objects.filter(
             **{self.parent_fk: parent, "locale": locale, "deleted_at__isnull": False},
-        ).first()
+        ).order_by("-deleted_at").first()
         if instance is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         if self.model.objects.filter(
@@ -559,40 +564,75 @@ class NestedTranslationViewSet(ModelViewSet):
                 status=status.HTTP_409_CONFLICT,
             )
         conflicts = translation_slug_conflicts(self.model, [instance], self.parent_fk)
-        if conflicts and not bool(request.data.get("override")):
+        if conflicts and not _override_requested(request):
             return Response(
                 {"code": "slug_conflict", "conflicts": conflicts},
                 status=status.HTTP_409_CONFLICT,
             )
-        if conflicts:
-            suffix_conflicting_slugs(self.model, [instance])
-        instance.restore()
+        # Atomic so the suffix mutation rolls back if the flip fails, and a
+        # concurrent create racing past the pre-checks surfaces as a clean
+        # 409 instead of an IntegrityError 500.
+        try:
+            with transaction.atomic():
+                if conflicts:
+                    suffix_conflicting_slugs(self.model, [instance])
+                instance.restore()
+        except IntegrityError:
+            return Response(
+                {
+                    "code": "slug_conflict",
+                    "conflicts": translation_slug_conflicts(
+                        self.model, [instance], self.parent_fk,
+                    ),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         return Response(self.get_serializer(instance).data)
+
+
+def _override_requested(request):
+    """Strictly-typed `override` body flag — `\"false\"` must NOT be truthy."""
+    return request.data.get("override") in (True, "true", "True", 1, "1")
 
 
 def _restore_entity_with_slug_conflicts(request, entity, translation_model, parent_fk):
     """Shared restore flow for soft-deleted canonical entities.
 
-    Checks every cascade-deleted translation against live rows holding the
-    same (workspace, locale, slug). Returns a 409 Response when slugs were
-    reused and `override` wasn't passed; returns None after a completed
-    restore. With `override: true` the RESTORED entity's conflicting slugs
-    are re-suffixed while still soft-deleted — the live rows never change.
+    Only the CASCADE SET (translations sharing the entity's `deleted_at`) is
+    checked and restored — individually trashed translations stay in their
+    own trash. Returns a 409 Response when slugs were reused and `override`
+    wasn't passed; returns None after a completed restore. With
+    `override: true` the RESTORED entity's conflicting slugs are re-suffixed
+    while still soft-deleted — the live rows never change.
     """
     translations = list(
         translation_model.all_objects.filter(
-            **{parent_fk: entity, "deleted_at__isnull": False},
+            **{parent_fk: entity, "deleted_at": entity.deleted_at},
         )
     )
     conflicts = translation_slug_conflicts(translation_model, translations, parent_fk)
-    if conflicts and not bool(request.data.get("override")):
+    if conflicts and not _override_requested(request):
         return Response(
             {"code": "slug_conflict", "conflicts": conflicts},
             status=status.HTTP_409_CONFLICT,
         )
-    if conflicts:
-        suffix_conflicting_slugs(translation_model, translations)
-    entity.restore()
+    # Atomic: suffixes roll back if the restore fails; a concurrent create
+    # racing past the checks becomes a clean 409 instead of a 500.
+    try:
+        with transaction.atomic():
+            if conflicts:
+                suffix_conflicting_slugs(translation_model, translations)
+            entity.restore()
+    except IntegrityError:
+        return Response(
+            {
+                "code": "slug_conflict",
+                "conflicts": translation_slug_conflicts(
+                    translation_model, translations, parent_fk,
+                ),
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
     return None
 
 
@@ -612,11 +652,13 @@ class CategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet
 
     def destroy(self, request, *args, **kwargs):
         # Categories are taxonomy, not content: hard delete, but never
-        # silently orphan live products (the FK is SET_NULL).
+        # silently orphan products (the FK is SET_NULL). Trashed products
+        # count too — otherwise a restored product would come back without
+        # its category.
         instance = self.get_object()
-        live = instance.products.count()
-        if live:
-            return _category_in_use_response(live)
+        in_use = Product.all_objects.filter(category=instance).count()
+        if in_use:
+            return _category_in_use_response(in_use)
         return super().destroy(request, *args, **kwargs)
 
 
@@ -634,6 +676,9 @@ class ProductViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
     serializer_class = ProductSerializer
 
     def perform_destroy(self, instance):
+        # Audit parity with Post/Page/Service — a trashed product must
+        # leave the same forensic trail as any other content delete.
+        log_action(user=self.request.user, action="delete", instance=instance)
         instance.soft_delete()
 
     @action(methods=["post"], detail=True, permission_classes=[IsTenantAdmin])
@@ -647,6 +692,7 @@ class ProductViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         )
         if conflict is not None:
             return conflict
+        log_action(user=request.user, action="restore", instance=product)
         return Response(self.get_serializer(product).data)
 
     @action(methods=["get"], detail=False, url_path="trash", permission_classes=[IsTenantViewer])
@@ -677,6 +723,9 @@ class ProductViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         if product is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         self.check_object_permissions(request, product)
+        # Capture identity for audit before the row is wiped.
+        log_action(user=request.user, action="permanent_delete", instance=product,
+                   workspace=product.workspace)
         product.delete()  # real hard-delete; FK CASCADE removes translations + images
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -1010,9 +1059,10 @@ class PageBlockTranslationViewSet(ModelViewSet):
     lookup_value_regex = "[a-z]{2,10}(-[A-Z]{2})?"
 
     def get_permissions(self):
-        if self.action in ("list", "retrieve"):
+        if self.action in ("list", "retrieve", "trash"):
             return [IsTenantViewer()]
-        if self.action == "destroy":
+        # Restore mirrors delete authority (same rule as NestedTranslationViewSet).
+        if self.action in ("destroy", "restore"):
             return [IsTenantAdmin()]
         return [IsTenantEditor()]
 
@@ -1046,6 +1096,53 @@ class PageBlockTranslationViewSet(ModelViewSet):
         # (this viewset used to hard-delete a SoftDeleteMixin model). The
         # conditional unique constraint lets the same locale be recreated.
         instance.soft_delete()
+
+    @action(methods=["get"], detail=False, url_path="trash")
+    def trash(self, request, page_pk=None, block_pk=None):
+        """Soft-deleted translations of a LIVE block — without this, rows
+        soft-deleted here were stranded until purge (no recovery path)."""
+        try:
+            block = self._get_block()
+        except PageBlock.DoesNotExist:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        qs = PageBlockTranslation.all_objects.filter(
+            block=block, deleted_at__isnull=False,
+        ).order_by("-deleted_at")
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(methods=["post"], detail=True, url_path="restore")
+    def restore(self, request, page_pk=None, block_pk=None, locale=None):
+        """Restore a soft-deleted block translation. Block translations have
+        no slug, so the only conflict is a live row for the same locale."""
+        try:
+            block = self._get_block()
+        except PageBlock.DoesNotExist:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        instance = PageBlockTranslation.all_objects.filter(
+            block=block, locale=locale, deleted_at__isnull=False,
+        ).order_by("-deleted_at").first()
+        if instance is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        if PageBlockTranslation.objects.filter(block=block, locale=locale).exists():
+            return Response(
+                {
+                    "code": "locale_conflict",
+                    "detail": (
+                        f"A live translation for locale '{locale}' already exists. "
+                        "Delete it first to restore this one."
+                    ),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        try:
+            with transaction.atomic():
+                instance.restore()
+        except IntegrityError:
+            return Response(
+                {"code": "locale_conflict", "detail": "Locale was recreated concurrently."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(self.get_serializer(instance).data)
 
 
 class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
@@ -1321,11 +1418,12 @@ class PostCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelVie
         _audit_update(self, serializer)
 
     def destroy(self, request, *args, **kwargs):
-        # Taxonomy guard: hard delete only when no live posts reference it.
+        # Taxonomy guard: hard delete only when no posts (live OR trashed)
+        # reference it — otherwise a restored post would lose its category.
         instance = self.get_object()
-        live = instance.posts.count()
-        if live:
-            return _category_in_use_response(live)
+        in_use = Post.all_objects.filter(category=instance).count()
+        if in_use:
+            return _category_in_use_response(in_use)
         return super().destroy(request, *args, **kwargs)
 
     def perform_destroy(self, instance):
@@ -1491,12 +1589,13 @@ class ServiceCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, Model
     pagination_class = None
 
     def destroy(self, request, *args, **kwargs):
-        # Taxonomy guard: hard delete only when no live services reference it
-        # (deleting used to silently unassign them via SET_NULL).
+        # Taxonomy guard: hard delete only when no services (live OR trashed)
+        # reference it (deleting used to silently unassign them via SET_NULL,
+        # so a restored service would come back without its category).
         instance = self.get_object()
-        live = instance.services.count()
-        if live:
-            return _category_in_use_response(live)
+        in_use = Service.all_objects.filter(category=instance).count()
+        if in_use:
+            return _category_in_use_response(in_use)
         return super().destroy(request, *args, **kwargs)
 
     @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])

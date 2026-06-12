@@ -132,19 +132,28 @@ class Service(SoftDeleteMixin, WorkspaceMixin, TimeStampedMixin):
         return tr.name if tr else f"<Service {self.pk}>"
 
     def soft_delete(self):
-        """Cascade soft-delete to all translations atomically."""
+        """Cascade soft-delete to LIVE translations atomically. Individually
+        trashed translations keep their own `deleted_at` (cascade grouping)."""
         now = timezone.now()
         with transaction.atomic():
             self.deleted_at = now
             self.save(update_fields=["deleted_at"])
-            ServiceTranslation.all_objects.filter(service=self).update(deleted_at=now)
+            ServiceTranslation.all_objects.filter(
+                service=self, deleted_at__isnull=True,
+            ).update(deleted_at=now)
 
     def restore(self):
-        """Cascade restore to translations soft-deleted in the same window."""
+        """Timestamp-matched cascade restore — restoring every trashed row
+        would resurrect individually deleted translations and can flip two
+        rows of the same (service, locale) live at once (IntegrityError
+        against the live-only unique constraints)."""
+        cascade_ts = self.deleted_at
         with transaction.atomic():
             self.deleted_at = None
             self.save(update_fields=["deleted_at"])
-            ServiceTranslation.all_objects.filter(service=self).update(deleted_at=None)
+            ServiceTranslation.all_objects.filter(
+                service=self, deleted_at=cascade_ts,
+            ).update(deleted_at=None)
 
 
 class ServiceTranslation(SoftDeleteMixin, TimeStampedMixin):

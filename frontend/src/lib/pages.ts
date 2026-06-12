@@ -158,8 +158,14 @@ export async function deletePage(id: string): Promise<void> {
   await apiFetch<void>(`/pages/${id}/`, { method: 'DELETE' })
 }
 
-export async function restorePage(id: string): Promise<Page> {
-  return apiFetch<Page>(`/pages/${id}/restore/`, { method: 'POST' })
+/** Throws a 409 slug_conflict error when a translation slug was reused by
+ *  live content while in the trash — retry with override=true to restore
+ *  with auto-suffixed slugs (see lib/lifecycle.ts). */
+export async function restorePage(id: string, override = false): Promise<Page> {
+  return apiFetch<Page>(`/pages/${id}/restore/`, {
+    method: 'POST',
+    body: JSON.stringify({ override }),
+  })
 }
 
 export async function listPagesTrash(): Promise<Page[]> {

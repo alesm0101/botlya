@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { getSlugConflicts, isSlugConflict, type SlugConflict } from '@/lib/lifecycle'
 import { canDelete } from '@/lib/permissions'
 import {
   listPagesTrash, permanentlyDeletePage, restorePage,
@@ -66,6 +67,7 @@ export function PagesTrashPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [pendingPermanent, setPendingPermanent] = useState<Page | null>(null)
   const [permanentError, setPermanentError] = useState<AssociationError | null>(null)
+  const [restoreConflict, setRestoreConflict] = useState<{ page: Page; conflicts: SlugConflict[] } | null>(null)
   const [permanentConfirm, setPermanentConfirm] = useState('')
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
 
@@ -98,14 +100,20 @@ export function PagesTrashPage() {
       return next
     })
 
-  const handleRestore = async (page: Page) => {
+  const handleRestore = async (page: Page, override = false) => {
     markBusy(page.id, true)
     try {
-      await restorePage(page.id)
+      await restorePage(page.id, override)
       setItems((prev) => prev.filter((p) => p.id !== page.id))
       toast.success(t('pages.trash.restored', { defaultValue: 'Page restored' }))
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } catch (err: unknown) {
+      if (isSlugConflict(err)) {
+        // A translation slug was reused by live content — offer override
+        // (restores with auto-suffixed slugs; live URLs never change).
+        setRestoreConflict({ page, conflicts: getSlugConflicts(err) })
+      } else {
+        toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+      }
     } finally {
       markBusy(page.id, false)
     }
@@ -227,6 +235,38 @@ export function PagesTrashPage() {
           )}
         </div>
       </div>
+
+      <AlertDialog
+        open={restoreConflict !== null}
+        onOpenChange={(o) => !o && setRestoreConflict(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('translations.trash.conflictTitle', { defaultValue: 'Slug already in use' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('translations.trash.conflictDescription', {
+                slugs: (restoreConflict?.conflicts ?? []).map((c) => `/${c.slug}`).join(', '),
+                defaultValue:
+                  'The URL {{slugs}} is now used by other content. Restoring anyway will rename the restored translation (e.g. "home" → "home-2"); the existing content keeps its URL.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const page = restoreConflict?.page
+                setRestoreConflict(null)
+                if (page) void handleRestore(page, true)
+              }}
+            >
+              {t('translations.trash.restoreAnyway', { defaultValue: 'Restore anyway' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={pendingPermanent !== null && !permanentError}

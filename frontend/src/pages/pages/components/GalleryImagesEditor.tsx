@@ -62,6 +62,8 @@ export function GalleryImagesEditor({
   const { t } = useTranslation()
 
   const [drafts, setDrafts] = useState<DraftRow[]>([])
+  // Hard delete (no trash for binary assets) — always confirm first.
+  const [pendingRemove, setPendingRemove] = useState<PageBlockGalleryImage | null>(null)
   // Keep a ref of the latest drafts so the unmount cleanup can revoke any
   // pending blob URLs without re-binding on every render.
   const draftsRef = useRef<DraftRow[]>(drafts)
@@ -253,9 +255,6 @@ export function GalleryImagesEditor({
       toast.error(readApiError(err) ?? t('pages.gallery.uploadError', { defaultValue: 'Could not upload image' }))
     }
   }, [pageId, blockId, t, setImages])
-
-  // Hard delete (no trash for binary assets) — always confirm first.
-  const [pendingRemove, setPendingRemove] = useState<PageBlockGalleryImage | null>(null)
 
   const removeImage = useCallback(async (img: PageBlockGalleryImage) => {
     let snapshot: PageBlockGalleryImage[] | undefined

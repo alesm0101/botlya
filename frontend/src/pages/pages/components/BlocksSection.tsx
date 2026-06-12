@@ -76,8 +76,12 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, canRestore, onB
   const [pendingEnable, setPendingEnable] = useState<PageBlock | null>(null)
   const [saving, setSaving] = useState(false)
   const [trashedBlocks, setTrashedBlocks] = useState<PageBlock[]>([])
+  const [trashKey, setTrashKey] = useState(0)
 
   useEffect(() => {
+    // Restore is admin-only — don't fetch (or render) the trash for roles
+    // that can't act on it.
+    if (!canRestore) return
     let cancelled = false
     listBlocksTrash(pageId)
       .then((list) => {
@@ -90,7 +94,7 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, canRestore, onB
     return () => {
       cancelled = true
     }
-  }, [pageId])
+  }, [pageId, canRestore, trashKey])
 
   const sorted = blocks.toSorted((a, b) => a.order - b.order)
 
@@ -181,7 +185,9 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, canRestore, onB
     try {
       await deleteBlock(pageId, block.id)
       onBlocksChange(blocks.filter((b) => b.id !== block.id))
-      setTrashedBlocks((prev) => [block, ...prev])
+      // Re-fetch instead of an optimistic prepend so the list matches the
+      // server's -deleted_at ordering.
+      setTrashKey((k) => k + 1)
       toast.success(t('pages.blocks.deleted', { defaultValue: 'Block deleted' }))
     } catch {
       toast.error(t('pages.blocks.deleteError', { defaultValue: 'Could not delete block' }))
@@ -303,7 +309,7 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, canRestore, onB
         </ul>
       )}
 
-      {trashedBlocks.length > 0 && (
+      {canRestore && trashedBlocks.length > 0 && (
         <div className="rounded-lg border border-dashed border-border bg-muted/30 p-4">
           <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             <History className="h-3.5 w-3.5" aria-hidden="true" />

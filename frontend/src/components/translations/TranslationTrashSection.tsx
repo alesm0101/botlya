@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArchiveRestore, History } from 'lucide-react'
+import { ArchiveRestore, History, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -8,9 +8,14 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { isLocaleConflict, isSlugConflict, type SlugConflict } from '@/lib/lifecycle'
+import {
+  getSlugConflicts, isLocaleConflict, isSlugConflict, type SlugConflict,
+} from '@/lib/lifecycle'
 
 export interface TrashedTranslation {
+  /** Translation row id — list key (the same locale can appear twice after
+   *  delete → recreate → delete). */
+  id: string
   locale: string
   title: string
 }
@@ -26,50 +31,50 @@ interface Props {
 }
 
 /** Per-editor trash for soft-deleted translations (pages & services).
- *  Renders nothing while empty. Restore handles the 409 conflict contract:
- *  slug_conflict → confirm dialog with "Restore anyway" (override re-slugs
- *  the restored row); locale_conflict → explanatory error toast. */
+ *  Renders nothing while empty or for roles without restore authority.
+ *  Restore handles the 409 conflict contract: slug_conflict → confirm dialog
+ *  with "Restore anyway" (override re-slugs the restored row);
+ *  locale_conflict → explanatory error toast. */
 export function TranslationTrashSection({
   refreshKey, canRestore, load, restore, onRestored,
 }: Props) {
   const { t } = useTranslation()
   const [items, setItems] = useState<TrashedTranslation[]>([])
+  const [internalKey, setInternalKey] = useState(0)
   const [restoring, setRestoring] = useState<string | null>(null)
   const [conflict, setConflict] = useState<{ locale: string; conflicts: SlugConflict[] } | null>(null)
+  // Latest-load ref: the fetch effect reads through it so `load` (an inline
+  // closure in callers) never needs to be a dependency.
+  const loadRef = useRef(load)
+  loadRef.current = load
+  // Monotonic token: a stale response (e.g. fetch raced by a restore that
+  // already filtered the list) must not overwrite newer state.
+  const fetchToken = useRef(0)
 
   useEffect(() => {
-    let cancelled = false
-    load()
+    // Restore is the only action here — without it the section is dead
+    // weight (and the GET may 403 for viewers anyway).
+    if (!canRestore) return
+    const token = ++fetchToken.current
+    loadRef.current()
       .then((list) => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- data-fetch result
-        if (!cancelled) setItems(list)
+        if (token === fetchToken.current) setItems(list)
       })
       .catch(() => {
         /* non-blocking section — fetch errors just keep it hidden */
       })
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `load` is an inline closure; refreshKey drives re-fetch
-  }, [refreshKey])
+  }, [refreshKey, internalKey, canRestore])
 
-  if (items.length === 0) return null
+  if (!canRestore || items.length === 0) return null
 
   const handleRestore = async (locale: string, override: boolean) => {
     setRestoring(locale)
     try {
       await restore(locale, override)
-      setItems((prev) => prev.filter((i) => i.locale !== locale))
-      toast.success(
-        t('translations.trash.restored', {
-          locale: locale.toUpperCase(),
-          defaultValue: '{{locale}} translation restored',
-        }),
-      )
-      await onRestored(locale)
     } catch (err: unknown) {
       if (isSlugConflict(err)) {
-        setConflict({ locale, conflicts: err.conflicts ?? [] })
+        setConflict({ locale, conflicts: getSlugConflicts(err) })
       } else if (isLocaleConflict(err)) {
         toast.error(
           t('translations.trash.localeConflict', {
@@ -81,6 +86,27 @@ export function TranslationTrashSection({
       } else {
         toast.error(t('translations.trash.restoreError', { defaultValue: 'Could not restore translation' }))
       }
+      setRestoring(null)
+      return
+    }
+    // Restore committed — invalidate any in-flight fetch and re-sync from
+    // the server instead of trusting a local filter.
+    fetchToken.current++
+    setItems((prev) => prev.filter((i) => i.locale !== locale))
+    setInternalKey((k) => k + 1)
+    toast.success(
+      t('translations.trash.restored', {
+        locale: locale.toUpperCase(),
+        defaultValue: '{{locale}} translation restored',
+      }),
+    )
+    try {
+      await onRestored(locale)
+    } catch {
+      // The restore itself succeeded — only the editor refetch failed.
+      toast.error(t('translations.trash.refreshError', {
+        defaultValue: 'Restored, but the editor could not refresh — reload the page.',
+      }))
     } finally {
       setRestoring(null)
     }
@@ -94,22 +120,24 @@ export function TranslationTrashSection({
       </p>
       <ul className="space-y-1.5">
         {items.map((item) => (
-          <li key={item.locale} className="flex items-center justify-between gap-3">
+          <li key={item.id} className="flex items-center justify-between gap-3">
             <span className="flex min-w-0 items-center gap-2">
               <Badge variant="secondary">{item.locale.toUpperCase()}</Badge>
               <span className="truncate text-sm text-muted-foreground">{item.title}</span>
             </span>
-            {canRestore && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={restoring !== null}
-                onClick={() => void handleRestore(item.locale, false)}
-              >
-                <ArchiveRestore className="mr-1 h-3.5 w-3.5" />
-                {t('translations.trash.restore', { defaultValue: 'Restore' })}
-              </Button>
-            )}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={restoring !== null}
+              onClick={() => void handleRestore(item.locale, false)}
+            >
+              {restoring === item.locale ? (
+                <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <ArchiveRestore className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {t('translations.trash.restore', { defaultValue: 'Restore' })}
+            </Button>
           </li>
         ))}
       </ul>

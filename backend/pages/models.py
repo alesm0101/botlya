@@ -94,34 +94,53 @@ class Page(WorkspaceMixin, TimeStampedMixin, SoftDeleteMixin):
         return tr.title if tr else f"<Page {self.pk}>"
 
     def soft_delete(self):
-        """Cascade soft-delete to translations and blocks atomically."""
+        """Cascade soft-delete to LIVE translations and blocks atomically.
+
+        Children that were already individually trashed keep their own
+        `deleted_at` so a later page restore does not resurrect them — the
+        shared cascade timestamp is what groups "deleted together" rows.
+        """
         now = timezone.now()
         with transaction.atomic():
             self.deleted_at = now
             self.save(update_fields=["deleted_at"])
-            PageTranslation.all_objects.filter(page=self).update(deleted_at=now)
+            PageTranslation.all_objects.filter(
+                page=self, deleted_at__isnull=True,
+            ).update(deleted_at=now)
             block_ids = list(
-                PageBlock.all_objects.filter(page=self).values_list("pk", flat=True),
+                PageBlock.all_objects.filter(
+                    page=self, deleted_at__isnull=True,
+                ).values_list("pk", flat=True),
             )
             if block_ids:
                 PageBlock.all_objects.filter(pk__in=block_ids).update(deleted_at=now)
                 PageBlockTranslation.all_objects.filter(
-                    block_id__in=block_ids,
+                    block_id__in=block_ids, deleted_at__isnull=True,
                 ).update(deleted_at=now)
 
     def restore(self):
-        """Cascade restore to translations and blocks soft-deleted with this page."""
+        """Cascade restore ONLY to children sharing this page's cascade
+        timestamp. Restoring every trashed child would (a) resurrect rows the
+        user deleted individually before trashing the page and (b) flip two
+        trashed rows of the same (page, locale) live at once, violating the
+        live-only unique constraints (IntegrityError).
+        """
+        cascade_ts = self.deleted_at
         with transaction.atomic():
             self.deleted_at = None
             self.save(update_fields=["deleted_at"])
-            PageTranslation.all_objects.filter(page=self).update(deleted_at=None)
+            PageTranslation.all_objects.filter(
+                page=self, deleted_at=cascade_ts,
+            ).update(deleted_at=None)
             block_ids = list(
-                PageBlock.all_objects.filter(page=self).values_list("pk", flat=True),
+                PageBlock.all_objects.filter(
+                    page=self, deleted_at=cascade_ts,
+                ).values_list("pk", flat=True),
             )
             if block_ids:
                 PageBlock.all_objects.filter(pk__in=block_ids).update(deleted_at=None)
                 PageBlockTranslation.all_objects.filter(
-                    block_id__in=block_ids,
+                    block_id__in=block_ids, deleted_at=cascade_ts,
                 ).update(deleted_at=None)
 
 
@@ -228,13 +247,19 @@ class PageBlock(SoftDeleteMixin, TimeStampedMixin):
         with transaction.atomic():
             self.deleted_at = now
             self.save(update_fields=["deleted_at"])
-            PageBlockTranslation.all_objects.filter(block=self).update(deleted_at=now)
+            PageBlockTranslation.all_objects.filter(
+                block=self, deleted_at__isnull=True,
+            ).update(deleted_at=now)
 
     def restore(self):
+        # Timestamp-matched cascade — see Page.restore for the rationale.
+        cascade_ts = self.deleted_at
         with transaction.atomic():
             self.deleted_at = None
             self.save(update_fields=["deleted_at"])
-            PageBlockTranslation.all_objects.filter(block=self).update(deleted_at=None)
+            PageBlockTranslation.all_objects.filter(
+                block=self, deleted_at=cascade_ts,
+            ).update(deleted_at=None)
 
 
 class PageBlockTranslation(SoftDeleteMixin, TimeStampedMixin):
