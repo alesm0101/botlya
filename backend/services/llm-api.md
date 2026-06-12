@@ -20,7 +20,8 @@
 
 #### DELETE /api/services/categories/:id/
 - Auth: session (IsTenantAdmin+)
-- Response 204
+- Response 204 (hard delete — categories have no trash)
+- Response 409 `{code: "category_in_use", details: {count}}`: the category still has live services assigned; reassign or delete them first.
 
 ### Services
 
@@ -55,7 +56,9 @@ Services are pure bookable data: no blocks, no SEO fields. Presentation lives on
 
 #### POST /api/services/:id/restore/
 - Auth: session (IsTenantEditor+)
+- Body: `{override?: bool}` (default false)
 - Response 200: service object. Clears `deleted_at` on the service and cascades the restore to its translations.
+- Response 409 `{code: "slug_conflict", conflicts: [{locale, slug, held_by}]}`: a translation slug was reused by live content while in the trash. Retry with `override: true` to auto-suffix the restored service's conflicting slugs; the live content keeps its URL.
 - Response 404: not found or not soft-deleted.
 
 #### DELETE /api/services/:id/permanent/
@@ -84,9 +87,21 @@ Services are pure bookable data: no blocks, no SEO fields. Presentation lives on
 - Response 409: `{error: "translation_exists", id: <existing_id>}` — target locale already has a service translation
 - Response 502: `{error: "translation_failed", message: "..."}` — provider error; no DB writes happen
 
+#### DELETE /api/services/:service_id/translations/:locale/
+- Auth: session (IsTenantAdmin+)
+- Response 204: Soft delete — the slug is released (conditional unique constraints only cover live rows), so the same locale/slug can be recreated. Recoverable via trash + restore.
+- Response 400: `{"locale": "Cannot delete the workspace default_locale translation."}`
+
+#### GET /api/services/:service_id/translations/trash/
+- Auth: session (IsTenantViewer+)
+- Response 200: array of soft-deleted translation objects for a LIVE service (newest first). Translations cascade-deleted with a trashed service appear in the service trash instead.
+
 #### POST /api/services/:service_id/translations/:locale/restore/
 - Auth: session (IsTenantEditor+)
+- Body: `{override?: bool}` (default false)
 - Response 200: translation object. Clears `deleted_at` on the translation row.
+- Response 409 `{code: "locale_conflict", detail}`: a live translation for the same locale was created after the delete — no override possible; delete the live one first.
+- Response 409 `{code: "slug_conflict", conflicts: [{locale, slug, held_by}]}`: the slug is now held by live content. Retry with `override: true` to restore with an auto-suffixed slug; the live row's URL is never touched.
 - Response 404: service or translation not found, or translation is not soft-deleted.
 
 ### Public Endpoints

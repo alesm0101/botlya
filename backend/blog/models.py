@@ -1,10 +1,18 @@
 import uuid
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
+from django.db.models import Q, UniqueConstraint
+from django.utils import timezone
 from django.utils.text import slugify
 
-from core.mixins import TimeStampedMixin, WorkspaceMixin
+from core.mixins import (
+    AllObjectsManager,
+    SoftDeleteManager,
+    SoftDeleteMixin,
+    TimeStampedMixin,
+    WorkspaceMixin,
+)
 
 
 class PostCategory(WorkspaceMixin, TimeStampedMixin):
@@ -49,7 +57,7 @@ class PostCategoryTranslation(TimeStampedMixin):
         return f"{self.name} [{self.locale}]"
 
 
-class Post(WorkspaceMixin, TimeStampedMixin):
+class Post(SoftDeleteMixin, WorkspaceMixin, TimeStampedMixin):
     """Canonical, locale-agnostic Post. Title/slug/content live in translations."""
     STATUS_CHOICES = [
         ("draft", "Draft"),
@@ -68,6 +76,9 @@ class Post(WorkspaceMixin, TimeStampedMixin):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
     published_at = models.DateTimeField(null=True, blank=True)
 
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
+
     class Meta:
         ordering = ["-published_at"]
 
@@ -75,8 +86,23 @@ class Post(WorkspaceMixin, TimeStampedMixin):
         tr = self.translations.first()
         return tr.title if tr else f"<Post {self.pk}>"
 
+    def soft_delete(self):
+        """Cascade soft-delete to all translations atomically (mirrors Page)."""
+        now = timezone.now()
+        with transaction.atomic():
+            self.deleted_at = now
+            self.save(update_fields=["deleted_at"])
+            PostTranslation.all_objects.filter(post=self).update(deleted_at=now)
 
-class PostTranslation(TimeStampedMixin):
+    def restore(self):
+        """Cascade restore to translations soft-deleted with this post."""
+        with transaction.atomic():
+            self.deleted_at = None
+            self.save(update_fields=["deleted_at"])
+            PostTranslation.all_objects.filter(post=self).update(deleted_at=None)
+
+
+class PostTranslation(SoftDeleteMixin, TimeStampedMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     post = models.ForeignKey(
         Post, on_delete=models.CASCADE, related_name="translations"
@@ -90,10 +116,23 @@ class PostTranslation(TimeStampedMixin):
     content = models.TextField()
     excerpt = models.TextField(blank=True)
 
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
+
     class Meta:
-        unique_together = [
-            ["post", "locale"],
-            ["workspace", "locale", "slug"],
+        # Conditional (live rows only) so a soft-deleted row never blocks
+        # recreating the same locale/slug — the slug is released on delete.
+        constraints = [
+            UniqueConstraint(
+                fields=["post", "locale"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_post_translation_post_locale_live",
+            ),
+            UniqueConstraint(
+                fields=["workspace", "locale", "slug"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_post_translation_ws_locale_slug_live",
+            ),
         ]
         ordering = ["locale"]
 

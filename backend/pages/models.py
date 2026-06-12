@@ -147,9 +147,19 @@ class PageTranslation(SoftDeleteMixin, TimeStampedMixin):
     all_objects = AllObjectsManager()
 
     class Meta:
-        unique_together = [
-            ["page", "locale"],
-            ["workspace", "locale", "slug"],
+        # Conditional (live rows only) so a soft-deleted row never blocks
+        # recreating the same locale/slug — the slug is released on delete.
+        constraints = [
+            UniqueConstraint(
+                fields=["page", "locale"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_page_translation_page_locale_live",
+            ),
+            UniqueConstraint(
+                fields=["workspace", "locale", "slug"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_page_translation_ws_locale_slug_live",
+            ),
         ]
         ordering = ["locale"]
 
@@ -239,7 +249,15 @@ class PageBlockTranslation(SoftDeleteMixin, TimeStampedMixin):
     all_objects = AllObjectsManager()
 
     class Meta:
-        unique_together = [["block", "locale"]]
+        # Conditional (live rows only) so a soft-deleted row never blocks
+        # recreating a translation for the same block + locale.
+        constraints = [
+            UniqueConstraint(
+                fields=["block", "locale"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_page_block_translation_block_locale_live",
+            ),
+        ]
         ordering = ["locale"]
 
     def __str__(self):

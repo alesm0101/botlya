@@ -35,6 +35,7 @@ from products.models import (
 )
 from tenants.models import Workspace
 
+from .lifecycle import suffix_conflicting_slugs, translation_slug_conflicts
 from .translate import (
     perform_category_translate, perform_page_block_translate, perform_page_translate,
     perform_post_translate, perform_product_translate, perform_service_translate,
@@ -102,6 +103,10 @@ class AuditedTranslationViewSetMixin:
         log_action(user=self.request.user, action="create", instance=serializer.instance)
 
     def perform_update(self, serializer):
+        # _audit_update saves directly (no super() chain) — run the base
+        # collision pre-check explicitly so audited viewsets keep the
+        # field-level 400 on locale/slug collisions.
+        self._check_update_collisions(serializer)
         _audit_update(self, serializer)
 
     def perform_destroy(self, instance):
@@ -384,6 +389,10 @@ class NestedTranslationViewSet(ModelViewSet):
       - parent_fk (field name on translation pointing to parent, e.g. "product")
       - model (Translation model class)
       - serializer_class (Translation serializer)
+      - delete_strategy ("soft" | "hard") — REQUIRED, no hasattr polymorphism.
+        "soft" requires the model to carry SoftDeleteMixin and enables the
+        `trash` listing + `restore` action; "hard" destroys permanently and
+        404s both recovery endpoints.
     """
     pagination_class = None
     lookup_field = "locale"
@@ -391,9 +400,10 @@ class NestedTranslationViewSet(ModelViewSet):
     parent_model = None
     parent_url_kwarg = None
     parent_fk = None
+    delete_strategy = None
 
     def get_permissions(self):
-        if self.action in ("list", "retrieve"):
+        if self.action in ("list", "retrieve", "trash"):
             return [IsTenantViewer()]
         if self.action == "destroy":
             return [IsTenantAdmin()]
@@ -444,24 +454,83 @@ class NestedTranslationViewSet(ModelViewSet):
                 })
         serializer.save(**{self.parent_fk: parent, "workspace": workspace})
 
+    def _check_update_collisions(self, serializer):
+        """Pre-check (parent, locale) and (workspace, locale, slug) against
+        LIVE rows on update so a colliding PATCH gets a field-level 400.
+
+        The conditional unique constraints replaced `unique_together`, which
+        also removed DRF's auto-generated UniqueTogetherValidator — without
+        this check a slug collision would surface as IntegrityError 500.
+        """
+        instance = serializer.instance
+        new_locale = serializer.validated_data.get("locale", instance.locale)
+        new_slug = serializer.validated_data.get("slug") or instance.slug
+        if new_locale != instance.locale and self.model.objects.filter(
+            **{self.parent_fk: getattr(instance, self.parent_fk), "locale": new_locale},
+        ).exclude(pk=instance.pk).exists():
+            raise ValidationError(
+                {"locale": f"Translation for locale '{new_locale}' already exists."},
+            )
+        if (new_locale, new_slug) != (instance.locale, instance.slug) and new_slug:
+            if self.model.objects.filter(
+                workspace_id=instance.workspace_id, locale=new_locale, slug=new_slug,
+            ).exclude(pk=instance.pk).exists():
+                raise ValidationError({
+                    "slug": (
+                        f"A translation with slug '{new_slug}' already exists "
+                        f"for locale '{new_locale}'."
+                    ),
+                })
+
+    def perform_update(self, serializer):
+        self._check_update_collisions(serializer)
+        serializer.save()
+
     def perform_destroy(self, instance):
+        assert self.delete_strategy in ("soft", "hard"), (
+            f"{type(self).__name__} must declare delete_strategy ('soft' | 'hard')."
+        )
         workspace = getattr(self.request, "workspace", None)
         default_locale = getattr(workspace, "default_locale", None) if workspace else None
         if default_locale and instance.locale == default_locale:
             raise ValidationError({"locale": "Cannot delete the workspace default_locale translation."})
-        # Translation models that opted into SoftDeleteMixin go through
-        # soft_delete; the rest fall back to a hard delete.
-        if hasattr(instance, "soft_delete"):
+        if self.delete_strategy == "soft":
             instance.soft_delete()
         else:
             instance.delete()
 
+    @action(methods=["get"], detail=False, url_path="trash")
+    def trash(self, request, *args, **kwargs):
+        """List soft-deleted translations of a LIVE parent. Translations that
+        were cascade-deleted with a trashed parent show up in the parent
+        entity's own trash instead (the live-parent lookup 404s here).
+        """
+        if self.delete_strategy != "soft":
+            return Response(
+                {"detail": "Trash is not supported for this resource."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        try:
+            parent = self._get_parent()
+        except self.parent_model.DoesNotExist:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        qs = self.model.all_objects.filter(
+            **{self.parent_fk: parent, "deleted_at__isnull": False},
+        ).order_by("-deleted_at")
+        return Response(self.get_serializer(qs, many=True).data)
+
     @action(methods=["post"], detail=True, url_path="restore")
     def restore(self, request, *args, **kwargs):
-        """Restore a soft-deleted translation. Available only on models that
-        use SoftDeleteMixin (Page/Service translations).
+        """Restore a soft-deleted translation, guarding against rows created
+        after the delete:
+
+        - live row for the same (parent, locale) → 409 `locale_conflict`,
+          no override possible (a locale cannot be suffixed);
+        - live row holding the same (workspace, locale, slug) → 409
+          `slug_conflict` unless `override: true`, which re-slugs the
+          RESTORED row (`home` → `home-2`) — the live row is never touched.
         """
-        if not hasattr(self.model, "all_objects"):
+        if self.delete_strategy != "soft":
             return Response(
                 {"detail": "Restore is not supported for this resource."},
                 status=status.HTTP_404_NOT_FOUND,
@@ -476,12 +545,63 @@ class NestedTranslationViewSet(ModelViewSet):
         ).first()
         if instance is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        if hasattr(instance, "restore"):
-            instance.restore()
-        else:
-            instance.deleted_at = None
-            instance.save(update_fields=["deleted_at"])
+        if self.model.objects.filter(
+            **{self.parent_fk: parent, "locale": locale},
+        ).exists():
+            return Response(
+                {
+                    "code": "locale_conflict",
+                    "detail": (
+                        f"A live translation for locale '{locale}' already exists. "
+                        "Delete it first to restore this one."
+                    ),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        conflicts = translation_slug_conflicts(self.model, [instance], self.parent_fk)
+        if conflicts and not bool(request.data.get("override")):
+            return Response(
+                {"code": "slug_conflict", "conflicts": conflicts},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if conflicts:
+            suffix_conflicting_slugs(self.model, [instance])
+        instance.restore()
         return Response(self.get_serializer(instance).data)
+
+
+def _restore_entity_with_slug_conflicts(request, entity, translation_model, parent_fk):
+    """Shared restore flow for soft-deleted canonical entities.
+
+    Checks every cascade-deleted translation against live rows holding the
+    same (workspace, locale, slug). Returns a 409 Response when slugs were
+    reused and `override` wasn't passed; returns None after a completed
+    restore. With `override: true` the RESTORED entity's conflicting slugs
+    are re-suffixed while still soft-deleted — the live rows never change.
+    """
+    translations = list(
+        translation_model.all_objects.filter(
+            **{parent_fk: entity, "deleted_at__isnull": False},
+        )
+    )
+    conflicts = translation_slug_conflicts(translation_model, translations, parent_fk)
+    if conflicts and not bool(request.data.get("override")):
+        return Response(
+            {"code": "slug_conflict", "conflicts": conflicts},
+            status=status.HTTP_409_CONFLICT,
+        )
+    if conflicts:
+        suffix_conflicting_slugs(translation_model, translations)
+    entity.restore()
+    return None
+
+
+def _category_in_use_response(live_count):
+    """409 body shared by the three category viewsets' delete guards."""
+    return Response(
+        {"code": "category_in_use", "details": {"count": live_count}},
+        status=status.HTTP_409_CONFLICT,
+    )
 
 
 # -------------------- Products --------------------
@@ -490,6 +610,15 @@ class CategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet
     queryset = Category.objects.prefetch_related("translations").all()
     serializer_class = CategorySerializer
 
+    def destroy(self, request, *args, **kwargs):
+        # Categories are taxonomy, not content: hard delete, but never
+        # silently orphan live products (the FK is SET_NULL).
+        instance = self.get_object()
+        live = instance.products.count()
+        if live:
+            return _category_in_use_response(live)
+        return super().destroy(request, *args, **kwargs)
+
 
 class CategoryTranslationViewSet(NestedTranslationViewSet):
     parent_model = Category
@@ -497,11 +626,59 @@ class CategoryTranslationViewSet(NestedTranslationViewSet):
     parent_fk = "category"
     model = CategoryTranslation
     serializer_class = CategoryTranslationSerializer
+    delete_strategy = "hard"
 
 
 class ProductViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
     queryset = Product.objects.prefetch_related("translations", "images").all()
     serializer_class = ProductSerializer
+
+    def perform_destroy(self, instance):
+        instance.soft_delete()
+
+    @action(methods=["post"], detail=True, permission_classes=[IsTenantAdmin])
+    def restore(self, request, pk=None):
+        product = Product.all_objects.filter(pk=pk, deleted_at__isnull=False).first()
+        if product is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        _enforce_admin_on_object(request, self, product)
+        conflict = _restore_entity_with_slug_conflicts(
+            request, product, ProductTranslation, "product",
+        )
+        if conflict is not None:
+            return conflict
+        return Response(self.get_serializer(product).data)
+
+    @action(methods=["get"], detail=False, url_path="trash", permission_classes=[IsTenantViewer])
+    def trash(self, request):
+        from core.viewsets import _resolve_workspace
+
+        workspace, is_staff = _resolve_workspace(request)
+        if workspace is None and not is_staff:
+            raise PermissionDenied("You must belong to a workspace.")
+        qs = (
+            Product.all_objects.filter(deleted_at__isnull=False)
+            .prefetch_related(
+                Prefetch("translations", queryset=ProductTranslation.all_objects.all()),
+                "images",
+            )
+            .order_by("-deleted_at")
+        )
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(
+        methods=["delete"], detail=True, url_path="permanent",
+        permission_classes=[IsTenantAdmin],
+    )
+    def permanent(self, request, pk=None):
+        product = Product.all_objects.filter(pk=pk, deleted_at__isnull=False).first()
+        if product is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        self.check_object_permissions(request, product)
+        product.delete()  # real hard-delete; FK CASCADE removes translations + images
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
@@ -518,6 +695,7 @@ class ProductTranslationViewSet(NestedTranslationViewSet):
     parent_fk = "product"
     model = ProductTranslation
     serializer_class = ProductTranslationSerializer
+    delete_strategy = "soft"
 
 
 class ProductImageViewSet(TenantPermissionMixin, ModelViewSet):
@@ -584,7 +762,11 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
         # IsTenantAdmin re-check defeats the TenantPermissionMixin eclipsing
         # bug that would otherwise let a viewer restore via this action.
         _enforce_admin_on_object(request, self, page)
-        page.restore()
+        conflict = _restore_entity_with_slug_conflicts(
+            request, page, PageTranslation, "page",
+        )
+        if conflict is not None:
+            return conflict
         log_action(user=request.user, action="restore", instance=page)
         return Response(self.get_serializer(page).data)
 
@@ -675,6 +857,7 @@ class PageTranslationViewSet(AuditedTranslationViewSetMixin, NestedTranslationVi
     parent_fk = "page"
     model = PageTranslation
     serializer_class = PageTranslationSerializer
+    delete_strategy = "soft"
 
 
 class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
@@ -736,6 +919,45 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
         # translations; gallery images stay attached to be visible again on
         # parent restore.
         instance.soft_delete()
+
+    @action(methods=["get"], detail=False, url_path="trash")
+    def trash(self, request, page_pk=None):
+        """Soft-deleted blocks of a LIVE page, restorable individually.
+        Blocks cascade-deleted with a trashed page belong to the page's own
+        trash entry instead (the live-page lookup 404s here)."""
+        page = self._get_page()
+        qs = (
+            PageBlock.all_objects.filter(page=page, deleted_at__isnull=False)
+            .prefetch_related(
+                Prefetch("translations", queryset=PageBlockTranslation.all_objects.all()),
+                "gallery_images__translations",
+            )
+            .order_by("-deleted_at")
+        )
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(methods=["post"], detail=True, url_path="restore",
+            permission_classes=[IsTenantAdmin])
+    def restore(self, request, page_pk=None, pk=None):
+        # Live page only — restoring a block into a trashed page would create
+        # a live row under a hidden parent.
+        page = Page.objects.filter(pk=page_pk).first()
+        if page is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        block = PageBlock.all_objects.filter(
+            pk=pk, page=page, deleted_at__isnull=False,
+        ).first()
+        if block is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        # TenantPermissionMixin.get_permissions eclipses @action permissions;
+        # re-check admin at both levels (restore mirrors delete authority).
+        _enforce_admin_on_object(request, self, block)
+        block.restore()  # cascades the block's translations back
+        log_action(
+            user=request.user, action="restore", instance=block,
+            workspace=getattr(page, "workspace", None),
+        )
+        return Response(self.get_serializer(block).data)
 
     @action(methods=["post"], detail=True, url_path="clear-image",
             permission_classes=[IsTenantEditor])
@@ -820,7 +1042,10 @@ class PageBlockTranslationViewSet(ModelViewSet):
         default_locale = getattr(workspace, "default_locale", None) if workspace else None
         if default_locale and instance.locale == default_locale:
             raise ValidationError({"locale": "Cannot delete the workspace default_locale translation."})
-        instance.delete()
+        # Soft — consistent with the parent PageBlock and PageTranslation
+        # (this viewset used to hard-delete a SoftDeleteMixin model). The
+        # conditional unique constraint lets the same locale be recreated.
+        instance.soft_delete()
 
 
 class PageBlockGalleryImageViewSet(TenantPermissionMixin, ModelViewSet):
@@ -1095,6 +1320,14 @@ class PostCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelVie
     def perform_update(self, serializer):
         _audit_update(self, serializer)
 
+    def destroy(self, request, *args, **kwargs):
+        # Taxonomy guard: hard delete only when no live posts reference it.
+        instance = self.get_object()
+        live = instance.posts.count()
+        if live:
+            return _category_in_use_response(live)
+        return super().destroy(request, *args, **kwargs)
+
     def perform_destroy(self, instance):
         log_action(user=self.request.user, action="delete", instance=instance)
         super().perform_destroy(instance)
@@ -1106,6 +1339,7 @@ class PostCategoryTranslationViewSet(AuditedTranslationViewSetMixin, NestedTrans
     parent_fk = "category"
     model = PostCategoryTranslation
     serializer_class = PostCategoryTranslationSerializer
+    delete_strategy = "hard"
 
 
 class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
@@ -1128,7 +1362,53 @@ class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
 
     def perform_destroy(self, instance):
         log_action(user=self.request.user, action="delete", instance=instance)
-        super().perform_destroy(instance)
+        instance.soft_delete()
+
+    @action(methods=["post"], detail=True, permission_classes=[IsTenantAdmin])
+    def restore(self, request, pk=None):
+        post = Post.all_objects.filter(pk=pk, deleted_at__isnull=False).first()
+        if post is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        _enforce_admin_on_object(request, self, post)
+        conflict = _restore_entity_with_slug_conflicts(
+            request, post, PostTranslation, "post",
+        )
+        if conflict is not None:
+            return conflict
+        log_action(user=request.user, action="restore", instance=post)
+        return Response(self.get_serializer(post).data)
+
+    @action(methods=["get"], detail=False, url_path="trash", permission_classes=[IsTenantViewer])
+    def trash(self, request):
+        from core.viewsets import _resolve_workspace
+
+        workspace, is_staff = _resolve_workspace(request)
+        if workspace is None and not is_staff:
+            raise PermissionDenied("You must belong to a workspace.")
+        qs = (
+            Post.all_objects.filter(deleted_at__isnull=False)
+            .prefetch_related(
+                Prefetch("translations", queryset=PostTranslation.all_objects.all()),
+            )
+            .order_by("-deleted_at")
+        )
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(
+        methods=["delete"], detail=True, url_path="permanent",
+        permission_classes=[IsTenantAdmin],
+    )
+    def permanent(self, request, pk=None):
+        post = Post.all_objects.filter(pk=pk, deleted_at__isnull=False).first()
+        if post is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        self.check_object_permissions(request, post)
+        log_action(user=request.user, action="permanent_delete", instance=post,
+                   workspace=post.workspace)
+        post.delete()  # real hard-delete; FK CASCADE removes translations
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=["get"])
     def featured(self, request):
@@ -1171,6 +1451,7 @@ class PostTranslationViewSet(AuditedTranslationViewSetMixin, NestedTranslationVi
     parent_fk = "post"
     model = PostTranslation
     serializer_class = PostTranslationSerializer
+    delete_strategy = "soft"
 
 
 # -------------------- Billing --------------------
@@ -1209,6 +1490,15 @@ class ServiceCategoryViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, Model
     serializer_class = ServiceCategorySerializer
     pagination_class = None
 
+    def destroy(self, request, *args, **kwargs):
+        # Taxonomy guard: hard delete only when no live services reference it
+        # (deleting used to silently unassign them via SET_NULL).
+        instance = self.get_object()
+        live = instance.services.count()
+        if live:
+            return _category_in_use_response(live)
+        return super().destroy(request, *args, **kwargs)
+
     @action(methods=["post"], detail=True, url_path="translate", permission_classes=[IsTenantEditor])
     def translate(self, request, pk=None):
         category = ServiceCategory.objects.filter(pk=pk).first()
@@ -1233,6 +1523,7 @@ class ServiceCategoryTranslationViewSet(NestedTranslationViewSet):
     parent_fk = "category"
     model = ServiceCategoryTranslation
     serializer_class = ServiceCategoryTranslationSerializer
+    delete_strategy = "hard"
 
 
 class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
@@ -1270,7 +1561,11 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
         if service is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         _enforce_admin_on_object(request, self, service)
-        service.restore()
+        conflict = _restore_entity_with_slug_conflicts(
+            request, service, ServiceTranslation, "service",
+        )
+        if conflict is not None:
+            return conflict
         log_action(user=request.user, action="restore", instance=service)
         return Response(self.get_serializer(service).data)
 
@@ -1341,6 +1636,7 @@ class ServiceTranslationViewSet(AuditedTranslationViewSetMixin, NestedTranslatio
     parent_fk = "service"
     model = ServiceTranslation
     serializer_class = ServiceTranslationSerializer
+    delete_strategy = "soft"
 
 
 # -------------------- Bookings --------------------

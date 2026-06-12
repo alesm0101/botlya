@@ -5,7 +5,7 @@ import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { AlertTriangle, ChevronLeft, Pencil, Plus, RefreshCw } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
@@ -28,13 +28,15 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useUrlFlag } from '@/hooks/useUrlFlag'
 import { useUrlModal } from '@/hooks/useUrlModal'
-import { canEdit } from '@/lib/permissions'
+import { canDelete, canEdit } from '@/lib/permissions'
 import { cn, slugify } from '@/lib/utils'
 import {
   createServiceTranslation, getService, listServiceCategories,
   translateService, updateServiceTranslation,
+  deleteServiceTranslation, listServiceTranslationsTrash, restoreServiceTranslation,
   type Service, type ServiceCategory, type ServiceTranslation,
 } from '@/lib/services'
+import { TranslationTrashSection } from '@/components/translations/TranslationTrashSection'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace } from '@/stores/workspace'
 import { ServiceDialog } from './components/ServiceDialog'
@@ -68,6 +70,7 @@ export function ServiceEditorPage() {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const editAllowed = canEdit(user)
+  const deleteAllowed = canDelete(user)
   const workspace = useActiveWorkspace()
   const defaultLocale = workspace?.default_locale ?? 'es'
   const supportedLocales = ((workspace?.supported_locales ?? []).filter(Boolean) as string[])
@@ -83,6 +86,7 @@ export function ServiceEditorPage() {
   const [activeLocale, setActiveLocale] = useState<string>(defaultLocale)
   const [addLocaleOpen, setAddLocaleOpen] = useState(false)
   const [addLocalePreset, setAddLocalePreset] = useState<string | null>(null)
+  const [trashRefreshKey, setTrashRefreshKey] = useState(0)
 
   const editModal = useUrlFlag('edit')
   const editTranslationModal = useUrlModal('edit-service-translation')
@@ -209,7 +213,27 @@ export function ServiceEditorPage() {
           <TranslationPreview
             translation={currentTr}
             canEdit={editAllowed}
+            canDelete={deleteAllowed && currentTr.locale !== defaultLocale}
             onEdit={() => editTranslationModal.openModal({ modalId: activeLocale })}
+            onDelete={async () => {
+              try {
+                await deleteServiceTranslation(service.id, currentTr.locale)
+                setService((prev) => prev && {
+                  ...prev,
+                  translations: prev.translations.filter((tr) => tr.id !== currentTr.id),
+                })
+                setActiveLocale(defaultLocale)
+                setTrashRefreshKey((k) => k + 1)
+                toast.success(
+                  t('translations.deleted', {
+                    locale: currentTr.locale.toUpperCase(),
+                    defaultValue: '{{locale}} translation moved to deleted translations',
+                  }),
+                )
+              } catch {
+                toast.error(t('translations.deleteError', { defaultValue: 'Could not delete translation' }))
+              }
+            }}
             onToggleStatus={async (next) => {
               try {
                 const updated = await updateServiceTranslation(service.id, currentTr.locale, {
@@ -230,6 +254,24 @@ export function ServiceEditorPage() {
             }}
           />
         )}
+
+        <TranslationTrashSection
+          refreshKey={trashRefreshKey}
+          canRestore={deleteAllowed}
+          load={async () => {
+            const trashed = await listServiceTranslationsTrash(service.id)
+            return trashed.map((tr) => ({ locale: tr.locale, title: tr.name }))
+          }}
+          restore={async (locale, override) => {
+            await restoreServiceTranslation(service.id, locale, override)
+          }}
+          onRestored={async (locale) => {
+            if (!id) return
+            const fresh = await getService(id)
+            setService(fresh)
+            setActiveLocale(locale)
+          }}
+        />
 
         <p className="text-xs text-muted-foreground">
           {t('services.blocksComingSoon', {
@@ -299,15 +341,19 @@ export function ServiceEditorPage() {
 }
 
 function TranslationPreview({
-  translation, canEdit, onEdit, onToggleStatus,
+  translation, canEdit, canDelete, onEdit, onDelete, onToggleStatus,
 }: {
   translation: ServiceTranslation
   canEdit: boolean
+  /** Admin + non-default locale only — the default translation is protected. */
+  canDelete: boolean
   onEdit: () => void
+  onDelete: () => Promise<void> | void
   onToggleStatus: (next: 'draft' | 'published') => Promise<void> | void
 }) {
   const { t } = useTranslation()
   const [confirmUnpublishOpen, setConfirmUnpublishOpen] = useState(false)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const isPublished = translation.translation_status === 'published'
   const isStale = translation.translation_status === 'stale'
   const emptyLabel = t('common.empty', { defaultValue: '(empty)' })
@@ -355,6 +401,17 @@ function TranslationPreview({
               <Pencil className="mr-1 h-4 w-4" />
               {t('services.editor.editTranslation', { defaultValue: 'Edit translation' })}
             </Button>
+            {canDelete && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive hover:text-destructive"
+                onClick={() => setConfirmDeleteOpen(true)}
+                aria-label={t('translations.delete', { defaultValue: 'Delete translation' })}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -390,6 +447,36 @@ function TranslationPreview({
           { multiline: true, colSpan: 2 },
         )}
       </div>
+
+      <AlertDialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('translations.confirmDeleteTitle', {
+                locale: translation.locale.toUpperCase(),
+                defaultValue: 'Delete {{locale}} translation?',
+              })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('translations.confirmDeleteDescription', {
+                defaultValue:
+                  'The translation moves to deleted translations and disappears from the public site. You can restore it later.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                setConfirmDeleteOpen(false)
+                await onDelete()
+              }}
+            >
+              {t('common.delete', { defaultValue: 'Delete' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmUnpublishOpen} onOpenChange={setConfirmUnpublishOpen}>
         <AlertDialogContent>

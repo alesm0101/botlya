@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Link2, Plus, Upload, X } from 'lucide-react'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -250,6 +254,9 @@ export function GalleryImagesEditor({
     }
   }, [pageId, blockId, t, setImages])
 
+  // Hard delete (no trash for binary assets) — always confirm first.
+  const [pendingRemove, setPendingRemove] = useState<PageBlockGalleryImage | null>(null)
+
   const removeImage = useCallback(async (img: PageBlockGalleryImage) => {
     let snapshot: PageBlockGalleryImage[] | undefined
     setImages((prev) => {
@@ -258,6 +265,7 @@ export function GalleryImagesEditor({
     })
     try {
       await deleteGalleryImage(pageId, blockId, img.id)
+      toast.success(t('pages.gallery.deleted', { defaultValue: 'Image deleted' }))
     } catch (err) {
       toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not delete' }))
       if (snapshot) {
@@ -326,10 +334,41 @@ export function GalleryImagesEditor({
           onTranslationPatch={updateTranslation}
           onSetCover={setCover}
           onMove={move}
-          onRemove={removeImage}
+          onRemove={setPendingRemove}
           onReplaceFile={replaceFile}
         />
       ))}
+
+      <AlertDialog
+        open={pendingRemove !== null}
+        onOpenChange={(open) => !open && setPendingRemove(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('pages.gallery.confirmDeleteTitle', { defaultValue: 'Delete image?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('pages.gallery.confirmDeleteDescription', {
+                defaultValue:
+                  'The image and its alt/caption texts will be permanently deleted. This cannot be undone.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const img = pendingRemove
+                setPendingRemove(null)
+                if (img) void removeImage(img)
+              }}
+            >
+              {t('common.delete', { defaultValue: 'Delete' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {drafts.map((draft) => {
         const canSubmit = draft.kind === 'file' ? !!draft.file : draft.url.trim().length > 0

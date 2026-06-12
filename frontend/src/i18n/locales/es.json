@@ -553,7 +553,7 @@
       "confirmEnableAction": "Mostrar",
       "confirmDisableAction": "Ocultar",
       "confirmDeleteTitle": "¿Eliminar bloque?",
-      "confirmDeleteDescription": "Esto eliminará el bloque y todas sus traducciones. No se puede deshacer.",
+      "confirmDeleteDescription": "El bloque y sus traducciones pasan a bloques eliminados. Podés restaurarlo más tarde.",
       "confirmDiscardTitle": "Cambios sin guardar",
       "confirmDiscardDescription": "Tienes cambios sin guardar. ¿Seguro que quieres cerrar sin guardar?",
       "confirmDiscardKeep": "Seguir editando",
@@ -593,7 +593,11 @@
         "linkUrl": "URL",
         "linkLabel": "Texto del botón",
         "linkLabelPlaceholder": "Ej: Saber más"
-      }
+      },
+      "trashTitle": "Bloques eliminados",
+      "restore": "Restaurar",
+      "restored": "Bloque restaurado",
+      "restoreError": "No se pudo restaurar el bloque"
     },
     "errors": {
       "load": "No se pudieron cargar las páginas",
@@ -627,7 +631,10 @@
       "addExternalUrl": "Agregar URL externa",
       "externalUrlLabel": "URL de la imagen",
       "addUrl": "Agregar",
-      "createFirst": "Guardá este bloque primero y reabrilo para subir imágenes."
+      "createFirst": "Guardá este bloque primero y reabrilo para subir imágenes.",
+      "deleted": "Imagen eliminada",
+      "confirmDeleteTitle": "¿Eliminar la imagen?",
+      "confirmDeleteDescription": "La imagen y sus textos alt/caption se eliminarán de forma permanente. Esto no se puede deshacer."
     }
   },
   "services": {
@@ -888,7 +895,8 @@
     "confirmDeleteDescription": "¿Eliminar \"{{name}}\"? Los servicios que la usan quedarán sin categoría.",
     "fields": {
       "name": "Nombre"
-    }
+    },
+    "inUse": "Esta categoría tiene servicios asignados. Reasignalos o eliminalos primero."
   },
   "blocks": {
     "addBlock": "Agregar bloque",
@@ -1281,6 +1289,23 @@
       "revoke": "Revocar",
       "resentToast": "Invitación reenviada",
       "revokedToast": "Invitación revocada"
+    }
+  },
+  "translations": {
+    "delete": "Eliminar traducción",
+    "deleted": "Traducción {{locale}} movida a traducciones eliminadas",
+    "deleteError": "No se pudo eliminar la traducción",
+    "confirmDeleteTitle": "¿Eliminar la traducción {{locale}}?",
+    "confirmDeleteDescription": "La traducción pasa a traducciones eliminadas y desaparece del sitio público. Podés restaurarla más tarde.",
+    "trash": {
+      "title": "Traducciones eliminadas",
+      "restore": "Restaurar",
+      "restored": "Traducción {{locale}} restaurada",
+      "restoreError": "No se pudo restaurar la traducción",
+      "localeConflict": "Ya existe una traducción {{locale}} activa. Eliminala primero para restaurar esta.",
+      "conflictTitle": "Slug ya en uso",
+      "conflictDescription": "La URL {{slugs}} ahora la usa otro contenido. Si restaurás igualmente, la traducción restaurada se renombra (p. ej. \"home\" → \"home-2\"); el contenido existente conserva su URL.",
+      "restoreAnyway": "Restaurar igualmente"
     }
   }
 }

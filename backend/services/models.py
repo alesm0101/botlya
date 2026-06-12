@@ -2,6 +2,7 @@ import os
 import uuid
 
 from django.db import models, transaction
+from django.db.models import Q, UniqueConstraint
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -169,9 +170,19 @@ class ServiceTranslation(SoftDeleteMixin, TimeStampedMixin):
     all_objects = AllObjectsManager()
 
     class Meta:
-        unique_together = [
-            ["service", "locale"],
-            ["workspace", "locale", "slug"],
+        # Conditional (live rows only) so a soft-deleted row never blocks
+        # recreating the same locale/slug — the slug is released on delete.
+        constraints = [
+            UniqueConstraint(
+                fields=["service", "locale"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_service_translation_service_locale_live",
+            ),
+            UniqueConstraint(
+                fields=["workspace", "locale", "slug"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_service_translation_ws_locale_slug_live",
+            ),
         ]
         ordering = ["locale"]
 
