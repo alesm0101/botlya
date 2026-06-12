@@ -28,6 +28,14 @@ Callbacks are best-effort by design: a storage failure after commit is
 logged, never raised. The `purge_orphan_media` janitor command sweeps
 anything left behind (plus the historical backlog from before this landed).
 
+Known paths the signals do NOT cover — all degrade to an orphaned file that
+the janitor sweeps, never to a deleted live file:
+- `QuerySet.update()` / `bulk_update()` on a file field bypass pre/post_save
+  entirely (no code in the repo does this today).
+- A re-entrant save fired from another post_save receiver of the same model
+  evicts the in-flight stash (the unconditional clear re-runs against the
+  already-updated row), so the replaced file is leaked instead of deleted.
+
 Soft deletes never touch files: `soft_delete()` saves with
 `update_fields=["deleted_at"]`, which the `pre_save` receiver skips, and no
 row is deleted so `post_delete` never fires.

@@ -39,10 +39,12 @@ Two layers (design + behavior matrix approved in ticket 86ca8a8rk):
 2. **Janitor management command** (`purge_orphan_media`) — weekly cron that
    scans the five known upload prefixes inside `MEDIA_ROOT` and deletes files
    not referenced by ANY row (live or soft-deleted — trashed rows still own
-   their files). Flags: `--dry-run` and `--min-age-hours` (default 24) using
-   file mtime, so an upload whose transaction hasn't committed yet is never
-   swept. Mirrors the `purge_deleted` command's UX. Also clears the
-   historical backlog accumulated until now.
+   their files). Flags: `--dry-run`, `--min-age-hours` (default 24, file
+   mtime, so an upload whose transaction hasn't committed yet is never
+   swept; `0` is refused unless `--force` is also passed) and `--force`.
+   Negative min-age raises `CommandError`; per-file OS errors are counted
+   and reported without aborting the sweep. Mirrors the `purge_deleted`
+   command's UX. Also clears the historical backlog accumulated until now.
 
 Registered (model, field) pairs and their storage prefixes:
 
@@ -121,7 +123,7 @@ None — Django built-ins only (`post_delete`, `pre_save`,
   touch the file fields skip entirely). Negligible at current scale.
 - **Janitor race with in-flight uploads:** a file lands on disk BEFORE its
   row commits — `--min-age-hours` (mtime-based, default 24) makes the sweep
-  safe; never run with `0` in production.
+  safe; `0` is refused unless `--force` is also passed (never in production).
 - **Janitor scope:** only the five known prefixes are scanned — anything else
   under `MEDIA_ROOT` is never touched.
 - **`FileSystemStorage.delete`** ignores missing files (idempotent) and the

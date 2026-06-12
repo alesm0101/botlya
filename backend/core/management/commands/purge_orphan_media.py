@@ -11,8 +11,11 @@ guarantee for what that layer cannot cover:
 
 Only the known upload prefixes are scanned — anything else under MEDIA_ROOT
 is never touched. Files newer than --min-age-hours (mtime) are skipped so an
-upload whose transaction has not committed yet is never swept; do NOT run
-with 0 in production.
+upload whose transaction has not committed yet is never swept; 0 is REFUSED
+unless --force is also passed (never use it in production). Per-file OS
+errors (permissions, I/O) are reported and counted without aborting the
+sweep; negative --min-age-hours raises CommandError (non-zero exit for cron
+monitoring).
 
 Recommended cron (weekly, Sunday 04:00 UTC):
 
@@ -129,8 +132,11 @@ class Command(BaseCommand):
                         continue
                     except OSError as exc:
                         failed += 1
+                        # strerror only — `exc` itself embeds the absolute
+                        # filesystem path (cron stderr is often mailed).
                         self.stderr.write(self.style.WARNING(
-                            f"could not delete {name}: {exc}",
+                            f"could not delete {name}: "
+                            f"{type(exc).__name__}: {exc.strerror or 'error'}",
                         ))
                         continue
                     removed += 1

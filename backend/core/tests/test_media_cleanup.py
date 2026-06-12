@@ -9,7 +9,10 @@ production path (no ATOMIC_REQUESTS → autocommit).
 Each class gets its OWN media dir: DiscoverRunner reorders the suite
 (all TestCases before any TransactionTestCase, across modules), so a shared
 module dir + tearDownModule would be rmtree'd before the autocommit class
-runs — and would race under --parallel.
+runs. Per-class dirs are also --parallel-safe: a class runs in exactly one
+worker, and each worker resolves its own module-level constant (re-imported
+under spawn, inherited under fork) — non-owning workers may leak an empty
+tmpdir, which is acceptable.
 """
 import os
 import shutil
@@ -20,8 +23,10 @@ from unittest import mock
 
 from django.core.files.base import ContentFile
 from django.core.management import CommandError, call_command
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
+
+from core.files import _PENDING_ATTR
 
 from pages.models import Page, PageBlock, PageBlockGalleryImage
 from products.models import Product, ProductImage
@@ -39,8 +44,10 @@ class MediaDirMixin:
 
     @classmethod
     def setUpClass(cls):
-        super().setUpClass()
+        # Register BEFORE super(): doClassCleanups runs even when the base
+        # setUpClass fails, but only for already-registered cleanups.
         cls.addClassCleanup(shutil.rmtree, cls.media_root, ignore_errors=True)
+        super().setUpClass()
 
     def _exists(self, name):
         return os.path.exists(os.path.join(self.media_root, name))
@@ -198,7 +205,7 @@ class AutocommitCleanupTest(MediaDirMixin, TransactionTestCase):
         old_name = img.image.name
         img.image = ContentFile(b"y", name="img2.jpg")
         img.order = -1  # violates the DB CHECK constraint → UPDATE raises
-        with self.assertRaises(Exception):
+        with self.assertRaises(IntegrityError):
             img.save()
         self.assertTrue(self._exists(old_name))
 
@@ -213,8 +220,11 @@ class AutocommitCleanupTest(MediaDirMixin, TransactionTestCase):
         # Failed save: stash gets written, post_save never fires.
         img.image = ContentFile(b"y", name="img2.jpg")
         img.order = -1
-        with self.assertRaises(Exception):
+        with self.assertRaises(IntegrityError):
             img.save()
+        # Precondition: the failed save DID leave a stash behind — without
+        # this the test could pass vacuously if detection itself broke.
+        self.assertIn("image", img.__dict__.get(_PENDING_ATTR) or {})
         # Recover the instance and perform an unrelated save.
         img.refresh_from_db()
         self.assertEqual(img.image.name, old_name)
