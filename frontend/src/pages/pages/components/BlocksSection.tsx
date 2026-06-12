@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  ArrowDown, ArrowUp, Calendar, HelpCircle, Image as ImageIcon, Images,
+  ArchiveRestore, ArrowDown, ArrowUp, Calendar, HelpCircle,
+  History, Image as ImageIcon, Images,
   Info, Layers, List, ListChecks, MousePointerClick, Pencil, Plus, Quote,
   Trash2, Type,
 } from 'lucide-react'
@@ -19,7 +20,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import {
-  deleteBlock, updateBlock,
+  deleteBlock, listBlocksTrash, restoreBlock, updateBlock,
   type BlockType, type PageBlock,
 } from '@/lib/pages'
 import { BlockEditDialog, type BlockEditTarget } from './BlockEditDialog'
@@ -61,10 +62,12 @@ interface Props {
   locale: string
   blocks: PageBlock[]
   canEdit: boolean
+  /** Admin only — gates block restore (mirrors delete authority). */
+  canRestore: boolean
   onBlocksChange: (blocks: PageBlock[]) => void
 }
 
-export function BlocksSection({ pageId, locale, blocks, canEdit, onBlocksChange }: Props) {
+export function BlocksSection({ pageId, locale, blocks, canEdit, canRestore, onBlocksChange }: Props) {
   const { t } = useTranslation()
   const editModal = useUrlModal('edit-block')
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -72,6 +75,26 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, onBlocksChange 
   const [pendingDisable, setPendingDisable] = useState<PageBlock | null>(null)
   const [pendingEnable, setPendingEnable] = useState<PageBlock | null>(null)
   const [saving, setSaving] = useState(false)
+  const [trashedBlocks, setTrashedBlocks] = useState<PageBlock[]>([])
+  const [trashKey, setTrashKey] = useState(0)
+
+  useEffect(() => {
+    // Restore is admin-only — don't fetch (or render) the trash for roles
+    // that can't act on it.
+    if (!canRestore) return
+    let cancelled = false
+    listBlocksTrash(pageId)
+      .then((list) => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- data-fetch result
+        if (!cancelled) setTrashedBlocks(list)
+      })
+      .catch(() => {
+        /* non-blocking section — fetch errors just keep it hidden */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [pageId, canRestore, trashKey])
 
   const sorted = blocks.toSorted((a, b) => a.order - b.order)
 
@@ -157,15 +180,36 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, onBlocksChange 
 
   const handleDelete = async () => {
     if (!pendingDelete) return
+    const block = pendingDelete
     setSaving(true)
     try {
-      await deleteBlock(pageId, pendingDelete.id)
-      onBlocksChange(blocks.filter((b) => b.id !== pendingDelete.id))
+      await deleteBlock(pageId, block.id)
+      onBlocksChange(blocks.filter((b) => b.id !== block.id))
+      // Re-fetch instead of an optimistic prepend so the list matches the
+      // server's -deleted_at ordering.
+      setTrashKey((k) => k + 1)
       toast.success(t('pages.blocks.deleted', { defaultValue: 'Block deleted' }))
     } catch {
       toast.error(t('pages.blocks.deleteError', { defaultValue: 'Could not delete block' }))
     } finally {
       setPendingDelete(null)
+      setSaving(false)
+    }
+  }
+
+  const handleRestore = async (block: PageBlock) => {
+    setSaving(true)
+    try {
+      const restored = await restoreBlock(pageId, block.id)
+      setTrashedBlocks((prev) => prev.filter((b) => b.id !== block.id))
+      // Also re-fetch: an in-flight trash fetch (e.g. kicked off by a recent
+      // delete) could otherwise land late and resurrect this row in the list.
+      setTrashKey((k) => k + 1)
+      onBlocksChange([...blocks, restored])
+      toast.success(t('pages.blocks.restored', { defaultValue: 'Block restored' }))
+    } catch {
+      toast.error(t('pages.blocks.restoreError', { defaultValue: 'Could not restore block' }))
+    } finally {
       setSaving(false)
     }
   }
@@ -266,6 +310,41 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, onBlocksChange 
             )
           })}
         </ul>
+      )}
+
+      {canRestore && trashedBlocks.length > 0 && (
+        <div className="rounded-lg border border-dashed border-border bg-muted/30 p-4">
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <History className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('pages.blocks.trashTitle', { defaultValue: 'Deleted blocks' })}
+          </p>
+          <ul className="space-y-1.5">
+            {trashedBlocks.map((block) => {
+              const Icon = ICON_BY_TYPE[block.block_type] ?? Type
+              const typeLabel =
+                BLOCK_TYPES.find((bt) => bt.type === block.block_type)?.label
+                ?? block.block_type
+              return (
+                <li key={block.id} className="flex items-center justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{typeLabel}</span>
+                    <span className="truncate">· {summary(block, locale)}</span>
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() => void handleRestore(block)}
+                  >
+                    <ArchiveRestore className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                    {t('pages.blocks.restore', { defaultValue: 'Restore' })}
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       )}
 
       {target && (
@@ -387,7 +466,8 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, onBlocksChange 
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t('pages.blocks.confirmDeleteDescription', {
-                defaultValue: 'This will remove the block and all its translations. Cannot be undone.',
+                defaultValue:
+                  'The block and its translations move to deleted blocks. You can restore it later.',
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>

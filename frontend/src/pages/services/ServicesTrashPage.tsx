@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { getSlugConflicts, isSlugConflict, type SlugConflict } from '@/lib/lifecycle'
 import { canDelete } from '@/lib/permissions'
 import {
   listServicesTrash, permanentlyDeleteService, restoreService,
@@ -78,6 +79,7 @@ export function ServicesTrashPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [pendingPermanent, setPendingPermanent] = useState<Service | null>(null)
   const [permanentError, setPermanentError] = useState<AssociationError | null>(null)
+  const [restoreConflict, setRestoreConflict] = useState<{ service: Service; conflicts: SlugConflict[] } | null>(null)
   const [permanentConfirm, setPermanentConfirm] = useState('')
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
 
@@ -110,14 +112,20 @@ export function ServicesTrashPage() {
       return next
     })
 
-  const handleRestore = async (service: Service) => {
+  const handleRestore = async (service: Service, override = false) => {
     markBusy(service.id, true)
     try {
-      await restoreService(service.id)
+      await restoreService(service.id, override)
       setItems((prev) => prev.filter((s) => s.id !== service.id))
       toast.success(t('services.trash.restored', { defaultValue: 'Service restored' }))
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+    } catch (err: unknown) {
+      if (isSlugConflict(err)) {
+        // A translation slug was reused by live content — offer override
+        // (restores with auto-suffixed slugs; live URLs never change).
+        setRestoreConflict({ service, conflicts: getSlugConflicts(err) })
+      } else {
+        toast.error(t('common.saveError', { defaultValue: 'Could not save' }))
+      }
     } finally {
       markBusy(service.id, false)
     }
@@ -187,7 +195,9 @@ export function ServicesTrashPage() {
                 const name = serviceName(s, defaultLocale)
                 const slug = serviceSlug(s, defaultLocale)
                 const remaining = s.deleted_at ? daysUntilPurge(s.deleted_at, retentionDays) : 0
-                const busy = busyIds.has(s.id)
+                // The conflict-dialog target stays busy so the row can't be
+                // permanently deleted while "Restore anyway" is pending.
+                const busy = busyIds.has(s.id) || restoreConflict?.service.id === s.id
                 return (
                   <li key={s.id} className="flex items-center gap-3 p-3">
                     <div className="min-w-0 flex-1 space-y-0.5">
@@ -244,6 +254,38 @@ export function ServicesTrashPage() {
           )}
         </div>
       </div>
+
+      <AlertDialog
+        open={restoreConflict !== null}
+        onOpenChange={(o) => !o && setRestoreConflict(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('translations.trash.conflictTitle', { defaultValue: 'Slug already in use' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('translations.trash.conflictDescription', {
+                slugs: (restoreConflict?.conflicts ?? []).map((c) => `/${c.slug}`).join(', '),
+                defaultValue:
+                  'The URL {{slugs}} is now used by other content. Restoring anyway will rename the conflicting slug(s) of the restored content (e.g. "home" → "home-2"); the existing content keeps its URL.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const service = restoreConflict?.service
+                setRestoreConflict(null)
+                if (service) void handleRestore(service, true)
+              }}
+            >
+              {t('translations.trash.restoreAnyway', { defaultValue: 'Restore anyway' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={pendingPermanent !== null && !permanentError}

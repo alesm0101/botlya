@@ -16,7 +16,9 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from blog.models import Post, PostTranslation
 from pages.models import Page, PageBlock, PageBlockTranslation, PageTranslation
+from products.models import Product, ProductTranslation
 from services.models import Service, ServiceTranslation
 from tenants.models import Workspace
 
@@ -26,8 +28,12 @@ TARGETS = [
     (Workspace, "workspaces", "workspace_days", None),
     (Page, "pages", "page_days", None),
     (Service, "services", "service_days", None),
+    (Product, "products", "product_days", None),
+    (Post, "posts", "post_days", None),
     (PageTranslation, "page_translations", "translation_days", None),
     (ServiceTranslation, "service_translations", "translation_days", None),
+    (ProductTranslation, "product_translations", "translation_days", None),
+    (PostTranslation, "post_translations", "translation_days", None),
     (PageBlock, "page_blocks", "block_days", None),
     (PageBlockTranslation, "page_block_translations", "block_days", None),
 ]
@@ -63,8 +69,16 @@ class Command(BaseCommand):
             help="Override window for Service rows.",
         )
         parser.add_argument(
+            "--product-days", type=int, default=None,
+            help="Override window for Product rows.",
+        )
+        parser.add_argument(
+            "--post-days", type=int, default=None,
+            help="Override window for Post rows.",
+        )
+        parser.add_argument(
             "--translation-days", type=int, default=None,
-            help="Override window for PageTranslation and ServiceTranslation rows.",
+            help="Override window for Page/Service/Product/Post translation rows.",
         )
         parser.add_argument(
             "--block-days", type=int, default=None,

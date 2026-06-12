@@ -553,7 +553,7 @@
       "confirmEnableDescription": "The block will be visible on public {{locale}} pages. Visibility in other languages is not affected.",
       "confirmEnableAction": "Show",
       "confirmDeleteTitle": "Delete block?",
-      "confirmDeleteDescription": "This will remove the block and all its translations. Cannot be undone.",
+      "confirmDeleteDescription": "The block and its translations move to deleted blocks. You can restore it later.",
       "confirmDiscardTitle": "Unsaved changes",
       "confirmDiscardDescription": "You have unsaved changes. Are you sure you want to close without saving?",
       "confirmDiscardKeep": "Keep editing",
@@ -593,7 +593,11 @@
         "linkUrl": "URL",
         "linkLabel": "Button text",
         "linkLabelPlaceholder": "e.g. Learn more"
-      }
+      },
+      "trashTitle": "Deleted blocks",
+      "restore": "Restore",
+      "restored": "Block restored",
+      "restoreError": "Could not restore block"
     },
     "errors": {
       "load": "Could not load pages",
@@ -627,7 +631,10 @@
       "addExternalUrl": "Add external URL",
       "externalUrlLabel": "Image URL",
       "addUrl": "Add",
-      "createFirst": "Save this block first, then re-open it to upload images."
+      "createFirst": "Save this block first, then re-open it to upload images.",
+      "deleted": "Image deleted",
+      "confirmDeleteTitle": "Delete image?",
+      "confirmDeleteDescription": "The image and its alt/caption texts will be permanently deleted. This cannot be undone."
     }
   },
   "services": {
@@ -879,10 +886,11 @@
     "created": "Category created",
     "deleted": "Category deleted",
     "confirmDeleteTitle": "Delete this category?",
-    "confirmDeleteDescription": "Delete \"{{name}}\"? Services using it will lose their category.",
+    "confirmDeleteDescription": "Delete \"{{name}}\"? The category can only be deleted while no service uses it — including services in the trash. This cannot be undone.",
     "fields": {
       "name": "Name"
-    }
+    },
+    "inUse": "This category is still used by services (including any in the trash). Reassign or permanently delete them first."
   },
   "blocks": {
     "addBlock": "Add block",
@@ -1275,6 +1283,24 @@
       "revoke": "Revoke",
       "resentToast": "Invite re-sent",
       "revokedToast": "Invite revoked"
+    }
+  },
+  "translations": {
+    "delete": "Delete translation",
+    "deleted": "{{locale}} translation moved to deleted translations",
+    "deleteError": "Could not delete translation",
+    "confirmDeleteTitle": "Delete {{locale}} translation?",
+    "confirmDeleteDescription": "The translation moves to deleted translations and disappears from the public site. You can restore it later.",
+    "trash": {
+      "title": "Deleted translations",
+      "restore": "Restore",
+      "restored": "{{locale}} translation restored",
+      "restoreError": "Could not restore translation",
+      "localeConflict": "A live {{locale}} translation already exists. Delete it first to restore this one.",
+      "conflictTitle": "Slug already in use",
+      "conflictDescription": "The URL {{slugs}} is now used by other content. Restoring anyway will rename the conflicting slug(s) of the restored content (e.g. \"home\" → \"home-2\"); the existing content keeps its URL.",
+      "restoreAnyway": "Restore anyway",
+      "refreshError": "Restored, but the editor could not refresh — reload the page."
     }
   }
 }

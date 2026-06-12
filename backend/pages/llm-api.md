@@ -47,7 +47,9 @@
 
 ### POST /api/pages/:id/restore/
 - Auth: IsTenantEditor
+- Request: `{override?: bool}` (default false)
 - Response 200: page object. Clears `deleted_at` on the page and cascades the restore to its translations, blocks, and block translations.
+- Response 409 `{code: "slug_conflict", conflicts: [{locale, slug, held_by}]}`: one of the page's translation slugs was reused by live content while in the trash. Retry with `override: true` to auto-suffix the restored page's conflicting slugs (`home` → `home-2`); the live content keeps its URL.
 - Response 404: page not found, or page is not soft-deleted.
 
 ### DELETE /api/pages/:id/permanent/
@@ -113,16 +115,52 @@
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
 - Response 404: `{"detail": "Not found."}`
 
+### DELETE /api/pages/:page_id/translations/:locale/
+- Auth: IsTenantAdmin
+- Response 204: No content. Soft delete — the row keeps its data and the slug is released (conditional unique constraints only cover live rows), so the same locale/slug can be recreated. Recoverable via trash + restore below.
+- Response 400: `{"locale": "Cannot delete the workspace default_locale translation."}`
+
+### GET /api/pages/:page_id/translations/trash/
+- Auth: IsTenantViewer
+- Response 200: array of soft-deleted translation objects for a LIVE page (newest first). Translations cascade-deleted with a trashed page appear in the page trash instead.
+
 ### POST /api/pages/:page_id/translations/:locale/restore/
-- Auth: IsTenantEditor
+- Auth: IsTenantAdmin (restore mirrors delete authority)
+- Request: `{override?: bool}` (default false)
 - Response 200: translation object. Clears `deleted_at` on the translation row.
+- Response 409 `{code: "locale_conflict", detail}`: a live translation for the same locale was created after the delete — no override possible; delete the live one first.
+- Response 409 `{code: "slug_conflict", conflicts: [{locale, slug, held_by}]}`: the slug is now held by live content. Retry with `override: true` to restore with an auto-suffixed slug (`home` → `home-2`); the live row's URL is never touched.
 - Response 404: page or translation not found, or translation is not soft-deleted.
 
 ### DELETE /api/pages/:page_id/blocks/:id/
 - Auth: IsTenantAdmin
-- Response 204: No content
+- Response 204: No content. Soft delete — cascades to the block's translations; recoverable via the blocks trash + restore below.
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
 - Response 404: `{"detail": "Not found."}`
+
+### DELETE /api/pages/:page_id/blocks/:block_id/translations/:locale/
+- Auth: IsTenantAdmin
+- Response 204: No content. Soft delete (the same locale can be recreated afterwards).
+- Response 400: `{"locale": "Cannot delete the workspace default_locale translation."}`
+
+### GET /api/pages/:page_id/blocks/:block_id/translations/trash/
+- Auth: IsTenantViewer
+- Response 200: array of soft-deleted block translations (newest first).
+
+### POST /api/pages/:page_id/blocks/:block_id/translations/:locale/restore/
+- Auth: IsTenantAdmin (restore mirrors delete authority)
+- Response 200: block translation object. Block translations have no slug — the only conflict is a live row for the same locale.
+- Response 409 `{code: "locale_conflict", detail}`: a live translation for the same locale exists; delete it first.
+- Response 404: page/block not found, or translation not soft-deleted.
+
+### GET /api/pages/:page_id/blocks/trash/
+- Auth: IsTenantViewer
+- Response 200: array of soft-deleted blocks of a LIVE page (with their translations), newest first.
+
+### POST /api/pages/:page_id/blocks/:id/restore/
+- Auth: IsTenantAdmin
+- Response 200: block object. Clears `deleted_at` and cascades the restore to the block's translations. Blocks have no slug, so there is no conflict flow.
+- Response 404: page not found / not live, or block not soft-deleted.
 
 ## Gallery Images (nested under gallery blocks)
 

@@ -20,6 +20,11 @@ export interface ApiError {
   /** Human-readable error string (may be in the backend's locale,
    *  not the SPA's — branch on `code` for localized copy). */
   detail?: string
+  /** UNFLATTENED response JSON. `flattenDrfErrors` joins arrays of
+   *  objects into display strings (right for DRF validation messages,
+   *  destructive for structured payloads like the 409 restore-conflict
+   *  `conflicts: [{locale, slug, held_by}]`) — read those from here. */
+  body?: unknown
 }
 
 // DRF returns this exact English string for any unhelpful PermissionDenied()
@@ -76,7 +81,15 @@ export async function apiFetch<T = unknown>(
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: 'An error occurred' }))
     const localizedDetail = localizeError(res.status, error.detail)
-    throw { status: res.status, ...flattenDrfErrors(error), detail: localizedDetail ?? error.detail }
+    throw {
+      status: res.status,
+      ...flattenDrfErrors(error),
+      detail: localizedDetail ?? error.detail,
+      // Preserve the structured payload — flattening is lossy for arrays
+      // of objects (e.g. 409 restore conflicts). Spread order keeps `body`
+      // authoritative even if the backend ever emits a field named "body".
+      body: error,
+    }
   }
 
   if (res.status === 204) return undefined as T

@@ -137,8 +137,14 @@ export async function listServicesTrash(): Promise<Service[]> {
   return apiFetch<Service[]>('/services/trash/')
 }
 
-export async function restoreService(id: string): Promise<Service> {
-  return apiFetch<Service>(`/services/${id}/restore/`, { method: 'POST' })
+/** Throws a 409 slug_conflict error when a translation slug was reused by
+ *  live content while in the trash — retry with override=true to restore
+ *  with auto-suffixed slugs (see lib/lifecycle.ts). */
+export async function restoreService(id: string, override = false): Promise<Service> {
+  return apiFetch<Service>(`/services/${id}/restore/`, {
+    method: 'POST',
+    body: JSON.stringify({ override }),
+  })
 }
 
 export async function permanentlyDeleteService(id: string): Promise<void> {
@@ -175,6 +181,35 @@ export async function translateService(
     method: 'POST',
     body: JSON.stringify({ locale, skip_translation: skipTranslation }),
   })
+}
+
+/** Soft delete — recoverable via the translations trash + restore. */
+export async function deleteServiceTranslation(
+  serviceId: string,
+  locale: string,
+): Promise<void> {
+  await apiFetch<void>(`/services/${serviceId}/translations/${locale}/`, {
+    method: 'DELETE',
+  })
+}
+
+export async function listServiceTranslationsTrash(
+  serviceId: string,
+): Promise<ServiceTranslation[]> {
+  return apiFetch<ServiceTranslation[]>(`/services/${serviceId}/translations/trash/`)
+}
+
+/** Throws a 409 RestoreConflictError (slug_conflict / locale_conflict) when
+ *  the slug or locale was reused after the delete — see lib/lifecycle.ts. */
+export async function restoreServiceTranslation(
+  serviceId: string,
+  locale: string,
+  override = false,
+): Promise<ServiceTranslation> {
+  return apiFetch<ServiceTranslation>(
+    `/services/${serviceId}/translations/${locale}/restore/`,
+    { method: 'POST', body: JSON.stringify({ override }) },
+  )
 }
 
 // ----- Service categories -----

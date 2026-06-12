@@ -158,8 +158,14 @@ export async function deletePage(id: string): Promise<void> {
   await apiFetch<void>(`/pages/${id}/`, { method: 'DELETE' })
 }
 
-export async function restorePage(id: string): Promise<Page> {
-  return apiFetch<Page>(`/pages/${id}/restore/`, { method: 'POST' })
+/** Throws a 409 slug_conflict error when a translation slug was reused by
+ *  live content while in the trash — retry with override=true to restore
+ *  with auto-suffixed slugs (see lib/lifecycle.ts). */
+export async function restorePage(id: string, override = false): Promise<Page> {
+  return apiFetch<Page>(`/pages/${id}/restore/`, {
+    method: 'POST',
+    body: JSON.stringify({ override }),
+  })
 }
 
 export async function listPagesTrash(): Promise<Page[]> {
@@ -204,6 +210,35 @@ export async function translatePage(
   })
 }
 
+/** Soft delete — recoverable via the translations trash + restore. */
+export async function deletePageTranslation(
+  pageId: string,
+  locale: string,
+): Promise<void> {
+  await apiFetch<void>(`/pages/${pageId}/translations/${locale}/`, {
+    method: 'DELETE',
+  })
+}
+
+export async function listPageTranslationsTrash(
+  pageId: string,
+): Promise<PageTranslation[]> {
+  return apiFetch<PageTranslation[]>(`/pages/${pageId}/translations/trash/`)
+}
+
+/** Throws a 409 RestoreConflictError (slug_conflict / locale_conflict) when
+ *  the slug or locale was reused after the delete — see lib/lifecycle.ts. */
+export async function restorePageTranslation(
+  pageId: string,
+  locale: string,
+  override = false,
+): Promise<PageTranslation> {
+  return apiFetch<PageTranslation>(
+    `/pages/${pageId}/translations/${locale}/restore/`,
+    { method: 'POST', body: JSON.stringify({ override }) },
+  )
+}
+
 // ----- Blocks -----
 
 export async function createBlock(
@@ -245,6 +280,21 @@ export async function updateBlock(
   })
 }
 
+export async function listBlocksTrash(pageId: string): Promise<PageBlock[]> {
+  return apiFetch<PageBlock[]>(`/pages/${pageId}/blocks/trash/`)
+}
+
+export async function restoreBlock(
+  pageId: string,
+  blockId: string,
+): Promise<PageBlock> {
+  return apiFetch<PageBlock>(`/pages/${pageId}/blocks/${blockId}/restore/`, {
+    method: 'POST',
+  })
+}
+
+/** Soft delete — the block (and its translations) is recoverable via
+ *  listBlocksTrash + restoreBlock. */
 export async function deleteBlock(pageId: string, blockId: string): Promise<void> {
   await apiFetch<void>(`/pages/${pageId}/blocks/${blockId}/`, { method: 'DELETE' })
 }

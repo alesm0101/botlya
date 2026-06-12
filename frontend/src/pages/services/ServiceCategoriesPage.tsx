@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUrlFlag } from '@/hooks/useUrlFlag'
+import { isCategoryInUse } from '@/lib/lifecycle'
 import { canDelete, canEdit } from '@/lib/permissions'
 import {
   deleteServiceCategory, listServiceCategories, updateServiceCategory,
@@ -108,8 +109,17 @@ export function ServiceCategoriesPage() {
       await deleteServiceCategory(pendingDelete.id)
       setItems((prev) => prev.filter((c) => c.id !== pendingDelete.id))
       toast.success(t('serviceCategories.deleted', { defaultValue: 'Category deleted' }))
-    } catch {
-      toast.error(t('common.deleteError', { defaultValue: 'Could not delete' }))
+    } catch (err: unknown) {
+      if (isCategoryInUse(err)) {
+        toast.error(
+          t('serviceCategories.inUse', {
+            defaultValue:
+              'This category has services assigned. Reassign or delete them first.',
+          }),
+        )
+      } else {
+        toast.error(t('common.deleteError', { defaultValue: 'Could not delete' }))
+      }
     } finally {
       setPendingDelete(null)
     }
@@ -273,7 +283,8 @@ export function ServiceCategoriesPage() {
             <AlertDialogDescription>
               {t('serviceCategories.confirmDeleteDescription', {
                 name: pendingDelete ? categoryName(pendingDelete, defaultLocale) : '',
-                defaultValue: 'Delete "{{name}}"? Services using it will lose their category.',
+                defaultValue:
+                  'Delete "{{name}}"? The category can only be deleted while no service uses it — including services in the trash. This cannot be undone.',
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>

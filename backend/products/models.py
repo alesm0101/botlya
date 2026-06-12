@@ -1,10 +1,18 @@
 import os
 import uuid
 
-from django.db import models
+from django.db import models, transaction
+from django.db.models import Q, UniqueConstraint
+from django.utils import timezone
 from django.utils.text import slugify
 
-from core.mixins import TimeStampedMixin, WorkspaceMixin
+from core.mixins import (
+    AllObjectsManager,
+    SoftDeleteManager,
+    SoftDeleteMixin,
+    TimeStampedMixin,
+    WorkspaceMixin,
+)
 
 
 def hashed_product_image_upload(_instance, filename):
@@ -64,7 +72,7 @@ class CategoryTranslation(TimeStampedMixin):
         return f"{self.name} [{self.locale}]"
 
 
-class Product(WorkspaceMixin, TimeStampedMixin):
+class Product(SoftDeleteMixin, WorkspaceMixin, TimeStampedMixin):
     """Canonical, locale-agnostic Product. Price/stock/category shared
     across locales; name/slug/description live in ProductTranslation.
     """
@@ -76,6 +84,9 @@ class Product(WorkspaceMixin, TimeStampedMixin):
     stock = models.IntegerField(default=0)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft")
 
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
+
     class Meta:
         ordering = ["created_at"]
 
@@ -83,8 +94,29 @@ class Product(WorkspaceMixin, TimeStampedMixin):
         tr = self.translations.first()
         return tr.name if tr else f"<Product {self.pk}>"
 
+    def soft_delete(self):
+        """Cascade soft-delete to LIVE translations atomically (mirrors
+        Service). Individually trashed translations keep their `deleted_at`."""
+        now = timezone.now()
+        with transaction.atomic():
+            self.deleted_at = now
+            self.save(update_fields=["deleted_at"])
+            ProductTranslation.all_objects.filter(
+                product=self, deleted_at__isnull=True,
+            ).update(deleted_at=now)
 
-class ProductTranslation(TimeStampedMixin):
+    def restore(self):
+        """Timestamp-matched cascade restore (see Service.restore)."""
+        cascade_ts = self.deleted_at
+        with transaction.atomic():
+            self.deleted_at = None
+            self.save(update_fields=["deleted_at"])
+            ProductTranslation.all_objects.filter(
+                product=self, deleted_at=cascade_ts,
+            ).update(deleted_at=None)
+
+
+class ProductTranslation(SoftDeleteMixin, TimeStampedMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     product = models.ForeignKey(
         Product, on_delete=models.CASCADE, related_name="translations"
@@ -98,10 +130,23 @@ class ProductTranslation(TimeStampedMixin):
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
 
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
+
     class Meta:
-        unique_together = [
-            ["product", "locale"],
-            ["workspace", "locale", "slug"],
+        # Conditional (live rows only) so a soft-deleted row never blocks
+        # recreating the same locale/slug — the slug is released on delete.
+        constraints = [
+            UniqueConstraint(
+                fields=["product", "locale"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_product_translation_product_locale_live",
+            ),
+            UniqueConstraint(
+                fields=["workspace", "locale", "slug"],
+                condition=Q(deleted_at__isnull=True),
+                name="uniq_product_translation_ws_locale_slug_live",
+            ),
         ]
         ordering = ["locale"]
 
