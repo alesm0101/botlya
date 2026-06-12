@@ -93,6 +93,11 @@ def _make_pre_save_receiver(field_names):
     """DETECT a replacement/clear and stash the old name — scheduling happens
     in post_save, after the UPDATE succeeded (see module docstring)."""
     def receiver(sender, instance, **kwargs):
+        # ALWAYS clear first, before any early return: a stash left by a
+        # FAILED earlier save (post_save never fired) must not survive into
+        # a later, unrelated save — post_save would consume it and delete
+        # the file the live row still references.
+        instance.__dict__.pop(_PENDING_ATTR, None)
         if kwargs.get("raw"):
             return  # loaddata fixtures must never touch real files
         # _state.adding (not `pk is None`): these models all have
@@ -138,10 +143,10 @@ def _make_post_save_receiver(field_names):
     def receiver(sender, instance, **kwargs):
         if kwargs.get("raw"):
             return
-        pending = getattr(instance, _PENDING_ATTR, None)
+        # pop (not getattr+set): consume exactly once.
+        pending = instance.__dict__.pop(_PENDING_ATTR, None)
         if not pending:
             return
-        setattr(instance, _PENDING_ATTR, None)
         for field_name, old_name in pending.items():
             storage = sender._meta.get_field(field_name).storage
             _schedule_storage_delete(storage, old_name)

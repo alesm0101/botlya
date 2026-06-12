@@ -22,10 +22,15 @@ Two layers (design + behavior matrix approved in ticket 86ca8a8rk):
      page/service/product/workspace fires `post_delete` per child row, and
      `purge_deleted` does too (registering receivers disables Django's
      fast-delete path for these models, so signals always fire).
-   - `pre_save` (existing rows only) → compares stored vs incoming file name;
-     when it changed (replacement or clear), schedules the OLD file's
-     deletion `on_commit`. Covers image replacement, `clear_image`, and
-     logo replace/clear.
+   - replacement/clear detection split across `pre_save` (compares stored vs
+     incoming name, stashes the old one on the instance — clearing any stale
+     stash first) and `post_save` (schedules the OLD file's deletion).
+     Scheduling from `post_save` is what keeps autocommit safe: with no
+     ATOMIC_REQUESTS, `on_commit` runs callbacks immediately, so a pre_save
+     schedule would unlink the old file before the UPDATE even executes.
+     Covers image replacement, `clear_image`, and logo replace/clear.
+     *(Adjusted during the adversarial review — the original pre_save-only
+     design was the review's Critical finding.)*
    - Deletion callbacks are best-effort (`try/except` + log warning): a
      post-commit storage failure must never break the response; the janitor
      sweeps anything that slips through.
@@ -61,8 +66,8 @@ Behavior matrix (the spec — from the ticket):
 
 ## Steps
 
-1. **`core/files.py`** — `register_file_cleanup(model_label, *field_names)`
-   factory wiring `post_delete` + `pre_save` receivers with
+1. **`core/files.py`** — receiver factory wiring `post_delete` +
+   `pre_save`/`post_save` (detect → stash → schedule) with
    `transaction.on_commit` deletion; `MEDIA_CLEANUP_REGISTRY` constant
    holding the five (model, field) pairs; receivers resolve models via
    `django.apps.get_model` at `ready()` time (no circular imports).
@@ -84,8 +89,11 @@ Behavior matrix (the spec — from the ticket):
    - janitor: orphan removed, file referenced by a SOFT-DELETED row kept,
      `--min-age-hours` respected, `--dry-run` writes nothing.
 5. **Docs** — ARCHITECTURE.md decision row; note the weekly cron next to the
-   `purge_deleted` recommendation. No API endpoints change → no `llm-api.md`
-   updates.
+   `purge_deleted` recommendation. Endpoint SHAPES don't change, but the
+   documented storage semantics do — `llm-api.md` lines claiming "file in
+   storage is not auto-deleted" (and sibling DELETE/permanent docs) get
+   corrected, plus the stale `clear_image` comment and the test pinning the
+   old behavior.
 
 ## Files to create/modify
 
@@ -107,9 +115,10 @@ None — Django built-ins only (`post_delete`, `pre_save`,
   Django's test transactions — every signal test must use
   `captureOnCommitCallbacks(execute=True)`; the rollback test asserts the
   callback list stays empty.
-- **`pre_save` cost:** one extra `SELECT` per save of the five models to read
-  the stored file name (skipped for inserts via `pk` presence check +
-  `update_fields` awareness). Negligible at current scale.
+- **`pre_save` cost:** one extra `SELECT` per UPDATE of the five models to
+  read the stored file name (inserts skipped via `_state.adding` — the UUID
+  default PKs are never None — and `update_fields`-narrowed saves that don't
+  touch the file fields skip entirely). Negligible at current scale.
 - **Janitor race with in-flight uploads:** a file lands on disk BEFORE its
   row commits — `--min-age-hours` (mtime-based, default 24) makes the sweep
   safe; never run with `0` in production.

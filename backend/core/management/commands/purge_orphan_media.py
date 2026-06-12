@@ -26,7 +26,7 @@ import time
 
 from django.apps import apps
 from django.conf import settings
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from core.files import MEDIA_CLEANUP_REGISTRY
 
@@ -73,14 +73,25 @@ class Command(BaseCommand):
             "--dry-run", action="store_true",
             help="List what would be deleted without touching anything.",
         )
+        parser.add_argument(
+            "--force", action="store_true",
+            help="Required together with --min-age-hours 0 — sweeping without "
+                 "an age guard deletes files of uploads whose transaction has "
+                 "not committed yet.",
+        )
 
     def handle(self, *args, **opts):
         media_root = settings.MEDIA_ROOT
         dry_run = opts["dry_run"]
         min_age_hours = opts["min_age_hours"]
+        # CommandError → non-zero exit so cron/monitoring sees the failure.
         if min_age_hours < 0:
-            self.stderr.write(self.style.ERROR("--min-age-hours cannot be negative."))
-            return
+            raise CommandError("--min-age-hours cannot be negative.")
+        if min_age_hours == 0 and not opts["force"]:
+            raise CommandError(
+                "--min-age-hours 0 sweeps files from uploads whose transaction "
+                "has not committed yet — pass --force if you really mean it.",
+            )
         if min_age_hours == 0:
             self.stdout.write(self.style.WARNING(
                 "min-age-hours=0: files from uploads whose transaction has "
@@ -89,7 +100,7 @@ class Command(BaseCommand):
         cutoff = time.time() - min_age_hours * 3600
         referenced = referenced_file_names()
 
-        removed = skipped_fresh = kept = 0
+        removed = skipped_fresh = kept = failed = 0
         for prefix in SCAN_PREFIXES:
             base = os.path.join(media_root, prefix)
             if not os.path.isdir(base):
@@ -104,7 +115,8 @@ class Command(BaseCommand):
                         continue
                     # A concurrent on_commit delete (live server) can remove
                     # the file between the walk listing and the stat/remove —
-                    # already-gone is success, never a crashed sweep.
+                    # already-gone is success, never a crashed sweep. Other
+                    # OS errors (permissions, I/O) skip the file, never abort.
                     try:
                         if os.path.getmtime(path) > cutoff:
                             skipped_fresh += 1
@@ -115,13 +127,22 @@ class Command(BaseCommand):
                             os.remove(path)
                     except FileNotFoundError:
                         continue
+                    except OSError as exc:
+                        failed += 1
+                        self.stderr.write(self.style.WARNING(
+                            f"could not delete {name}: {exc}",
+                        ))
+                        continue
                     removed += 1
 
         verb = "would delete" if dry_run else "deleted"
-        self.stdout.write(self.style.SUCCESS(
+        summary = (
             f"{verb} {removed} orphaned file(s); kept {kept} referenced, "
-            f"skipped {skipped_fresh} newer than {opts['min_age_hours']}h.",
-        ))
+            f"skipped {skipped_fresh} newer than {opts['min_age_hours']}h."
+        )
+        if failed:
+            summary += f" {failed} file(s) could not be deleted (see stderr)."
+        self.stdout.write(self.style.SUCCESS(summary))
         if dry_run:
             self.stdout.write(self.style.NOTICE(
                 "Dry run — nothing was deleted. Re-run without --dry-run to commit.",
