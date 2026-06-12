@@ -1055,9 +1055,9 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
         _enforce_editor_on_object(request, self, block)
         if not block.image:
             return Response(self.get_serializer(block).data)
-        # Match the gallery image delete convention: clear the DB reference
-        # but leave the file in storage. A future janitor cron will purge
-        # orphans (see plan §4 + ARCHITECTURE).
+        # Clearing the reference also deletes the file from storage once the
+        # save commits — the core/files.py cleanup signals detect the change
+        # (ticket 86ca8a8rk); purge_orphan_media sweeps anything they miss.
         block.image = ""
         block.save(update_fields=["image"])
         log_action(

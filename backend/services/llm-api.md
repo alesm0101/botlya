@@ -63,7 +63,7 @@ Services are pure bookable data: no blocks, no SEO fields. Presentation lives on
 
 #### DELETE /api/services/:id/permanent/
 - Auth: session (IsTenantAdmin+)
-- Response 204: real hard-delete. Only callable on a service that is already soft-deleted. FK CASCADE removes translations, availabilities, appointments.
+- Response 204: real hard-delete. Only callable on a service that is already soft-deleted. FK CASCADE removes translations, availabilities, appointments; the `hero_image` file is deleted from storage on commit (core/files.py cleanup signals).
 - Response 409: `{"error": "has_associations", "details": {"future_appointments": <count>, "linked_pages": [<id>...]}}` — service has future pending/confirmed appointments (blocking) and/or live linked landing pages (warning).
 - Response 404: not found or not soft-deleted.
 

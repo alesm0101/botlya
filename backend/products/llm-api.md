@@ -90,7 +90,7 @@
 
 ### DELETE /api/products/:id/permanent/
 - Auth: IsTenantAdmin
-- Response 204: real hard-delete. Only callable on a product that is already soft-deleted. FK CASCADE removes translations and images.
+- Response 204: real hard-delete. Only callable on a product that is already soft-deleted. FK CASCADE removes translations and images; the image files are deleted from storage on commit (cleanup signals).
 - Response 404: not found or not soft-deleted.
 
 ### Product translations lifecycle
@@ -131,6 +131,6 @@
 
 ### DELETE /api/products/:product_id/images/:id/
 - Auth: IsTenantAdmin
-- Response 204: No content
+- Response 204: No content. The stored file is deleted from storage once the transaction commits (core/files.py cleanup signals — ticket 86ca8a8rk).
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
 - Response 404: `{"detail": "Not found."}`

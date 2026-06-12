@@ -168,15 +168,16 @@ class PageBlockTranslationTest(PagesAPITestBase):
         on_disk = image_block.image.path
         self.assertTrue(os.path.exists(on_disk))
         self.login(self.editor)
-        res = self.client.post(
-            f"/api/pages/{self.page.id}/blocks/{image_block.id}/clear-image/",
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post(
+                f"/api/pages/{self.page.id}/blocks/{image_block.id}/clear-image/",
+            )
         self.assertEqual(res.status_code, 200, res.content)
         image_block.refresh_from_db()
         self.assertFalse(image_block.image)
-        # Per plan §4 + ARCHITECTURE: row reference cleared, file stays on
-        # disk for a future janitor cron. Same policy as gallery delete.
-        self.assertTrue(os.path.exists(on_disk))
+        # Since ticket 86ca8a8rk the cleanup signals delete the file from
+        # storage once the save commits (core/files.py).
+        self.assertFalse(os.path.exists(on_disk))
 
     def test_clear_image_viewer_forbidden(self):
         image_block = PageBlock.objects.create(

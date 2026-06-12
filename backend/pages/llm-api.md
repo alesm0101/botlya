@@ -132,6 +132,11 @@
 - Response 409 `{code: "slug_conflict", conflicts: [{locale, slug, held_by}]}`: the slug is now held by live content. Retry with `override: true` to restore with an auto-suffixed slug (`home` → `home-2`); the live row's URL is never touched.
 - Response 404: page or translation not found, or translation is not soft-deleted.
 
+### POST /api/pages/:page_id/blocks/:id/clear-image/
+- Auth: IsTenantEditor
+- Response 200: block object with `image` cleared. The previous file is deleted from storage once the save commits (core/files.py cleanup signals — ticket 86ca8a8rk).
+- Response 404: `{"detail": "Not found."}`
+
 ### DELETE /api/pages/:page_id/blocks/:id/
 - Auth: IsTenantAdmin
 - Response 204: No content. Soft delete — cascades to the block's translations; recoverable via the blocks trash + restore below.
@@ -185,7 +190,7 @@ All endpoints below require `block.block_type == "gallery"`; otherwise 400 with 
 
 ### DELETE /api/pages/:page_id/blocks/:block_id/gallery-images/:id/
 - Auth: IsTenantAdmin
-- Response 204. Row removed; file in storage is not auto-deleted.
+- Response 204. Row removed; the stored file is deleted from storage once the transaction commits (core/files.py cleanup signals — ticket 86ca8a8rk).
 
 ### POST /api/pages/:page_id/blocks/:block_id/gallery-images/reorder/
 - Auth: IsTenantEditor
