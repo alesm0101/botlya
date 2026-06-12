@@ -892,11 +892,11 @@
     "created": "Categoría creada",
     "deleted": "Categoría eliminada",
     "confirmDeleteTitle": "¿Eliminar esta categoría?",
-    "confirmDeleteDescription": "¿Eliminar \"{{name}}\"? Los servicios que la usan quedarán sin categoría.",
+    "confirmDeleteDescription": "¿Eliminar \"{{name}}\"? La categoría solo se puede eliminar si ningún servicio la usa — incluidos los de la papelera. Esto no se puede deshacer.",
     "fields": {
       "name": "Nombre"
     },
-    "inUse": "Esta categoría tiene servicios asignados. Reasignalos o eliminalos primero."
+    "inUse": "Esta categoría todavía la usan servicios (incluidos los de la papelera). Reasignalos o eliminalos definitivamente primero."
   },
   "blocks": {
     "addBlock": "Agregar bloque",
@@ -1304,7 +1304,7 @@
       "restoreError": "No se pudo restaurar la traducción",
       "localeConflict": "Ya existe una traducción {{locale}} activa. Eliminala primero para restaurar esta.",
       "conflictTitle": "Slug ya en uso",
-      "conflictDescription": "La URL {{slugs}} ahora la usa otro contenido. Si restaurás igualmente, la traducción restaurada se renombra (p. ej. \"home\" → \"home-2\"); el contenido existente conserva su URL.",
+      "conflictDescription": "La URL {{slugs}} ahora la usa otro contenido. Si restaurás igualmente, se renombran los slugs en conflicto del contenido restaurado (p. ej. \"home\" → \"home-2\"); el contenido existente conserva su URL.",
       "restoreAnyway": "Restaurar igualmente",
       "refreshError": "Restaurada, pero el editor no pudo refrescar — recargá la página."
     }

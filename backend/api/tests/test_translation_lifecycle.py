@@ -588,6 +588,120 @@ class BlockTranslationTrashRestoreTest(TranslationLifecycleTestBase):
         self.assertEqual(res.json()["code"], "locale_conflict")
 
 
+class CrossTenantRestoreTest(TranslationLifecycleTestBase):
+    """Translation trash/restore must be blocked cross-tenant even when the
+    caller has NO active workspace: IsTenantAdmin.has_permission defers when
+    request.tenant is None and the parent lookups drop the workspace filter,
+    so only the object-level check stands between tenants."""
+
+    def setUp(self):
+        super().setUp()
+        # Victim content in tenant A (self.tenant).
+        self.page = Page.objects.create(workspace=self.workspace)
+        PageTranslation.objects.create(
+            page=self.page, workspace=self.workspace, locale="es",
+            title="Hola", slug="hola",
+        )
+        self.tr_en = PageTranslation.objects.create(
+            page=self.page, workspace=self.workspace, locale="en",
+            title="Hello", slug="hello",
+        )
+        self.tr_en.soft_delete()
+        self.block = PageBlock.objects.create(page=self.page, block_type="text", order=0)
+        self.block_tr = PageBlockTranslation.objects.create(
+            block=self.block, locale="en", content={"body": "hi"},
+        )
+        self.block_tr.soft_delete()
+        # Attacker: authenticated user from ANOTHER tenant, owner there but
+        # with no membership in tenant A and no active workspace.
+        from accounts.models import User
+        from tenants.models import Tenant, TenantMembership
+
+        self.other_tenant = Tenant.objects.create(name="Tenant B")
+        self.outsider = User.objects.create_user(
+            username="outsider", email="outsider@example.com", password="test",
+        )
+        TenantMembership.objects.create(
+            user=self.outsider, tenant=self.other_tenant, is_owner=True,
+        )
+        self.client.logout()
+        self.client.force_login(self.outsider)
+
+    def test_outsider_cannot_list_translation_trash(self):
+        res = self.client.get(f"/api/pages/{self.page.id}/translations/trash/")
+        self.assertIn(
+            res.status_code,
+            (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND),
+            res.content,
+        )
+
+    def test_outsider_cannot_restore_translation(self):
+        res = self.client.post(
+            f"/api/pages/{self.page.id}/translations/en/restore/", {}, format="json",
+        )
+        self.assertIn(
+            res.status_code,
+            (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND),
+            res.content,
+        )
+        self.tr_en.refresh_from_db()
+        self.assertIsNotNone(self.tr_en.deleted_at)
+
+    def test_outsider_cannot_list_block_translation_trash(self):
+        res = self.client.get(
+            f"/api/pages/{self.page.id}/blocks/{self.block.id}/translations/trash/",
+        )
+        self.assertIn(
+            res.status_code,
+            (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND),
+            res.content,
+        )
+
+    def test_outsider_cannot_restore_block_translation(self):
+        res = self.client.post(
+            f"/api/pages/{self.page.id}/blocks/{self.block.id}/translations/en/restore/",
+            {}, format="json",
+        )
+        self.assertIn(
+            res.status_code,
+            (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND),
+            res.content,
+        )
+        self.block_tr.refresh_from_db()
+        self.assertIsNotNone(self.block_tr.deleted_at)
+
+
+class BlockTranslationCascadeEdgeTest(TranslationLifecycleTestBase):
+    """Flagship edge of the timestamp cascade: a BLOCK translation trashed
+    individually BEFORE the page is trashed must stay trashed after the
+    page is restored."""
+
+    def test_individually_trashed_block_translation_survives_page_cycle(self):
+        page = Page.objects.create(workspace=self.workspace)
+        PageTranslation.objects.create(
+            page=page, workspace=self.workspace, locale="es",
+            title="Hola", slug="hola",
+        )
+        block = PageBlock.objects.create(page=page, block_type="text", order=0)
+        kept = PageBlockTranslation.objects.create(
+            block=block, locale="es", content={"body": "hola"},
+        )
+        trashed_first = PageBlockTranslation.objects.create(
+            block=block, locale="en", content={"body": "hello"},
+        )
+        trashed_first.soft_delete()
+        page.soft_delete()
+        res = self.client.post(f"/api/pages/{page.id}/restore/", {}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        kept.refresh_from_db()
+        trashed_first.refresh_from_db()
+        block.refresh_from_db()
+        self.assertIsNone(block.deleted_at)
+        self.assertIsNone(kept.deleted_at)
+        # The deliberately deleted EN block translation stays in its trash.
+        self.assertIsNotNone(trashed_first.deleted_at)
+
+
 class ProductAuditTrailTest(TranslationLifecycleTestBase):
     """Product delete/restore/permanent must leave the same audit trail as
     Post — irreversible destruction without a trace is an accountability hole."""

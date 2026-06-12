@@ -283,7 +283,8 @@ export function ServiceCategoriesPage() {
             <AlertDialogDescription>
               {t('serviceCategories.confirmDeleteDescription', {
                 name: pendingDelete ? categoryName(pendingDelete, defaultLocale) : '',
-                defaultValue: 'Delete "{{name}}"? Services using it will lose their category.',
+                defaultValue:
+                  'Delete "{{name}}"? The category can only be deleted while no service uses it — including services in the trash. This cannot be undone.',
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>

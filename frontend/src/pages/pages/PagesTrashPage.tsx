@@ -182,7 +182,9 @@ export function PagesTrashPage() {
               {items.map((p) => {
                 const title = pageTitle(p, defaultLocale)
                 const remaining = p.deleted_at ? daysUntilPurge(p.deleted_at, retentionDays) : 0
-                const busy = busyIds.has(p.id)
+                // The conflict-dialog target stays busy so the row can't be
+                // permanently deleted while "Restore anyway" is pending.
+                const busy = busyIds.has(p.id) || restoreConflict?.page.id === p.id
                 return (
                   <li key={p.id} className="flex items-center gap-3 p-3">
                     <div className="min-w-0 flex-1">
@@ -249,7 +251,7 @@ export function PagesTrashPage() {
               {t('translations.trash.conflictDescription', {
                 slugs: (restoreConflict?.conflicts ?? []).map((c) => `/${c.slug}`).join(', '),
                 defaultValue:
-                  'The URL {{slugs}} is now used by other content. Restoring anyway will rename the restored translation (e.g. "home" → "home-2"); the existing content keeps its URL.',
+                  'The URL {{slugs}} is now used by other content. Restoring anyway will rename the conflicting slug(s) of the restored content (e.g. "home" → "home-2"); the existing content keeps its URL.',
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>

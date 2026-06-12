@@ -1,3 +1,4 @@
+from django.core.exceptions import ImproperlyConfigured
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
 from django.utils.text import slugify
@@ -467,7 +468,18 @@ class NestedTranslationViewSet(ModelViewSet):
         """
         instance = serializer.instance
         new_locale = serializer.validated_data.get("locale", instance.locale)
-        new_slug = serializer.validated_data.get("slug") or instance.slug
+        new_slug = serializer.validated_data.get("slug", instance.slug)
+        if not new_slug:
+            # Blank slug → the model save() re-slugifies from title/name;
+            # preview the same value so the collision check matches what
+            # will actually be persisted (mirrors perform_create).
+            title_or_name = (
+                serializer.validated_data.get("title")
+                or serializer.validated_data.get("name")
+                or getattr(instance, "title", None)
+                or getattr(instance, "name", "")
+            )
+            new_slug = slugify(title_or_name) or instance.slug
         if new_locale != instance.locale and self.model.objects.filter(
             **{self.parent_fk: getattr(instance, self.parent_fk), "locale": new_locale},
         ).exclude(pk=instance.pk).exists():
@@ -490,9 +502,12 @@ class NestedTranslationViewSet(ModelViewSet):
         serializer.save()
 
     def perform_destroy(self, instance):
-        assert self.delete_strategy in ("soft", "hard"), (
-            f"{type(self).__name__} must declare delete_strategy ('soft' | 'hard')."
-        )
+        # Not an assert: those vanish under `python -O`, and a misconfigured
+        # subclass would then silently HARD-delete via the else branch.
+        if self.delete_strategy not in ("soft", "hard"):
+            raise ImproperlyConfigured(
+                f"{type(self).__name__} must declare delete_strategy ('soft' | 'hard')."
+            )
         workspace = getattr(self.request, "workspace", None)
         default_locale = getattr(workspace, "default_locale", None) if workspace else None
         if default_locale and instance.locale == default_locale:
@@ -517,6 +532,10 @@ class NestedTranslationViewSet(ModelViewSet):
             parent = self._get_parent()
         except self.parent_model.DoesNotExist:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        # Object-level gate: _get_parent drops the workspace filter when
+        # request.workspace is None (e.g. owner without an active workspace),
+        # so without this check the parent lookup fails open cross-tenant.
+        self.check_object_permissions(request, parent)
         qs = self.model.all_objects.filter(
             **{self.parent_fk: parent, "deleted_at__isnull": False},
         ).order_by("-deleted_at")
@@ -550,6 +569,10 @@ class NestedTranslationViewSet(ModelViewSet):
         ).order_by("-deleted_at").first()
         if instance is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        # Object-level admin re-check: IsTenantAdmin.has_permission defers
+        # when request.tenant is None and _get_parent fails open without an
+        # active workspace — this is what actually blocks cross-tenant restores.
+        _enforce_admin_on_object(request, self, instance)
         if self.model.objects.filter(
             **{self.parent_fk: parent, "locale": locale},
         ).exists():
@@ -578,13 +601,22 @@ class NestedTranslationViewSet(ModelViewSet):
                     suffix_conflicting_slugs(self.model, [instance])
                 instance.restore()
         except IntegrityError:
+            # Rolled back: drop the in-memory suffix before recomputing
+            # (otherwise we'd query the suffixed slug, not the stored one).
+            instance.refresh_from_db()
+            fresh = translation_slug_conflicts(self.model, [instance], self.parent_fk)
+            if not fresh:
+                # No slug clash → the (parent, locale) constraint fired:
+                # the locale was recreated concurrently. No override exists.
+                return Response(
+                    {
+                        "code": "locale_conflict",
+                        "detail": f"A live translation for locale '{locale}' was created concurrently.",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
             return Response(
-                {
-                    "code": "slug_conflict",
-                    "conflicts": translation_slug_conflicts(
-                        self.model, [instance], self.parent_fk,
-                    ),
-                },
+                {"code": "slug_conflict", "conflicts": fresh},
                 status=status.HTTP_409_CONFLICT,
             )
         return Response(self.get_serializer(instance).data)
@@ -624,6 +656,10 @@ def _restore_entity_with_slug_conflicts(request, entity, translation_model, pare
                 suffix_conflicting_slugs(translation_model, translations)
             entity.restore()
     except IntegrityError:
+        # Rolled back: drop any in-memory suffixes before recomputing so the
+        # 409 body reflects the slugs actually stored in the DB.
+        for tr in translations:
+            tr.refresh_from_db()
         return Response(
             {
                 "code": "slug_conflict",
@@ -1092,6 +1128,10 @@ class PageBlockTranslationViewSet(ModelViewSet):
         default_locale = getattr(workspace, "default_locale", None) if workspace else None
         if default_locale and instance.locale == default_locale:
             raise ValidationError({"locale": "Cannot delete the workspace default_locale translation."})
+        log_action(
+            user=self.request.user, action="delete", instance=instance,
+            workspace=getattr(instance.block.page, "workspace", None),
+        )
         # Soft — consistent with the parent PageBlock and PageTranslation
         # (this viewset used to hard-delete a SoftDeleteMixin model). The
         # conditional unique constraint lets the same locale be recreated.
@@ -1105,6 +1145,10 @@ class PageBlockTranslationViewSet(ModelViewSet):
             block = self._get_block()
         except PageBlock.DoesNotExist:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        # Object-level gate: _get_block drops the workspace filter when
+        # request.workspace is None — without this the lookup fails open
+        # cross-tenant (mirrors NestedTranslationViewSet.trash).
+        self.check_object_permissions(request, block)
         qs = PageBlockTranslation.all_objects.filter(
             block=block, deleted_at__isnull=False,
         ).order_by("-deleted_at")
@@ -1123,6 +1167,9 @@ class PageBlockTranslationViewSet(ModelViewSet):
         ).order_by("-deleted_at").first()
         if instance is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        # Object-level admin re-check — blocks cross-tenant restores when the
+        # caller has no active workspace (see NestedTranslationViewSet.restore).
+        _enforce_admin_on_object(request, self, instance)
         if PageBlockTranslation.objects.filter(block=block, locale=locale).exists():
             return Response(
                 {
@@ -1142,6 +1189,10 @@ class PageBlockTranslationViewSet(ModelViewSet):
                 {"code": "locale_conflict", "detail": "Locale was recreated concurrently."},
                 status=status.HTTP_409_CONFLICT,
             )
+        log_action(
+            user=request.user, action="restore", instance=instance,
+            workspace=getattr(instance.block.page, "workspace", None),
+        )
         return Response(self.get_serializer(instance).data)
 
 

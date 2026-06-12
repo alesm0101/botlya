@@ -58,8 +58,17 @@ export function TranslationTrashSection({
     const token = ++fetchToken.current
     loadRef.current()
       .then((list) => {
+        // Restore is locale-addressed and the backend restores the NEWEST
+        // trashed version, so collapse duplicate locales (delete → recreate
+        // → delete) to one row — the list arrives newest-first.
+        const seen = new Set<string>()
+        const deduped = list.filter((item) => {
+          if (seen.has(item.locale)) return false
+          seen.add(item.locale)
+          return true
+        })
         // eslint-disable-next-line react-hooks/set-state-in-effect -- data-fetch result
-        if (token === fetchToken.current) setItems(list)
+        if (token === fetchToken.current) setItems(deduped)
       })
       .catch(() => {
         /* non-blocking section — fetch errors just keep it hidden */
@@ -152,7 +161,7 @@ export function TranslationTrashSection({
               {t('translations.trash.conflictDescription', {
                 slugs: (conflict?.conflicts ?? []).map((c) => `/${c.slug}`).join(', '),
                 defaultValue:
-                  'The URL {{slugs}} is now used by other content. Restoring anyway will rename the restored translation (e.g. "home" → "home-2"); the existing content keeps its URL.',
+                  'The URL {{slugs}} is now used by other content. Restoring anyway will rename the conflicting slug(s) of the restored content (e.g. "home" → "home-2"); the existing content keeps its URL.',
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>

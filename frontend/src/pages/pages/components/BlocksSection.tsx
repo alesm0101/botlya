@@ -202,6 +202,9 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, canRestore, onB
     try {
       const restored = await restoreBlock(pageId, block.id)
       setTrashedBlocks((prev) => prev.filter((b) => b.id !== block.id))
+      // Also re-fetch: an in-flight trash fetch (e.g. kicked off by a recent
+      // delete) could otherwise land late and resurrect this row in the list.
+      setTrashKey((k) => k + 1)
       onBlocksChange([...blocks, restored])
       toast.success(t('pages.blocks.restored', { defaultValue: 'Block restored' }))
     } catch {
@@ -318,24 +321,25 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, canRestore, onB
           <ul className="space-y-1.5">
             {trashedBlocks.map((block) => {
               const Icon = ICON_BY_TYPE[block.block_type] ?? Type
+              const typeLabel =
+                BLOCK_TYPES.find((bt) => bt.type === block.block_type)?.label
+                ?? block.block_type
               return (
                 <li key={block.id} className="flex items-center justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="capitalize">{block.block_type.replace('_', ' ')}</span>
+                    <span>{typeLabel}</span>
                     <span className="truncate">· {summary(block, locale)}</span>
                   </span>
-                  {canRestore && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={saving}
-                      onClick={() => void handleRestore(block)}
-                    >
-                      <ArchiveRestore className="mr-1 h-3.5 w-3.5" />
-                      {t('pages.blocks.restore', { defaultValue: 'Restore' })}
-                    </Button>
-                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() => void handleRestore(block)}
+                  >
+                    <ArchiveRestore className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                    {t('pages.blocks.restore', { defaultValue: 'Restore' })}
+                  </Button>
                 </li>
               )
             })}

@@ -218,11 +218,11 @@ export function ServiceEditorPage() {
             onDelete={async () => {
               try {
                 await deleteServiceTranslation(service.id, currentTr.locale)
-                let remaining: ServiceTranslation[] = []
-                setService((prev) => {
-                  if (!prev) return prev
-                  remaining = prev.translations.filter((tr) => tr.id !== currentTr.id)
-                  return { ...prev, translations: remaining }
+                // Derive from the render snapshot — updaters must stay pure.
+                const remaining = service.translations.filter((tr) => tr.id !== currentTr.id)
+                setService((prev) => prev && {
+                  ...prev,
+                  translations: prev.translations.filter((tr) => tr.id !== currentTr.id),
                 })
                 setActiveLocale(
                   remaining.some((tr) => tr.locale === defaultLocale)

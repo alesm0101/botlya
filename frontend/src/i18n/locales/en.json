@@ -886,11 +886,11 @@
     "created": "Category created",
     "deleted": "Category deleted",
     "confirmDeleteTitle": "Delete this category?",
-    "confirmDeleteDescription": "Delete \"{{name}}\"? Services using it will lose their category.",
+    "confirmDeleteDescription": "Delete \"{{name}}\"? The category can only be deleted while no service uses it — including services in the trash. This cannot be undone.",
     "fields": {
       "name": "Name"
     },
-    "inUse": "This category has services assigned. Reassign or delete them first."
+    "inUse": "This category is still used by services (including any in the trash). Reassign or permanently delete them first."
   },
   "blocks": {
     "addBlock": "Add block",
@@ -1298,7 +1298,7 @@
       "restoreError": "Could not restore translation",
       "localeConflict": "A live {{locale}} translation already exists. Delete it first to restore this one.",
       "conflictTitle": "Slug already in use",
-      "conflictDescription": "The URL {{slugs}} is now used by other content. Restoring anyway will rename the restored translation (e.g. \"home\" → \"home-2\"); the existing content keeps its URL.",
+      "conflictDescription": "The URL {{slugs}} is now used by other content. Restoring anyway will rename the conflicting slug(s) of the restored content (e.g. \"home\" → \"home-2\"); the existing content keeps its URL.",
       "restoreAnyway": "Restore anyway",
       "refreshError": "Restored, but the editor could not refresh — reload the page."
     }

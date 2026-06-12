@@ -211,18 +211,16 @@ export function PageEditorPage() {
           onDelete={async () => {
             try {
               await deletePageTranslation(page.id, currentTr.locale)
-              // Functional update — don't clobber concurrent block changes.
-              let nextPage: Page | null = null
-              setPage((prev) => {
-                if (!prev) return prev
-                nextPage = {
-                  ...prev,
-                  translations: prev.translations.filter((tr) => tr.id !== currentTr.id),
-                }
-                return nextPage
+              // Derive from the render snapshot (updaters must stay pure —
+              // reading captured vars out of them relies on eager evaluation,
+              // not a React contract); the setter itself stays functional so
+              // concurrent block changes aren't clobbered.
+              const remaining = page.translations.filter((tr) => tr.id !== currentTr.id)
+              setPage((prev) => prev && {
+                ...prev,
+                translations: prev.translations.filter((tr) => tr.id !== currentTr.id),
               })
-              if (nextPage) upsertPage(nextPage)
-              const remaining = (nextPage ?? page).translations
+              upsertPage({ ...page, translations: remaining })
               setActiveLocale(
                 remaining.some((tr) => tr.locale === defaultLocale)
                   ? defaultLocale
