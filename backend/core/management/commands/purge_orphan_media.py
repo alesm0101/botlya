@@ -77,7 +77,16 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         media_root = settings.MEDIA_ROOT
         dry_run = opts["dry_run"]
-        cutoff = time.time() - opts["min_age_hours"] * 3600
+        min_age_hours = opts["min_age_hours"]
+        if min_age_hours < 0:
+            self.stderr.write(self.style.ERROR("--min-age-hours cannot be negative."))
+            return
+        if min_age_hours == 0:
+            self.stdout.write(self.style.WARNING(
+                "min-age-hours=0: files from uploads whose transaction has "
+                "not committed yet WILL be swept — unsafe with live traffic.",
+            ))
+        cutoff = time.time() - min_age_hours * 3600
         referenced = referenced_file_names()
 
         removed = skipped_fresh = kept = 0
@@ -93,13 +102,19 @@ class Command(BaseCommand):
                     if name in referenced:
                         kept += 1
                         continue
-                    if os.path.getmtime(path) > cutoff:
-                        skipped_fresh += 1
+                    # A concurrent on_commit delete (live server) can remove
+                    # the file between the walk listing and the stat/remove —
+                    # already-gone is success, never a crashed sweep.
+                    try:
+                        if os.path.getmtime(path) > cutoff:
+                            skipped_fresh += 1
+                            continue
+                        if dry_run:
+                            self.stdout.write(self.style.WARNING(f"would delete {name}"))
+                        else:
+                            os.remove(path)
+                    except FileNotFoundError:
                         continue
-                    if dry_run:
-                        self.stdout.write(self.style.WARNING(f"would delete {name}"))
-                    else:
-                        os.remove(path)
                     removed += 1
 
         verb = "would delete" if dry_run else "deleted"

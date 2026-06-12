@@ -185,7 +185,7 @@ All endpoints below require `block.block_type == "gallery"`; otherwise 400 with 
 
 ### DELETE /api/pages/:page_id/blocks/:block_id/gallery-images/:id/
 - Auth: IsTenantAdmin
-- Response 204. Row removed; file in storage is not auto-deleted.
+- Response 204. Row removed; the stored file is deleted from storage once the transaction commits (core/files.py cleanup signals — ticket 86ca8a8rk).
 
 ### POST /api/pages/:page_id/blocks/:block_id/gallery-images/reorder/
 - Auth: IsTenantEditor

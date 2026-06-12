@@ -14,7 +14,7 @@ from unittest import mock
 from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.db import transaction
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 
 from pages.models import Page, PageBlock, PageBlockGalleryImage
 from products.models import Product, ProductImage
@@ -143,6 +143,53 @@ class FileCleanupSignalTest(MediaCleanupTestBase):
         # Row gone, file orphaned (the janitor's job now) — but no exception.
         self.assertFalse(ProductImage.objects.filter(pk=img.pk).exists())
         self.assertTrue(self._exists(name))
+
+
+@override_settings(MEDIA_ROOT=TEMP_MEDIA)
+class AutocommitCleanupTest(TransactionTestCase):
+    """The PRODUCTION path: this project has no ATOMIC_REQUESTS, so views run
+    in autocommit where `transaction.on_commit` executes immediately. The
+    pre_save/post_save split must still order the deletion AFTER the UPDATE —
+    a pre_save-scheduled delete would unlink the old file before the UPDATE
+    even runs (live row → dead file on a failing UPDATE)."""
+
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Tenant A")
+        self.workspace = self.tenant.tenants_workspace_set.first()
+
+    def test_autocommit_replacement_deletes_old_keeps_new(self):
+        product = Product.objects.create(workspace=self.workspace, price=1)
+        img = ProductImage.objects.create(
+            product=product, image=ContentFile(b"x", name="img.jpg"),
+        )
+        old_name = img.image.name
+        img.image = ContentFile(b"y", name="img2.jpg")
+        img.save()  # autocommit: on_commit runs inline, post-UPDATE
+        self.assertFalse(os.path.exists(os.path.join(TEMP_MEDIA, old_name)))
+        self.assertTrue(os.path.exists(os.path.join(TEMP_MEDIA, img.image.name)))
+
+    def test_autocommit_hard_delete_removes_file(self):
+        product = Product.objects.create(workspace=self.workspace, price=1)
+        img = ProductImage.objects.create(
+            product=product, image=ContentFile(b"x", name="img.jpg"),
+        )
+        name = img.image.name
+        img.delete()
+        self.assertFalse(os.path.exists(os.path.join(TEMP_MEDIA, name)))
+
+    def test_failed_update_keeps_old_file(self):
+        """If the UPDATE blows up, the old file must survive — scheduling
+        from post_save means a failing UPDATE never reaches the schedule."""
+        product = Product.objects.create(workspace=self.workspace, price=1)
+        img = ProductImage.objects.create(
+            product=product, image=ContentFile(b"x", name="img.jpg"),
+        )
+        old_name = img.image.name
+        img.image = ContentFile(b"y", name="img2.jpg")
+        img.order = "not-an-int"  # PositiveIntegerField → UPDATE raises
+        with self.assertRaises(Exception):
+            img.save()
+        self.assertTrue(os.path.exists(os.path.join(TEMP_MEDIA, old_name)))
 
 
 @override_settings(MEDIA_ROOT=TEMP_MEDIA)

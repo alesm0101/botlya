@@ -11,9 +11,15 @@ never before. Two mechanisms enforce this:
   workspace `permanent`, `purge_deleted`) fire `post_delete` per child row;
   registering these receivers also disables Django's fast-delete path for
   the models, guaranteeing the signals always run.
-- `pre_save` receivers compare the stored file name against the incoming
-  one on updates; when it changed (image replacement, `clear_image`, logo
-  clear) the OLD file is scheduled for deletion on commit.
+- replacement/clear detection is split across `pre_save` (reads the stored
+  name and stashes it on the instance) and `post_save` (schedules the OLD
+  file's deletion). Scheduling from `post_save` — never `pre_save` — is what
+  keeps autocommit safe: this project has no ATOMIC_REQUESTS, and in
+  autocommit `transaction.on_commit` runs callbacks IMMEDIATELY, so a
+  pre_save schedule would unlink the old file before the UPDATE even
+  executes (a failing UPDATE would then leave a live row pointing at a dead
+  file). From post_save the UPDATE has already succeeded — and inside an
+  atomic block the deletion still defers to the commit.
 
 Deleting eagerly is safe in this codebase because every upload gets a unique
 UUID name (`hashed_*_upload` callables) — two rows never share a file.
@@ -30,9 +36,13 @@ import logging
 
 from django.apps import apps
 from django.db import transaction
-from django.db.models.signals import post_delete, pre_save
+from django.db.models.signals import post_delete, post_save, pre_save
 
 logger = logging.getLogger(__name__)
+
+# Instance attribute carrying {field_name: old_file_name} between the
+# pre_save detection and the post_save scheduling of the same save() call.
+_PENDING_ATTR = "_media_cleanup_pending_old"
 
 # (app_label.ModelName -> file field names). Storage prefixes for reference:
 #   pages.PageBlock.image              -> pages/blocks/
@@ -80,9 +90,17 @@ def _make_post_delete_receiver(field_names):
 
 
 def _make_pre_save_receiver(field_names):
+    """DETECT a replacement/clear and stash the old name — scheduling happens
+    in post_save, after the UPDATE succeeded (see module docstring)."""
     def receiver(sender, instance, **kwargs):
-        if instance.pk is None:
-            return  # insert — nothing stored to replace
+        if kwargs.get("raw"):
+            return  # loaddata fixtures must never touch real files
+        # _state.adding (not `pk is None`): these models all have
+        # UUIDField(default=uuid.uuid4) primary keys, so pk is set even on
+        # inserts. This also protects the `Model(pk=existing).save()` forced
+        # insert from scheduling a deletion of the live row's file.
+        if instance._state.adding:
+            return
         # `save(update_fields=...)` narrowing: a save that doesn't touch the
         # file fields (e.g. soft_delete's update_fields=["deleted_at"]) must
         # not pay the lookup nor risk a false "cleared" detection.
@@ -98,14 +116,35 @@ def _make_pre_save_receiver(field_names):
         manager = getattr(sender, "all_objects", sender._default_manager)
         stored = manager.filter(pk=instance.pk).values(*relevant).first()
         if stored is None:
-            return  # pk preset on a new row — still an insert
+            return
+        pending = {}
         for field_name in relevant:
             old_name = stored[field_name]
             new_file = getattr(instance, field_name, None)
             new_name = new_file.name if new_file else ""
             if old_name and old_name != new_name:
-                storage = sender._meta.get_field(field_name).storage
-                _schedule_storage_delete(storage, old_name)
+                pending[field_name] = old_name
+        if pending:
+            setattr(instance, _PENDING_ATTR, pending)
+    return receiver
+
+
+def _make_post_save_receiver(field_names):
+    """SCHEDULE the stashed old files' deletion — the UPDATE has succeeded
+    by the time post_save fires, so even in autocommit (where on_commit runs
+    immediately) the row already points at the new file."""
+    del field_names  # the stash carries the field names
+
+    def receiver(sender, instance, **kwargs):
+        if kwargs.get("raw"):
+            return
+        pending = getattr(instance, _PENDING_ATTR, None)
+        if not pending:
+            return
+        setattr(instance, _PENDING_ATTR, None)
+        for field_name, old_name in pending.items():
+            storage = sender._meta.get_field(field_name).storage
+            _schedule_storage_delete(storage, old_name)
     return receiver
 
 
@@ -122,6 +161,12 @@ def register_media_cleanup():
         )
         pre_save.connect(
             _make_pre_save_receiver(field_names),
+            sender=model,
+            weak=False,
+            dispatch_uid=f"media-cleanup-detect:{model_label}",
+        )
+        post_save.connect(
+            _make_post_save_receiver(field_names),
             sender=model,
             weak=False,
             dispatch_uid=f"media-cleanup-replace:{model_label}",
