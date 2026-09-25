@@ -27,6 +27,9 @@ Thumbs.db
 # Docker
 postgres_data/
 
+# Database dumps
+backups/
+
 # Django uploads (MEDIA_ROOT)
 backend/media/
 
