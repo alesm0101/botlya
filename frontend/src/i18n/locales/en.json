@@ -202,6 +202,7 @@
     "team": "Team",
     "more": "More",
     "addWorkspace": "Add workspace",
+    "noWorkspaces": "You don't have access to any workspace yet",
     "upgradePro": "Upgrade to Pro",
     "upgradeProSubtitle": "Unlock unlimited workspaces & features"
   },

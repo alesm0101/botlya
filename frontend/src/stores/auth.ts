@@ -80,7 +80,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     await authApi.logout()
     set({ user: null })
     localStorage.removeItem('ui_locale')
-    useWorkspaceStore.setState({ workspaces: [], activeId: null })
+    useWorkspaceStore.setState({ workspaces: [], activeId: null, fetched: false })
   },
 
   fetchUser: async () => {

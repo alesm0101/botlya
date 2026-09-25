@@ -43,6 +43,10 @@ interface WorkspaceState {
   workspaces: Workspace[]
   activeId: string | null
   loading: boolean
+  /** True once the first `fetchWorkspaces` call has settled (success or
+   *  error). Lets the UI tell "still bootstrapping" apart from "the user
+   *  has no reachable workspace". */
+  fetched: boolean
   error: string | null
   pendingSetup: PendingSetup | null
   fetchWorkspaces: () => Promise<void>
@@ -74,6 +78,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   workspaces: [],
   activeId: null,
   loading: false,
+  fetched: false,
   error: null,
   pendingSetup: null,
   setPendingSetup: (setup) => set({ pendingSetup: setup }),
@@ -82,14 +87,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set({ loading: true, error: null })
     try {
       const list = await workspacesApi.listWorkspaces()
-      set({ workspaces: list, loading: false })
+      set({ workspaces: list, loading: false, fetched: true })
       // If no active workspace yet, default to first.
       if (get().activeId == null && list.length > 0) {
         set({ activeId: list[0].id })
       }
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
-      set({ loading: false, error: apiError.detail ?? 'Could not load workspaces' })
+      set({ loading: false, fetched: true, error: apiError.detail ?? 'Could not load workspaces' })
     }
   },
 

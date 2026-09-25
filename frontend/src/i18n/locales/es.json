@@ -202,6 +202,7 @@
     "team": "Equipo",
     "more": "Más",
     "addWorkspace": "Agregar workspace",
+    "noWorkspaces": "Todavía no tenés acceso a ningún workspace",
     "upgradePro": "Mejorar a Pro",
     "upgradeProSubtitle": "Desbloquea workspaces ilimitados y más funciones"
   },

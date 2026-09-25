@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Loader2, Plus } from 'lucide-react'
+import { Layers, Loader2, Plus } from 'lucide-react'
 import { isTenantOwner } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -87,6 +87,7 @@ export function WorkspaceRail() {
   const { t } = useTranslation()
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const activeId = useWorkspaceStore((s) => s.activeId)
+  const fetched = useWorkspaceStore((s) => s.fetched)
   const activeTenantId = useActiveTenantId()
   const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
   const setPendingSetup = useWorkspaceStore((s) => s.setPendingSetup)
@@ -112,8 +113,11 @@ export function WorkspaceRail() {
   // Show a spinner during the brief bootstrap window where the active
   // tenant hasn't resolved yet — otherwise non-owner members see a
   // totally blank rail (no `+` button to fill the void) and the SPA
-  // looks frozen.
-  const isBootstrapping = activeTenantId == null
+  // looks frozen. Once the fetch has settled, an unresolved tenant means
+  // the user has no reachable workspace: show an empty state instead of
+  // spinning forever.
+  const isBootstrapping = activeTenantId == null && !fetched
+  const isEmpty = fetched && tenantWorkspaces.length === 0
 
   return (
     <div className="flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
@@ -133,6 +137,25 @@ export function WorkspaceRail() {
             />
             <span className="sr-only">{t('common.loading', { defaultValue: 'Loading' })}</span>
           </span>
+        )}
+        {isEmpty && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span
+                  role="status"
+                  tabIndex={0}
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-dashed border-white/20"
+                >
+                  <Layers aria-hidden="true" className="h-[18px] w-[18px] text-white/40" />
+                  <span className="sr-only">{t('nav.noWorkspaces')}</span>
+                </span>
+              }
+            />
+            <TooltipContent side="right" sideOffset={12}>
+              {t('nav.noWorkspaces')}
+            </TooltipContent>
+          </Tooltip>
         )}
         {tenantWorkspaces.map((ws) => {
           const isActive = ws.id === activeId
