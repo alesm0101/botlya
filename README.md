@@ -7,6 +7,25 @@ Multi-tenant SaaS — Backend as a Service for websites.
 - [Docker](https://docs.docker.com/get-docker/)
 - [Docker Compose](https://docs.docker.com/compose/install/) (included with Docker Desktop)
 
+### Using Colima (macOS)
+
+When running Docker through [Colima](https://github.com/abiosoft/colima) instead of Docker Desktop, enable `mountInotify`. Colima mounts the project into its Linux VM via virtiofs, but file changes made on macOS do not raise inotify events inside the VM by default, so Vite HMR never sees your edits and the frontend keeps serving stale code. (Django's `StatReloader` polls, so the backend is unaffected.)
+
+```bash
+# Enable inotify propagation (edit ~/.colima/default/colima.yaml)
+sed -i '' 's/^mountInotify: false$/mountInotify: true/' ~/.colima/default/colima.yaml
+
+# Restart Colima to apply (containers stop briefly; volumes are kept)
+colima stop && colima start
+
+# Or, for a fresh instance
+colima start --mount-inotify
+```
+
+Notes:
+- Events are only forwarded for content changes; a bare `touch` does not trigger a reload.
+- Right after `colima start`, the inotify daemon needs a few seconds to attach to running containers.
+
 ## Getting Started
 
 ```bash
