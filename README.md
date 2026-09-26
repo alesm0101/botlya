@@ -26,6 +26,18 @@ Notes:
 - Events are only forwarded for content changes; a bare `touch` does not trigger a reload.
 - Right after `colima start`, the inotify daemon needs a few seconds to attach to running containers.
 
+### Claude Code: ClickUp MCP
+
+The ClickUp MCP server is declared in `.mcp.json` and shows up in `/mcp` for everyone, but it needs a **personal API token from the Botlya ClickUp workspace** (ClickUp → Settings → Apps → API Token). Put it in `.claude/settings.local.json` (gitignored), then restart Claude Code:
+
+```json
+{
+  "env": { "CLICKUP_MCP_API_KEY": "pk_..." }
+}
+```
+
+The server only reads `CLICKUP_MCP_API_KEY`, so an unrelated `CLICKUP_API_KEY` (e.g. from another ClickUp account in your shell) does not interfere. Avoid the server's global config file (`clickup-mcp set-api-key`), since it would be shared by every project on the machine.
+
 ## Getting Started
 
 ```bash

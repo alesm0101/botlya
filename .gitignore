@@ -39,3 +39,7 @@ backend/media/
 /Craftly-*
 /login-page-*
 /reference-*
+
+# Claude Code: personal settings (secrets, machine-specific permissions) and runtime state
+.claude/settings.local.json
+.claude/scheduled_tasks.lock

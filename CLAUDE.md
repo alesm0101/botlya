@@ -47,5 +47,8 @@
 - **`docs/plans/`** — Implementation plans for each ClickUp task. These serve as LLM context for future sessions. Always read existing plans before starting a new task to understand prior decisions and project state.
 - **`docs/ARCHITECTURE.md`** — Living document with technical decisions, project structure, and patterns. Must be updated whenever a task introduces architectural changes (new apps, models, middleware, etc.).
 
-## Permissions
-- Whenever the user approves a tool permission, automatically add it to `.claude/settings.local.json` under `permissions.allow` so it won't be requested again in future sessions.
+## Permissions & Claude settings
+- `.claude/settings.json` is committed and shared: generic permissions and project config only — **never** secrets.
+- `.claude/settings.local.json` is gitignored and personal: secrets (e.g. `env.CLICKUP_MCP_API_KEY`), machine-specific paths, one-off commands, and MCP approvals (`enabledMcpjsonServers`).
+- Whenever the user approves a tool permission, automatically add it to `permissions.allow` in `.claude/settings.json` if it is generic (e.g. `Bash(pnpm test *)`), or in `.claude/settings.local.json` if it contains absolute paths, secrets, or is a one-off command.
+- MCP servers are declared in `.mcp.json` (committed) and read secrets via `${VAR}` expansion — never hardcode keys there.
