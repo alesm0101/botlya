@@ -309,7 +309,7 @@ export function GalleryImagesEditor({
   }, [pageId, blockId, t, setImages])
 
   return (
-    <div className="space-y-2">
+    <div className="cmp-gallery-images-editor space-y-2">
       <Label>{t('pages.gallery.label', { defaultValue: 'Gallery images' })}</Label>
       <p className="text-xs text-muted-foreground">
         {t('pages.gallery.autosaveHint', { defaultValue: 'Changes save automatically.' })}

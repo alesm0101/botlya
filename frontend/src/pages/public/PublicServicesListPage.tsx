@@ -36,7 +36,7 @@ export function PublicServicesListPage() {
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="cmp-public-services-list-page flex min-h-screen items-center justify-center">
         <p className="text-muted-foreground">
           {t('public.services.notFound', { defaultValue: 'Services not found.' })}
         </p>
@@ -45,7 +45,7 @@ export function PublicServicesListPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-12">
+    <div className="cmp-public-services-list-page mx-auto max-w-5xl px-4 py-12">
       <h1 className="mb-8 text-3xl font-bold text-foreground">
         {t('public.services.title', { defaultValue: 'Our Services' })}
       </h1>

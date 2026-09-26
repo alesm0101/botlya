@@ -16,7 +16,7 @@ export function MobileBottomNav() {
   }
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-20 flex items-center justify-around border-t border-border bg-card pb-4 pt-2 lg:hidden">
+    <nav className="cmp-mobile-bottom-nav fixed bottom-0 left-0 right-0 z-20 flex items-center justify-around border-t border-border bg-card pb-4 pt-2 lg:hidden">
       {mobileTabItems.map((item) => {
         const Icon = item.icon
         const active = isActive(item.path)

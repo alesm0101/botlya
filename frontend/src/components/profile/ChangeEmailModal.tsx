@@ -79,7 +79,7 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
 
   return (
     <Dialog open={modal.open} onOpenChange={(v) => !v && handleClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="cmp-change-email-modal sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('profile.emailChange.modalTitle')}</DialogTitle>
         </DialogHeader>

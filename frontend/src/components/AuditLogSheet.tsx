@@ -186,7 +186,7 @@ export function AuditLogSheet({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="w-full p-0 sm:!w-[33vw] sm:!max-w-none"
+        className="cmp-audit-log-sheet w-full p-0 sm:!w-[33vw] sm:!max-w-none"
       >
         <SheetHeader className="border-b border-border p-4">
           <div className="flex items-center justify-between gap-2">

@@ -36,7 +36,7 @@ interface Props {
 export function ServiceCategoryDialog({ open, onClose, mode, defaultLocale, onSaved }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="cmp-service-category-dialog sm:max-w-md">
         {open && (
           <ServiceCategoryDialogBody
             onClose={onClose}
@@ -113,7 +113,7 @@ function ServiceCategoryDialogBody({ onClose, mode, defaultLocale, onSaved }: Bo
 
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className="cmp-service-category-dialog-body">
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
           {isCreate

@@ -122,7 +122,7 @@ export function TranslationTrashSection({
   }
 
   return (
-    <div className="rounded-lg border border-dashed border-border bg-muted/30 p-4">
+    <div className="cmp-translation-trash-section rounded-lg border border-dashed border-border bg-muted/30 p-4">
       <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         <History className="h-3.5 w-3.5" aria-hidden="true" />
         {t('translations.trash.title', { defaultValue: 'Deleted translations' })}

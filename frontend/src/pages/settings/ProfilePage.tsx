@@ -149,7 +149,7 @@ export function ProfilePage() {
   const displayName = userDisplayName(user)
 
   return (
-    <div>
+    <div className="cmp-profile-page">
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <h1 className="text-2xl font-semibold text-foreground">
@@ -499,7 +499,7 @@ function EditNameDialog({ open, onClose, firstName, lastName, onSaved }: EditNam
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="cmp-edit-name-dialog sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('profile.accountInfo', { defaultValue: 'Account info' })}</DialogTitle>
           <DialogDescription>
@@ -630,7 +630,7 @@ function ChangePasswordDialog({ open, onClose, hasPassword }: ChangePasswordDial
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="cmp-change-password-dialog sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {hasPassword

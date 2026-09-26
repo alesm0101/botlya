@@ -82,7 +82,7 @@ function GalleryImageRowImpl({
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
+    <div className="cmp-gallery-image-row space-y-2 rounded-md border border-border bg-muted/30 p-3">
       <div className="flex items-start gap-3">
         {src && (
           <img

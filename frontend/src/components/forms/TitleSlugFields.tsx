@@ -41,7 +41,7 @@ export function TitleSlugFields({
         control={control}
         name={sourceName}
         render={({ field }) => (
-          <FormItem className="space-y-1.5">
+          <FormItem className="cmp-title-slug-fields space-y-1.5">
             <FormLabel>{sourceLabel}</FormLabel>
             <FormControl>
               <Input

@@ -104,7 +104,7 @@ export function InviteMemberModal(props: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && !submitting && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="cmp-invite-member-modal sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('team.invites.modalTitle', { defaultValue: 'Invite member' })}</DialogTitle>
         </DialogHeader>

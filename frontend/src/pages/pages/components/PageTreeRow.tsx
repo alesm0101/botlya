@@ -84,6 +84,7 @@ export function PageTreeRow({
   return (
     <li
       className={cn(
+        'cmp-page-tree-row',
         'relative',
         !isNested && 'border-b border-border last:border-b-0',
       )}

@@ -120,7 +120,7 @@ export function EditMemberModal(props: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && !submitting && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="cmp-edit-member-modal sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('team.editor.modalTitle', { name: display, defaultValue: 'Edit {{name}}' })}</DialogTitle>
         </DialogHeader>

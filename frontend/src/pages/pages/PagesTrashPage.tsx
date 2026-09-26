@@ -145,7 +145,7 @@ export function PagesTrashPage() {
   const stats = useMemo(() => ({ total: items.length }), [items])
 
   return (
-    <div>
+    <div className="cmp-pages-trash-page">
       <MobileBreadcrumbBar />
       <div className="space-y-6 p-4 lg:p-6">
         <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate('/pages')}>

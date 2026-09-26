@@ -106,7 +106,7 @@ export function PublicServiceDetailPage() {
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="cmp-public-service-detail-page flex min-h-screen items-center justify-center">
         <p className="text-muted-foreground">
           {t('public.services.serviceNotFound', { defaultValue: 'Service not found.' })}
         </p>
@@ -116,7 +116,7 @@ export function PublicServiceDetailPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-12">
+      <div className="cmp-public-service-detail-page mx-auto max-w-3xl px-4 py-12">
         <Skeleton className="mb-4 h-10 w-64" />
         <Skeleton className="mb-8 h-6 w-48" />
         <Skeleton className="h-64 w-full rounded-2xl" />
@@ -127,7 +127,7 @@ export function PublicServiceDetailPage() {
   if (!service) return null
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12">
+    <div className="cmp-public-service-detail-page mx-auto max-w-3xl px-4 py-12">
       <ServiceSeo
         service={service}
         translations={translations}

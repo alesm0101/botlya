@@ -234,7 +234,7 @@ export function AcceptInvitePage() {
   }
   if (phase.kind === 'wrongUser') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <div className="cmp-accept-invite-page flex min-h-screen items-center justify-center bg-background px-4">
         <Card className="w-full max-w-md gap-4 p-8 text-center">
           <XCircle className="mx-auto h-10 w-10 text-amber-500" />
           <h1 className="text-xl font-semibold text-foreground">
@@ -268,7 +268,7 @@ export function AcceptInvitePage() {
 
   // Default: form.
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
+    <div className="cmp-accept-invite-page flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <Card className="w-full max-w-md gap-4 p-8">
         <div className="text-center">
           <CheckCircle2 className="mx-auto mb-2 h-10 w-10 text-emerald-500" />
@@ -389,7 +389,7 @@ function ForcedSetupView(props: {
     [pendingInvite],
   )
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="cmp-forced-setup-view flex min-h-screen items-center justify-center bg-background px-4">
       <Setup2FAModal
         open
         onClose={onClose}
@@ -405,7 +405,7 @@ function ForcedSetupView(props: {
 function ErrorCard({ title, body }: { title: string; body: string }) {
   const { t } = useTranslation()
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="cmp-error-card flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md gap-4 p-8 text-center">
         <XCircle className="mx-auto h-10 w-10 text-red-500" />
         <h1 className="text-xl font-semibold text-foreground">{title}</h1>

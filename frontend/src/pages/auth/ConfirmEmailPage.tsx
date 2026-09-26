@@ -54,7 +54,7 @@ export function ConfirmEmailPage() {
   }, [key, currentUser, setUser])
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="cmp-confirm-email-page flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md gap-4 p-8 text-center">
         {status.kind === 'loading' && (
           <>

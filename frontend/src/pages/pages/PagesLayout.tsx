@@ -81,7 +81,7 @@ export function PagesLayout() {
   return (
     <PagesContext.Provider value={contextValue}>
       <MobileBreadcrumbBar />
-      <div className="flex h-full min-h-0 flex-col gap-4 p-4 lg:flex-row lg:p-6">
+      <div className="cmp-pages-layout flex h-full min-h-0 flex-col gap-4 p-4 lg:flex-row lg:p-6">
         <aside
           className={cn(
             'min-h-0 w-full lg:h-full lg:w-[28rem] lg:flex-shrink-0',

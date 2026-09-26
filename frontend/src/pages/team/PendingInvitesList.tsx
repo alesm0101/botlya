@@ -25,13 +25,13 @@ export function PendingInvitesList({ invites, onResend, onRevoke }: Props) {
   const { t } = useTranslation()
   if (invites.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+      <p className="cmp-pending-invites-list rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
         {t('team.invites.empty', { defaultValue: 'No pending invites.' })}
       </p>
     )
   }
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="cmp-pending-invites-list flex flex-col gap-2">
       {invites.map((inv) => (
         <li
           key={inv.id}

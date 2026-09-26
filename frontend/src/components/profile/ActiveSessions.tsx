@@ -28,9 +28,9 @@ function formatRelative(iso: string, t: ReturnType<typeof useTranslation>['t']):
 }
 
 function DeviceIcon({ kind }: { kind: DeviceKind }) {
-  if (kind === 'mobile') return <Smartphone className="h-4 w-4" />
-  if (kind === 'tablet') return <Tablet className="h-4 w-4" />
-  return <Monitor className="h-4 w-4" />
+  if (kind === 'mobile') return <Smartphone className="cmp-device-icon h-4 w-4" />
+  if (kind === 'tablet') return <Tablet className="cmp-device-icon h-4 w-4" />
+  return <Monitor className="cmp-device-icon h-4 w-4" />
 }
 
 export function ActiveSessions() {
@@ -90,7 +90,7 @@ export function ActiveSessions() {
 
   if (loading || sessions === null) {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <div className="cmp-active-sessions flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
         {t('profile.sessions.loading', { defaultValue: 'Loading sessions…' })}
       </div>
@@ -99,7 +99,7 @@ export function ActiveSessions() {
 
   if (sessions.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="cmp-active-sessions text-sm text-muted-foreground">
         {t('profile.sessions.empty', { defaultValue: 'No other active sessions.' })}
       </p>
     )
@@ -108,7 +108,7 @@ export function ActiveSessions() {
   const otherCount = sessions.filter((s) => !s.is_current).length
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="cmp-active-sessions flex flex-col gap-3">
       <ul className="flex flex-col gap-2">
         {sessions.map((s) => {
           const parsed = parseUserAgent(s.user_agent)

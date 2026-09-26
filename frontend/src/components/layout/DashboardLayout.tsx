@@ -11,7 +11,7 @@ import { EditWorkspaceModal } from '@/components/workspace/EditWorkspaceModal'
 
 export function DashboardLayout() {
   return (
-    <div className="flex h-screen flex-col bg-background">
+    <div className="cmp-dashboard-layout flex h-screen flex-col bg-background">
       <HijackBanner />
       <StaffBanner />
       <div className="flex min-h-0 flex-1">

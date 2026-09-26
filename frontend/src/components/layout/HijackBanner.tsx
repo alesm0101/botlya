@@ -23,7 +23,7 @@ export function HijackBanner() {
     <div
       role="alert"
       aria-live="assertive"
-      className="flex items-center gap-3 border-b border-destructive/40 bg-destructive/15 px-4 py-2 text-destructive-foreground dark:text-red-100"
+      className="cmp-hijack-banner flex items-center gap-3 border-b border-destructive/40 bg-destructive/15 px-4 py-2 text-destructive-foreground dark:text-red-100"
     >
       <Eye className="h-4 w-4 shrink-0 text-destructive dark:text-red-200" aria-hidden />
       <p className="flex-1 text-xs leading-snug text-destructive dark:text-red-200">

@@ -249,7 +249,7 @@ export function BlockEditDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && handleClose()}>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] gap-0 p-0">
+      <DialogContent className="cmp-block-edit-dialog sm:max-w-lg flex flex-col max-h-[90vh] gap-0 p-0">
         <DialogHeader className="shrink-0 p-4 pb-3 border-b">
           <DialogTitle>
             {target.kind === 'new'

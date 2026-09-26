@@ -42,7 +42,7 @@ export function PagesEmptyState() {
   }
 
   return (
-    <div className="space-y-6 p-4 lg:p-6">
+    <div className="cmp-pages-empty-state space-y-6 p-4 lg:p-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           label={t('pages.stats.total', { defaultValue: 'Total' })}
@@ -102,7 +102,7 @@ export function PagesEmptyState() {
 
 function StatCard({ label, value }: { label: string; value: number | null }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-6 text-center">
+    <div className="cmp-stat-card rounded-lg border border-border bg-card p-6 text-center">
       {value === null ? (
         <Skeleton className="mx-auto h-9 w-12" />
       ) : (

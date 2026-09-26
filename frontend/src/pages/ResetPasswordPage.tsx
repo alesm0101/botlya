@@ -64,7 +64,7 @@ export function ResetPasswordPage() {
   if (!uid || !token) {
     return (
       <>
-        <Alert variant="destructive" className="mb-4">
+        <Alert variant="destructive" className="cmp-reset-password-page mb-4">
           <AlertCircle />
           <AlertDescription>{t('auth.resetPassword.invalidLink')}</AlertDescription>
         </Alert>
@@ -98,7 +98,7 @@ export function ResetPasswordPage() {
 
   return (
     <>
-      <h1 className="text-[28px] font-bold text-foreground">
+      <h1 className="cmp-reset-password-page text-[28px] font-bold text-foreground">
         {t('auth.resetPassword.title')}
       </h1>
       <p className="mb-6 text-sm text-muted-foreground">

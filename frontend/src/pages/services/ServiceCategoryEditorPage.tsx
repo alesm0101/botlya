@@ -67,7 +67,7 @@ export function ServiceCategoryEditorPage() {
 
   if (loading || !category) {
     return (
-      <div className="space-y-3 p-4 lg:p-6">
+      <div className="cmp-service-category-editor-page space-y-3 p-4 lg:p-6">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-40 w-full" />
       </div>
@@ -84,7 +84,7 @@ export function ServiceCategoryEditorPage() {
   const titleTr = category.translations.find((tr) => tr.locale === defaultLocale) ?? category.translations[0] ?? null
 
   return (
-    <div>
+    <div className="cmp-service-category-editor-page">
       <MobileBreadcrumbBar />
       <div className="space-y-6 p-4 lg:p-6">
         <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate('/services/categories')}>
@@ -200,7 +200,7 @@ function CategoryTranslationPreview({
   )
 
   return (
-    <div className="space-y-5 rounded-lg border border-border bg-card p-6">
+    <div className="cmp-category-translation-preview space-y-5 rounded-lg border border-border bg-card p-6">
       <div className="flex items-center justify-between gap-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {translation.locale.toUpperCase()}

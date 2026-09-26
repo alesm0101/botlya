@@ -268,7 +268,7 @@ export function ServicesListPage() {
   const reorderEnabled = !isFiltering && !search.trim()
 
   return (
-    <div>
+    <div className="cmp-services-list-page">
       <MobileBreadcrumbBar />
       <div className="p-4 lg:p-6 space-y-6">
         <div className="flex items-start justify-between gap-3">
@@ -487,7 +487,7 @@ export function ServicesListPage() {
 
 function StatCard({ label, value }: { label: string; value: number | null }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-6 text-center">
+    <div className="cmp-stat-card rounded-lg border border-border bg-card p-6 text-center">
       {value === null ? (
         <Skeleton className="mx-auto h-9 w-12" />
       ) : (

@@ -79,7 +79,7 @@ export function ServiceDialog({
         else onClose()
       }}
     >
-      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh] gap-0 p-0">
+      <DialogContent className="cmp-service-dialog sm:max-w-2xl flex flex-col max-h-[90vh] gap-0 p-0">
         {open && (
           <ServiceDialogBody
             ref={bodyRef}
@@ -231,7 +231,7 @@ function ServiceDialogBody({ onClose, mode, defaultLocale, categories, onSaved, 
 
   return (
     <>
-      <DialogHeader className="shrink-0 p-4 pb-3 border-b">
+      <DialogHeader className="cmp-service-dialog-body shrink-0 p-4 pb-3 border-b">
         <DialogTitle>
           {isCreate
             ? t('services.newService', { defaultValue: 'New service' })

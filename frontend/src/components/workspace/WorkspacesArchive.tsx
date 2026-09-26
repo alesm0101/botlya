@@ -147,7 +147,7 @@ export function WorkspacesArchive() {
     pendingPermanent != null && permanentConfirm === pendingPermanent.name
 
   return (
-    <div className="space-y-6">
+    <div className="cmp-workspaces-archive space-y-6">
       <p className="text-sm text-muted-foreground">
         {t('settings.workspacesTrash.subtitle', {
           days: retentionDays,

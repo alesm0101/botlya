@@ -75,7 +75,7 @@ export function TeamPage() {
 
   if (!showWorkspaceTab && !showPlatformTab) {
     return (
-      <div className="p-6">
+      <div className="cmp-team-page p-6">
         <p className="text-sm text-muted-foreground">
           {t('team.notAuthorized', { defaultValue: 'You do not have permission to manage this team.' })}
         </p>
@@ -171,7 +171,7 @@ export function TeamPage() {
   }
 
   return (
-    <div>
+    <div className="cmp-team-page">
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <div className="flex items-center gap-3">
           <Users className="h-6 w-6 text-muted-foreground" />
@@ -277,7 +277,7 @@ function TeamTabContent({
 }: TeamTabContentProps) {
   const { t } = useTranslation()
   return (
-    <div className="flex flex-col gap-4">
+    <div className="cmp-team-tab-content flex flex-col gap-4">
       <div className="flex items-center justify-end">
         <Button onClick={onInviteOpen}>
           <Plus className="mr-1 h-4 w-4" />

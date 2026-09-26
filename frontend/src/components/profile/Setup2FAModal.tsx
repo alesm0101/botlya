@@ -149,7 +149,7 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v && step !== 'codes') onClose() }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="cmp-setup-2fa-modal sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {step === 'codes'
