@@ -36,7 +36,7 @@ export function ServicesConfirmDialogs({
         open={pendingDeactivate !== null}
         onOpenChange={(o) => !o && onCancelDeactivate()}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="cmp-services-confirm-dialogs">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {t('services.confirmUnpublishTitle', { defaultValue: 'Unpublish this service?' })}
@@ -67,7 +67,7 @@ export function ServicesConfirmDialogs({
         open={pendingActivate !== null}
         onOpenChange={(o) => !o && onCancelActivate()}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="cmp-services-confirm-dialogs">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {t('services.confirmActivateTitle', { defaultValue: 'Publish this service?' })}
@@ -119,7 +119,7 @@ export function ServicesConfirmDialogs({
       </AlertDialog>
 
       <AlertDialog open={pendingDelete !== null} onOpenChange={(o) => !o && onCancelDelete()}>
-        <AlertDialogContent>
+        <AlertDialogContent className="cmp-services-confirm-dialogs">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {t('services.confirmDeleteTitle', { defaultValue: 'Move this service to trash?' })}

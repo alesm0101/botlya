@@ -64,7 +64,7 @@ export function TwoFactorSection() {
 
   if (status === null) {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <div className="cmp-two-factor-section flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
         {t('profile.twoFactor.loading', { defaultValue: 'Loading…' })}
       </div>
@@ -73,7 +73,7 @@ export function TwoFactorSection() {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4">
+      <div className="cmp-two-factor-section flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-500 dark:bg-emerald-950/30 dark:text-emerald-400">
             {enabled ? <ShieldCheck className="h-4 w-4" /> : <ShieldOff className="h-4 w-4" />}

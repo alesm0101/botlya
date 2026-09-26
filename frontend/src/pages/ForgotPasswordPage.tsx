@@ -69,7 +69,7 @@ export function ForgotPasswordPage() {
     <>
       <Link
         to="/login"
-        className="mb-6 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        className="cmp-forgot-password-page mb-6 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {t('auth.forgotPassword.back')}

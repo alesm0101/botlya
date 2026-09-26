@@ -144,7 +144,7 @@ export function DashboardPage() {
   const activity = stats?.recent_activity ?? []
 
   return (
-    <div>
+    <div className="cmp-dashboard-page">
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <div>

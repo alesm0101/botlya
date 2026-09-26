@@ -266,7 +266,7 @@ export function SettingsPage() {
   const deleteCanProceed = deleteConfirmName === workspace.name
 
   return (
-    <div>
+    <div className="cmp-settings-page">
       <MobileBreadcrumbBar />
       <div className="flex flex-col gap-6 p-6 lg:p-8">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
@@ -648,7 +648,7 @@ function TenantRequire2FACard() {
   }
 
   return (
-    <Card className="gap-4 p-6">
+    <Card className="cmp-tenant-require-2fa-card gap-4 p-6">
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400">

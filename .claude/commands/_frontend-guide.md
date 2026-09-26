@@ -125,6 +125,22 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 - Estructura de claves: `{module}.{section}.{key}` (e.g., `auth.login.title`).
 - Al crear una nueva página o componente con texto, agregar las claves en todos los archivos de idioma.
 
+## Identificador raíz de componentes (`cmp-`)
+- TODO componente (exportado o local) DEBE llevar la clase `cmp-<nombre-en-kebab-case>` en el primer elemento del DOM que renderiza, para identificarlo rápido en Inspect Element. Ej: `WorkspaceRail` → `cmp-workspace-rail`, `Setup2FAModal` → `cmp-setup-2fa-modal`.
+- Va PRIMERA en `className`: `className="cmp-workspace-rail flex w-14 ..."` o `cn('cmp-workspace-rail', ...)`. Nunca reemplazar ni reordenar las clases existentes.
+- Es SOLO un identificador: NUNCA darle estilos en CSS, NUNCA usarla como selector en tests (usar roles/labels) ni desde JS (`querySelector`).
+- Dónde va según lo que renderiza el componente:
+  | Raíz | Dónde va la clase |
+  |---|---|
+  | Elemento DOM (`div`, `li`, `nav`, `button`…) | En ese elemento |
+  | Componente que reenvía `className` (`Card`, `FormItem`, `Link`, `Button`…) | En su prop `className` |
+  | `Fragment` | En el primer elemento DOM de adentro. Si el Fragment es solo de diálogos hermanos (se abren de a uno), en CADA `*Content` |
+  | `Dialog` / `AlertDialog` / `Sheet` / `Popover` / `DropdownMenu` (portal) | En el `*Content` (`DialogContent`, `SheetContent`…), no en el trigger |
+  | Sin DOM (`Navigate`, `Outlet`, providers, `null`) | Se omite |
+  | Varios `return` (loading / error / empty / main) | Todos los que renderizan DOM llevan la MISMA clase |
+- NO aplica a `src/components/ui/` (componentes generados por shadcn).
+- Tip: en el panel Elements, `Cmd+F` → `cmp-` resalta todos los componentes; `cmp-workspace` filtra por nombre.
+
 ## Anti-patterns (NO HACER)
 
 ### React state

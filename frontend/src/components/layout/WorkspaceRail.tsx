@@ -59,7 +59,7 @@ function RailButton({
   children: React.ReactNode
 }) {
   return (
-    <div className="relative flex items-center">
+    <div className="cmp-rail-button relative flex items-center">
       <Tooltip>
         <TooltipTrigger
           render={
@@ -120,7 +120,7 @@ export function WorkspaceRail() {
   const isEmpty = fetched && tenantWorkspaces.length === 0
 
   return (
-    <div className="flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
+    <div className="cmp-workspace-rail flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
       <div className="flex flex-col items-center gap-3">
         {isBootstrapping && (
           // `role="status"` makes the spinner part of an ARIA live

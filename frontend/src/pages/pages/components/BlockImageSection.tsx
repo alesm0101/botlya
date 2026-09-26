@@ -40,7 +40,7 @@ export function BlockImageSection({
 
   return (
     <>
-      <DialogDescription className="text-muted-foreground text-sm">
+      <DialogDescription className="cmp-block-image-section text-muted-foreground text-sm">
         {supportsImage
           ? t('pages.blocks.editDescriptionWithImage', {
               defaultValue:

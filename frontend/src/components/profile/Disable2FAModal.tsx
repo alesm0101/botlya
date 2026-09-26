@@ -59,7 +59,7 @@ export function Disable2FAModal({ open, onClose, onDisabled }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="cmp-disable-2fa-modal sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {t('profile.twoFactor.disableTitle', { defaultValue: 'Disable two-factor authentication' })}

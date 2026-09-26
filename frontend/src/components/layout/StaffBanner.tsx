@@ -22,7 +22,7 @@ export function StaffBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="flex items-center gap-2 border-b border-amber-500/40 bg-amber-500/15 px-4 py-2 text-amber-900 dark:text-amber-200"
+      className="cmp-staff-banner flex items-center gap-2 border-b border-amber-500/40 bg-amber-500/15 px-4 py-2 text-amber-900 dark:text-amber-200"
     >
       <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden />
       <p className="text-xs leading-snug">

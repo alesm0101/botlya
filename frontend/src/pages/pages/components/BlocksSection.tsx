@@ -215,7 +215,7 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, canRestore, onB
   }
 
   return (
-    <div className="space-y-3">
+    <div className="cmp-blocks-section space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           {t('pages.editor.blocks', { defaultValue: 'Content blocks' })}

@@ -6,7 +6,7 @@ export function AuthLayout() {
   const { t } = useTranslation()
 
   return (
-    <div className="flex min-h-screen">
+    <div className="cmp-auth-layout flex min-h-screen">
       {/* Left panel - Decorative */}
       <div className="hidden flex-1 flex-col bg-muted dark:bg-zinc-950 lg:flex relative overflow-hidden">
         <div className="flex flex-1 items-center justify-center">

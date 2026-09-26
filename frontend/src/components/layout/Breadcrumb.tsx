@@ -53,7 +53,7 @@ export function Breadcrumb({ className }: BreadcrumbProps) {
   const canGoBack = window.history.length > 1
 
   return (
-    <div className={cn('flex items-center gap-2 text-sm', className)}>
+    <div className={cn('cmp-breadcrumb', 'flex items-center gap-2 text-sm', className)}>
       {canGoBack && (
         <button
           onClick={() => navigate(-1)}
@@ -81,7 +81,7 @@ export function Breadcrumb({ className }: BreadcrumbProps) {
 /** Sticky breadcrumb bar visible only on mobile, sits below the mobile header. */
 export function MobileBreadcrumbBar() {
   return (
-    <div className="sticky top-14 z-[5] border-b border-border bg-background px-5 py-3 lg:hidden">
+    <div className="cmp-mobile-breadcrumb-bar sticky top-14 z-[5] border-b border-border bg-background px-5 py-3 lg:hidden">
       <Breadcrumb />
     </div>
   )

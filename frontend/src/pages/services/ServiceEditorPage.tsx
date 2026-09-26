@@ -116,7 +116,7 @@ export function ServiceEditorPage() {
 
   if (loading || !service) {
     return (
-      <div className="space-y-3 p-4 lg:p-6">
+      <div className="cmp-service-editor-page space-y-3 p-4 lg:p-6">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-80 w-full" />
       </div>
@@ -135,7 +135,7 @@ export function ServiceEditorPage() {
   const price = formatPrice(service)
 
   return (
-    <div>
+    <div className="cmp-service-editor-page">
       <MobileBreadcrumbBar />
       <div className="space-y-6 p-4 lg:p-6">
         <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate('/services')}>
@@ -377,7 +377,7 @@ function TranslationPreview({
   )
 
   return (
-    <div className="space-y-5 rounded-lg border border-border bg-card p-6">
+    <div className="cmp-translation-preview space-y-5 rounded-lg border border-border bg-card p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -574,7 +574,7 @@ function EditServiceTranslationDialog({
 
   return (
     <Dialog open onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] gap-0 p-0">
+      <DialogContent className="cmp-edit-service-translation-dialog sm:max-w-lg flex flex-col max-h-[90vh] gap-0 p-0">
         <DialogHeader className="shrink-0 p-4 pb-3 border-b">
           <DialogTitle>
             {t('services.editor.editTranslation', { defaultValue: 'Edit translation' })}
@@ -752,7 +752,7 @@ interface AddServiceTranslationDialogProps {
 function AddServiceTranslationDialog({ open, onOpenChange, ...rest }: AddServiceTranslationDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="cmp-add-service-translation-dialog">
         {open && <AddServiceTranslationDialogBody onClose={() => onOpenChange(false)} {...rest} />}
       </DialogContent>
     </Dialog>
@@ -810,7 +810,7 @@ function AddServiceTranslationDialogBody({
 
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className="cmp-add-service-translation-dialog-body">
         <DialogTitle>
           {t('services.addLanguageWithLocale', {
             locale: locale.toUpperCase(),

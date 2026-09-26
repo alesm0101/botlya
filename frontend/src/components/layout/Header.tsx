@@ -137,7 +137,7 @@ function MobileWorkspaceSwitcher({ onRequires2FASetup }: { onRequires2FASetup: O
   if (!active) {
     return (
       <button
-        className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm text-muted-foreground border border-border lg:hidden"
+        className="cmp-mobile-workspace-switcher flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm text-muted-foreground border border-border lg:hidden"
         disabled
       >
         <span>—</span>
@@ -158,7 +158,7 @@ function MobileWorkspaceSwitcher({ onRequires2FASetup }: { onRequires2FASetup: O
           </button>
         }
       />
-      <PopoverContent align="end" sideOffset={8} className="w-72 p-2">
+      <PopoverContent align="end" sideOffset={8} className="cmp-mobile-workspace-switcher w-72 p-2">
         <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
           {t('header.switchWorkspace')}
         </p>
@@ -242,7 +242,7 @@ function NotificationsMenu() {
           </button>
         }
       />
-      <DropdownMenuContent align="end" sideOffset={8} className="w-80 p-0">
+      <DropdownMenuContent align="end" sideOffset={8} className="cmp-notifications-menu w-80 p-0">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <p className="text-sm font-medium text-foreground">
             {t('header.notifications')}
@@ -310,7 +310,7 @@ function UserMenu() {
           </AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={8} className="w-56 p-0">
+      <DropdownMenuContent align="end" sideOffset={8} className="cmp-user-menu w-56 p-0">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="border-b border-border px-4 py-3">
             <p className="truncate text-sm font-medium text-foreground">{displayName}</p>
@@ -340,7 +340,7 @@ function DesktopWorkspaceLabel() {
   if (!active) return null
 
   return (
-    <div className="hidden items-center gap-2 rounded-lg bg-muted px-3 py-1.5 border border-border lg:flex">
+    <div className="cmp-desktop-workspace-label hidden items-center gap-2 rounded-lg bg-muted px-3 py-1.5 border border-border lg:flex">
       <div className={cn('flex h-5 w-5 items-center justify-center rounded', workspaceColor(active))}>
         <span className="text-[10px] font-bold text-white">{workspaceInitial(active)}</span>
       </div>
@@ -424,7 +424,7 @@ function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2
           </button>
         }
       />
-      <PopoverContent align="end" sideOffset={8} className="w-64 p-2">
+      <PopoverContent align="end" sideOffset={8} className="cmp-desktop-tenant-switcher w-64 p-2">
         <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
           {t('tenant.switch')}
         </p>
@@ -533,7 +533,7 @@ export function Header() {
 
   return (
     <>
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background px-5 py-3 lg:static lg:z-auto lg:mx-6 lg:bg-transparent lg:px-0 lg:py-4">
+      <header className="cmp-header sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background px-5 py-3 lg:static lg:z-auto lg:mx-6 lg:bg-transparent lg:px-0 lg:py-4">
         {/* Mobile: logo */}
         <div className="flex items-center gap-2 lg:hidden">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">

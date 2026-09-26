@@ -68,7 +68,7 @@ export function ServiceRow({
   })
 
   return (
-    <li className="flex items-center transition-colors hover:bg-accent/50">
+    <li className="cmp-service-row flex items-center transition-colors hover:bg-accent/50">
       {/* Navigable area — title + meta + translation badges + (optional) archived
           pill. Native <a> means cmd-click / right-click / middle-click all work
           and screen readers announce as link. */}

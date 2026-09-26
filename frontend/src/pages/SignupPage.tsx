@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 export function SignupPage() {
   const { t } = useTranslation()
   return (
-    <div className="space-y-6">
+    <div className="cmp-signup-page space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-foreground">
           {t('auth.signup.title')}

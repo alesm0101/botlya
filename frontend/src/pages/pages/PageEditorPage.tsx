@@ -106,7 +106,7 @@ export function PageEditorPage() {
 
   if (loading || !page) {
     return (
-      <div className="space-y-3 p-6">
+      <div className="cmp-page-editor-page space-y-3 p-6">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-80 w-full" />
       </div>
@@ -123,7 +123,7 @@ export function PageEditorPage() {
   const defaultTr = page.translations.find((tr) => tr.locale === defaultLocale) ?? null
 
   return (
-    <div className="space-y-6 p-4 lg:p-6">
+    <div className="cmp-page-editor-page space-y-6 p-4 lg:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-foreground">
@@ -400,7 +400,7 @@ function TranslationPreview({
   )
 
   return (
-    <div className="rounded-lg border border-border bg-card p-6 space-y-5">
+    <div className="cmp-translation-preview rounded-lg border border-border bg-card p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -620,7 +620,7 @@ function EditTranslationDialog({
 
   return (
     <Dialog open onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh] gap-0 p-0">
+      <DialogContent className="cmp-edit-translation-dialog sm:max-w-lg flex flex-col max-h-[90vh] gap-0 p-0">
         <DialogHeader className="shrink-0 p-4 pb-3 border-b">
           <DialogTitle>
             {t('pages.editor.editTranslation', { defaultValue: 'Edit translation' })}
@@ -830,7 +830,7 @@ interface AddTranslationDialogProps {
 function AddTranslationDialog({ open, onOpenChange, ...rest }: AddTranslationDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="cmp-add-translation-dialog">
         {open && <AddTranslationDialogBody onClose={() => onOpenChange(false)} {...rest} />}
       </DialogContent>
     </Dialog>
@@ -888,7 +888,7 @@ function AddTranslationDialogBody({
 
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className="cmp-add-translation-dialog-body">
         <DialogTitle>
           {t('pages.addLanguageWithLocale', {
             locale: locale.toUpperCase(),

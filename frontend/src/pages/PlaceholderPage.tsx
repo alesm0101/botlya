@@ -9,7 +9,7 @@ export function PlaceholderPage() {
   const sectionName = location.pathname.split('/').filter(Boolean).join(' / ') || 'Home'
 
   return (
-    <div>
+    <div className="cmp-placeholder-page">
       <MobileBreadcrumbBar />
       <div className="p-6 lg:p-8">
         <h1 className="text-2xl font-bold capitalize text-foreground">{sectionName}</h1>

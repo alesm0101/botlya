@@ -123,7 +123,7 @@ export function EditWorkspaceModal() {
   return (
     <>
       <Dialog open={modal.open && targetWorkspace !== null} onOpenChange={(v) => !v && handleClose()}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="cmp-edit-workspace-modal sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               {t('settings.general.editTitle', { defaultValue: 'Edit workspace' })}
@@ -207,7 +207,7 @@ export function EditWorkspaceModal() {
       </Dialog>
 
       <AlertDialog open={confirmOpen && slugChanged} onOpenChange={(o) => !o && setConfirmOpen(false)}>
-        <AlertDialogContent>
+        <AlertDialogContent className="cmp-edit-workspace-modal">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {t('settings.general.slugConfirmTitle', { defaultValue: 'Confirm URL change' })}

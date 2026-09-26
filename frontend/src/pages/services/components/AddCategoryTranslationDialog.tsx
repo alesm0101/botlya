@@ -27,7 +27,7 @@ export function AddCategoryTranslationDialog({
 }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="cmp-add-category-translation-dialog">
         {open && (
           <DialogBody
             onClose={() => onOpenChange(false)}
@@ -95,7 +95,7 @@ function DialogBody({ onClose, categoryId, locale, sourceLocale, onCreated }: Bo
 
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className="cmp-dialog-body">
         <DialogTitle>
           {t('serviceCategories.addLanguageWithLocale', {
             locale: locale.toUpperCase(),

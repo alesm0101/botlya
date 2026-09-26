@@ -43,7 +43,7 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
 
   if (!hasChildren) {
     return (
-      <Link to={item.path} className={buttonClasses}>
+      <Link to={item.path} className={cn('cmp-nav-link', buttonClasses)}>
         <Icon className="h-5 w-5 shrink-0" />
         <span>{t(item.labelKey)}</span>
       </Link>
@@ -51,7 +51,7 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
   }
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
+    <Collapsible className="cmp-nav-link" open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger render={<button className={buttonClasses} />}>
         <Icon className="h-5 w-5 shrink-0" />
         <span className="flex-1 text-left">{t(item.labelKey)}</span>
@@ -106,7 +106,7 @@ export function Sidebar() {
   const visibleSystem = systemItems.filter((i) => (i.id === 'team' ? showTeam : true))
 
   return (
-    <nav className="flex flex-1 flex-col gap-1 overflow-y-auto rounded-2xl bg-card p-4 shadow-lg shadow-slate-900/5 border border-border">
+    <nav className="cmp-sidebar flex flex-1 flex-col gap-1 overflow-y-auto rounded-2xl bg-card p-4 shadow-lg shadow-slate-900/5 border border-border">
       <div className="flex flex-1 flex-col gap-0.5">
         {contentItems.map((item) => (
           <NavLink key={item.id} item={item} isActive={isActive(item)} />

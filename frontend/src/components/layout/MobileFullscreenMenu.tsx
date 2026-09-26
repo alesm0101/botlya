@@ -35,7 +35,7 @@ function MenuItemLeft({
   isParentActive: boolean
 }) {
   return (
-    <div className="flex items-center gap-3.5">
+    <div className="cmp-menu-item-left flex items-center gap-3.5">
       <Icon
         className={cn(
           'h-[22px] w-[22px]',
@@ -90,7 +90,7 @@ function MenuItem({
 
   if (!hasChildren) {
     return (
-      <div className="border-b border-border last:border-b-0">
+      <div className="cmp-menu-item border-b border-border last:border-b-0">
         <button onClick={() => onNavigate(item.path)} className={triggerClasses}>
           <MenuItemLeft Icon={Icon} label={label} isParentActive={isParentActive} />
           <ChevronRight
@@ -105,7 +105,7 @@ function MenuItem({
   }
 
   return (
-    <div className="border-b border-border last:border-b-0">
+    <div className="cmp-menu-item border-b border-border last:border-b-0">
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger render={<button className={triggerClasses} />}>
           <MenuItemLeft Icon={Icon} label={label} isParentActive={isParentActive} />
@@ -190,7 +190,7 @@ export function MobileFullscreenMenu() {
     >
       <SheetContent
         side="bottom"
-        className="!h-[95dvh] gap-0 overflow-hidden rounded-t-2xl border-t-0 bg-background p-0 lg:hidden"
+        className="cmp-mobile-fullscreen-menu !h-[95dvh] gap-0 overflow-hidden rounded-t-2xl border-t-0 bg-background p-0 lg:hidden"
       >
         <div className="absolute inset-0 overflow-y-auto overscroll-contain">
           <div className="flex flex-col gap-3 px-4 pb-12 pt-12">

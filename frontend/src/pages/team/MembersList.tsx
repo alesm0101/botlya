@@ -51,14 +51,14 @@ export function MembersList(props: Props) {
 
   if (members.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+      <p className="cmp-members-list rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
         {t('team.empty', { defaultValue: 'No members yet.' })}
       </p>
     )
   }
 
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="cmp-members-list flex flex-col gap-2">
       {members.map((m) => {
         const pill = pickRolePill(m, scopedWorkspaceId)
         const display = `${m.first_name} ${m.last_name}`.trim() || m.email

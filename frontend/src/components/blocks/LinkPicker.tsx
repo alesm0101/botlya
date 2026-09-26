@@ -79,7 +79,7 @@ export function LinkPicker({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-background/50 p-3">
+    <div className="cmp-link-picker flex flex-col gap-3 rounded-lg border border-border bg-background/50 p-3">
       <div className="flex items-center gap-2">
         <Label className="shrink-0 text-xs font-medium text-muted-foreground">
           {t('linkPicker.type', { defaultValue: 'Link type' })}

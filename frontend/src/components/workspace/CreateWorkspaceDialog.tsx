@@ -142,7 +142,7 @@ export function CreateWorkspaceDialog() {
 
   return (
     <Dialog open={modal.open} onOpenChange={(v) => !v && handleClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="cmp-create-workspace-dialog sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {t('workspace.create', { defaultValue: 'Create workspace' })}

@@ -173,7 +173,7 @@ export function LoginPage() {
 
   return (
     <>
-      <h1 className="text-[28px] font-bold text-foreground">{t('auth.login.title')}</h1>
+      <h1 className="cmp-login-page text-[28px] font-bold text-foreground">{t('auth.login.title')}</h1>
       <p className="mb-6 text-sm text-muted-foreground">{t('auth.login.subtitle')}</p>
 
       {signupErrorCode === 'not_invited' && (
