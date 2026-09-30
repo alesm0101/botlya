@@ -192,8 +192,12 @@ Medium / Low:
 Not done:
 - Frontend unit tests for `lib/user.ts`: the frontend has no test runner
   configured yet (no Vitest in `package.json`).
-- Migration 0014 keeps the pre-existing `active_workspace` help_text
-  `AlterField` (no SQL); splitting it into its own migration adds churn for
-  no behavior change.
-- Staff users without a tenant keep any `active_workspace` (god-mode by
-  design; `request.tenant` resolves to None for them as before).
+- Staff users without a tenant: the SPA/backend context mismatch (random
+  "Default" workspace, `request.tenant` None, cross-tenant lists, failing
+  creates) predates this PR and needs a tenant-resolution + SPA redesign →
+  ClickUp 123nx3khxkr.
+
+Done after the second review: the pre-existing `active_workspace` help_text
+drift moved out of 0014 into its own migration
+`0015_alter_user_active_workspace_help_text` (0014 = constraint only; 0014
+was already applied in dev, so it keeps its name).
