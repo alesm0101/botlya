@@ -1536,6 +1536,7 @@ class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             raise PermissionDenied("You must belong to a workspace.")
         qs = (
             Post.all_objects.filter(deleted_at__isnull=False)
+            .select_related("author")
             .prefetch_related(
                 Prefetch("translations", queryset=PostTranslation.all_objects.all()),
             )

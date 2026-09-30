@@ -314,7 +314,9 @@ function UserMenu() {
         <DropdownMenuGroup>
           <DropdownMenuLabel className="border-b border-border px-4 py-3">
             <p className="truncate text-sm font-medium text-foreground">{displayName}</p>
-            <p className="truncate text-xs font-normal text-muted-foreground">{user?.email}</p>
+            {displayName !== user?.email && (
+              <p className="truncate text-xs font-normal text-muted-foreground">{user?.email}</p>
+            )}
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuGroup className="p-1">

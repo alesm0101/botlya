@@ -1,0 +1,29 @@
+from django.test import SimpleTestCase, override_settings
+
+from core.checks import frontend_url_uses_https
+from core.frontend import frontend_url
+
+
+class FrontendUrlTest(SimpleTestCase):
+    @override_settings(FRONTEND_URL="https://example.com")
+    def test_joins_path(self):
+        self.assertEqual(frontend_url("/login?x=1"), "https://example.com/login?x=1")
+
+    @override_settings(FRONTEND_URL="https://example.com/app/")
+    def test_keeps_path_prefix(self):
+        # urljoin would drop "/app".
+        self.assertEqual(frontend_url("/login"), "https://example.com/app/login")
+
+
+class FrontendUrlHttpsCheckTest(SimpleTestCase):
+    @override_settings(DEBUG=False, FRONTEND_URL="http://example.com")
+    def test_warns_on_http_in_production(self):
+        self.assertEqual([w.id for w in frontend_url_uses_https(None)], ["core.W001"])
+
+    @override_settings(DEBUG=False, FRONTEND_URL="https://example.com")
+    def test_https_is_fine(self):
+        self.assertEqual(frontend_url_uses_https(None), [])
+
+    @override_settings(DEBUG=True, FRONTEND_URL="http://localhost:5173")
+    def test_dev_is_fine(self):
+        self.assertEqual(frontend_url_uses_https(None), [])

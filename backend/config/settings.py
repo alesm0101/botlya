@@ -259,6 +259,9 @@ SOCIALACCOUNT_PROVIDERS = {
 # unknown-email Google logins back to /login with an error param. Override
 # via env var in non-dev environments.
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
+# Minimum response time of POST /api/auth/forgot-password/ so the
+# existing-account branch (which sends mail) can't be told apart by timing.
+FORGOT_PASSWORD_MIN_RESPONSE_SECONDS = env.float("FORGOT_PASSWORD_MIN_RESPONSE_SECONDS", default=0.5)
 LOGIN_REDIRECT_URL = f"{FRONTEND_URL}/"
 ACCOUNT_LOGOUT_REDIRECT_URL = f"{FRONTEND_URL}/login"
 

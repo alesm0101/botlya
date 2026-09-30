@@ -1,5 +1,8 @@
 from django.contrib import admin, messages
+from django.contrib.admin.utils import unquote
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.core.mail import send_mail
+from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
 from core.audit import log_action
@@ -12,6 +15,25 @@ from .models import User
 # Creation-form password inputs are audited under a single field name, and
 # only ever by name: never log values.
 PASSWORD_FORM_FIELDS = {"password1", "password2", "usable_password"}
+
+
+# Only superusers may edit these (see UserAdmin.get_readonly_fields).
+PRIVILEGE_FIELDS = ("is_staff", "is_superuser", "groups", "user_permissions")
+
+
+def _notify_email_changed(old_email, new_email):
+    """Tell the previous address that an administrator changed the account
+    email, so a typo or an unexpected edit is noticed."""
+    send_mail(
+        subject="Your Botlya account email was changed",
+        message=(
+            f"An administrator changed the email of your Botlya account from "
+            f"{old_email} to {new_email}.\n\n"
+            "If you did not expect this, contact support."
+        ),
+        from_email=None,
+        recipient_list=[old_email],
+    )
 
 
 def _audit_fields(form):
@@ -88,19 +110,62 @@ class UserAdmin(BaseUserAdmin):
 
     inlines = [TenantMembershipInline, WorkspaceMembershipInline]
 
+    # ---- Privilege boundaries --------------------------------------------
+    # Setting an email marks it verified (see save_model), which Google SSO
+    # auto-connect trusts. So a non-superuser staff member must not be able
+    # to edit privileged accounts (or grant privileges): otherwise they could
+    # point a superuser's email at a Google account they control.
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = list(super().get_readonly_fields(request, obj))
+        if not request.user.is_superuser:
+            fields += list(PRIVILEGE_FIELDS)
+        return fields
+
+    def _is_protected(self, request, obj):
+        return (
+            obj is not None
+            and not request.user.is_superuser
+            and (obj.is_superuser or obj.is_staff)
+        )
+
+    def has_change_permission(self, request, obj=None):
+        if self._is_protected(request, obj):
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if self._is_protected(request, obj):
+            return False
+        return super().has_delete_permission(request, obj)
+
+    # ---- Writes: audit + allauth EmailAddress sync -----------------------
     # Admin writes bypass the API viewsets, so they log to `core.AuditLog`
-    # here (`metadata.source = "admin"`), and keep allauth's `EmailAddress`
-    # in sync with `User.email`.
+    # here (`metadata.source = "admin"`, field names only), and keep
+    # allauth's `EmailAddress` in sync with `User.email`.
 
     def save_model(self, request, obj, form, change):
+        old_email = form.initial.get("email", "") if change else ""
         super().save_model(request, obj, form, change)
-        if not change or "email" in form.changed_data:
+        # Compare normalized values: a case-only edit is not an email change.
+        email_changed = change and old_email != obj.email
+        fields = _audit_fields(form)
+        if change and not email_changed and "email" in fields:
+            fields.remove("email")
+        metadata = {"source": "admin", "changed_fields": fields}
+        if not change or email_changed:
+            # The admin vouches for the address, so it is stored verified.
+            # On a change, the previous owner is notified so a typo or an
+            # unexpected edit can't go unnoticed.
             sync_primary_email_address(obj)
+        if email_changed:
+            metadata["email_change"] = {"from": old_email, "to": obj.email}
+            _notify_email_changed(old_email, obj.email)
         log_action(
             user=request.user,
             action="update" if change else "create",
             instance=obj,
-            metadata={"source": "admin", "changed_fields": _audit_fields(form)},
+            metadata=metadata,
         )
 
     def save_related(self, request, form, formsets, change):
@@ -110,16 +175,31 @@ class UserAdmin(BaseUserAdmin):
         user = form.instance
         workspace = user.active_workspace
         if workspace is not None and not _can_access_workspace(user, workspace):
-            user.active_workspace = None
-            user.save(update_fields=["active_workspace"])
+            reason = "unreachable"
+            workspace = None
             self.message_user(
                 request,
                 _(
                     "Active workspace was cleared: the user has no membership in it "
-                    "and does not own its tenant. Add a membership, then set it again."
+                    "and does not own its tenant."
                 ),
                 level=messages.WARNING,
             )
+        elif workspace is None:
+            reason = "default"
+        else:
+            return
+        # Land the user in a reachable workspace (same rule as /api/auth/me/),
+        # otherwise an owner without a WorkspaceMembership gets 403s.
+        new_workspace = workspace or user.default_workspace()
+        if new_workspace == user.active_workspace:
+            return
+        user.active_workspace = new_workspace
+        user.save(update_fields=["active_workspace"])
+        log_action(
+            user=request.user, action="update", instance=user,
+            metadata={"source": "admin", "changed_fields": ["active_workspace"], "reason": reason},
+        )
 
     def save_formset(self, request, form, formset, change):
         # Log deletions before saving: deleted instances lose their pk.
@@ -138,11 +218,32 @@ class UserAdmin(BaseUserAdmin):
                 metadata={"source": "admin", "changed_fields": sorted(changed_fields)},
             )
 
+    def user_change_password(self, request, id, form_url=""):
+        # Django's password page bypasses save_model; audit it here.
+        response = super().user_change_password(request, id, form_url)
+        if request.method == "POST" and response.status_code == 302:
+            user = self.get_object(request, unquote(id))
+            log_action(
+                user=request.user, action="update", instance=user,
+                metadata={"source": "admin", "changed_fields": ["password"]},
+            )
+        return response
+
+    def _log_delete(self, request, user):
+        # Memberships cascade with the user; log them too, before they go.
+        for membership in (*user.tenant_memberships.all(), *user.memberships.all()):
+            log_action(user=request.user, action="delete", instance=membership, metadata={"source": "admin"})
+        log_action(user=request.user, action="delete", instance=user, metadata={"source": "admin"})
+
     def delete_model(self, request, obj):
-        log_action(user=request.user, action="delete", instance=obj, metadata={"source": "admin"})
-        super().delete_model(request, obj)
+        with transaction.atomic():
+            self._log_delete(request, obj)
+            super().delete_model(request, obj)
 
     def delete_queryset(self, request, queryset):
-        for obj in queryset:
-            log_action(user=request.user, action="delete", instance=obj, metadata={"source": "admin"})
-        super().delete_queryset(request, queryset)
+        # Bulk "delete selected" runs outside a transaction; keep the audit
+        # rows and the deletes all-or-nothing.
+        with transaction.atomic():
+            for obj in queryset:
+                self._log_delete(request, obj)
+            super().delete_queryset(request, queryset)

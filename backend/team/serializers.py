@@ -1,5 +1,7 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from accounts.emails import normalize_email
 from tenants.models import WorkspaceMembership
 
 from .models import Invite, InviteWorkspaceRole
@@ -59,6 +61,14 @@ class InviteCreateSerializer(serializers.Serializer):
     email = serializers.EmailField()
     is_tenant_owner = serializers.BooleanField(required=False, default=False)
     memberships = WorkspaceRoleSerializer(many=True, required=False, default=list)
+
+    def validate_email(self, value):
+        # Same normalization as the Django admin (NFKC, lowercase, ASCII-only)
+        # so an invite can't create a homoglyph look-alike account.
+        try:
+            return normalize_email(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
 
 
 class MemberPatchSerializer(serializers.Serializer):

@@ -249,7 +249,9 @@ export function MobileFullscreenMenu() {
                 <p className="truncate text-sm font-medium text-foreground">
                   {displayName}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+                {displayName !== user?.email && (
+                  <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+                )}
               </div>
             </div>
             <button

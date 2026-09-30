@@ -1,8 +1,10 @@
 import logging
-from urllib.parse import urljoin
+import time
 
 from allauth.account.models import EmailAddress, EmailConfirmation, EmailConfirmationHMAC
 from axes.handlers.proxy import AxesProxyHandler
+from accounts.emails import normalize_email
+from core.frontend import frontend_url
 from core.models import AuditLog
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
@@ -44,23 +46,19 @@ def _user_payload(user, request=None):
     user PKs.
     """
     from django.conf import settings as django_settings
-    from tenants.models import TenantMembership, Workspace, WorkspaceMembership
+    from tenants.models import TenantMembership, Workspace
 
     workspace = user.active_workspace
     # If the active workspace was deactivated (by the user via /settings or
     # by an admin), drop it so we re-assign to a still-active one below.
     if workspace is not None and not workspace.active:
         workspace = None
-    # Auto-assign first workspace where the user has a membership, if none active yet.
+    # Auto-assign a reachable workspace if none is active yet: first one with
+    # a WorkspaceMembership, else one of a tenant the user owns (owners reach
+    # every workspace of their tenant without a membership).
     if workspace is None:
-        membership = (
-            WorkspaceMembership.objects.filter(user=user, workspace__active=True)
-            .select_related("workspace")
-            .order_by("workspace__created_at")
-            .first()
-        )
-        if membership is not None:
-            workspace = membership.workspace
+        workspace = user.default_workspace()
+        if workspace is not None:
             user.active_workspace = workspace
             user.save(update_fields=["active_workspace"])
     # Staff fallback: a staff user without a workspace membership but with a
@@ -439,6 +437,7 @@ class ForgotPasswordThrottle(AnonRateThrottle):
 @permission_classes([AllowAny])
 @throttle_classes([ForgotPasswordThrottle])
 def forgot_password_view(request):
+    started = time.monotonic()
     email = request.data.get("email", "").strip().lower()
     if not email:
         return Response(
@@ -450,7 +449,7 @@ def forgot_password_view(request):
         user = User.objects.get(email=email)
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = default_token_generator.make_token(user)
-        reset_url = urljoin(settings.FRONTEND_URL, f"/reset-password?uid={uid}&token={token}")
+        reset_url = frontend_url(f"/reset-password?uid={uid}&token={token}")
         send_mail(
             subject="Reset your Botlya password",
             message=f"Click the link to reset your password:\n\n{reset_url}",
@@ -462,6 +461,12 @@ def forgot_password_view(request):
     except User.DoesNotExist:
         pass
 
+    # Only the existing-account branch sends mail synchronously; pad both
+    # branches to the same floor so response time doesn't reveal whether the
+    # account exists.
+    remaining = settings.FORGOT_PASSWORD_MIN_RESPONSE_SECONDS - (time.monotonic() - started)
+    if remaining > 0:
+        time.sleep(remaining)
     return Response({"detail": "If an account with that email exists, a reset link has been sent."})
 
 
@@ -626,7 +631,10 @@ def _log_confirmation_url_for_dev(addr):
     )
     if last is None:
         return
-    url = urljoin(settings.FRONTEND_URL, f"/confirm-email/{last.key}")
+    # The URL carries a working confirmation key: dev convenience only.
+    if not settings.DEBUG:
+        return
+    url = frontend_url(f"/confirm-email/{last.key}")
     logger.info(
         "\n>>> EMAIL CONFIRMATION URL <<<\n%s\n>>> END URL <<<", url,
     )
@@ -666,7 +674,10 @@ class ResendEmailConfirmationThrottle(UserRateThrottle):
 def request_email_change_view(request):
     user = request.user
     current = request.data.get("current_password", "")
-    new_email = (request.data.get("new_email", "") or "").strip().lower()
+    try:
+        new_email = normalize_email(request.data.get("new_email", "") or "")
+    except DjangoValidationError as exc:
+        return Response({"new_email": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
 
     errors = {}
     if user.has_usable_password() and not current:

@@ -38,7 +38,7 @@ List audit log entries scoped to the active workspace.
     {
       "id": "0192e3e5-...",
       "timestamp": "2026-04-29T10:32:14Z",
-      "user": { "id": 4, "username": "alex" },
+      "user": { "id": "01928...", "first_name": "Alex", "last_name": null, "username": null, "email": "alex@example.com" },
       "workspace": { "id": "01927...", "name": "Default" },
       "action": "update",
       "model_name": "PageTranslation",
@@ -49,6 +49,12 @@ List audit log entries scoped to the active workspace.
   ]
 }
 ```
+
+`user` is `null` when the actor was deleted or the action had no user. Its
+name fields are trimmed, with blank values returned as `null`; clients
+display full name → username → email (see `frontend/src/lib/user.ts`).
+Rows written from the Django admin carry `metadata.source = "admin"`; an
+admin email change also records `metadata.email_change = {from, to}`.
 
 ### `GET /api/audit-log/<uuid>/`
 

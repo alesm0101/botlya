@@ -1,4 +1,6 @@
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from blog.models import Post, PostCategory, PostCategoryTranslation, PostTranslation
@@ -83,6 +85,23 @@ class PostAuthorNameTest(BlogAPITestBase):
 
     def test_null_without_author(self):
         self.assertIsNone(self._author_name(None))
+
+
+class PostTrashQueryCountTest(BlogAPITestBase):
+    def _trash_queries(self, n):
+        Post.all_objects.all().delete()
+        for _ in range(n):
+            post = Post.objects.create(workspace=self.workspace, author=self.admin)
+            post.soft_delete()
+        self.login(self.admin)
+        with CaptureQueriesContext(connection) as ctx:
+            res = self.client.get("/api/blog/posts/trash/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(res.data), n)
+        return len(ctx.captured_queries)
+
+    def test_author_name_does_not_add_a_query_per_post(self):
+        self.assertEqual(self._trash_queries(1), self._trash_queries(3))
 
 
 class PostCategoryTranslationTest(BlogAPITestBase):

@@ -620,6 +620,8 @@ class PublicPageSerializer(serializers.Serializer):
 
 class AuditLogUserSerializer(serializers.Serializer):
     id = serializers.UUIDField(allow_null=True)
+    first_name = serializers.CharField(allow_null=True)
+    last_name = serializers.CharField(allow_null=True)
     username = serializers.CharField(allow_null=True)
     email = serializers.CharField(allow_null=True)
 
@@ -644,9 +646,17 @@ class AuditLogSerializer(serializers.Serializer):
         if obj.user_id is None:
             return None
         u = obj.user
-        username = (u.username if u else None) or None
-        email = (u.email if u else None) or None
-        return {"id": str(obj.user_id), "username": username, "email": email}
+
+        def _clean(value):
+            return (value or "").strip() or None
+
+        return {
+            "id": str(obj.user_id),
+            "first_name": _clean(u.first_name if u else None),
+            "last_name": _clean(u.last_name if u else None),
+            "username": _clean(u.username if u else None),
+            "email": _clean(u.email if u else None),
+        }
 
     def get_workspace(self, obj):
         if obj.workspace_id is None:

@@ -1,6 +1,6 @@
 # Blog API Reference
 
-> Last updated: 2026-03-23
+> Last updated: 2026-09-30
 
 ## Post Categories
 
@@ -45,17 +45,20 @@
 
 ### GET /api/blog/posts/
 - Auth: IsTenantViewer
-- Response 200: `{count, next, previous, results: [{id, category, author, author_name, title, slug, content, excerpt, featured, status, published_at, created_at, updated_at}]}`
-- Response 403: `{"detail": "You do not have permission to perform this action."}` or `{"detail": "You must belong to a tenant to access this resource."}`
-- Notes: Paginated. Filtered by tenant. Ordered by `-published_at`.
+- Response 200: `{count, next, previous, results: [Post]}`
+- `Post` shape: `{id, workspace, category, author, author_name, featured, status, published_at, translations: [{id, locale, slug, title, content, excerpt, created_at, updated_at}], created_at, updated_at}`
+  - `author_name: string | null` — author's full name, else username, else `null`. Never the email.
+  - Translatable fields (title, slug, content, excerpt) live in `translations[]`, one per locale.
+- Response 403: `{"detail": "You do not have permission to perform this action."}` or `{"detail": "You must belong to a workspace."}`
+- Notes: Paginated. Scoped to the active workspace.
 
 ### POST /api/blog/posts/
 - Auth: IsTenantEditor
-- Request: `{category?, title, content, excerpt?, featured?, status?, published_at?}`
-- Response 201: `{id, category, author, author_name, title, slug, content, excerpt, featured, status, published_at, created_at, updated_at}`
-- Response 400: `{"title": ["This field is required."], "content": ["This field is required."]}`
+- Request: `{category?, featured?, status?, published_at?}`
+- Response 201: `Post` (with empty `translations`)
+- Response 400: `{"field": ["Error message."]}`
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
-- Notes: `slug` auto-generated from title. `tenant` auto-set. `author` auto-set to current user. `status` defaults to "draft". `featured` defaults to false.
+- Notes: `workspace` and `author` are auto-set (author = current user, read-only). `status` defaults to "draft", `featured` to false. Add content per locale with `POST /api/blog/posts/:id/translations/` `{locale, slug, title, content, excerpt?}`.
 
 ### GET /api/blog/posts/:id/
 - Auth: IsTenantViewer
@@ -65,7 +68,7 @@
 
 ### PUT/PATCH /api/blog/posts/:id/
 - Auth: IsTenantEditor
-- Request: `{category?, title?, content?, excerpt?, featured?, status?, published_at?}`
+- Request: `{category?, featured?, status?, published_at?}` (translatable fields are edited via `/translations/:locale/`)
 - Response 200: Same as GET
 - Response 400: `{"field": ["Error message."]}`
 - Response 403: `{"detail": "You do not have permission to perform this action."}`

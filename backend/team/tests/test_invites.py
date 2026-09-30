@@ -186,3 +186,21 @@ class InviteResendRevokeTest(_Base):
         self.login(self.admin_a1)
         res = self.client.delete(f"/api/team/invites/{self.invite.id}/")
         self.assertEqual(res.status_code, 204)
+
+
+class InviteCreateSerializerEmailTest(TestCase):
+    """Invites use the same email normalization as the Django admin."""
+
+    def test_normalizes_fullwidth_domain(self):
+        from team.serializers import InviteCreateSerializer
+
+        s = InviteCreateSerializer(data={"email": " Ada@ｅｘａｍｐｌｅ.com ", "is_tenant_owner": True})
+        self.assertTrue(s.is_valid(), s.errors)
+        self.assertEqual(s.validated_data["email"], "ada@example.com")
+
+    def test_rejects_non_ascii_homoglyph(self):
+        from team.serializers import InviteCreateSerializer
+
+        s = InviteCreateSerializer(data={"email": "ada@exаmple.com", "is_tenant_owner": True})
+        self.assertFalse(s.is_valid())
+        self.assertIn("email", s.errors)

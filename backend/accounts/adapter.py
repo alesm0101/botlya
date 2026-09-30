@@ -1,10 +1,10 @@
-from urllib.parse import urljoin
 
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
-from django.conf import settings
 from django.shortcuts import redirect
+
+from core.frontend import frontend_url
 
 
 class BotlyaAccountAdapter(DefaultAccountAdapter):
@@ -17,7 +17,7 @@ class BotlyaAccountAdapter(DefaultAccountAdapter):
     """
 
     def get_email_confirmation_url(self, request, emailconfirmation):
-        return urljoin(settings.FRONTEND_URL, f"/confirm-email/{emailconfirmation.key}")
+        return frontend_url(f"/confirm-email/{emailconfirmation.key}")
 
 
 class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
@@ -99,15 +99,15 @@ class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
             # from accounts.models import Invite
             # if Invite.objects.filter(email__iexact=email, status="pending").exists():
             #     return
-            login_url = urljoin(settings.FRONTEND_URL, "/login?error=not_invited")
+            login_url = frontend_url("/login?error=not_invited")
             raise ImmediateHttpResponse(redirect(login_url))
 
         # 2FA gate: prevent allauth from completing the login.
         if views_2fa._user_has_confirmed_2fa(user):
             token = views_2fa.generate_otp_token(user)
-            url = urljoin(settings.FRONTEND_URL, f"/login?otp_token={token}")
+            url = frontend_url(f"/login?otp_token={token}")
             raise ImmediateHttpResponse(redirect(url))
         if views_2fa._user_must_setup_2fa(user):
             token = views_2fa.generate_setup_token(user)
-            url = urljoin(settings.FRONTEND_URL, f"/login?setup_token={token}")
+            url = frontend_url(f"/login?setup_token={token}")
             raise ImmediateHttpResponse(redirect(url))

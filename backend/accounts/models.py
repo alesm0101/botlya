@@ -43,13 +43,18 @@ class UserManager(BaseUserManager):
             raise ValueError("Superuser must have is_staff=True.")
         if extra_fields.get("is_superuser") is not True:
             raise ValueError("Superuser must have is_superuser=True.")
+        from .emails import email_in_use, sync_primary_email_address
+
+        if email and email_in_use(self.normalize_email(email).lower()):
+            # Also covers another user's verified allauth EmailAddress, which
+            # would otherwise fail allauth's unique-verified-email constraint
+            # (IntegrityError) in the sync below.
+            raise ValueError(f"The email {email!r} is already in use.")
         user = self._create_user(email, password, **extra_fields)
         if email:
             # `createsuperuser` bypasses the admin form, so give the account
             # the same verified primary allauth `EmailAddress` (otherwise
             # allauth wipes the password on the first Google login).
-            from .emails import sync_primary_email_address
-
             sync_primary_email_address(user)
         return user
 
@@ -187,6 +192,31 @@ class User(AbstractUser):
             return None
         membership = self.memberships.filter(workspace=workspace).first()
         return membership.role if membership else None
+
+    def default_workspace(self):
+        """First active workspace this user can reach, or None: via an
+        explicit `WorkspaceMembership`, else any workspace of a tenant they
+        own (owners reach every workspace of their tenant without a
+        membership). Oldest first, so the choice is stable."""
+        from tenants.models import Workspace
+
+        membership = (
+            self.memberships.filter(workspace__active=True)
+            .select_related("workspace")
+            .order_by("workspace__created_at")
+            .first()
+        )
+        if membership is not None:
+            return membership.workspace
+        return (
+            Workspace.objects.filter(
+                active=True,
+                tenant__tenant_memberships__user=self,
+                tenant__tenant_memberships__is_owner=True,
+            )
+            .order_by("created_at")
+            .first()
+        )
 
     def is_owner_of(self, tenant):
         """Return True if the user holds a `TenantMembership(is_owner=True)`

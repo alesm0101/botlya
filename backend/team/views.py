@@ -15,6 +15,8 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from allauth.account.models import EmailAddress
 from django.conf import settings as django_settings
+
+from core.frontend import frontend_url
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
@@ -825,7 +827,7 @@ def _send_invite_email(invite: Invite, request) -> None:
     intact — see the class docstring.
     """
     try:
-        accept_url = f"{django_settings.FRONTEND_URL}/accept-invite?token={invite.token}"
+        accept_url = frontend_url(f"/accept-invite?token={invite.token}")
         ctx = {
             "tenant_name": invite.tenant.name,
             "inviter_name": (invite.invited_by.email if invite.invited_by else "An admin"),
@@ -886,7 +888,7 @@ def invites_list_create(request):
     serializer.is_valid(raise_exception=True)
     payload = serializer.validated_data
 
-    email = payload["email"].strip().lower()
+    email = payload["email"]  # normalized by InviteCreateSerializer
     is_owner = bool(payload.get("is_tenant_owner", False))
     memberships = payload.get("memberships", [])
 

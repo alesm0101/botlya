@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { userInitials } from '@/lib/user'
+import { userDisplayName, userInitials } from '@/lib/user'
 import type { Member } from '@/lib/team'
 
 interface Props {
@@ -61,7 +61,7 @@ export function MembersList(props: Props) {
     <ul className="cmp-members-list flex flex-col gap-2">
       {members.map((m) => {
         const pill = pickRolePill(m, scopedWorkspaceId)
-        const display = `${m.first_name} ${m.last_name}`.trim() || m.email
+        const display = userDisplayName(m)
         return (
           <li
             key={m.id}
@@ -70,12 +70,7 @@ export function MembersList(props: Props) {
             <div className="flex min-w-0 items-center gap-3">
               <Avatar className="h-9 w-9">
                 <AvatarFallback className="bg-indigo-500 text-sm font-semibold uppercase text-white">
-                  {userInitials({
-                    first_name: m.first_name,
-                    last_name: m.last_name,
-                    username: '',
-                    email: m.email,
-                  })}
+                  {userInitials(m)}
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0">
@@ -85,7 +80,9 @@ export function MembersList(props: Props) {
                     <Crown className="h-3.5 w-3.5 text-amber-500" aria-label={t('team.tenantOwnerLabel', { defaultValue: 'Tenant owner' })} />
                   )}
                 </div>
-                <p className="truncate text-xs text-muted-foreground">{m.email}</p>
+                {display !== m.email && (
+                  <p className="truncate text-xs text-muted-foreground">{m.email}</p>
+                )}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">

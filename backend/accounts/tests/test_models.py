@@ -37,6 +37,39 @@ class CreateSuperuserEmailAddressTest(TestCase):
         self.assertTrue(address.primary)
 
 
+class CreateSuperuserEmailClashTest(TestCase):
+    def test_rejects_email_held_by_another_users_verified_email_address(self):
+        from allauth.account.models import EmailAddress
+
+        other = User.objects.create_user(email="other@example.com", password="x")
+        EmailAddress.objects.create(user=other, email="root@example.com", verified=True, primary=False)
+        with self.assertRaises(ValueError):
+            User.objects.create_superuser(email="root@example.com", password="x")
+        self.assertFalse(User.objects.filter(email="root@example.com").exists())
+
+
+class DefaultWorkspaceTest(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Acme")
+        self.workspace = self.tenant.tenants_workspace_set.first()
+        self.user = User.objects.create_user(email="u@example.com", password="x")
+
+    def test_none_without_any_membership(self):
+        self.assertIsNone(self.user.default_workspace())
+
+    def test_workspace_membership(self):
+        WorkspaceMembership.objects.create(user=self.user, workspace=self.workspace, role="viewer")
+        self.assertEqual(self.user.default_workspace(), self.workspace)
+
+    def test_tenant_owner_without_workspace_membership(self):
+        TenantMembership.objects.create(user=self.user, tenant=self.tenant, is_owner=True)
+        self.assertEqual(self.user.default_workspace(), self.workspace)
+
+    def test_non_owner_tenant_member_gets_none(self):
+        TenantMembership.objects.create(user=self.user, tenant=self.tenant, is_owner=False)
+        self.assertIsNone(self.user.default_workspace())
+
+
 class UserAuthIdentifierTest(TestCase):
     """USERNAME_FIELD = 'email' is the modern Django/SaaS convention and
     silences auth.W004. These tests pin the contract."""

@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from axes.utils import reset as axes_reset
 
 from django.contrib.auth.tokens import default_token_generator
@@ -531,6 +533,7 @@ class SetPasswordForSocialUserAPITest(TestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
 
 
+@override_settings(FORGOT_PASSWORD_MIN_RESPONSE_SECONDS=0)
 class ForgotPasswordAPITest(TestCase):
     def setUp(self):
         # The forgot-password throttle counts in the cache, which outlives
@@ -567,6 +570,20 @@ class ForgotPasswordAPITest(TestCase):
         self.client.post("/api/auth/forgot-password/", {"email": "test@example.com"})
         self.assertIn("https://app.example.com/reset-password?uid=", mail.outbox[0].body)
         self.assertNotIn("localhost:5173", mail.outbox[0].body)
+
+    @override_settings(FRONTEND_URL="https://example.com/app/")
+    def test_forgot_password_link_keeps_frontend_url_path(self):
+        self.client.post("/api/auth/forgot-password/", {"email": "test@example.com"})
+        self.assertIn("https://example.com/app/reset-password?uid=", mail.outbox[0].body)
+
+    @override_settings(FORGOT_PASSWORD_MIN_RESPONSE_SECONDS=5)
+    def test_forgot_password_pads_response_time_when_account_missing(self):
+        # Without padding, only the existing-account branch pays for send_mail,
+        # which makes response time an account-existence oracle.
+        with patch("api.views_auth.time.sleep") as sleep:
+            self.client.post("/api/auth/forgot-password/", {"email": "nobody@example.com"})
+        sleep.assert_called_once()
+        self.assertGreater(sleep.call_args.args[0], 4)
 
     def test_forgot_password_does_not_log_reset_token(self):
         # A logged reset URL is a working account-takeover link for anyone
@@ -645,6 +662,15 @@ class EmailChangeAPITest(TestCase):
         self.client.force_login(self.user)
 
     # -- Request --
+
+    def test_request_rejects_non_ascii_email(self):
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123",
+            "new_email": "alice@exаmple.com",  # Cyrillic "а"
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("new_email", res.data)
+
 
     def test_request_anonymous_is_forbidden(self):
         self.client.logout()

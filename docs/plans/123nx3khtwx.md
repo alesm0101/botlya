@@ -25,7 +25,7 @@ fieldsets/ordering aligned with email-as-identifier.
      `field_classes = {"username": UsernameField}`). First/last name are
      optional (model has `blank=True`); asked at creation so a new user is
      complete without a second edit.
-   - `clean_email()`: `strip().lower()` (same normalization as `User.save()`),
+   - `clean_email()`: `strip().lower()` (later: `accounts.emails.normalize_email`, NFKC + ASCII-only — review fix 8),
      then reject if `User.objects.filter(email__iexact=email).exists()` with a
      field error ("A user with that email already exists.") — a clean form
      error instead of relying on the DB unique constraint (IntegrityError /
@@ -75,7 +75,7 @@ fieldsets/ordering aligned with email-as-identifier.
   the admin change form).
 - SPA / allauth flows (they already send email).
 - `createsuperuser` (already prompts for email via `USERNAME_FIELD`).
-- No model or migration changes.
+- ~~No model or migration changes.~~ Superseded by review fix 4 (migration `accounts/0014`).
 
 ## Risks / Considerations
 
@@ -143,3 +143,57 @@ Findings from `/_adversarial-review` on PR #69, all fixed in this PR:
     allauth `EmailAddress` as admin-created users. `create_user` is left
     alone: it backs 100+ test fixtures and every production flow
     (invites, admin) already creates the row explicitly.
+
+## Second adversarial review fixes (approved by user: "arregla todo")
+
+High:
+14. **Owner created in the admin had no active workspace → 403 everywhere.**
+    New `User.default_workspace()` (WorkspaceMembership first, else a
+    workspace of a tenant the user owns). `/api/auth/me/` uses it for the
+    auto-assign (owners were missing), and `UserAdmin.save_related` sets it
+    when `active_workspace` is empty or unreachable (audited,
+    `reason: default|unreachable`).
+15. **Non-superuser staff could take over a superuser via email change.**
+    `UserAdmin`: `is_staff`, `is_superuser`, `groups`, `user_permissions`
+    are read-only for non-superusers, and non-superusers cannot change or
+    delete staff/superuser accounts (incl. the password page).
+16. **N+1 on `author_name` in `PostViewSet.trash`.** `select_related("author")`
+    + query-count test.
+
+Medium / Low:
+17. Admin email change: the previous address gets a notice email and the
+    audit row records `email_change: {from, to}`. The address stays verified
+    (the admin vouches for it; superuser accounts are protected by 15).
+    A case-only edit is not treated as an email change (no sync, no notice).
+18. Admin password change (`user_change_password`) is audited.
+19. `delete_model` / `delete_queryset` run in `transaction.atomic()` and also
+    log the cascaded TenantMembership / WorkspaceMembership deletes.
+20. `create_superuser` rejects an email already used by another user's
+    verified `EmailAddress` (clean `ValueError` instead of IntegrityError).
+21. `email_in_use` looks up `User` with `Lower("email")` so it can use the
+    `accounts_user_email_ci_unique` index (`__iexact` compiles to UPPER).
+22. `core.frontend.frontend_url()` replaces every `urljoin(FRONTEND_URL, ...)`
+    and f-string concatenation (reset, confirm-email, invite, adapter
+    redirects): keeps a path prefix in `FRONTEND_URL`. New deploy check
+    `core.W001` warns when `FRONTEND_URL` is not https (`check --deploy`).
+    The email-confirmation URL is only logged when `DEBUG`.
+23. `forgot_password_view` pads both branches to
+    `FORGOT_PASSWORD_MIN_RESPONSE_SECONDS` (default 0.5s) — no timing oracle.
+24. `normalize_email` (NFKC + ASCII-only) is also applied to invites
+    (`InviteCreateSerializer.validate_email`) and the SPA email change.
+25. Audit log API returns the actor's `first_name` / `last_name` (trimmed,
+    blank → null). FE: one display-name rule (`lib/user.ts` `userDisplayName`
+    / `userInitials`, typed on a shared `PersonName`) used by the header,
+    mobile menu, team members list and audit log; the email line is hidden
+    when it would repeat the display name.
+26. Docs: `blog/llm-api.md` post shape (translations[], workspace,
+    nullable `author_name`), `core/llm-api.md` audit actor shape.
+
+Not done:
+- Frontend unit tests for `lib/user.ts`: the frontend has no test runner
+  configured yet (no Vitest in `package.json`).
+- Migration 0014 keeps the pre-existing `active_workspace` help_text
+  `AlterField` (no SQL); splitting it into its own migration adds churn for
+  no behavior change.
+- Staff users without a tenant keep any `active_workspace` (god-mode by
+  design; `request.tenant` resolves to None for them as before).

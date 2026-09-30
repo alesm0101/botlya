@@ -9,6 +9,7 @@ import unicodedata
 
 from allauth.account.models import EmailAddress
 from django.core.exceptions import ValidationError
+from django.db.models.functions import Lower
 from django.utils.translation import gettext_lazy as _
 
 from .models import User
@@ -17,10 +18,15 @@ from .models import User
 def normalize_email(value: str) -> str:
     """NFKC-fold, strip and lowercase an email; reject non-ASCII addresses.
 
-    NFKC folds compatibility characters (e.g. fullwidth letters) into ASCII.
-    Anything still non-ASCII afterwards is rejected: internationalized
-    domains/mailboxes enable homoglyph look-alikes (`exаmple.com` with a
-    Cyrillic "а") and none of our flows need them.
+    NFKC folds compatibility characters into ASCII. In form flows it only
+    matters for the domain: Django's EmailValidator already rejects a
+    non-ASCII local part before `clean_email` runs, but accepts an
+    IDNA-valid domain such as fullwidth `ｅｘａｍｐｌｅ.com`, which folds to
+    `example.com`. Anything still non-ASCII afterwards is rejected:
+    internationalized addresses enable homoglyph look-alikes (`exаmple.com`
+    with a Cyrillic "а") and none of our flows need them. ASCII-only also
+    keeps Python's `.lower()` and Postgres `LOWER()` in agreement for the
+    case-insensitive unique constraint.
     """
     email = unicodedata.normalize("NFKC", value).strip().lower()
     if not email.isascii():
@@ -38,7 +44,9 @@ def email_in_use(email: str, *, exclude_user: User | None = None) -> bool:
     `EmailAddress` is what allauth uses to match Google SSO logins, so
     reusing it on a second account would route that login to the wrong user.
     """
-    users = User.objects.filter(email__iexact=email)
+    # `Lower()` (not `__iexact`, which compiles to UPPER on Postgres) so the
+    # lookup can use the `accounts_user_email_ci_unique` index.
+    users = User.objects.annotate(email_lower=Lower("email")).filter(email_lower=email.lower())
     addresses = EmailAddress.objects.filter(email__iexact=email, verified=True)
     if exclude_user is not None:
         users = users.exclude(pk=exclude_user.pk)

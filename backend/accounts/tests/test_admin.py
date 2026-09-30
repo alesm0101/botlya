@@ -53,13 +53,18 @@ def change_data(user, **overrides):
             # The admin widget renders datetimes without microseconds, and
             # `BoundField.initial` strips them too; sending them would make
             # the field look changed.
-            data[name] = value.replace(microsecond=0).isoformat()
+            value = value.replace(microsecond=0)
+            data[name] = value.isoformat()
+            # The admin renders datetimes as a split date/time widget.
+            data[f"{name}_0"] = value.date().isoformat()
+            data[f"{name}_1"] = value.time().isoformat()
         else:
             data[name] = value
         # Fields with a callable default (e.g. `date_joined`) render a hidden
         # `initial-<name>` input that `has_changed` compares against.
         if form.fields[name].show_hidden_initial:
-            data[f"initial-{name}"] = data[name]
+            for key in [k for k in data if k == name or k.startswith(f"{name}_")]:
+                data[f"initial-{key}"] = data[key]
     data.update(overrides)
     return data
 
@@ -300,3 +305,198 @@ class UserAdminViewsTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="username"')
         self.assertContains(response, 'name="email"')
+
+
+class UserAdminPrivilegeTest(TestCase):
+    """A non-superuser staff member with full user permissions must not be
+    able to edit privileged accounts or grant privileges: setting an email
+    marks it verified, which Google SSO auto-connect trusts."""
+
+    def setUp(self):
+        from django.contrib.auth.models import Permission
+
+        self.staff = User.objects.create_user(email="staff@example.com", password="x", is_staff=True)
+        self.staff.user_permissions.set(
+            Permission.objects.filter(content_type__app_label="accounts", content_type__model="user")
+        )
+        self.superuser = User.objects.create_superuser(email="root@example.com", password="x")
+        self.regular = User.objects.create_user(email="regular@example.com", password="x")
+        self.client.force_login(self.staff)
+
+    def test_cannot_edit_superuser(self):
+        url = reverse("admin:accounts_user_change", args=[self.superuser.pk])
+        response = self.client.post(url, change_data(self.superuser, email="attacker@gmail.com"))
+        self.superuser.refresh_from_db()
+        self.assertEqual(self.superuser.email, "root@example.com")
+        self.assertNotEqual(response.status_code, 302)
+
+    def test_cannot_change_superuser_password(self):
+        url = reverse("admin:auth_user_password_change", args=[self.superuser.pk])
+        response = self.client.post(url, {"password1": STRONG_PASSWORD, "password2": STRONG_PASSWORD})
+        self.assertEqual(response.status_code, 403)
+
+    def test_cannot_grant_privileges(self):
+        url = reverse("admin:accounts_user_change", args=[self.regular.pk])
+        response = self.client.post(
+            url, change_data(self.regular, is_staff="on", is_superuser="on") | EMPTY_INLINES
+        )
+        self.assertEqual(response.status_code, 302)
+        self.regular.refresh_from_db()
+        self.assertFalse(self.regular.is_staff)
+        self.assertFalse(self.regular.is_superuser)
+
+    def test_can_still_edit_regular_user_email(self):
+        url = reverse("admin:accounts_user_change", args=[self.regular.pk])
+        response = self.client.post(url, change_data(self.regular, email="fixed@example.com") | EMPTY_INLINES)
+        self.assertEqual(response.status_code, 302)
+        self.regular.refresh_from_db()
+        self.assertEqual(self.regular.email, "fixed@example.com")
+
+
+class UserAdminEmailChangeTest(TestCase):
+    def setUp(self):
+        from django.core import mail
+
+        self.mail = mail
+        self.admin_user = User.objects.create_superuser(email="root@example.com", password="x")
+        self.client.force_login(self.admin_user)
+        self.user = User.objects.create_user(email="old@example.com", password="x")
+        sync_primary_email_address(self.user)
+        self.url = reverse("admin:accounts_user_change", args=[self.user.pk])
+
+    def test_email_change_notifies_previous_address_and_audits_both_values(self):
+        response = self.client.post(self.url, change_data(self.user, email="new@example.com") | EMPTY_INLINES)
+        self.assertEqual(response.status_code, 302)
+        notices = [m for m in self.mail.outbox if m.to == ["old@example.com"]]
+        self.assertEqual(len(notices), 1)
+        self.assertIn("new@example.com", notices[0].body)
+        entry = AuditLog.objects.get(model_name="User", object_id=str(self.user.pk), action="update")
+        self.assertEqual(entry.metadata["email_change"], {"from": "old@example.com", "to": "new@example.com"})
+
+    def test_case_only_edit_is_not_an_email_change(self):
+        # Leave an extra row that a (wrong) re-sync would delete.
+        EmailAddress.objects.create(user=self.user, email="alias@example.com", verified=False, primary=False)
+        response = self.client.post(self.url, change_data(self.user, email="OLD@example.com") | EMPTY_INLINES)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.mail.outbox, [])
+        self.assertEqual(EmailAddress.objects.filter(user=self.user).count(), 2)
+        entry = AuditLog.objects.get(model_name="User", object_id=str(self.user.pk), action="update")
+        self.assertNotIn("email", entry.metadata["changed_fields"])
+        self.assertNotIn("email_change", entry.metadata)
+
+    def test_password_change_is_audited(self):
+        url = reverse("admin:auth_user_password_change", args=[self.user.pk])
+        response = self.client.post(
+            url, {"usable_password": "true", "password1": STRONG_PASSWORD, "password2": STRONG_PASSWORD}
+        )
+        self.assertEqual(response.status_code, 302)
+        entry = AuditLog.objects.get(model_name="User", object_id=str(self.user.pk), action="update")
+        self.assertEqual(entry.metadata, {"source": "admin", "changed_fields": ["password"]})
+        self.assertNotIn(STRONG_PASSWORD, str(entry.metadata))
+
+
+class UserAdminWorkspaceAndAuditTest(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_superuser(email="root@example.com", password="x")
+        self.client.force_login(self.admin_user)
+        self.tenant = Tenant.objects.create(name="Botlya")
+        self.workspace = Workspace.objects.get(tenant=self.tenant)
+
+    def _add_owner(self, **extra):
+        data = {
+            **creation_data(email="owner@botlya.com"),
+            **EMPTY_INLINES,
+            "tenant_memberships-TOTAL_FORMS": "1",
+            "tenant_memberships-0-tenant": str(self.tenant.pk),
+            "tenant_memberships-0-is_owner": "on",
+            **extra,
+        }
+        response = self.client.post(reverse("admin:accounts_user_add"), data)
+        self.assertEqual(response.status_code, 302)
+        return User.objects.get(email="owner@botlya.com")
+
+    def test_owner_without_workspace_gets_default_workspace_end_to_end(self):
+        owner = self._add_owner()
+        self.assertEqual(owner.active_workspace, self.workspace)
+        self.client.logout()
+        res = self.client.post(
+            "/api/auth/login/",
+            {"email": "owner@botlya.com", "password": STRONG_PASSWORD},
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        me = self.client.get("/api/auth/me/").json()
+        self.assertEqual(me["active_workspace_id"], str(self.workspace.pk))
+
+    def test_me_assigns_owner_workspace_when_active_workspace_is_empty(self):
+        owner = self._add_owner()
+        User.objects.filter(pk=owner.pk).update(active_workspace=None)
+        self.client.force_login(owner)
+        me = self.client.get("/api/auth/me/").json()
+        self.assertEqual(me["active_workspace_id"], str(self.workspace.pk))
+
+    def test_me_assigns_member_workspace(self):
+        member = User.objects.create_user(email="member@botlya.com", password="x")
+        from tenants.models import WorkspaceMembership
+
+        WorkspaceMembership.objects.create(user=member, workspace=self.workspace, role="editor")
+        self.client.force_login(member)
+        me = self.client.get("/api/auth/me/").json()
+        self.assertEqual(me["active_workspace_id"], str(self.workspace.pk))
+
+    def test_inline_update_and_delete_are_audited(self):
+        owner = self._add_owner()
+        membership = TenantMembership.objects.get(user=owner, tenant=self.tenant)
+        url = reverse("admin:accounts_user_change", args=[owner.pk])
+        inline = {
+            **EMPTY_INLINES,
+            "tenant_memberships-TOTAL_FORMS": "1",
+            "tenant_memberships-INITIAL_FORMS": "1",
+            "tenant_memberships-0-id": str(membership.pk),
+            "tenant_memberships-0-user": str(owner.pk),
+            "tenant_memberships-0-tenant": str(self.tenant.pk),
+        }
+        # Un-tick is_owner -> update.
+        self.client.post(url, change_data(owner) | inline)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                model_name="TenantMembership", action="update", metadata__changed_fields=["is_owner"]
+            ).exists()
+        )
+        # Delete the row.
+        owner.refresh_from_db()
+        self.client.post(url, change_data(owner) | inline | {"tenant_memberships-0-DELETE": "on"})
+        self.assertFalse(TenantMembership.objects.filter(pk=membership.pk).exists())
+        self.assertTrue(
+            AuditLog.objects.filter(
+                model_name="TenantMembership", action="delete", object_id=str(membership.pk)
+            ).exists()
+        )
+
+    def test_bulk_delete_audits_user_and_cascaded_memberships(self):
+        owner = self._add_owner()
+        membership = TenantMembership.objects.get(user=owner)
+        response = self.client.post(
+            reverse("admin:accounts_user_changelist"),
+            {"action": "delete_selected", "_selected_action": [str(owner.pk)], "post": "yes"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(User.objects.filter(pk=owner.pk).exists())
+        deleted = set(AuditLog.objects.filter(action="delete").values_list("model_name", "object_id"))
+        self.assertIn(("User", str(owner.pk)), deleted)
+        self.assertIn(("TenantMembership", str(membership.pk)), deleted)
+
+
+class AuditLogUserPayloadTest(TestCase):
+    def test_includes_trimmed_names(self):
+        from api.serializers import AuditLogSerializer
+
+        user = User.objects.create_user(
+            email="ada@example.com", password="x", first_name=" Ada ", last_name="", username="  "
+        )
+        entry = AuditLog.objects.create(user=user, action="update", model_name="User", object_id=str(user.pk))
+        payload = AuditLogSerializer(entry).data["user"]
+        self.assertEqual(payload["first_name"], "Ada")
+        self.assertIsNone(payload["last_name"])
+        self.assertIsNone(payload["username"])
+        self.assertEqual(payload["email"], "ada@example.com")

@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { listAuditLog, type AuditAction, type AuditLogEntry } from '@/lib/audit'
 import { cn } from '@/lib/utils'
+import { userDisplayName } from '@/lib/user'
 
 interface Props {
   open: boolean
@@ -159,7 +160,7 @@ export function AuditLogSheet({
     const map = new Map<string, string>()
     for (const e of entries) {
       if (e.user && !map.has(e.user.id)) {
-        map.set(e.user.id, e.user.username || e.user.email || `#${e.user.id.slice(0, 8)}`)
+        map.set(e.user.id, userDisplayName(e.user) || `#${e.user.id.slice(0, 8)}`)
       }
     }
     return Array.from(map.entries())
@@ -396,7 +397,7 @@ export function AuditLogSheet({
                             <p className="text-sm">
                               <span className="font-medium text-foreground">
                                 {e.user
-                                  ? (e.user.username || e.user.email || t('audit.systemUser', { defaultValue: 'System' }))
+                                  ? (userDisplayName(e.user) || t('audit.systemUser', { defaultValue: 'System' }))
                                   : t('audit.systemUser', { defaultValue: 'System' })}
                               </span>{' '}
                               <span className="text-muted-foreground">
