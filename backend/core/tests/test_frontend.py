@@ -27,3 +27,15 @@ class FrontendUrlHttpsCheckTest(SimpleTestCase):
     @override_settings(DEBUG=True, FRONTEND_URL="http://localhost:5173")
     def test_dev_is_fine(self):
         self.assertEqual(frontend_url_uses_https(None), [])
+
+
+class SendMailQuietlyTest(SimpleTestCase):
+    @override_settings(EMAIL_SEND_ASYNC=False)
+    def test_failure_is_logged_not_raised(self):
+        from unittest.mock import patch
+
+        from core.mail import send_mail_quietly
+
+        with patch("core.mail.send_mail", side_effect=OSError("smtp down")), \
+                self.assertLogs("core.mail", level="ERROR"):
+            send_mail_quietly(subject="s", message="m", recipient_list=["a@example.com"])

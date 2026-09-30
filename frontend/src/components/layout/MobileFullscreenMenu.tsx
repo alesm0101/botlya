@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { userDisplayName, userInitials } from '@/lib/user'
+import { shouldShowEmail, userDisplayName, userInitials } from '@/lib/user'
 import {
   Collapsible,
   CollapsibleContent,
@@ -249,7 +249,7 @@ export function MobileFullscreenMenu() {
                 <p className="truncate text-sm font-medium text-foreground">
                   {displayName}
                 </p>
-                {displayName !== user?.email && (
+                {shouldShowEmail(user) && (
                   <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
                 )}
               </div>

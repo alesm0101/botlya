@@ -533,7 +533,7 @@ class SetPasswordForSocialUserAPITest(TestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
 
 
-@override_settings(FORGOT_PASSWORD_MIN_RESPONSE_SECONDS=0)
+@override_settings(EMAIL_SEND_ASYNC=False)
 class ForgotPasswordAPITest(TestCase):
     def setUp(self):
         # The forgot-password throttle counts in the cache, which outlives
@@ -576,14 +576,38 @@ class ForgotPasswordAPITest(TestCase):
         self.client.post("/api/auth/forgot-password/", {"email": "test@example.com"})
         self.assertIn("https://example.com/app/reset-password?uid=", mail.outbox[0].body)
 
-    @override_settings(FORGOT_PASSWORD_MIN_RESPONSE_SECONDS=5)
-    def test_forgot_password_pads_response_time_when_account_missing(self):
-        # Without padding, only the existing-account branch pays for send_mail,
-        # which makes response time an account-existence oracle.
-        with patch("api.views_auth.time.sleep") as sleep:
-            self.client.post("/api/auth/forgot-password/", {"email": "nobody@example.com"})
-        sleep.assert_called_once()
-        self.assertGreater(sleep.call_args.args[0], 4)
+    def test_forgot_password_throttles_per_email_across_ips(self):
+        # Rotating the client IP must not allow mail-bombing one inbox.
+        for i in range(3):
+            res = self.client.post(
+                "/api/auth/forgot-password/", {"email": "test@example.com"},
+                REMOTE_ADDR=f"10.0.0.{i}",
+            )
+            self.assertEqual(res.status_code, status.HTTP_200_OK)
+        res = self.client.post(
+            "/api/auth/forgot-password/", {"email": "TEST@example.com"}, REMOTE_ADDR="10.0.0.99",
+        )
+        self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    def test_forgot_password_ignores_forged_x_forwarded_for(self):
+        # NUM_PROXIES=0: the per-IP bucket keys on REMOTE_ADDR, so a forged
+        # X-Forwarded-For can't mint fresh buckets.
+        for i in range(3):
+            self.client.post(
+                "/api/auth/forgot-password/", {"email": f"user{i}@example.com"},
+                HTTP_X_FORWARDED_FOR=f"203.0.113.{i}",
+            )
+        res = self.client.post(
+            "/api/auth/forgot-password/", {"email": "other@example.com"},
+            HTTP_X_FORWARDED_FOR="203.0.113.200",
+        )
+        self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    def test_forgot_password_mail_failure_is_not_an_error(self):
+        # A 500 only for existing accounts would itself leak which exist.
+        with patch("core.mail.send_mail", side_effect=OSError("smtp down")):
+            res = self.client.post("/api/auth/forgot-password/", {"email": "test@example.com"})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
 
     def test_forgot_password_does_not_log_reset_token(self):
         # A logged reset URL is a working account-takeover link for anyone
@@ -662,6 +686,20 @@ class EmailChangeAPITest(TestCase):
         self.client.force_login(self.user)
 
     # -- Request --
+
+    def test_request_rejects_non_string_email(self):
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123", "new_email": ["a@example.com"],
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("new_email", res.data)
+
+    def test_request_rejects_email_differing_only_in_case(self):
+        User.objects.create_user(email="taken@example.com", password="x")
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123", "new_email": "TAKEN@example.com",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_request_rejects_non_ascii_email(self):
         res = self.client.post("/api/auth/me/email/", {

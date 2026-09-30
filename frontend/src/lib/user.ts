@@ -2,6 +2,7 @@
  * Name fields shared by every "person" payload the API returns (auth user,
  * team member, audit actor). All optional/nullable because each payload
  * carries a different subset, and blank values come back as `""` or `null`.
+ * Deliberately loose (even `{}` type-checks): only pass real person payloads.
  */
 export interface PersonName {
   first_name?: string | null
@@ -43,4 +44,15 @@ export function userDisplayName(user: PersonName | null | undefined): string {
   if (!user) return ''
   const full = [user.first_name?.trim(), user.last_name?.trim()].filter(Boolean).join(' ')
   return full || user.username?.trim() || user.email?.trim() || ''
+}
+
+/**
+ * Whether to render the email as a secondary line under the display name.
+ * False when the display name already IS the email (no name, no username),
+ * compared trimmed and case-insensitively.
+ */
+export function shouldShowEmail(user: PersonName | null | undefined): boolean {
+  const email = user?.email?.trim().toLowerCase()
+  if (!email) return false
+  return userDisplayName(user).toLowerCase() !== email
 }

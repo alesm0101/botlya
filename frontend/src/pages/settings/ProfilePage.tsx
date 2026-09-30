@@ -46,7 +46,7 @@ import {
   updateUiLocale,
 } from '@/lib/auth'
 import { applyTheme } from '@/lib/theme'
-import { userDisplayName, userInitials } from '@/lib/user'
+import { shouldShowEmail, userDisplayName, userInitials } from '@/lib/user'
 import { ChangeEmailModal } from '@/components/profile/ChangeEmailModal'
 import { ActiveSessions } from '@/components/profile/ActiveSessions'
 import { TwoFactorSection } from '@/components/profile/TwoFactorSection'
@@ -171,7 +171,9 @@ export function ProfilePage() {
                   <Badge variant="outline" className="capitalize">{user.role}</Badge>
                 )}
               </div>
-              <p className="truncate text-sm text-muted-foreground">{user?.email}</p>
+              {shouldShowEmail(user) && (
+                <p className="truncate text-sm text-muted-foreground">{user?.email}</p>
+              )}
               {user?.public_id && (
                 <button
                   type="button"

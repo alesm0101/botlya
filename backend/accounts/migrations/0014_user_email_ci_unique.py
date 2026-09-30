@@ -8,8 +8,6 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('accounts', '0013_remove_tenant_columns'),
-        ('auth', '0012_alter_user_first_name_max_length'),
-        ('tenants', '0010_tenant_membership_indexes'),
     ]
 
     operations = [

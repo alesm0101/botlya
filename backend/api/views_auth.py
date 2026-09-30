@@ -1,17 +1,17 @@
+import hashlib
 import logging
-import time
 
 from allauth.account.models import EmailAddress, EmailConfirmation, EmailConfirmationHMAC
 from axes.handlers.proxy import AxesProxyHandler
-from accounts.emails import normalize_email
+from accounts.emails import email_in_use, normalize_email
 from core.frontend import frontend_url
+from core.mail import send_mail_quietly
 from core.models import AuditLog
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.mail import send_mail
 from django.core.validators import EmailValidator
 from django.db import transaction
 from django.http import JsonResponse
@@ -115,6 +115,7 @@ def _user_payload(user, request=None):
         "role": role,
         "is_tenant_owner": bool(tenant_membership and tenant_membership.is_owner),
         "is_staff": user.is_staff,
+        "is_superuser": user.is_superuser,
         "tenant_id": tenant.pk if tenant else None,
         "tenant_name": tenant.name if tenant else None,
         "tenant_slug": tenant.slug if tenant else None,
@@ -173,6 +174,7 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "role": serializers.CharField(allow_null=True),
             "is_tenant_owner": serializers.BooleanField(),
             "is_staff": serializers.BooleanField(),
+            "is_superuser": serializers.BooleanField(),
             "is_hijacked": serializers.BooleanField(),
             "hijacker_id": serializers.CharField(allow_null=True),
             "hijacker_email": serializers.CharField(allow_null=True),
@@ -295,6 +297,7 @@ def logout_view(request):
             "role": serializers.CharField(allow_null=True),
             "is_tenant_owner": serializers.BooleanField(),
             "is_staff": serializers.BooleanField(),
+            "is_superuser": serializers.BooleanField(),
             "is_hijacked": serializers.BooleanField(),
             "hijacker_id": serializers.CharField(allow_null=True),
             "hijacker_email": serializers.CharField(allow_null=True),
@@ -420,6 +423,23 @@ class ForgotPasswordThrottle(AnonRateThrottle):
         return f"forgot_password_{self.get_ident(request)}"
 
 
+class ForgotPasswordEmailThrottle(AnonRateThrottle):
+    """3 forgot-password requests per 5 minutes per target email, whatever
+    the client IP — stops mail-bombing one inbox from rotating IPs."""
+    rate = "3/min"
+
+    def parse_rate(self, rate):
+        num_requests, _ = super().parse_rate(rate)
+        return (num_requests, 300)
+
+    def get_cache_key(self, request, view):
+        email = request.data.get("email", "")
+        if not isinstance(email, str) or not email.strip():
+            return None
+        digest = hashlib.sha256(email.strip().lower().encode()).hexdigest()
+        return f"forgot_password_email_{digest}"
+
+
 @extend_schema(
     tags=["Auth"],
     request=inline_serializer("ForgotPasswordRequest", fields={
@@ -435,10 +455,10 @@ class ForgotPasswordThrottle(AnonRateThrottle):
 )
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([ForgotPasswordThrottle])
+@throttle_classes([ForgotPasswordThrottle, ForgotPasswordEmailThrottle])
 def forgot_password_view(request):
-    started = time.monotonic()
-    email = request.data.get("email", "").strip().lower()
+    email = request.data.get("email", "")
+    email = email.strip().lower() if isinstance(email, str) else ""
     if not email:
         return Response(
             {"detail": "Email is required."},
@@ -450,10 +470,11 @@ def forgot_password_view(request):
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = default_token_generator.make_token(user)
         reset_url = frontend_url(f"/reset-password?uid={uid}&token={token}")
-        send_mail(
+        # Background send: the response must look the same (timing, status)
+        # whether or not the account exists, even if SMTP is slow or down.
+        send_mail_quietly(
             subject="Reset your Botlya password",
             message=f"Click the link to reset your password:\n\n{reset_url}",
-            from_email=None,
             recipient_list=[email],
         )
         # Never log the URL: it carries a valid reset token.
@@ -461,12 +482,6 @@ def forgot_password_view(request):
     except User.DoesNotExist:
         pass
 
-    # Only the existing-account branch sends mail synchronously; pad both
-    # branches to the same floor so response time doesn't reveal whether the
-    # account exists.
-    remaining = settings.FORGOT_PASSWORD_MIN_RESPONSE_SECONDS - (time.monotonic() - started)
-    if remaining > 0:
-        time.sleep(remaining)
     return Response({"detail": "If an account with that email exists, a reset link has been sent."})
 
 
@@ -623,6 +638,9 @@ def _log_confirmation_url_for_dev(addr):
     column 76, splitting the URL across lines in the raw MIME output).
     Surrounding markers make the line easy to spot/grep.
     """
+    # The URL carries a working confirmation key: dev convenience only.
+    if not settings.DEBUG:
+        return
     last = (
         EmailConfirmation.objects
         .filter(email_address=addr)
@@ -630,9 +648,6 @@ def _log_confirmation_url_for_dev(addr):
         .first()
     )
     if last is None:
-        return
-    # The URL carries a working confirmation key: dev convenience only.
-    if not settings.DEBUG:
         return
     url = frontend_url(f"/confirm-email/{last.key}")
     logger.info(
@@ -674,8 +689,11 @@ class ResendEmailConfirmationThrottle(UserRateThrottle):
 def request_email_change_view(request):
     user = request.user
     current = request.data.get("current_password", "")
+    raw_email = request.data.get("new_email", "") or ""
+    if not isinstance(raw_email, str):
+        return Response({"new_email": "Enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
     try:
-        new_email = normalize_email(request.data.get("new_email", "") or "")
+        new_email = normalize_email(raw_email)
     except DjangoValidationError as exc:
         return Response({"new_email": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -707,14 +725,9 @@ def request_email_change_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    # Uniqueness: check both User.email (primary identifier) and verified
-    # EmailAddress rows of other users.
-    if User.objects.exclude(pk=user.pk).filter(email=new_email).exists():
-        return Response(
-            {"new_email": "This email is already in use."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    if EmailAddress.objects.exclude(user=user).filter(email=new_email, verified=True).exists():
+    # Uniqueness: same rule as the Django admin — User.email and other
+    # users' verified EmailAddress rows, case-insensitive.
+    if email_in_use(new_email, exclude_user=user):
         return Response(
             {"new_email": "This email is already in use."},
             status=status.HTTP_400_BAD_REQUEST,
@@ -831,12 +844,7 @@ def confirm_email_view(request, key):
 
     # Race condition guard: another user could have grabbed this email between
     # the request and the confirm.
-    if User.objects.exclude(pk=user.pk).filter(email=new_email).exists():
-        return Response(
-            {"detail": "This email is already in use."},
-            status=status.HTTP_409_CONFLICT,
-        )
-    if EmailAddress.objects.exclude(user=user).filter(email=new_email, verified=True).exists():
+    if email_in_use(new_email, exclude_user=user):
         return Response(
             {"detail": "This email is already in use."},
             status=status.HTTP_409_CONFLICT,

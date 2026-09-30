@@ -287,6 +287,7 @@ def _serialize_member(
         "id": user.id,
         "public_id": user.public_id,
         "email": user.email,
+        "username": user.username,
         "first_name": user.first_name,
         "last_name": user.last_name,
         "is_tenant_owner": is_owner,

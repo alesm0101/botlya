@@ -26,6 +26,8 @@ export interface AuthUser {
   is_tenant_owner: boolean
   /** Django platform staff. Surfaces here so the SPA can grant god-mode + show the StaffBanner. */
   is_staff: boolean
+  /** Superusers alone manage identity (email, password) and ownership. */
+  is_superuser: boolean
   /** True when the active session is impersonating this user via django-hijack. */
   is_hijacked: boolean
   /** Original (staff) user that initiated the impersonation. Null outside hijack sessions. */

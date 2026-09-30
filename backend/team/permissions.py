@@ -149,7 +149,11 @@ def can_view_platform_team(user: "User", tenant=None) -> bool:
 
 
 def can_promote_to_tenant_owner(user: "User", tenant=None) -> bool:
-    """Only owners and staff can promote / demote tenant owners.
+    """Only owners and superusers can promote / demote tenant owners.
+
+    Ownership is reserved for superusers among platform accounts (see
+    docs/ARCHITECTURE.md, "Staff vs superuser"): plain staff can invite
+    members with workspace roles but not create or remove owners.
 
     `tenant` scopes the check to a specific tenant when provided; without
     it the helper answers "does this caller have promotion authority
@@ -158,7 +162,7 @@ def can_promote_to_tenant_owner(user: "User", tenant=None) -> bool:
     """
     if not user or not user.is_authenticated:
         return False
-    if user.is_staff:
+    if user.is_superuser:
         return True
     if tenant is None:
         return bool(user_owner_tenant_ids(user))

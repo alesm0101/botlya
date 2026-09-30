@@ -1,10 +1,8 @@
 from allauth.account.models import EmailAddress
-from django.contrib import admin
 from django.forms.models import model_to_dict
-from django.test import RequestFactory, TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from accounts.admin import UserAdmin
 from accounts.emails import sync_primary_email_address
 from accounts.forms import UserAdminChangeForm, UserAdminCreationForm
 from accounts.models import User
@@ -276,12 +274,10 @@ class UserAdminViewsTest(TestCase):
     def test_change_email_syncs_email_address_and_audits(self):
         user = User.objects.create_user(email="old@example.com", password="x")
         sync_primary_email_address(user)
-        form = UserAdminChangeForm(instance=user, data=change_data(user, email="new@example.com"))
-        self.assertTrue(form.is_valid(), form.errors)
-        request = RequestFactory().post("/")
-        request.user = self.admin_user
-        UserAdmin(User, admin.site).save_model(request, form.save(commit=False), form, change=True)
-
+        url = reverse("admin:accounts_user_change", args=[user.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, change_data(user, email="new@example.com") | EMPTY_INLINES)
+        self.assertEqual(response.status_code, 302)
         self.assertEqual(
             list(EmailAddress.objects.filter(user=user).values_list("email", "verified", "primary")),
             [("new@example.com", True, True)],
@@ -345,14 +341,68 @@ class UserAdminPrivilegeTest(TestCase):
         self.assertFalse(self.regular.is_staff)
         self.assertFalse(self.regular.is_superuser)
 
-    def test_can_still_edit_regular_user_email(self):
+    def test_cannot_change_regular_user_email_but_can_edit_names(self):
         url = reverse("admin:accounts_user_change", args=[self.regular.pk])
-        response = self.client.post(url, change_data(self.regular, email="fixed@example.com") | EMPTY_INLINES)
+        response = self.client.post(
+            url, change_data(self.regular, email="fixed@example.com", first_name="Reg") | EMPTY_INLINES
+        )
         self.assertEqual(response.status_code, 302)
         self.regular.refresh_from_db()
-        self.assertEqual(self.regular.email, "fixed@example.com")
+        self.assertEqual(self.regular.email, "regular@example.com")
+        self.assertEqual(self.regular.first_name, "Reg")
+
+    def test_cannot_set_regular_user_password(self):
+        url = reverse("admin:auth_user_password_change", args=[self.regular.pk])
+        response = self.client.post(
+            url, {"usable_password": "true", "password1": STRONG_PASSWORD, "password2": STRONG_PASSWORD}
+        )
+        self.assertEqual(response.status_code, 403)
+        self.regular.refresh_from_db()
+        self.assertFalse(self.regular.check_password(STRONG_PASSWORD))
+
+    def test_cannot_grant_ownership_via_inline(self):
+        tenant = Tenant.objects.create(name="Acme")
+        url = reverse("admin:accounts_user_change", args=[self.regular.pk])
+        self.client.post(url, change_data(self.regular) | EMPTY_INLINES | {
+            "tenant_memberships-TOTAL_FORMS": "1",
+            "tenant_memberships-0-tenant": str(tenant.pk),
+            "tenant_memberships-0-is_owner": "on",
+        })
+        self.assertFalse(TenantMembership.objects.filter(user=self.regular).exists())
+
+    def test_tenant_membership_admin_is_read_only(self):
+        from django.contrib.auth.models import Permission
+
+        self.staff.user_permissions.add(
+            *Permission.objects.filter(content_type__app_label="tenants", content_type__model="tenantmembership")
+        )
+        self.assertEqual(self.client.get(reverse("admin:tenants_tenantmembership_add")).status_code, 403)
+
+    def test_can_create_user_without_ownership(self):
+        response = self.client.post(
+            reverse("admin:accounts_user_add"), {**creation_data(email="new@example.com"), **EMPTY_INLINES}
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(User.objects.filter(email="new@example.com").exists())
+
+    def test_can_edit_own_name_but_not_own_email(self):
+        url = reverse("admin:accounts_user_change", args=[self.staff.pk])
+        response = self.client.post(
+            url, change_data(self.staff, first_name="Me", email="me2@example.com") | EMPTY_INLINES
+        )
+        self.assertEqual(response.status_code, 302)
+        self.staff.refresh_from_db()
+        self.assertEqual(self.staff.first_name, "Me")
+        self.assertEqual(self.staff.email, "staff@example.com")
+        self.assertFalse(self.staff.is_superuser)
+
+    def test_change_page_has_no_password_link(self):
+        response = self.client.get(reverse("admin:accounts_user_change", args=[self.regular.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "../password/")
 
 
+@override_settings(EMAIL_SEND_ASYNC=False)
 class UserAdminEmailChangeTest(TestCase):
     def setUp(self):
         from django.core import mail
@@ -365,18 +415,22 @@ class UserAdminEmailChangeTest(TestCase):
         self.url = reverse("admin:accounts_user_change", args=[self.user.pk])
 
     def test_email_change_notifies_previous_address_and_audits_both_values(self):
-        response = self.client.post(self.url, change_data(self.user, email="new@example.com") | EMPTY_INLINES)
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            response = self.client.post(self.url, change_data(self.user, email="new@example.com") | EMPTY_INLINES)
         self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(callbacks), 1)  # sent only after commit
         notices = [m for m in self.mail.outbox if m.to == ["old@example.com"]]
         self.assertEqual(len(notices), 1)
-        self.assertIn("new@example.com", notices[0].body)
+        # The new address is not disclosed to the previous holder.
+        self.assertNotIn("new@example.com", notices[0].body)
         entry = AuditLog.objects.get(model_name="User", object_id=str(self.user.pk), action="update")
         self.assertEqual(entry.metadata["email_change"], {"from": "old@example.com", "to": "new@example.com"})
 
     def test_case_only_edit_is_not_an_email_change(self):
         # Leave an extra row that a (wrong) re-sync would delete.
         EmailAddress.objects.create(user=self.user, email="alias@example.com", verified=False, primary=False)
-        response = self.client.post(self.url, change_data(self.user, email="OLD@example.com") | EMPTY_INLINES)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(self.url, change_data(self.user, email="OLD@example.com") | EMPTY_INLINES)
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.mail.outbox, [])
         self.assertEqual(EmailAddress.objects.filter(user=self.user).count(), 2)
@@ -418,6 +472,11 @@ class UserAdminWorkspaceAndAuditTest(TestCase):
     def test_owner_without_workspace_gets_default_workspace_end_to_end(self):
         owner = self._add_owner()
         self.assertEqual(owner.active_workspace, self.workspace)
+        # One audit row for the whole save, including the workspace default.
+        entry = AuditLog.objects.get(model_name="User", object_id=str(owner.pk))
+        self.assertEqual(entry.action, "create")
+        self.assertIn("active_workspace", entry.metadata["changed_fields"])
+        self.assertEqual(entry.metadata["active_workspace_reason"], "default")
         self.client.logout()
         res = self.client.post(
             "/api/auth/login/",
@@ -472,6 +531,24 @@ class UserAdminWorkspaceAndAuditTest(TestCase):
                 model_name="TenantMembership", action="delete", object_id=str(membership.pk)
             ).exists()
         )
+
+    def test_change_can_leave_active_workspace_empty(self):
+        owner = self._add_owner()
+        url = reverse("admin:accounts_user_change", args=[owner.pk])
+        membership = TenantMembership.objects.get(user=owner)
+        inline = {
+            **EMPTY_INLINES,
+            "tenant_memberships-TOTAL_FORMS": "1",
+            "tenant_memberships-INITIAL_FORMS": "1",
+            "tenant_memberships-0-id": str(membership.pk),
+            "tenant_memberships-0-user": str(owner.pk),
+            "tenant_memberships-0-tenant": str(self.tenant.pk),
+            "tenant_memberships-0-is_owner": "on",
+        }
+        response = self.client.post(url, change_data(owner, active_workspace="") | inline)
+        self.assertEqual(response.status_code, 302)
+        owner.refresh_from_db()
+        self.assertIsNone(owner.active_workspace)
 
     def test_bulk_delete_audits_user_and_cascaded_memberships(self):
         owner = self._add_owner()

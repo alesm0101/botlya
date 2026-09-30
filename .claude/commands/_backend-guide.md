@@ -21,6 +21,14 @@ description: Guía de desarrollo backend para Django
 - Si un model necesita un identificador humano legible, agregar un `slug = models.SlugField(...)` aparte. El slug es el identificador navegable en la API pública; el UUID solo aparece en admin.
 - Registrar todos los modelos en `admin.py`.
 
+## Staff vs superuser
+
+- Criterio: **la identidad (email, contraseña) y la propiedad (quién es owner de un tenant) quedan reservadas a los superusuarios; todo lo operativo sigue disponible para el staff.**
+- Toda acción nueva que cambie el email o la contraseña de OTRO usuario, o que cree/quite ownership (`TenantMembership.is_owner`, invitaciones como owner), DEBE exigir `is_superuser` (o ser el owner legítimo del tenant en los flujos del SPA). No alcanza con `is_staff`.
+- Lo operativo (contenido de cualquier tenant, hijack de no-staff, roles por workspace, crear usuarios sin ownership) puede usar `is_staff`.
+- En el admin, usar `core.admin_mixins.SuperuserOnlyWriteMixin` para modelos de identidad/propiedad.
+- Detalle y racional: `docs/ARCHITECTURE.md` → "Staff vs superuser".
+
 ## Public API (unauthenticated endpoints)
 
 - **Nunca exponer ids internos** en respuestas públicas. Stripear `id` a nivel de recurso y de bloques/nested.

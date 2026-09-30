@@ -14,6 +14,8 @@ export interface Member {
   id: string
   public_id: string
   email: string
+  /** Optional display handle; `""` when unset. */
+  username: string
   first_name: string
   last_name: string
   is_tenant_owner: boolean

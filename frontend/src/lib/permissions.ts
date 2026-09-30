@@ -23,6 +23,7 @@ export interface PermissionUser {
   role?: WorkspaceRole | null
   is_tenant_owner?: boolean
   is_staff?: boolean
+  is_superuser?: boolean
   tenant_id?: string | null
 }
 
@@ -113,9 +114,11 @@ export function canViewPlatformTeam(user: PermissionUser | null | undefined): bo
 }
 
 /** True when the user can promote / demote a tenant owner. */
+/** Ownership is reserved for superusers among platform accounts; plain
+ *  staff can't promote/demote owners (mirrors team.permissions). */
 export function canPromoteToOwner(user: PermissionUser | null | undefined): boolean {
   if (!user) return false
-  return user.is_staff || Boolean(user.is_tenant_owner)
+  return Boolean(user.is_superuser) || Boolean(user.is_tenant_owner)
 }
 
 /** True when the user can see the /team page in any tab. Used by sidebar nav. */

@@ -43,9 +43,22 @@ class CreateSuperuserEmailClashTest(TestCase):
 
         other = User.objects.create_user(email="other@example.com", password="x")
         EmailAddress.objects.create(user=other, email="root@example.com", verified=True, primary=False)
-        with self.assertRaises(ValueError):
+        from django.core.exceptions import ValidationError
+
+        with self.assertRaises(ValidationError):
             User.objects.create_superuser(email="root@example.com", password="x")
         self.assertFalse(User.objects.filter(email="root@example.com").exists())
+
+
+class CreateSuperuserCommandTest(TestCase):
+    def test_email_clash_is_a_clean_command_error(self):
+        from allauth.account.models import EmailAddress
+        from django.core.management import CommandError, call_command
+
+        other = User.objects.create_user(email="other@example.com", password="x")
+        EmailAddress.objects.create(user=other, email="root@example.com", verified=True, primary=False)
+        with self.assertRaises(CommandError):
+            call_command("createsuperuser", "--noinput", email="root@example.com", verbosity=0)
 
 
 class DefaultWorkspaceTest(TestCase):
@@ -64,6 +77,16 @@ class DefaultWorkspaceTest(TestCase):
     def test_tenant_owner_without_workspace_membership(self):
         TenantMembership.objects.create(user=self.user, tenant=self.tenant, is_owner=True)
         self.assertEqual(self.user.default_workspace(), self.workspace)
+
+    def test_skips_soft_deleted_and_inactive_tenant_workspaces(self):
+        WorkspaceMembership.objects.create(user=self.user, workspace=self.workspace, role="viewer")
+        # The WorkspaceMembership signal already created the TenantMembership.
+        TenantMembership.objects.filter(user=self.user, tenant=self.tenant).update(is_owner=True)
+        self.workspace.soft_delete()
+        self.assertIsNone(self.user.default_workspace())
+        other = Tenant.objects.create(name="Inactive", active=False)
+        TenantMembership.objects.create(user=self.user, tenant=other, is_owner=True)
+        self.assertIsNone(self.user.default_workspace())
 
     def test_non_owner_tenant_member_gets_none(self):
         TenantMembership.objects.create(user=self.user, tenant=self.tenant, is_owner=False)

@@ -90,6 +90,12 @@ function formatAbsolute(iso: string, locale: string): string {
   })
 }
 
+/** Display name of a real audit actor; never "System" — that label is only
+ *  for entries without a user. */
+function auditActorName(user: NonNullable<AuditLogEntry['user']>): string {
+  return userDisplayName(user) || `#${user.id.slice(0, 8)}`
+}
+
 export function AuditLogSheet({
   open, onOpenChange, modelName, objectId, title, createdAt, updatedAt,
 }: Props) {
@@ -157,13 +163,22 @@ export function AuditLogSheet({
   }, [entries])
 
   const usersInResults = useMemo(() => {
-    const map = new Map<string, string>()
+    const users = new Map<string, NonNullable<AuditLogEntry['user']>>()
     for (const e of entries) {
-      if (e.user && !map.has(e.user.id)) {
-        map.set(e.user.id, userDisplayName(e.user) || `#${e.user.id.slice(0, 8)}`)
-      }
+      if (e.user && !users.has(e.user.id)) users.set(e.user.id, e.user)
     }
-    return Array.from(map.entries())
+    // Names aren't unique: when two actors share one, append the email so
+    // the filter options stay distinguishable.
+    const counts = new Map<string, number>()
+    for (const u of users.values()) {
+      const name = auditActorName(u)
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+    return Array.from(users.values()).map((u): [string, string] => {
+      const name = auditActorName(u)
+      const label = (counts.get(name) ?? 0) > 1 && u.email && name !== u.email ? `${name} (${u.email})` : name
+      return [u.id, label]
+    })
   }, [entries])
 
   const toggleSet = <T,>(setter: (fn: (prev: Set<T>) => Set<T>) => void, value: T) => {
@@ -397,7 +412,7 @@ export function AuditLogSheet({
                             <p className="text-sm">
                               <span className="font-medium text-foreground">
                                 {e.user
-                                  ? (userDisplayName(e.user) || t('audit.systemUser', { defaultValue: 'System' }))
+                                  ? auditActorName(e.user)
                                   : t('audit.systemUser', { defaultValue: 'System' })}
                               </span>{' '}
                               <span className="text-muted-foreground">

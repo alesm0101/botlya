@@ -204,3 +204,16 @@ class InviteCreateSerializerEmailTest(TestCase):
         s = InviteCreateSerializer(data={"email": "ada@exаmple.com", "is_tenant_owner": True})
         self.assertFalse(s.is_valid())
         self.assertIn("email", s.errors)
+
+
+class OwnerPromotionStaffVsSuperuserTest(TestCase):
+    """Ownership is reserved for superusers among platform accounts."""
+
+    def test_only_superuser_staff_can_promote_owners(self):
+        from accounts.models import User
+        from team.permissions import can_promote_to_tenant_owner
+
+        staff = User.objects.create_user(email="staff@example.com", password="x", is_staff=True)
+        root = User.objects.create_superuser(email="root@example.com", password="x")
+        self.assertFalse(can_promote_to_tenant_owner(staff))
+        self.assertTrue(can_promote_to_tenant_owner(root))

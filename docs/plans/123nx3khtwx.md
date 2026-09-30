@@ -107,7 +107,7 @@ Findings from `/_adversarial-review` on PR #69, all fixed in this PR:
 4. **Medium — race between `exists()` and `save()`.** DB-level
    `UniqueConstraint(Lower("email"))` on `User` (migration 0014). The form
    check stays for a friendly error; the constraint guarantees integrity.
-5. **Medium — `active_workspace` without membership.** After inlines are
+5. *(Superseded by item 14: an unreachable workspace is now reassigned to `default_workspace()`, not just cleared.)* **Medium — `active_workspace` without membership.** After inlines are
    saved (`save_related`), if the user can't access `active_workspace`
    (not staff, no `WorkspaceMembership`, not owner of its tenant) it is reset
    to `None` with an admin warning. One-step creation with an inline
@@ -201,3 +201,60 @@ Done after the second review: the pre-existing `active_workspace` help_text
 drift moved out of 0014 into its own migration
 `0015_alter_user_active_workspace_help_text` (0014 = constraint only; 0014
 was already applied in dev, so it keeps its name).
+
+## Final adversarial review fixes (approved by user)
+
+Decisions (user):
+- **Staff vs superuser — option B.** Criterion: identity (email, password)
+  and ownership (tenant owners) are reserved for superusers; everything
+  operational stays with staff. Documented in ARCHITECTURE.md and the
+  backend guide.
+- **`FRONTEND_URL` with a path prefix — real support** (`basename`).
+
+High:
+27. Forgot-password: removed the `time.sleep` padding; mail goes through
+    `core.mail.send_mail_quietly` (background thread, errors logged, never
+    raised) so status/timing are identical whether or not the account exists.
+    New per-email throttle (`ForgotPasswordEmailThrottle`, hashed email) and
+    DRF `NUM_PROXIES` (`DRF_NUM_PROXIES`, default 0) so a forged
+    `X-Forwarded-For` can't mint new per-IP buckets.
+28. Admin email-change notice sent via `transaction.on_commit` +
+    `send_mail_quietly`, and no longer discloses the new address.
+
+Staff vs superuser (B):
+29. Admin: non-superusers can't change an existing user's email (read-only),
+    can't use the password page (403; field hidden), can't write
+    `TenantMembership` (inline + standalone admin via
+    `SuperuserOnlyWriteMixin`), keep the privilege-field restrictions, and can
+    now edit their own non-identity fields. `can_promote_to_tenant_owner`
+    requires `is_superuser` (not `is_staff`); `/me` exposes `is_superuser`;
+    SPA `canPromoteToOwner` follows.
+
+Medium / Low:
+30. `default_workspace()` skips soft-deleted workspaces and inactive tenants.
+31. Email-change request and confirm use `email_in_use()` (same rule as the
+    admin); non-string `new_email` → 400; confirmation-URL log gated by
+    DEBUG before the query.
+32. `FRONTEND_URL` path prefix end-to-end: settings redirects built from the
+    rstripped base, `CSRF_TRUSTED_ORIGINS` defaults to its origin, frontend
+    `VITE_BASE_PATH` → Vite `base` + router `basename`. Documented in
+    `.env.example` / `frontend/.env.example`.
+33. Team member payload + `Member` type include `username`; one display-name
+    rule everywhere. `shouldShowEmail()` (trimmed, case-insensitive) used by
+    header, mobile menu, members list and profile. Audit log: duplicate names
+    in the user filter get the email appended; a real actor with no name
+    shows `#id`, never "System".
+34. Admin writes a single audit row per save (create/update + any
+    `active_workspace` default/reassignment, with
+    `active_workspace_reason`); on change an admin may leave
+    `active_workspace` empty on purpose. Warning text says "reassigned" or
+    "cleared" accurately. Password-page audit runs in the same transaction.
+35. `create_superuser` normalizes the email and raises `ValidationError`
+    → `createsuperuser` shows a clean CommandError instead of a traceback.
+36. Migration 0014 no longer depends on `auth`/`tenants`.
+    `AuditLogUserSerializer.id` is non-nullable (the whole user is null when
+    absent).
+
+Kept as-is (by convention): `InviteMemberModal` reads `apiError.email` as a
+string — `apiFetch` flattens DRF field arrays into strings by design
+(`lib/api.ts`).

@@ -24,6 +24,7 @@ Django staff users (`is_staff=True`) without a tenant can access all API endpoin
 - **POST/PUT/PATCH**: requires `?tenant=<id>` query param (400 if missing)
 - **DELETE**: requires `?tenant=<id>` query param
 - Non-staff users without a tenant still get 403
+- Staff vs superuser: both get this bypass, but only **superusers** may change identity (a user's email or password in the admin) or ownership (promote/demote/invite tenant owners, TenantMembership in the admin). Plain staff: 403 on `is_tenant_owner` changes in `/api/team/...`.
 
 ## Permission Levels
 

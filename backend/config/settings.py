@@ -1,4 +1,5 @@
 import os
+from urllib.parse import urlsplit
 
 import environ
 from pathlib import Path
@@ -193,6 +194,10 @@ REST_FRAMEWORK = {
         "pending_invite_confirm": "5/min",
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Number of trusted reverse proxies in front of Django. 0 = use
+    # REMOTE_ADDR and ignore X-Forwarded-For (which clients can forge to dodge
+    # per-IP throttles). Set to the real proxy count in production.
+    "NUM_PROXIES": env.int("DRF_NUM_PROXIES", default=0),
 }
 
 # drf-spectacular
@@ -259,11 +264,15 @@ SOCIALACCOUNT_PROVIDERS = {
 # unknown-email Google logins back to /login with an error param. Override
 # via env var in non-dev environments.
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
-# Minimum response time of POST /api/auth/forgot-password/ so the
-# existing-account branch (which sends mail) can't be told apart by timing.
-FORGOT_PASSWORD_MIN_RESPONSE_SECONDS = env.float("FORGOT_PASSWORD_MIN_RESPONSE_SECONDS", default=0.5)
-LOGIN_REDIRECT_URL = f"{FRONTEND_URL}/"
-ACCOUNT_LOGOUT_REDIRECT_URL = f"{FRONTEND_URL}/login"
+# Send transactional emails from a background thread (core.mail) so SMTP
+# latency/failures never shape a response. Tests set it to False.
+EMAIL_SEND_ASYNC = env.bool("EMAIL_SEND_ASYNC", default=True)
+# FRONTEND_URL may carry a path prefix (e.g. https://example.com/app); keep it
+# and avoid "//" when it ends with a slash. Runtime code uses
+# core.frontend.frontend_url(), which can't be imported from settings.
+_FRONTEND_BASE = FRONTEND_URL.rstrip("/")
+LOGIN_REDIRECT_URL = f"{_FRONTEND_BASE}/"
+ACCOUNT_LOGOUT_REDIRECT_URL = f"{_FRONTEND_BASE}/login"
 
 # Path prefix for the Django admin. Defense-in-depth on top of django-axes:
 # moving the admin off the default `/admin/` slug cuts the noise from
@@ -305,7 +314,11 @@ TRUST_X_FORWARDED_FOR = env.bool("TRUST_X_FORWARDED_FOR", default=False)
 
 # CSRF
 
-CSRF_TRUSTED_ORIGINS = ["http://localhost:5173"]
+# Origin (scheme + host, no path) of the SPA, derived from FRONTEND_URL.
+CSRF_TRUSTED_ORIGINS = env.list(
+    "CSRF_TRUSTED_ORIGINS",
+    default=["{0.scheme}://{0.netloc}".format(urlsplit(FRONTEND_URL))],
+)
 
 # Translation (DeepL)
 

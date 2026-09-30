@@ -43,13 +43,20 @@ class UserManager(BaseUserManager):
             raise ValueError("Superuser must have is_staff=True.")
         if extra_fields.get("is_superuser") is not True:
             raise ValueError("Superuser must have is_superuser=True.")
-        from .emails import email_in_use, sync_primary_email_address
+        from django.core.exceptions import ValidationError
 
-        if email and email_in_use(self.normalize_email(email).lower()):
-            # Also covers another user's verified allauth EmailAddress, which
+        from .emails import email_in_use, normalize_email, sync_primary_email_address
+
+        if email:
+            # Same rules as the admin forms. A ValidationError (not
+            # ValueError) is what `createsuperuser` turns into a clean
+            # CommandError instead of a traceback. The duplicate check also
+            # covers another user's verified allauth EmailAddress, which
             # would otherwise fail allauth's unique-verified-email constraint
             # (IntegrityError) in the sync below.
-            raise ValueError(f"The email {email!r} is already in use.")
+            email = normalize_email(email)
+            if email_in_use(email):
+                raise ValidationError(f"The email {email!r} is already in use.")
         user = self._create_user(email, password, **extra_fields)
         if email:
             # `createsuperuser` bypasses the admin form, so give the account
@@ -201,7 +208,13 @@ class User(AbstractUser):
         from tenants.models import Workspace
 
         membership = (
-            self.memberships.filter(workspace__active=True)
+            # Same filters as the owner branch below: `self.memberships` does
+            # not go through Workspace's soft-delete manager.
+            self.memberships.filter(
+                workspace__active=True,
+                workspace__deleted_at__isnull=True,
+                workspace__tenant__active=True,
+            )
             .select_related("workspace")
             .order_by("workspace__created_at")
             .first()
@@ -211,6 +224,7 @@ class User(AbstractUser):
         return (
             Workspace.objects.filter(
                 active=True,
+                tenant__active=True,
                 tenant__tenant_memberships__user=self,
                 tenant__tenant_memberships__is_owner=True,
             )

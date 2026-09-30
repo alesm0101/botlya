@@ -25,6 +25,7 @@ class MemberReadSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     public_id = serializers.CharField()
     email = serializers.EmailField()
+    username = serializers.CharField(allow_blank=True)
     first_name = serializers.CharField(allow_blank=True)
     last_name = serializers.CharField(allow_blank=True)
     is_tenant_owner = serializers.BooleanField()

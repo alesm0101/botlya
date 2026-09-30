@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { userDisplayName, userInitials } from '@/lib/user'
+import { shouldShowEmail, userDisplayName, userInitials } from '@/lib/user'
 import type { Member } from '@/lib/team'
 
 interface Props {
@@ -80,7 +80,7 @@ export function MembersList(props: Props) {
                     <Crown className="h-3.5 w-3.5 text-amber-500" aria-label={t('team.tenantOwnerLabel', { defaultValue: 'Tenant owner' })} />
                   )}
                 </div>
-                {display !== m.email && (
+                {shouldShowEmail(m) && (
                   <p className="truncate text-xs text-muted-foreground">{m.email}</p>
                 )}
               </div>

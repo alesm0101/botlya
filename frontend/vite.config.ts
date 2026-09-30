@@ -1,9 +1,19 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 
-export default defineConfig({
+/** Normalize to Vite's expected form: leading and trailing slash ("/", "/app/"). */
+function normalizeBase(value: string | undefined): string {
+  const trimmed = (value ?? '').trim().replace(/^\/+|\/+$/g, '')
+  return trimmed ? `/${trimmed}/` : '/'
+}
+
+export default defineConfig(({ mode }) => ({
+  // Path prefix the SPA is served under. Must match the path of the
+  // backend's FRONTEND_URL (e.g. FRONTEND_URL=https://example.com/app ->
+  // VITE_BASE_PATH=/app). The router reads it back via import.meta.env.BASE_URL.
+  base: normalizeBase(loadEnv(mode, process.cwd(), '').VITE_BASE_PATH),
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -46,4 +56,4 @@ export default defineConfig({
       'X-Frame-Options': 'DENY',
     },
   },
-})
+}))

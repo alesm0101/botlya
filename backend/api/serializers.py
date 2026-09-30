@@ -619,7 +619,8 @@ class PublicPageSerializer(serializers.Serializer):
 # -------------------- Audit log --------------------
 
 class AuditLogUserSerializer(serializers.Serializer):
-    id = serializers.UUIDField(allow_null=True)
+    # The whole `user` is null when the actor is gone; a present user always has an id.
+    id = serializers.UUIDField()
     first_name = serializers.CharField(allow_null=True)
     last_name = serializers.CharField(allow_null=True)
     username = serializers.CharField(allow_null=True)
