@@ -3,6 +3,7 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
 from tenants.models import TenantMembership, WorkspaceMembership
 
+from .forms import UserAdminCreationForm
 from .models import User
 
 
@@ -31,12 +32,35 @@ class UserAdmin(BaseUserAdmin):
     search_fields = ("public_id", "username", "email", "first_name", "last_name")
     readonly_fields = ("public_id",)
 
-    fieldsets = BaseUserAdmin.fieldsets + (
+    ordering = ("email",)
+
+    # Built explicitly (not `BaseUserAdmin.fieldsets + ...`) because Django's
+    # defaults are username-first; here email is the auth identifier and
+    # `username` is only an optional display handle.
+    fieldsets = (
+        (None, {"fields": ("email", "password")}),
+        ("Personal info", {"fields": ("first_name", "last_name", "username")}),
+        (
+            "Permissions",
+            {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")},
+        ),
+        ("Important dates", {"fields": ("last_login", "date_joined")}),
         ("Identifier", {"fields": ("public_id",)}),
         ("Workspace", {"fields": ("active_workspace",)}),
     )
 
-    add_fieldsets = BaseUserAdmin.add_fieldsets + (
+    add_form = UserAdminCreationForm
+    add_fieldsets = (
+        (
+            None,
+            {
+                "classes": ("wide",),
+                "fields": (
+                    "email", "first_name", "last_name",
+                    "usable_password", "password1", "password2",
+                ),
+            },
+        ),
         ("Workspace", {"fields": ("active_workspace",)}),
     )
 
