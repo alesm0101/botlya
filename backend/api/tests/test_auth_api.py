@@ -2,7 +2,8 @@ from axes.utils import reset as axes_reset
 
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
-from django.test import TestCase
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from rest_framework import status
@@ -532,6 +533,9 @@ class SetPasswordForSocialUserAPITest(TestCase):
 
 class ForgotPasswordAPITest(TestCase):
     def setUp(self):
+        # The forgot-password throttle counts in the cache, which outlives
+        # each test's DB rollback.
+        cache.clear()
         self.client = APIClient()
         self.user = User.objects.create_user(
             username="test@example.com",
@@ -557,6 +561,21 @@ class ForgotPasswordAPITest(TestCase):
     def test_forgot_password_missing_email(self):
         response = self.client.post("/api/auth/forgot-password/", {})
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @override_settings(FRONTEND_URL="https://app.example.com")
+    def test_forgot_password_link_uses_frontend_url(self):
+        self.client.post("/api/auth/forgot-password/", {"email": "test@example.com"})
+        self.assertIn("https://app.example.com/reset-password?uid=", mail.outbox[0].body)
+        self.assertNotIn("localhost:5173", mail.outbox[0].body)
+
+    def test_forgot_password_does_not_log_reset_token(self):
+        # A logged reset URL is a working account-takeover link for anyone
+        # with log access.
+        with self.assertLogs("api.views_auth", level="INFO") as logs:
+            self.client.post("/api/auth/forgot-password/", {"email": "test@example.com"})
+        output = "\n".join(logs.output)
+        self.assertNotIn("token=", output)
+        self.assertNotIn("reset-password", output)
 
 
 class ResetPasswordAPITest(TestCase):

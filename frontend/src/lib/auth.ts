@@ -10,6 +10,8 @@ export interface AuthUser {
    *  System-generated, immutable, safe to display in /profile, share with
    *  support, or use as a key in external integrations. */
   public_id: string
+  /** Optional display handle; `""` when unset. Never an auth identifier
+   *  (login is by `email`), so always read it with a fallback. */
   username: string
   email: string
   first_name: string

@@ -1,11 +1,24 @@
 import re
 
 from django.contrib.auth import authenticate
+from django.db import IntegrityError, transaction
 from django.test import RequestFactory, TestCase
 
 from accounts.models import User
 from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant, TenantBranch, TenantMembership, WorkspaceMembership
+
+
+class UserEmailCaseInsensitiveUniqueTest(TestCase):
+    """`User.save()` lowercases emails, but writes that bypass it
+    (`QuerySet.update`, raw SQL) must still not produce two accounts whose
+    emails differ only in case: the DB enforces unique `Lower(email)`."""
+
+    def test_db_rejects_case_only_duplicate(self):
+        User.objects.create_user(email="ada@example.com", password="x")
+        other = User.objects.create_user(email="bob@example.com", password="x")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.filter(pk=other.pk).update(email="ADA@example.com")
 
 
 class UserAuthIdentifierTest(TestCase):

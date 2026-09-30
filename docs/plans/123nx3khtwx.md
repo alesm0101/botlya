@@ -86,3 +86,50 @@ fieldsets/ordering aligned with email-as-identifier.
 - `AdminUserCreationForm` is Django's documented extension point; subclassing
   (not copying) keeps password validation and the "usable password" toggle in
   sync with future Django upgrades.
+
+## Adversarial review fixes (approved by user: "arregla todo")
+
+Findings from `/_adversarial-review` on PR #69, all fixed in this PR:
+
+1. **High — no allauth `EmailAddress` for admin-created users.** With
+   `SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT=True`, allauth wipes the
+   password on the first Google login when no verified `EmailAddress` exists.
+   `UserAdmin.save_model` now calls `accounts.emails.sync_primary_email_address`
+   on create and whenever the email changes: the user ends with exactly one
+   `EmailAddress`, verified + primary (same end state as `accept_invite` and
+   the SPA email-change confirm flow).
+2. **High — change form 500 on case-only duplicate email.** New
+   `UserAdminChangeForm(UserChangeForm)` with the same `clean_email` as the
+   add form (excluding the edited user).
+3. **Medium — duplicate check ignored `EmailAddress`.** Shared
+   `accounts.emails.email_in_use()` checks `User.email` AND other users'
+   verified `EmailAddress` rows (iexact), like `request_email_change_view`.
+4. **Medium — race between `exists()` and `save()`.** DB-level
+   `UniqueConstraint(Lower("email"))` on `User` (migration 0014). The form
+   check stays for a friendly error; the constraint guarantees integrity.
+5. **Medium — `active_workspace` without membership.** After inlines are
+   saved (`save_related`), if the user can't access `active_workspace`
+   (not staff, no `WorkspaceMembership`, not owner of its tenant) it is reset
+   to `None` with an admin warning. One-step creation with an inline
+   membership keeps working.
+6. **Medium — admin mutations not audited.** `save_model` / `delete_model` /
+   `delete_queryset` / `save_formset` write `core.AuditLog` rows
+   (`metadata.source = "admin"`, `changed_fields` = field names only, never
+   values) for User, TenantMembership and WorkspaceMembership.
+7. **Medium — no end-to-end test.** Test: create in admin → `POST
+   /api/auth/login/` succeeds.
+8. **Low — email normalization.** NFKC + strip + lower; non-ASCII addresses
+   rejected (homoglyph domains). Messages and fieldset titles via
+   `gettext_lazy`.
+9. **Low — test gaps.** usable_password=false, password mismatch, weak
+   password, empty email, duplicate via the add view, exact error message.
+10. **Pre-existing (security) — password reset URL with a valid token logged
+    at INFO and hardcoded `http://localhost:5173`.** `forgot_password_view`
+    now builds the URL from `settings.FRONTEND_URL` and logs only the user id.
+11. **Pre-existing (frontend nits).** JSDoc on `AuthUser.username` (optional
+    display handle, `""` when unset); `userDisplayName` trims `username`
+    like `userInitials`.
+
+Not changed: `author_username` returning `""` instead of `null`
+(`api/serializers.py`) — no consumer reads it; changing the API contract
+without a consumer is not worth the churn.

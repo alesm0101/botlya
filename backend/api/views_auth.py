@@ -450,14 +450,15 @@ def forgot_password_view(request):
         user = User.objects.get(email=email)
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = default_token_generator.make_token(user)
-        reset_url = f"http://localhost:5173/reset-password?uid={uid}&token={token}"
+        reset_url = urljoin(settings.FRONTEND_URL, f"/reset-password?uid={uid}&token={token}")
         send_mail(
             subject="Reset your Botlya password",
             message=f"Click the link to reset your password:\n\n{reset_url}",
             from_email=None,
             recipient_list=[email],
         )
-        logger.info(f"Password reset URL: {reset_url}")
+        # Never log the URL: it carries a valid reset token.
+        logger.info("Password reset email sent to user %s", user.pk)
     except User.DoesNotExist:
         pass
 

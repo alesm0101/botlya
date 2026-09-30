@@ -32,5 +32,5 @@ export function userDisplayName(user: Pick<AuthUser, 'first_name' | 'last_name' 
   if (!user) return ''
   const full = [user.first_name, user.last_name].filter(Boolean).join(' ').trim()
   if (full) return full
-  return user.username || user.email || ''
+  return user.username?.trim() || user.email || ''
 }

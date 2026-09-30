@@ -3,6 +3,7 @@ import uuid
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+from django.db.models.functions import Lower
 
 
 # Public-facing identifier alphabet — confusable-free uppercase + digits.
@@ -127,6 +128,15 @@ class User(AbstractUser):
     )
 
     objects = UserManager()
+
+    class Meta(AbstractUser.Meta):
+        constraints = [
+            # `unique=True` on `email` is case-sensitive in Postgres; `save()`
+            # lowercases, but writes that bypass it (`QuerySet.update`, raw
+            # SQL) or race the admin's pre-save check could still create two
+            # accounts whose emails differ only in case.
+            models.UniqueConstraint(Lower("email"), name="accounts_user_email_ci_unique"),
+        ]
 
     def save(self, *args, **kwargs):
         # Normalize the email to lowercase so the field-level unique
