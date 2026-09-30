@@ -45,14 +45,14 @@
 
 ### GET /api/blog/posts/
 - Auth: IsTenantViewer
-- Response 200: `{count, next, previous, results: [{id, category, author, author_username, title, slug, content, excerpt, featured, status, published_at, created_at, updated_at}]}`
+- Response 200: `{count, next, previous, results: [{id, category, author, author_name, title, slug, content, excerpt, featured, status, published_at, created_at, updated_at}]}`
 - Response 403: `{"detail": "You do not have permission to perform this action."}` or `{"detail": "You must belong to a tenant to access this resource."}`
 - Notes: Paginated. Filtered by tenant. Ordered by `-published_at`.
 
 ### POST /api/blog/posts/
 - Auth: IsTenantEditor
 - Request: `{category?, title, content, excerpt?, featured?, status?, published_at?}`
-- Response 201: `{id, category, author, author_username, title, slug, content, excerpt, featured, status, published_at, created_at, updated_at}`
+- Response 201: `{id, category, author, author_name, title, slug, content, excerpt, featured, status, published_at, created_at, updated_at}`
 - Response 400: `{"title": ["This field is required."], "content": ["This field is required."]}`
 - Response 403: `{"detail": "You do not have permission to perform this action."}`
 - Notes: `slug` auto-generated from title. `tenant` auto-set. `author` auto-set to current user. `status` defaults to "draft". `featured` defaults to false.

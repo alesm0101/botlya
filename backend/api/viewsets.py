@@ -1492,7 +1492,7 @@ class PostCategoryTranslationViewSet(AuditedTranslationViewSetMixin, NestedTrans
 
 
 class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
-    queryset = Post.objects.prefetch_related("translations").all()
+    queryset = Post.objects.select_related("author").prefetch_related("translations").all()
     serializer_class = PostSerializer
 
     def perform_create(self, serializer):

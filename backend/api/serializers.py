@@ -394,17 +394,26 @@ class PostCategorySerializer(serializers.ModelSerializer):
 
 class PostSerializer(serializers.ModelSerializer):
     translations = PostTranslationSerializer(many=True, read_only=True)
-    author_username = serializers.CharField(source="author.username", read_only=True, default=None)
+    author_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
         fields = [
-            "id", "workspace", "category", "author", "author_username",
+            "id", "workspace", "category", "author", "author_name",
             "featured", "status", "published_at",
             "translations",
             "created_at", "updated_at",
         ]
         read_only_fields = ["workspace", "author", "created_at", "updated_at"]
+
+    def get_author_name(self, obj) -> str | None:
+        """Author display name: full name, else username (an optional display
+        handle). Never the email — posts can be published. None when empty."""
+        author = obj.author
+        if author is None:
+            return None
+        full_name = f"{author.first_name} {author.last_name}".strip()
+        return full_name or author.username.strip() or None
 
 
 # -------------------- Billing --------------------

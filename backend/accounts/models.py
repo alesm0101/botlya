@@ -43,7 +43,15 @@ class UserManager(BaseUserManager):
             raise ValueError("Superuser must have is_staff=True.")
         if extra_fields.get("is_superuser") is not True:
             raise ValueError("Superuser must have is_superuser=True.")
-        return self._create_user(email, password, **extra_fields)
+        user = self._create_user(email, password, **extra_fields)
+        if email:
+            # `createsuperuser` bypasses the admin form, so give the account
+            # the same verified primary allauth `EmailAddress` (otherwise
+            # allauth wipes the password on the first Google login).
+            from .emails import sync_primary_email_address
+
+            sync_primary_email_address(user)
+        return user
 
     def _create_user(self, email, password, **extra_fields):
         # `User` no longer carries `tenant` / `is_tenant_owner` /

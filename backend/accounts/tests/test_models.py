@@ -21,6 +21,22 @@ class UserEmailCaseInsensitiveUniqueTest(TestCase):
             User.objects.filter(pk=other.pk).update(email="ADA@example.com")
 
 
+class CreateSuperuserEmailAddressTest(TestCase):
+    """`createsuperuser` goes through `UserManager.create_superuser`, not the
+    admin form, so it must also leave a verified primary allauth
+    `EmailAddress` (otherwise allauth wipes the password on the first
+    Google login)."""
+
+    def test_create_superuser_creates_verified_primary_email_address(self):
+        from allauth.account.models import EmailAddress
+
+        user = User.objects.create_superuser(email="Root@Example.com", password="x")
+        address = EmailAddress.objects.get(user=user)
+        self.assertEqual(address.email, "root@example.com")
+        self.assertTrue(address.verified)
+        self.assertTrue(address.primary)
+
+
 class UserAuthIdentifierTest(TestCase):
     """USERNAME_FIELD = 'email' is the modern Django/SaaS convention and
     silences auth.W004. These tests pin the contract."""

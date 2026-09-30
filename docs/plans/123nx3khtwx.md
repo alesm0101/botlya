@@ -130,6 +130,16 @@ Findings from `/_adversarial-review` on PR #69, all fixed in this PR:
     display handle, `""` when unset); `userDisplayName` trims `username`
     like `userInitials`.
 
-Not changed: `author_username` returning `""` instead of `null`
-(`api/serializers.py`) — no consumer reads it; changing the API contract
-without a consumer is not worth the churn.
+12. **Follow-up (user request) — `PostSerializer.author_username` →
+    `author_name`.** `username` is now an optional, usually empty display
+    handle, so `author_username` returned `""` for most authors. Replaced by
+    `author_name`: full name, else username, else `null` — never the email
+    (posts can be public). No consumer existed (no FE, only
+    `blog/llm-api.md`), and there is no production DB, so the contract change
+    is free now. `PostViewSet` selects `author` to avoid an N+1.
+13. **Follow-up (user request) — `createsuperuser` EmailAddress.**
+    `UserManager.create_superuser` also calls `sync_primary_email_address`,
+    so a superuser created from the CLI gets the same verified primary
+    allauth `EmailAddress` as admin-created users. `create_user` is left
+    alone: it backs 100+ test fixtures and every production flow
+    (invites, admin) already creates the row explicitly.
