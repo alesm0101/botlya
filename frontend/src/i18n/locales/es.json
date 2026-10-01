@@ -93,7 +93,12 @@
     "ownerRemoveForbidden": "Solo los propietarios del tenant o los superusuarios pueden quitar a un owner.",
     "protectedAccount": "Las cuentas del staff de la plataforma solo las puede gestionar un superusuario.",
     "emailNonAscii": "El email solo puede tener caracteres simples (ASCII).",
-    "emailTaken": "Este email ya está en uso."
+    "emailTaken": "Este email ya está en uso.",
+    "ownerPromoteForbidden": "Solo los propietarios del tenant o los superusuarios pueden cambiar la propiedad.",
+    "invitePendingExists": "Ya existe una invitación pendiente para este email.",
+    "emailInvalid": "Ingresá un email válido.",
+    "emailUnchanged": "El nuevo email tiene que ser distinto del actual.",
+    "staff2faRequired": "Las cuentas del staff de la plataforma tienen que mantener la verificación en dos pasos."
   },
   "auth": {
     "login": {
@@ -126,7 +131,10 @@
       "socialCancelled": "Se canceló el inicio de sesión con Google.",
       "socialError": "No se pudo iniciar sesión con Google. Probá de nuevo.",
       "inactive": "Esta cuenta está inactiva. Contactá a tu administrador.",
-      "firstTimeHint": "¿Es tu primera vez o te crearon la cuenta? Definí tu contraseña con"
+      "firstTimeHint": "¿Es tu primera vez o te crearon la cuenta? <link>Definí tu contraseña</link>.",
+      "invalidCredentials": "Email o contraseña incorrectos.",
+      "socialHijacked": "El inicio de sesión con Google no está disponible mientras impersonás a un usuario.",
+      "socialUnverified": "El email de tu cuenta de Google no está verificado. Verificalo en Google o entrá con tu contraseña."
     },
     "signup": {
       "title": "Crear cuenta",

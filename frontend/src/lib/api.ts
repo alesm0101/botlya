@@ -34,24 +34,42 @@ export interface ApiError {
 // component-level toast/alert handlers.
 const DRF_GENERIC_FORBIDDEN = 'You do not have permission to perform this action.'
 
-/** Backend error codes with a dedicated translated message. */
+/** Backend error codes with a dedicated translated message. Fallbacks
+ *  mirror `en.json`. A coded error replaces both `detail` and any field
+ *  message (e.g. `new_email`), so callers never show untranslated text. */
 const CODE_MESSAGES: Record<string, [key: string, fallback: string]> = {
-  hijacked_session: ['errors.hijackedSession', "This action isn't available while you're impersonating a user."],
-  owner_remove_forbidden: ['errors.ownerRemoveForbidden', 'Only tenant owners or superusers can remove an owner.'],
-  protected_account: ['errors.protectedAccount', 'Platform staff accounts can only be managed by a superuser.'],
+  hijacked_session: ['errors.hijackedSession', "This action isn't available while you're impersonating a user. Ask the user to do it from their own session."],
+  owner_remove_forbidden: ['errors.ownerRemoveForbidden', "Only tenant owners or superusers can remove an owner."],
+  protected_account: ['errors.protectedAccount', "Platform staff accounts can only be managed by a superuser."],
+  owner_promote_forbidden: ['errors.ownerPromoteForbidden', "Only tenant owners or superusers can change ownership."],
+  invite_pending_exists: ['errors.invitePendingExists', "A pending invite for this email already exists."],
+  email_in_use: ['errors.emailTaken', "This email is already in use."],
+  email_non_ascii: ['errors.emailNonAscii', "Email addresses may only contain plain (ASCII) characters."],
+  email_invalid: ['errors.emailInvalid', "Please enter a valid email address."],
+  email_unchanged: ['errors.emailUnchanged', "The new email must be different from the current one."],
+  staff_2fa_required: ['errors.staff2faRequired', "Platform staff accounts must keep two-factor authentication."],
 }
 
+function codeMessage(code: unknown): string | undefined {
+  if (typeof code !== 'string' || !Object.hasOwn(CODE_MESSAGES, code)) return undefined
+  const [key, defaultValue] = CODE_MESSAGES[code]
+  return i18n.t(key, { defaultValue })
+}
+
+// DRF's message when no credentials were sent at all — the only 401 that
+// means "your session expired". Other 401s (e.g. login's "Invalid email or
+// password.") keep their own message.
+const DRF_NOT_AUTHENTICATED = 'Authentication credentials were not provided.'
+
 function localizeError(status: number, detail: string | undefined, code?: unknown): string | undefined {
-  if (typeof code === 'string' && Object.hasOwn(CODE_MESSAGES, code)) {
-    const [key, defaultValue] = CODE_MESSAGES[code]
-    return i18n.t(key, { defaultValue })
-  }
+  const coded = codeMessage(code)
+  if (coded) return coded
   if (status === 403 && detail === DRF_GENERIC_FORBIDDEN) {
     return i18n.t('errors.forbidden403', {
-      defaultValue: 'Your role does not allow this action in the active workspace.',
+      defaultValue: "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
     })
   }
-  if (status === 401) {
+  if (status === 401 && (detail === undefined || detail === DRF_NOT_AUTHENTICATED)) {
     return i18n.t('errors.unauthorized', {
       defaultValue: 'Your session expired. Please log in again.',
     })
@@ -92,9 +110,16 @@ export async function apiFetch<T = unknown>(
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: 'An error occurred' }))
     const localizedDetail = localizeError(res.status, error.detail, error.code)
+    const flattened = flattenDrfErrors(error)
+    const coded = codeMessage(error.code)
+    if (coded) {
+      for (const [field, value] of Object.entries(flattened)) {
+        if (typeof value === 'string' && field !== 'code') flattened[field] = coded
+      }
+    }
     throw {
       status: res.status,
-      ...flattenDrfErrors(error),
+      ...flattened,
       detail: localizedDetail ?? error.detail,
       // Preserve the structured payload — flattening is lossy for arrays
       // of objects (e.g. 409 restore conflicts). Spread order keeps `body`
@@ -141,34 +166,17 @@ export function readApiError(err: unknown): string | undefined {
  *  the SPA expect a flat string per field. Recursively flatten anything
  *  array/object-shaped down to "msg1 msg2" strings so callers can do
  *  `apiError.password ?? apiError.detail` and not render `[object Object]`. */
-/** Backend field messages (English) that have a translated equivalent. The
- *  backend doesn't localize these; mapping the exact string keeps the form
- *  inline errors in the user's language. */
-const KNOWN_FIELD_MESSAGES: Record<string, [key: string, fallback: string]> = {
-  'Email addresses may only contain ASCII characters.': ['errors.emailNonAscii', 'Email addresses may only contain ASCII characters.'],
-  'A user with that email already exists.': ['errors.emailTaken', 'A user with that email already exists.'],
-  'This email is already in use.': ['errors.emailTaken', 'This email is already in use.'],
-}
-
-function translateKnown(message: string): string {
-  if (!Object.hasOwn(KNOWN_FIELD_MESSAGES, message)) return message
-  const [key, defaultValue] = KNOWN_FIELD_MESSAGES[message]
-  return i18n.t(key, { defaultValue })
-}
-
 function flattenDrfErrors(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return {}
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(input)) {
-    if (typeof value === 'string') {
-      out[key] = translateKnown(value)
-    } else if (typeof value === 'boolean' || typeof value === 'number') {
+    if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') {
       out[key] = value
     } else if (Array.isArray(value)) {
       // Most common DRF shape: array of strings, or array of nested objects.
       const parts: string[] = []
       for (const item of value) {
-        if (typeof item === 'string') parts.push(translateKnown(item))
+        if (typeof item === 'string') parts.push(item)
         else if (item && typeof item === 'object') {
           const nested = flattenDrfErrors(item)
           parts.push(...Object.values(nested).map((v) => String(v)))

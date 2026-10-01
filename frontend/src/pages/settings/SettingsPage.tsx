@@ -640,8 +640,9 @@ function TenantRequire2FACard() {
       toast.success(t("settings.tenant.require2fa.savedToast", {
         defaultValue: next ? "Enforcement enabled" : "Enforcement disabled",
       }))
-    } catch {
-      toast.error(t("common.saveError", { defaultValue: "Could not save" }))
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t("common.saveError", { defaultValue: "Could not save" }))
     } finally {
       setSaving(false)
     }
@@ -668,7 +669,7 @@ function TenantRequire2FACard() {
         <Switch
           checked={user.tenant_require_2fa}
           onCheckedChange={handleToggle}
-          disabled={saving}
+          disabled={saving || Boolean(user.is_hijacked)}
         />
       </div>
     </Card>

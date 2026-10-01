@@ -13,6 +13,7 @@ def _social(email):
     sl.user = MagicMock(email=email)
     sl.state = {"process": "login"}
     sl.is_existing = False
+    sl._did_authenticate_by_email = None
     return sl
 
 
@@ -52,16 +53,24 @@ class PreSocialLoginTests(TestCase):
         self.assertIn("error=not_invited", response.url)
         self.assertIn("/login", response.url)
 
+    def _resolved_by_email(self, user, email):
+        # Real allauth shape when a verified Google email matched a user.
+        sl = _social(email)
+        sl.is_existing = True
+        sl.user = user
+        sl._did_authenticate_by_email = email
+        return sl
+
     def test_known_email_passes_through(self):
-        User.objects.create_user(username="alex", email="alex@example.com", password="x")
+        user = User.objects.create_user(username="alex", email="alex@example.com", password="x")
         request = self.factory.get("/")
         # Should not raise.
-        self.adapter.pre_social_login(request, _social("alex@example.com"))
+        self.adapter.pre_social_login(request, self._resolved_by_email(user, "alex@example.com"))
 
     def test_known_email_case_insensitive(self):
-        User.objects.create_user(username="alex", email="alex@example.com", password="x")
+        user = User.objects.create_user(username="alex", email="alex@example.com", password="x")
         request = self.factory.get("/")
-        self.adapter.pre_social_login(request, _social("ALEX@EXAMPLE.COM"))
+        self.adapter.pre_social_login(request, self._resolved_by_email(user, "ALEX@EXAMPLE.COM"))
 
     def test_empty_email_redirects_to_login_with_error(self):
         # Without this, allauth would render its HTML "signup closed" page

@@ -2,7 +2,12 @@ from django.contrib import admin
 
 from billing.models import Subscription
 from core.admin import TenantAdminMixin
-from core.admin_mixins import AdminAuditMixin, ProtectPlatformAccountsMixin, SuperuserOnlyWriteMixin
+from core.admin_mixins import (
+    AdminAuditMixin,
+    ProtectPlatformAccountsMixin,
+    SuperuserOnlyWriteMixin,
+    _owned_by_other_platform_account,
+)
 
 from .models import Tenant, TenantBranch, TenantMembership, TenantProfile, Workspace, WorkspaceMembership
 
@@ -67,7 +72,10 @@ class TenantMembershipAdmin(AdminAuditMixin, ProtectPlatformAccountsMixin, Super
     def has_delete_permission(self, request, obj=None):
         # Removing a plain member is operational (staff may, e.g. when
         # deleting a non-owner user, whose memberships cascade); removing an
-        # owner is an ownership change (superuser-only).
+        # owner is an ownership change (superuser-only). Rows of other
+        # platform accounts stay protected either way.
+        if obj is not None and _owned_by_other_platform_account(request, obj):
+            return False
         if obj is not None and not obj.is_owner and not request.user.is_superuser:
             return admin.ModelAdmin.has_delete_permission(self, request, obj)
         return super().has_delete_permission(request, obj)

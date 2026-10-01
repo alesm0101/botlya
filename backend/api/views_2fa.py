@@ -64,7 +64,8 @@ def _verify_token(token: str, salt: str, max_age: int = OTP_TOKEN_TTL_SECONDS) -
         payload = TimestampSigner(salt=salt).unsign_object(token, max_age=max_age)
     except (BadSignature, SignatureExpired):
         return None
-    return User.objects.filter(pk=payload.get("uid")).first()
+    # Inactive accounts never complete a 2FA / forced-setup step.
+    return User.objects.filter(pk=payload.get("uid"), is_active=True).first()
 
 
 def generate_otp_token(user) -> str:
@@ -278,6 +279,7 @@ def confirm_view(request):
             "enabled": serializers.BooleanField(),
             "recovery_codes_remaining": serializers.IntegerField(),
             "tenant_required": serializers.BooleanField(),
+            "staff_required": serializers.BooleanField(),
         }),
     },
 )
@@ -294,6 +296,9 @@ def status_view(request):
         "enabled": enabled,
         "recovery_codes_remaining": remaining,
         "tenant_required": bool(tenant and getattr(tenant, "require_2fa", False)),
+        # Platform staff must keep 2FA (STAFF_REQUIRE_2FA): the SPA hides
+        # "Disable" and the endpoint refuses it.
+        "staff_required": bool(request.user.is_staff and settings.STAFF_REQUIRE_2FA),
     })
 
 
@@ -316,6 +321,11 @@ def disable_view(request):
     user = request.user
     # Tenant enforcement blocks self-disable. Staff has to either lift the
     # tenant flag or remove the user's TOTPDevice via /admin.
+    if user.is_staff and settings.STAFF_REQUIRE_2FA:
+        return Response(
+            {"detail": "Platform staff accounts must keep two-factor authentication.", "code": "staff_2fa_required"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     user_tenant = user.resolved_tenant()
     if user_tenant and getattr(user_tenant, "require_2fa", False):
         return Response(

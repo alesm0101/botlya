@@ -27,7 +27,7 @@ const buildSchema = (t: TFn) =>
     new_email: z
       .string()
       .email(t('auth.validation.emailInvalid', { defaultValue: 'Please enter a valid email address' }))
-      .max(254),
+      .max(254, t('auth.validation.emailInvalid', { defaultValue: 'Please enter a valid email address' })),
   })
 type FormValues = z.infer<ReturnType<typeof buildSchema>>
 

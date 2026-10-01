@@ -93,7 +93,12 @@
     "ownerRemoveForbidden": "Only tenant owners or superusers can remove an owner.",
     "protectedAccount": "Platform staff accounts can only be managed by a superuser.",
     "emailNonAscii": "Email addresses may only contain plain (ASCII) characters.",
-    "emailTaken": "This email is already in use."
+    "emailTaken": "This email is already in use.",
+    "ownerPromoteForbidden": "Only tenant owners or superusers can change ownership.",
+    "invitePendingExists": "A pending invite for this email already exists.",
+    "emailInvalid": "Please enter a valid email address.",
+    "emailUnchanged": "The new email must be different from the current one.",
+    "staff2faRequired": "Platform staff accounts must keep two-factor authentication."
   },
   "auth": {
     "login": {
@@ -126,7 +131,10 @@
       "socialCancelled": "Google sign-in was cancelled.",
       "socialError": "Google sign-in failed. Please try again.",
       "inactive": "This account is inactive. Contact your administrator.",
-      "firstTimeHint": "First time here, or was your account created for you? Set your password with"
+      "firstTimeHint": "First time here, or was your account created for you? <link>Set your password</link>.",
+      "invalidCredentials": "Invalid email or password.",
+      "socialHijacked": "Google sign-in isn't available while impersonating a user.",
+      "socialUnverified": "Your Google account's email isn't verified. Verify it with Google, or sign in with your password."
     },
     "signup": {
       "title": "Create account",

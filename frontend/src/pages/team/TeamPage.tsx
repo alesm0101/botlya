@@ -10,7 +10,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import type { ApiError } from '@/lib/api'
-import { userDisplayName } from '@/lib/user'
+import { memberLabel } from '@/lib/user'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import {
@@ -234,12 +234,12 @@ export function TeamPage() {
             <AlertDialogDescription>
               {pendingRemove?.scope === 'workspace'
                 ? t('team.confirmRemoveWorkspace.body', {
-                    name: userDisplayName(pendingRemove?.member),
+                    name: memberLabel(pendingRemove?.member),
                     workspace: workspace.name,
                     defaultValue: '{{name}} will lose access to "{{workspace}}". Other workspaces are unaffected.',
                   })
                 : t('team.confirmRemoveTenant.body', {
-                    name: userDisplayName(pendingRemove?.member),
+                    name: memberLabel(pendingRemove?.member),
                     defaultValue: '{{name}} will lose access to ALL workspaces in this tenant. This is irreversible from this UI.',
                   })}
             </AlertDialogDescription>

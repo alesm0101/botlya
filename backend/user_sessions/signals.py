@@ -1,23 +1,15 @@
-from django.conf import settings
 from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.dispatch import receiver
 from hijack.signals import hijack_started
+
+from core.client_ip import client_ip
 
 from .models import UserSession
 
 
 def _client_ip(request):
-    if request is None:
-        return None
-    if getattr(settings, "TRUST_X_FORWARDED_FOR", False):
-        xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
-        if xff:
-            # When a trusted proxy is in front, the leftmost entry is the
-            # original client IP. Untrusted clients can spoof this header,
-            # so the setting defaults to False — flip it on only when the
-            # deployment actually sits behind a proxy that strips/sets XFF.
-            return xff.split(",")[0].strip() or None
-    return request.META.get("REMOTE_ADDR") or None
+    # Same right-most, NUM_PROXIES-aware rule as axes and DRF throttles.
+    return client_ip(request)
 
 
 @receiver(user_logged_in)

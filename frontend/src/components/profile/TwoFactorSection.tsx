@@ -35,7 +35,7 @@ export function TwoFactorSection() {
       const s = await getTwoFactorStatus()
       setStatus(s)
     } catch {
-      setStatus({ enabled: false, recovery_codes_remaining: 0, tenant_required: false })
+      setStatus({ enabled: false, recovery_codes_remaining: 0, tenant_required: false, staff_required: false })
     }
   }, [])
 
@@ -60,6 +60,8 @@ export function TwoFactorSection() {
   }
 
   const tenantRequired = status?.tenant_required ?? user?.tenant_require_2fa ?? false
+  // Disabling is refused for tenants that enforce 2FA and for platform staff.
+  const required = tenantRequired || Boolean(status?.staff_required)
   const enabled = status?.enabled ?? false
 
   if (status === null) {
@@ -104,7 +106,7 @@ export function TwoFactorSection() {
         <div className="flex flex-col items-end gap-2">
           {enabled ? (
             <>
-              {!tenantRequired && (
+              {!required && (
                 <Button variant="outline" size="sm" onClick={() => setDisableOpen(true)}>
                   {t('profile.twoFactor.disable', { defaultValue: 'Disable' })}
                 </Button>

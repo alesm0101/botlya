@@ -977,3 +977,39 @@ class EmailChangeAPITest(TestCase):
             "password": "testpass123",
         })
         self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+@override_settings(STAFF_REQUIRE_2FA=True)
+class Staff2FARequiredTest(TestCase):
+    def setUp(self):
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        axes_reset()
+        self.client = APIClient()
+        self.staff = User.objects.create_user(email="staff@example.com", password="testpass123", is_staff=True)
+        TOTPDevice.objects.create(user=self.staff, name="phone", confirmed=True)
+        self.client.force_login(self.staff)
+
+    def test_status_reports_staff_requirement(self):
+        res = self.client.get("/api/auth/me/2fa/status/")
+        self.assertTrue(res.data["staff_required"])
+
+    def test_staff_cannot_disable_2fa(self):
+        res = self.client.post("/api/auth/me/2fa/disable/", {"password": "testpass123", "code": "000000"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "staff_2fa_required")
+
+
+class EmailChangeErrorCodesTest(TestCase):
+    def setUp(self):
+        axes_reset()
+        self.client = APIClient()
+        self.user = User.objects.create_user(email="alice@example.com", password="testpass123")
+        User.objects.create_user(email="taken@example.com", password="x")
+        self.client.force_login(self.user)
+
+    def test_taken_email_has_a_code(self):
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123", "new_email": "taken@example.com",
+        }, format="json")
+        self.assertEqual(res.data["code"], "email_in_use")

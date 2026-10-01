@@ -78,8 +78,22 @@ class AdminAuditMixin:
             super().delete_queryset(request, queryset)
 
 
+def _record_owner(obj):
+    """The user an identity/membership row belongs to (direct `user` FK, or
+    through SocialToken.account / EmailConfirmation.email_address)."""
+    for path in ("user", "account.user", "email_address.user"):
+        target = obj
+        for attr in path.split("."):
+            target = getattr(target, attr, None)
+            if target is None:
+                break
+        if target is not None:
+            return target
+    return None
+
+
 def _owned_by_other_platform_account(request, obj):
-    owner = getattr(obj, "user", None)
+    owner = _record_owner(obj)
     return (
         owner is not None
         and not request.user.is_superuser
@@ -91,6 +105,19 @@ def _owned_by_other_platform_account(request, obj):
 class ProtectPlatformAccountsMixin:
     """Rows owned by another staff/superuser account are read-only for plain
     staff (same rule as UserAdmin and the team API's `protected_account`)."""
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        # Plain staff can't create a row for — or re-point a row to — another
+        # platform account: only regular users (and themselves) are offered.
+        if db_field.name == "user" and not request.user.is_superuser:
+            from django.db.models import Q
+
+            from accounts.models import User
+
+            kwargs["queryset"] = User.objects.filter(
+                Q(is_staff=False, is_superuser=False) | Q(pk=request.user.pk)
+            )
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def has_change_permission(self, request, obj=None):
         if obj is not None and _owned_by_other_platform_account(request, obj):

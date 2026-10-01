@@ -19,6 +19,8 @@ export interface StatusResponse {
   enabled: boolean
   recovery_codes_remaining: number
   tenant_required: boolean
+  /** Platform staff must keep 2FA (STAFF_REQUIRE_2FA). */
+  staff_required: boolean
 }
 
 export async function getTwoFactorStatus(): Promise<StatusResponse> {

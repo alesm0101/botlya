@@ -162,28 +162,46 @@ export function AuditLogSheet({
     return Array.from(byDay.entries())
   }, [entries])
 
-  // Display label per actor id, with the email (or #id) appended when two
-  // actors in the results share a name — used by the filter AND the rows.
-  const actorLabels = useMemo(() => {
-    const users = new Map<string, NonNullable<AuditLogEntry['user']>>()
-    for (const e of entries) {
-      if (e.user && !users.has(e.user.id)) users.set(e.user.id, e.user)
+  // Every actor seen for this object, accumulated across fetches (filters
+  // re-query the server, so `entries` alone would make labels — and the
+  // filter options — change as you filter). Reset when the object changes.
+  // "Adjust state during render" pattern instead of an effect.
+  type Actor = NonNullable<AuditLogEntry['user']>
+  const [actors, setActors] = useState<Map<string, Actor>>(() => new Map())
+  const [actorsFor, setActorsFor] = useState(objectId)
+  const [actorsSeen, setActorsSeen] = useState<AuditLogEntry[] | null>(null)
+  if (actorsFor !== objectId) {
+    setActorsFor(objectId)
+    setActors(new Map())
+    setActorsSeen(null)
+  } else if (actorsSeen !== entries) {
+    setActorsSeen(entries)
+    const fresh = entries.filter((e) => e.user && !actors.has(e.user.id))
+    if (fresh.length > 0) {
+      const next = new Map(actors)
+      for (const e of fresh) if (e.user) next.set(e.user.id, e.user)
+      setActors(next)
     }
+  }
+
+  // Display label per actor id, with the email (or #id) appended when two
+  // actors share a name — used by the filter AND the rows.
+  const actorLabels = useMemo(() => {
     const names = new Map<string, string>()
     const counts = new Map<string, number>()
-    for (const u of users.values()) {
+    for (const u of actors.values()) {
       const name = auditActorName(u)
       names.set(u.id, name)
       counts.set(name, (counts.get(name) ?? 0) + 1)
     }
     const labels = new Map<string, string>()
-    for (const u of users.values()) {
-      const name = names.get(u.id)!
-      const suffix = u.email && name !== u.email ? u.email : `#${u.id.slice(0, 8)}`
-      labels.set(u.id, (counts.get(name) ?? 0) > 1 ? `${name} (${suffix})` : name)
+    for (const [id, name] of names) {
+      const u = actors.get(id)
+      const suffix = u?.email && name !== u.email ? u.email : `#${id.slice(0, 8)}`
+      labels.set(id, (counts.get(name) ?? 0) > 1 ? `${name} (${suffix})` : name)
     }
     return labels
-  }, [entries])
+  }, [actors])
 
   const usersInResults = useMemo(
     () => Array.from(actorLabels.entries()),
@@ -419,8 +437,7 @@ export function AuditLogSheet({
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="text-sm">
-                              {/* `title` disambiguates actors sharing a name. */}
-                              <span className="font-medium text-foreground" title={e.user?.email ?? undefined}>
+                              <span className="font-medium text-foreground">
                                 {e.user
                                   ? (actorLabels.get(e.user.id) ?? auditActorName(e.user))
                                   : t('audit.systemUser', { defaultValue: 'System' })}

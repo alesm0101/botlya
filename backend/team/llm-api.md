@@ -22,7 +22,7 @@ changed by a superuser (or themselves): `403 {"code": "protected_account"}`.
 
 ### PATCH /api/team/members/<user_id>/
 - Request: `{is_tenant_owner?, memberships?: [{workspace_id, role}]}`
-- `is_tenant_owner` changes require tenant owner or **superuser** (plain staff → 403).
+- `is_tenant_owner` changes require tenant owner or **superuser** (plain staff → `403 {"code": "owner_promote_forbidden"}`).
 - Response 200: `Member`
 
 ### DELETE /api/team/members/<user_id>/delete/[?workspace=<id>]
@@ -36,7 +36,7 @@ changed by a superuser (or themselves): `403 {"code": "protected_account"}`.
 
 ### GET/POST /api/team/invites/
 - POST request: `{email, is_tenant_owner?, memberships?: [{workspace_id, role}]}`; `email` is normalized (NFKC, lowercase, ASCII-only — 400 otherwise).
-- `is_tenant_owner: true` requires tenant owner or **superuser** (`403 {"is_tenant_owner": ...}`).
+- `is_tenant_owner: true` requires tenant owner or **superuser** (`403 {"is_tenant_owner": ..., "code": "owner_promote_forbidden"}`). A pending invite for the same email → `400 {"email": ..., "code": "invite_pending_exists"}`.
 - Response 201: invite.
 
 ### DELETE /api/team/invites/<invite_id>/

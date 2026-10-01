@@ -25,9 +25,10 @@ Django staff users (`is_staff=True`) without a tenant can access all API endpoin
 - **POST/PUT/PATCH**: requires `?tenant=<id>` query param (400 if missing)
 - **DELETE**: requires `?tenant=<id>` query param
 - Non-staff users without a tenant still get 403
-- Staff vs superuser: both get this bypass, but only **superusers** may change identity (a user's email or password in the admin) or ownership (promote/demote/invite/remove tenant owners, TenantMembership in the admin). Plain staff: 403 on owner changes in `/api/team/...` (`owner_remove_forbidden`, `owner_invite_admin_forbidden`).
-- Impersonation (django-hijack): identity and ownership endpoints (change password, email change request/resend/confirm, 2FA setup/confirm/disable/regenerate, tenant 2FA policy, owner promotion/invite/resend/removal) return `403 {"code": "hijacked_session"}`.
+- Staff vs superuser: both get this bypass, but only **superusers** may change identity (a user's email or password in the admin) or ownership (promote/demote/invite/remove tenant owners, TenantMembership in the admin). Plain staff: 403 on owner changes in `/api/team/...` (`owner_promote_forbidden` on PATCH / invite create, `owner_invite_admin_forbidden` on resend, `owner_remove_forbidden` on delete).
+- Impersonation (django-hijack): identity and ownership endpoints (change password, email change request/resend/confirm, 2FA setup/confirm/disable/regenerate, tenant 2FA policy, session revocation, owner promotion/invite/resend/removal, accepting an owner invite) return `403 {"code": "hijacked_session"}`.
 - Staff/superuser accounts are protected in `/api/team/members/`: only superusers (or the account itself) can change their roles/memberships (`403 {"code": "protected_account"}`).
+- Error responses that the SPA translates carry a stable `code` (e.g. `hijacked_session`, `protected_account`, `owner_*_forbidden`, `invite_pending_exists`, `email_in_use`, `email_non_ascii`, `email_invalid`, `email_unchanged`, `staff_2fa_required`); clients should branch on `code`, not on the English text.
 - allauth's HTML pages are not exposed; `/accounts/` only serves Google OAuth (`/accounts/google/login/`, `/accounts/google/login/callback/`).
 
 ## Permission Levels

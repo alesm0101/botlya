@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -36,6 +36,8 @@ const SOCIAL_ERROR_KEYS: Record<string, string> = {
   social_cancelled: 'auth.login.socialCancelled',
   social_error: 'auth.login.socialError',
   inactive: 'auth.login.inactive',
+  social_hijacked: 'auth.login.socialHijacked',
+  social_unverified: 'auth.login.socialUnverified',
 }
 
 export function LoginPage() {
@@ -195,13 +197,15 @@ export function LoginPage() {
                 defaultValue: 'This email is not invited. Contact your administrator to request access.',
               })}
             </span>
-            <button
+            <Button
               type="button"
+              variant="link"
+              size="sm"
               onClick={() => setSignupErrorCode(null)}
-              className="shrink-0 text-xs underline hover:no-underline"
+              className="h-auto shrink-0 p-0 text-xs"
             >
               {t('common.dismiss', { defaultValue: 'Dismiss' })}
-            </button>
+            </Button>
           </AlertDescription>
         </Alert>
       )}
@@ -211,13 +215,15 @@ export function LoginPage() {
           <AlertCircle />
           <AlertDescription className="flex items-center justify-between gap-2">
             <span>{t(SOCIAL_ERROR_KEYS[signupErrorCode])}</span>
-            <button
+            <Button
               type="button"
+              variant="link"
+              size="sm"
               onClick={() => setSignupErrorCode(null)}
-              className="shrink-0 text-xs underline hover:no-underline"
+              className="h-auto shrink-0 p-0 text-xs"
             >
               {t('common.dismiss', { defaultValue: 'Dismiss' })}
-            </button>
+            </Button>
           </AlertDescription>
         </Alert>
       )}
@@ -226,16 +232,18 @@ export function LoginPage() {
         <Alert variant="destructive" className="mb-4">
           <AlertCircle />
           <AlertDescription className="flex flex-col gap-1">
-            <span>{error}</span>
+            {/* 401 = invalid credentials: own translated message (the
+                generic 401 copy is "session expired"). */}
+            <span>{errorStatus === 401 ? t('auth.login.invalidCredentials') : error}</span>
             {/* Invalid credentials only: accounts created for someone (by
                 staff) have no password yet — point them to the reset flow.
                 Lockouts, throttling and network errors don't get the hint. */}
             {errorStatus === 401 && (
               <span className="text-xs">
-                {t('auth.login.firstTimeHint')}{' '}
-                <Link to="/forgot-password" className="font-medium underline">
-                  {t('auth.login.forgotPassword')}
-                </Link>
+                <Trans
+                  i18nKey="auth.login.firstTimeHint"
+                  components={{ link: <Link to="/forgot-password" className="font-medium underline" /> }}
+                />
               </span>
             )}
           </AlertDescription>

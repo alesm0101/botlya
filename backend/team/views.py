@@ -16,6 +16,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from allauth.account.models import EmailAddress
 from django.conf import settings as django_settings
 
+from accounts.emails import release_pending_claims
 from core.frontend import frontend_url
 from core.hijack import hijacked_forbidden_response, is_hijacked
 from django.contrib.auth import get_user_model, login
@@ -592,7 +593,13 @@ def member_patch(request, user_id):
             if is_hijacked(request):
                 return hijacked_forbidden_response()
             if not can_promote_to_tenant_owner(caller, tenant=tenant_id):
-                return Response(status=status.HTTP_403_FORBIDDEN)
+                return Response(
+                    {
+                        "detail": "Only tenant owners or superusers can change ownership.",
+                        "code": "owner_promote_forbidden",
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             if target_membership is None:
                 return Response(
                     {"detail": "Target user has no membership in this tenant."},
@@ -944,7 +951,7 @@ def invites_list_create(request):
         return hijacked_forbidden_response()
     if is_owner and not can_promote_to_tenant_owner(caller, tenant=target_tenant_id):
         return Response(
-            {"is_tenant_owner": "You cannot promote to tenant owner."},
+            {"is_tenant_owner": "You cannot promote to tenant owner.", "code": "owner_promote_forbidden"},
             status=status.HTTP_403_FORBIDDEN,
         )
 
@@ -989,7 +996,7 @@ def invites_list_create(request):
         tenant_id=target_tenant_id, email=email, status="pending",
     ).exists():
         return Response(
-            {"email": "A pending invite for this email already exists."},
+            {"email": "A pending invite for this email already exists.", "code": "invite_pending_exists"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -1269,6 +1276,9 @@ def accept_invite(request):
                     {"detail": "This account is inactive. Contact support."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
+            if invite.is_tenant_owner and is_hijacked(request):
+                # Accepting an owner invite is an ownership change.
+                return hijacked_forbidden_response()
             # Lock User FIRST (same order as `member_patch`) to avoid an
             # ABBA deadlock against a concurrent role demotion that
             # targets the same (user, tenant). member_patch acquires
@@ -1400,6 +1410,8 @@ def accept_invite(request):
             user=user, email=invite.email,
             defaults={"verified": True, "primary": True},
         )
+        # Drop other accounts' pending (unverified) claims on this address.
+        release_pending_claims(invite.email, owner=user)
 
         # Apply per-workspace memberships, idempotently. Order is
         # deterministic so the active_workspace anchor below picks the
@@ -1640,6 +1652,8 @@ def pending_invite_2fa_confirm(request):
             user=user, email=invite.email,
             defaults={"verified": True, "primary": True},
         )
+        # Drop other accounts' pending (unverified) claims on this address.
+        release_pending_claims(invite.email, owner=user)
         # Match `accept_invite`: create the membership for every role
         # row (active or not — the invite is the historical truth) but
         # only consider active, non-deleted workspaces for any future

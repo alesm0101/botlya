@@ -418,3 +418,52 @@ fullwidth email characters.
 84. Per-inbox password-reset cap kept as is: attacker-triggered mails land
     in the victim's inbox with working links, so the victim is never locked
     out; keying by IP would re-enable mail-bombing from many IPs.
+
+## Review 7 fixes (user: fix everything unless fixing it is wrong)
+
+High:
+85. Google email matching (regression): `can_authenticate_by_email` only
+    for primary login emails; `pre_social_login` refuses email-resolved
+    accounts whose `User.email` differs; `release_pending_claims` drops other
+    users' unverified claims when an address gets an owner (create, invite
+    accept, sync).
+86. Axes client IP via `core.client_ip` (`AXES_CLIENT_IP_CALLABLE`; ipware
+    isn't installed, so `AXES_IPWARE_*` was a no-op). Session list uses the
+    same helper (right-most hop, no forgeable left entries).
+87. Membership admins: delete override keeps the platform-account guard;
+    staff can't pick other platform accounts as `user` (add or re-point);
+    `_record_owner` covers SocialToken / EmailConfirmation.
+88. Staff can't disable 2FA under `STAFF_REQUIRE_2FA` (+ `staff_required` in
+    status; SPA hides "Disable").
+89. Login 401 shows "Invalid email or password" (not "session expired":
+    the generic 401 copy now applies only to DRF's not-authenticated
+    message); first-time hint via `<Trans>` with a link.
+90. Remove-member dialog and member action labels use `memberLabel`
+    (name + email when ambiguous).
+
+Medium / Low:
+91. Deploy check `core.E003` (STAFF_REQUIRE_2FA needs ADMIN_REQUIRE_2FA).
+92. Inactive users: refused before the Google 2FA gate; 2FA tokens only for
+    active users.
+93. Owner-invite acceptance blocked from hijacked sessions.
+94. Google: unverified known emails → `social_unverified`; hijack →
+    `social_hijacked` (start and callback).
+95. SPA hijack: session revoke buttons and tenant require-2FA switch hidden
+    / disabled; errors show the localized backend detail; pending-email
+    fetch skipped; stale `?modal=` cleared (effect).
+96. Error codes instead of English-string matching (`code` on email-change,
+    owner 403s, pending invite, staff 2FA); `apiFetch` replaces detail and
+    field messages for known codes; fallbacks mirror en.json.
+97. Audit log actor labels accumulate across fetches (stable while
+    filtering); `title` dropped.
+98. Production cookie flags + opt-in HSTS + proxy SSL header.
+99. `/me` loads the active workspace with its tenant in one query.
+100. Docs: hijack list, error codes, team API codes, env examples, blank
+     page outside the SPA base.
+
+Not done (criterion: not the right fix): `_revoke_identity_links` ends the
+sessions tracked by `UserSession`, not every `django_session` row. Django
+has no per-user session index; finding untracked rows means decoding every
+session in the table. All authenticated sessions are tracked by
+`UserSessionActivityMiddleware` / the login signal, and there is no
+production data predating it.

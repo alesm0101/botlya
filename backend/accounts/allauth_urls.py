@@ -29,7 +29,9 @@ def _login_only(view):
     any flow from an impersonated session — no round-trip to Google."""
 
     def guarded(request, *args, **kwargs):
-        if request.GET.get("process", "login") != "login" or is_hijacked(request):
+        if is_hijacked(request):
+            return redirect(frontend_url("/login?error=social_hijacked"))
+        if request.GET.get("process", "login") != "login":
             return redirect(frontend_url("/login?error=social_error"))
         return view(request, *args, **kwargs)
 

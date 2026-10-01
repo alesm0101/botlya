@@ -227,6 +227,15 @@ SPECTACULAR_SETTINGS = {
 # of secrets carried in URLs (e.g. invite tokens, password-reset keys).
 SECURE_REFERRER_POLICY = "same-origin"
 
+# Cookies only over HTTPS outside DEBUG (session + CSRF carry auth).
+SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=not DEBUG)
+CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=not DEBUG)
+# HSTS is opt-in per deploy (it is sticky in browsers: enable once HTTPS is
+# confirmed end to end). `manage.py check --deploy` warns while it's 0.
+SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False)
+SECURE_HSTS_PRELOAD = env.bool("SECURE_HSTS_PRELOAD", default=False)
+
 # django-axes (brute force protection)
 
 AXES_FAILURE_LIMIT = 5
@@ -343,13 +352,17 @@ USER_SESSION_ACTIVITY_THROTTLE_SECONDS = env.int("USER_SESSION_ACTIVITY_THROTTLE
 # which is the immediate-peer IP — accurate when there's no proxy chain.
 TRUST_X_FORWARDED_FOR = env.bool("TRUST_X_FORWARDED_FOR", default=False)
 
-# django-axes resolves the client IP on its own (ipware). Keep it in sync with
-# the proxy settings above: otherwise, behind a proxy every client shares the
-# proxy IP and anyone could lock out any account (lockout is username + IP).
-AXES_IPWARE_PROXY_COUNT = DRF_NUM_PROXIES or None
-AXES_IPWARE_META_PRECEDENCE_ORDER = (
-    ("HTTP_X_FORWARDED_FOR", "REMOTE_ADDR") if TRUST_X_FORWARDED_FOR else ("REMOTE_ADDR",)
-)
+# Behind a TLS-terminating proxy, trust its scheme header so request.is_secure()
+# (and the secure cookies) work.
+if TRUST_X_FORWARDED_FOR:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# django-axes uses the project's client-IP helper (same proxy rules as DRF
+# throttles and the session list). Without it, behind a proxy every client
+# would share the proxy IP and anyone could lock out any account (lockout is
+# username + IP). django-ipware is not installed, so AXES_IPWARE_* would be
+# silently ignored.
+AXES_CLIENT_IP_CALLABLE = "core.client_ip.axes_client_ip"
 
 # CSRF
 

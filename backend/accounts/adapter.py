@@ -100,21 +100,32 @@ class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
         from accounts.models import User
         from api import views_2fa
 
+        if is_hijacked(request):
+            raise ImmediateHttpResponse(redirect(frontend_url("/login?error=social_hijacked")))
         process = (getattr(sociallogin, "state", None) or {}).get("process", "login")
-        if process != "login" or is_hijacked(request):
+        if process != "login":
             raise ImmediateHttpResponse(redirect(frontend_url("/login?error=social_error")))
 
+        email = (getattr(sociallogin.user, "email", "") or "").lower()
         if sociallogin.is_existing:
             user = sociallogin.user
+            matched_email = getattr(sociallogin, "_did_authenticate_by_email", None)
+            # allauth resolved the account by email: accept it only if that is
+            # the user's primary login email. Otherwise an attacker could park
+            # an unverified/secondary EmailAddress with the victim's email on
+            # their own account and have the victim's Google auto-connect to it.
+            if matched_email and matched_email.lower() != (user.email or "").lower():
+                raise ImmediateHttpResponse(redirect(frontend_url("/login?error=not_invited")))
         else:
-            email = (getattr(sociallogin.user, "email", "") or "").lower()
-            user = User.objects.filter(email__iexact=email).first() if email else None
-        if user is None:
-            # Future (team-management ticket 86c9dh1wt):
-            # from accounts.models import Invite
-            # if Invite.objects.filter(email__iexact=email, status="pending").exists():
-            #     return
-            raise ImmediateHttpResponse(redirect(frontend_url("/login?error=not_invited")))
+            known = User.objects.filter(email__iexact=email).exists() if email else False
+            # A known email that allauth did NOT match means Google didn't
+            # verify it (allauth only authenticates by verified emails); it
+            # would otherwise end on allauth's HTML "signup closed" page.
+            code = "social_unverified" if known else "not_invited"
+            raise ImmediateHttpResponse(redirect(frontend_url(f"/login?error={code}")))
+
+        if not user.is_active:
+            raise ImmediateHttpResponse(redirect(frontend_url("/login?error=inactive")))
 
         # 2FA gate: prevent allauth from completing the login.
         if views_2fa._user_has_confirmed_2fa(user):
@@ -125,6 +136,13 @@ class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
             token = views_2fa.generate_setup_token(user)
             url = frontend_url(f"/login?setup_token={token}")
             raise ImmediateHttpResponse(redirect(url))
+
+    def can_authenticate_by_email(self, login, email):
+        """Only authenticate by an email that is some user's primary login
+        email — never by a secondary / pending EmailAddress row."""
+        from accounts.models import User
+
+        return User.objects.filter(email__iexact=email).exists()
 
     def on_authentication_error(self, request, provider, error=None, exception=None, extra_context=None):
         """Any OAuth failure (cancel, state mismatch, token exchange, provider

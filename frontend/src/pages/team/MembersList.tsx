@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { shouldShowEmail, userDisplayName, userInitials } from '@/lib/user'
+import { memberLabel, shouldShowEmail, userDisplayName, userInitials } from '@/lib/user'
 import type { Member } from '@/lib/team'
 
 interface Props {
@@ -99,7 +99,7 @@ export function MembersList(props: Props) {
               {(canEdit(m) || canRemove(m)) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger
-                    aria-label={t('team.actionsFor', { name: display, defaultValue: 'Actions for {{name}}' })}
+                    aria-label={t('team.actionsFor', { name: memberLabel(m), defaultValue: 'Actions for {{name}}' })}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
                     <MoreHorizontal className="h-4 w-4" />

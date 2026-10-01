@@ -108,17 +108,30 @@ export function ProfilePage() {
   const [cancelling, setCancelling] = useState(false)
 
   const refreshPending = useCallback(async () => {
+    // The email section is hidden while impersonating: nothing to refresh.
+    if (user?.is_hijacked) return
     try {
       const res = await fetchPendingEmail()
       setPendingEmail(res.pending_email)
     } catch {
       setPendingEmail(null)
     }
-  }, [])
+  }, [user?.is_hijacked])
 
   useEffect(() => {
     void refreshPending()
   }, [refreshPending])
+
+  // Identity dialogs aren't mounted while impersonating; drop a stale
+  // `?modal=change-email|change-password` from the URL (a navigation side
+  // effect, so it belongs in an effect, not in render).
+  const isHijacked = Boolean(user?.is_hijacked)
+  const staleIdentityModal = isHijacked && (emailModal.open || passwordModal.open)
+  useEffect(() => {
+    if (!staleIdentityModal) return
+    if (emailModal.open) emailModal.closeModal()
+    else passwordModal.closeModal()
+  }, [staleIdentityModal, emailModal, passwordModal])
 
   const handleResend = async () => {
     setResending(true)
@@ -325,7 +338,7 @@ export function ProfilePage() {
                 })}
               </p>
             </div>
-            <ActiveSessions />
+            <ActiveSessions readOnly={Boolean(user?.is_hijacked)} />
           </div>
         </Card>
 

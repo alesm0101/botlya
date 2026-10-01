@@ -59,4 +59,4 @@ class GoogleConnectBlockedAtStartTest(TestCase):
         session["hijack_history"] = ["staff-id"]
         session.save()
         res = self.client.get("/accounts/google/login/")
-        self.assertIn("error=social_error", res["Location"])
+        self.assertIn("error=social_hijacked", res["Location"])

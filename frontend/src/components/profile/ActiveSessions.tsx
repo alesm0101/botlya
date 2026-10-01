@@ -33,7 +33,12 @@ function DeviceIcon({ kind }: { kind: DeviceKind }) {
   return <Monitor className="cmp-device-icon h-4 w-4" />
 }
 
-export function ActiveSessions() {
+interface ActiveSessionsProps {
+  /** Hide revoke actions (impersonated session: revoking is the user's call). */
+  readOnly?: boolean
+}
+
+export function ActiveSessions({ readOnly = false }: ActiveSessionsProps) {
   const { t } = useTranslation()
   const [sessions, setSessions] = useState<MySession[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -64,8 +69,9 @@ export function ActiveSessions() {
     try {
       await revokeSession(id)
       await refresh()
-    } catch {
-      toast.error(t('profile.sessions.revokeError', { defaultValue: 'Could not revoke session' }))
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t('profile.sessions.revokeError', { defaultValue: 'Could not revoke session' }))
     } finally {
       setRevokingId(null)
     }
@@ -80,8 +86,9 @@ export function ActiveSessions() {
         defaultValue: 'Revoked {{count}} other session(s)',
       }))
       await refresh()
-    } catch {
-      toast.error(t('profile.sessions.revokeError', { defaultValue: 'Could not revoke sessions' }))
+    } catch (err: unknown) {
+      const apiError = err as { detail?: string }
+      toast.error(apiError.detail ?? t('profile.sessions.revokeError', { defaultValue: 'Could not revoke sessions' }))
     } finally {
       setRevokingOthers(false)
       setConfirmOthers(false)
@@ -139,7 +146,7 @@ export function ActiveSessions() {
                 <Badge variant="secondary" className="shrink-0">
                   {t('profile.sessions.currentBadge', { defaultValue: 'This device' })}
                 </Badge>
-              ) : (
+              ) : readOnly ? null : (
                 <Button
                   variant="outline"
                   size="sm"
@@ -156,7 +163,7 @@ export function ActiveSessions() {
         })}
       </ul>
 
-      {otherCount > 0 && (
+      {otherCount > 0 && !readOnly && (
         <div className="flex justify-end">
           <Button
             variant="outline"

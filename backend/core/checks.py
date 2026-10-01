@@ -52,3 +52,20 @@ def proxy_settings_agree(app_configs, **kwargs):
             id="core.W002",
         )
     ]
+
+
+@register(deploy=True)
+def staff_2fa_requires_admin_2fa(app_configs, **kwargs):
+    """`can_hijack` trusts that staff with a TOTP device always pass OTP at
+    login. With STAFF_REQUIRE_2FA on but ADMIN_REQUIRE_2FA off, the Django
+    admin login takes a password only — and grants a session that can
+    hijack. Keep them together."""
+    if getattr(settings, "STAFF_REQUIRE_2FA", False) and not getattr(settings, "ADMIN_REQUIRE_2FA", False):
+        return [
+            Error(
+                "STAFF_REQUIRE_2FA is on but ADMIN_REQUIRE_2FA is off.",
+                hint="The admin login would bypass the staff 2FA requirement (and allow hijack). Enable ADMIN_REQUIRE_2FA too.",
+                id="core.E003",
+            )
+        ]
+    return []

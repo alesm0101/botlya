@@ -67,6 +67,7 @@ def sync_primary_email_address(user: User, *, verified: bool = True) -> None:
     password on their first Google login.
     """
     EmailAddress.objects.filter(user=user).exclude(email__iexact=user.email).delete()
+    release_pending_claims(user.email, owner=user)
     address = EmailAddress.objects.filter(user=user).first()
     if address is None:
         EmailAddress.objects.create(user=user, email=user.email, verified=verified, primary=True)
@@ -87,6 +88,7 @@ def mark_primary_email_verified(user: User) -> None:
     """
     if email_in_use(user.email, exclude_user=user):
         return
+    release_pending_claims(user.email, owner=user)
     EmailAddress.objects.filter(user=user, primary=True).exclude(email__iexact=user.email).update(primary=False)
     address = EmailAddress.objects.filter(user=user, email__iexact=user.email).first()
     if address is None:
@@ -95,3 +97,17 @@ def mark_primary_email_verified(user: User) -> None:
     address.verified = True
     address.primary = True
     address.save(update_fields=["verified", "primary"])
+
+
+def release_pending_claims(email: str, *, owner: User) -> int:
+    """Delete other users' *unverified* EmailAddress rows for `email` once it
+    belongs to `owner` (account created / invite accepted). A pending email
+    change parked on someone else's account must not linger: allauth could
+    otherwise resolve logins for this address to that account."""
+    deleted, _ = (
+        EmailAddress.objects.annotate(email_lower=Lower("email"))
+        .filter(email_lower=email.lower(), verified=False)
+        .exclude(user=owner)
+        .delete()
+    )
+    return deleted

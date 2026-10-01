@@ -56,3 +56,13 @@ export function shouldShowEmail(user: PersonName | null | undefined): boolean {
   if (!email) return false
   return userDisplayName(user).toLowerCase() !== email
 }
+
+/**
+ * Unambiguous label for confirmations and accessible names: the display
+ * name, plus the email when the name isn't already the email (two members
+ * can share a name; an irreversible action must say exactly who).
+ */
+export function memberLabel(user: PersonName | null | undefined): string {
+  const name = userDisplayName(user)
+  return shouldShowEmail(user) ? `${name} (${user?.email?.trim()})` : name
+}

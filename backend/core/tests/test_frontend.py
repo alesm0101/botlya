@@ -82,3 +82,13 @@ class AdminRequires2FATest(SimpleTestCase):
         site = configure_admin_site(AdminSite(), require_2fa=True)
         user = SimpleNamespace(is_active=True, is_staff=True, is_verified=lambda: False)
         self.assertFalse(site.has_permission(SimpleNamespace(user=user)))
+
+
+class Staff2FARequiresAdmin2FACheckTest(SimpleTestCase):
+    def test_error_when_staff_on_and_admin_off(self):
+        from core.checks import staff_2fa_requires_admin_2fa
+
+        with override_settings(STAFF_REQUIRE_2FA=True, ADMIN_REQUIRE_2FA=False):
+            self.assertEqual([e.id for e in staff_2fa_requires_admin_2fa(None)], ["core.E003"])
+        with override_settings(STAFF_REQUIRE_2FA=True, ADMIN_REQUIRE_2FA=True):
+            self.assertEqual(staff_2fa_requires_admin_2fa(None), [])

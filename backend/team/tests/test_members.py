@@ -586,3 +586,14 @@ class ProtectedAccountEnumerationTest(_Base):
             f"/api/team/members/{outsider_staff.id}/", {"memberships": []}, format="json",
         )
         self.assertEqual(res.status_code, 404)
+
+
+class OwnerErrorsHaveCodesTest(_Base):
+    def test_plain_staff_promote_has_a_code(self):
+        plain = create_user_with_tenant(tenant=self.tenant_a, email="plain2@example.com", password="x", is_staff=True)
+        self.login(plain)
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/", {"is_tenant_owner": True}, format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.data["code"], "owner_promote_forbidden")

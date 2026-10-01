@@ -50,7 +50,10 @@ def _user_payload(user, request=None):
     from django.conf import settings as django_settings
     from tenants.models import TenantMembership, Workspace
 
-    workspace = user.active_workspace
+    workspace = (
+        Workspace.objects.select_related("tenant").filter(pk=user.active_workspace_id).first()
+        if user.active_workspace_id else None
+    )
     # If the active workspace is no longer usable (deactivated, soft-deleted,
     # its tenant deactivated, or no longer reachable by this user), drop it
     # so we re-assign to a reachable one below.
@@ -717,11 +720,11 @@ def request_email_change_view(request):
     current = request.data.get("current_password", "")
     raw_email = request.data.get("new_email", "") or ""
     if not isinstance(raw_email, str):
-        return Response({"new_email": "Enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"new_email": "Enter a valid email address.", "code": "email_invalid"}, status=status.HTTP_400_BAD_REQUEST)
     try:
         new_email = normalize_email(raw_email)
     except DjangoValidationError as exc:
-        return Response({"new_email": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"new_email": exc.messages[0], "code": "email_non_ascii"}, status=status.HTTP_400_BAD_REQUEST)
 
     errors = {}
     if user.has_usable_password() and not current:
@@ -741,13 +744,13 @@ def request_email_change_view(request):
         EMAIL_VALIDATOR(new_email)
     except DjangoValidationError:
         return Response(
-            {"new_email": "Enter a valid email address."},
+            {"new_email": "Enter a valid email address.", "code": "email_invalid"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
     if new_email == user.email:
         return Response(
-            {"new_email": "New email must differ from the current one."},
+            {"new_email": "New email must differ from the current one.", "code": "email_unchanged"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -755,7 +758,7 @@ def request_email_change_view(request):
     # users' verified EmailAddress rows, case-insensitive.
     if email_in_use(new_email, exclude_user=user):
         return Response(
-            {"new_email": "This email is already in use."},
+            {"new_email": "This email is already in use.", "code": "email_in_use"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 

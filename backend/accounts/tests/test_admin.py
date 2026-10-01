@@ -800,3 +800,37 @@ class MePayloadDropsDeadWorkspaceTest(TestCase):
         self.client.force_login(owner)
         me = self.client.get("/api/auth/me/").json()
         self.assertEqual(me["active_workspace_id"], str(second.pk))
+
+
+class MembershipAdminPlatformAccountGapsTest(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import Permission
+
+        self.staff = User.objects.create_user(email="staff@example.com", password="x", is_staff=True)
+        self.staff.user_permissions.set(Permission.objects.filter(content_type__app_label="tenants"))
+        self.root = User.objects.create_superuser(email="root@example.com", password="x")
+        self.tenant = Tenant.objects.create(name="Acme")
+        self.workspace = Workspace.objects.get(tenant=self.tenant)
+        self.client.force_login(self.staff)
+
+    def test_cannot_delete_superusers_non_owner_tenant_membership(self):
+        tm = TenantMembership.objects.create(user=self.root, tenant=self.tenant, is_owner=False)
+        url = reverse("admin:tenants_tenantmembership_delete", args=[tm.pk])
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
+        self.assertTrue(TenantMembership.objects.filter(pk=tm.pk).exists())
+
+    def test_cannot_add_workspace_membership_for_a_platform_account(self):
+        from tenants.models import WorkspaceMembership
+
+        url = reverse("admin:tenants_workspacemembership_add")
+        self.client.post(url, {"user": str(self.root.pk), "workspace": str(self.workspace.pk), "role": "viewer"})
+        self.assertFalse(WorkspaceMembership.objects.filter(user=self.root).exists())
+
+    def test_social_token_owner_is_resolved(self):
+        from types import SimpleNamespace
+
+        from core.admin_mixins import _owned_by_other_platform_account
+
+        token = SimpleNamespace(account=SimpleNamespace(user=self.root))
+        request = SimpleNamespace(user=self.staff)
+        self.assertTrue(_owned_by_other_platform_account(request, token))
