@@ -647,9 +647,17 @@ class HijackedSessionIdentityTest(TestCase):
             "current_password": "testpass123", "new_email": "mine@example.com",
         }, format="json"))
 
-    def test_2fa_setup_and_disable_blocked(self):
-        self._assert_blocked(self.client.post("/api/auth/me/2fa/setup/", {}, format="json"))
-        self._assert_blocked(self.client.post("/api/auth/me/2fa/disable/", {}, format="json"))
+    def test_2fa_endpoints_blocked(self):
+        for path in (
+            "/api/auth/me/2fa/setup/", "/api/auth/me/2fa/confirm/", "/api/auth/me/2fa/disable/",
+            "/api/auth/me/2fa/regenerate-codes/",
+        ):
+            self._assert_blocked(self.client.post(path, {}, format="json"))
+        self._assert_blocked(self.client.patch("/api/auth/me/tenant/require-2fa/", {}, format="json"))
+
+    def test_email_resend_and_confirm_blocked(self):
+        self._assert_blocked(self.client.post("/api/auth/me/email/resend/", {}, format="json"))
+        self._assert_blocked(self.client.post("/api/auth/email/confirm/some-key/", {}, format="json"))
 
 
 class ResetPasswordAPITest(TestCase):
@@ -684,6 +692,16 @@ class ResetPasswordAPITest(TestCase):
         })
         address = EmailAddress.objects.get(user=self.user)
         self.assertTrue(address.verified)
+
+    def test_reset_password_keeps_a_pending_email_change(self):
+        from allauth.account.models import EmailAddress
+
+        EmailAddress.objects.create(user=self.user, email="test@example.com", verified=True, primary=True)
+        EmailAddress.objects.create(user=self.user, email="new@example.com", verified=False, primary=False)
+        self.client.post("/api/auth/reset-password/", {
+            "uid": self.uid, "token": self.token, "new_password": "newpass456",
+        })
+        self.assertTrue(EmailAddress.objects.filter(user=self.user, email="new@example.com", verified=False).exists())
 
     def test_reset_password_invalid_token(self):
         response = self.client.post("/api/auth/reset-password/", {

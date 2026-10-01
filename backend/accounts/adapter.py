@@ -16,6 +16,11 @@ class BotlyaAccountAdapter(DefaultAccountAdapter):
       docs/ARCHITECTURE.md "Email verification".
     """
 
+    def is_open_for_signup(self, request):
+        # Invite-only product: accounts are created by accepting an invite
+        # (team.views.accept_invite) or by an admin — never by self-signup.
+        return False
+
     def get_email_confirmation_url(self, request, emailconfirmation):
         return frontend_url(f"/confirm-email/{emailconfirmation.key}")
 

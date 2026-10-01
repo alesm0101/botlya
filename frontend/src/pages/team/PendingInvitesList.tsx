@@ -53,7 +53,7 @@ export function PendingInvitesList({ invites, canPromote, onResend, onRevoke }: 
             </Badge>
             <DropdownMenu>
               <DropdownMenuTrigger
-                aria-label={t('team.actionsLabel', { defaultValue: 'Actions' })}
+                aria-label={t('team.actionsFor', { name: inv.email, defaultValue: 'Actions for {{name}}' })}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 <MoreHorizontal className="h-4 w-4" />

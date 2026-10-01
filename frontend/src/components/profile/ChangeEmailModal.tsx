@@ -21,7 +21,8 @@ import { useAuthStore } from '@/stores/auth'
 
 const schema = z.object({
   current_password: z.string().min(1),
-  new_email: z.string().email().max(254),
+  // ASCII-only, like the backend (homoglyph protection).
+  new_email: z.string().email().max(254).regex(/^[\x20-\x7E]+$/),
 })
 type FormValues = z.infer<typeof schema>
 

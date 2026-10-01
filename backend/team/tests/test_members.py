@@ -527,3 +527,50 @@ class OwnershipRequiresSuperuserTest(_Base):
         )
         self.assertEqual(res.status_code, 403)
         self.assertEqual(res.data["code"], "hijacked_session")
+
+
+class HijackOwnershipGuardsTest(_Base):
+    """Every ownership change is refused from an impersonated session."""
+
+    def setUp(self):
+        super().setUp()
+        self.login(self.owner_a)
+        session = self.client.session
+        session["hijack_history"] = [str(self.staff.pk)]
+        session.save()
+
+    def _assert_blocked(self, res):
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.data["code"], "hijacked_session")
+
+    def test_owner_invite_blocked(self):
+        self._assert_blocked(self.client.post(
+            "/api/team/invites/", {"email": "new@example.com", "is_tenant_owner": True}, format="json",
+        ))
+
+    def test_owner_invite_resend_blocked(self):
+        invite = Invite.objects.create(
+            tenant=self.tenant_a, email="pending@example.com", is_tenant_owner=True, invited_by=self.owner_a,
+        )
+        self._assert_blocked(self.client.post(f"/api/team/invites/{invite.id}/resend/"))
+
+    def test_owner_removal_blocked(self):
+        TenantMembership.objects.update_or_create(
+            user=self.admin_a1, tenant=self.tenant_a, defaults={"is_owner": True},
+        )
+        self._assert_blocked(self.client.delete(f"/api/team/members/{self.admin_a1.id}/delete/"))
+
+
+class ProtectedPlatformAccountTest(_Base):
+    def test_plain_staff_cannot_change_a_superusers_roles(self):
+        plain = create_user_with_tenant(
+            tenant=self.tenant_a, email="plain@example.com", password="x", is_staff=True,
+        )
+        self.login(plain)
+        res = self.client.patch(
+            f"/api/team/members/{self.staff.id}/",
+            {"memberships": [{"workspace_id": str(self.workspace_a1.id), "role": "viewer"}]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.data["code"], "protected_account")

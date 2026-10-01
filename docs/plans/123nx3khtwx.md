@@ -308,3 +308,42 @@ Medium / Low:
     staff-created users), backend guide rules (mixins, hijack, enumerate all
     paths + role-matrix tests), `.env.example` (`TRUST_X_FORWARDED_FOR`,
     `EMAIL_TIMEOUT`, root-level backend routes).
+
+## Review 5 fixes (approved by user: "arreglá todo aquí mismo")
+
+Critical:
+51. allauth's HTML account UI unmounted: `accounts/allauth_urls.py` serves
+    only Google OAuth + redirects for the URL names allauth reverses.
+    Closes: login without 2FA (`/accounts/login/`), public signup,
+    `/accounts/email/` + `/password/set/` + `/3rdparty/` from hijacked
+    sessions. Self-signup closed in `BotlyaAccountAdapter`.
+
+High:
+52. SPA hijack awareness: `canPromoteToOwner` false while impersonating;
+    profile hides email/password/2FA during impersonation; `apiFetch`
+    localizes `hijacked_session`, `owner_remove_forbidden`,
+    `protected_account`; ConfirmEmailPage shows a dedicated hijacked state.
+53. `SuperuserOnlyGrantMixin.has_delete_permission`: plain staff can't
+    revoke identity records owned by other staff/superusers.
+54. `OTP_ADMIN_HIDE_SENSITIVE_DATA = True`.
+55. `reset_password_view`: atomic; `mark_primary_email_verified` verifies
+    the primary address without deleting other rows (pending email change
+    survives) and is a no-op if another user holds it verified.
+56. Admin 2FA: `ADMIN_REQUIRE_2FA` (default `not DEBUG`) → `OTPAdminSite`
+    via `core.admin_site.configure_admin_site`; `OTPMiddleware` added.
+
+Medium / Low:
+57. `CACHES` from `CACHE_URL` (LocMem default; Redis/DB cache in prod).
+58. `AdminAuditMixin` on standalone membership admins and third-party
+    identity admins.
+59. Team API: staff/superuser targets protected (`protected_account`).
+60. Hijack guard tests for every blocked route.
+61. SPA: social-login `?error=` messages, "first time? use Forgot
+    password" hint, `next=/app` → `/`, absolute hreflang, zod ASCII-only
+    emails (invite + change email), member/invite `aria-label`s, display
+    name in the remove dialog, merged JSDoc, router comment, `PersonName`
+    requires `email`.
+62. Admin: owner-check cached per request, no-op saves not audited,
+    bulk-delete prefetch, `_can_access_workspace` skips dead workspaces.
+63. Docs: ARCHITECTURE ("Authentication surface: SPA only"), llm-apis,
+    team llm-api, `.env.example` (`CACHE_URL`, `ADMIN_REQUIRE_2FA`).

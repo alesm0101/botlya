@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { userDisplayName } from '@/lib/user'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Plus, Users } from 'lucide-react'
@@ -133,7 +134,7 @@ export function TeamPage() {
       const apiError = err as ApiError
       if (apiError.code === 'owner_invite_admin_forbidden') {
         toast.error(t('team.invites.ownerResendForbidden', {
-          defaultValue: 'Only tenant owners can refresh owner invites.',
+          defaultValue: 'Only tenant owners or superusers can refresh owner invites.',
         }))
         return
       }
@@ -232,12 +233,12 @@ export function TeamPage() {
             <AlertDialogDescription>
               {pendingRemove?.scope === 'workspace'
                 ? t('team.confirmRemoveWorkspace.body', {
-                    name: pendingRemove?.member.email,
+                    name: userDisplayName(pendingRemove?.member),
                     workspace: workspace.name,
                     defaultValue: '{{name}} will lose access to "{{workspace}}". Other workspaces are unaffected.',
                   })
                 : t('team.confirmRemoveTenant.body', {
-                    name: pendingRemove?.member.email,
+                    name: userDisplayName(pendingRemove?.member),
                     defaultValue: '{{name}} will lose access to ALL workspaces in this tenant. This is irreversible from this UI.',
                   })}
             </AlertDialogDescription>

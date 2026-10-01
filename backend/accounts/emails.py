@@ -73,3 +73,23 @@ def sync_primary_email_address(user: User, *, verified: bool = True) -> None:
     address.verified = verified
     address.primary = True
     address.save(update_fields=["email", "verified", "primary"])
+
+
+def mark_primary_email_verified(user: User) -> None:
+    """Mark `user.email` as the verified primary allauth `EmailAddress`
+    without touching other rows (e.g. a pending email change).
+
+    Used after a proof of inbox control (password reset link). No-op when
+    another user already holds this address verified — allauth allows only
+    one verified owner per address.
+    """
+    if email_in_use(user.email, exclude_user=user):
+        return
+    EmailAddress.objects.filter(user=user, primary=True).exclude(email__iexact=user.email).update(primary=False)
+    address = EmailAddress.objects.filter(user=user, email__iexact=user.email).first()
+    if address is None:
+        EmailAddress.objects.create(user=user, email=user.email, verified=True, primary=True)
+        return
+    address.verified = True
+    address.primary = True
+    address.save(update_fields=["verified", "primary"])

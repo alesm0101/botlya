@@ -33,3 +33,52 @@ class SuperuserOnlyGrantMixin:
 
     def has_change_permission(self, request, obj=None):
         return request.user.is_superuser and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        # Revoking is operational — except on platform accounts: plain staff
+        # must not strip another staff/superuser's 2FA, email or Google link.
+        owner = getattr(obj, "user", None)
+        if (
+            owner is not None
+            and not request.user.is_superuser
+            and owner.pk != request.user.pk
+            and (owner.is_staff or owner.is_superuser)
+        ):
+            return False
+        return super().has_delete_permission(request, obj)
+
+
+class AdminAuditMixin:
+    """Write `core.AuditLog` rows for admin create / update / delete
+    (`metadata.source = "admin"`, changed field names only)."""
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        from core.audit import log_action
+
+        fields = sorted(form.changed_data)
+        if change and not fields:
+            return
+        log_action(
+            user=request.user, action="update" if change else "create", instance=obj,
+            metadata={"source": "admin", "changed_fields": fields},
+        )
+
+    def delete_model(self, request, obj):
+        from django.db import transaction
+
+        from core.audit import log_action
+
+        with transaction.atomic():
+            log_action(user=request.user, action="delete", instance=obj, metadata={"source": "admin"})
+            super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        from django.db import transaction
+
+        from core.audit import log_action
+
+        with transaction.atomic():
+            for obj in queryset:
+                log_action(user=request.user, action="delete", instance=obj, metadata={"source": "admin"})
+            super().delete_queryset(request, queryset)

@@ -503,9 +503,8 @@ class UserAdminEmailChangeTest(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.mail.outbox, [])
         self.assertEqual(EmailAddress.objects.filter(user=self.user).count(), 2)
-        entry = AuditLog.objects.get(model_name="User", object_id=str(self.user.pk), action="update")
-        self.assertNotIn("email", entry.metadata["changed_fields"])
-        self.assertNotIn("email_change", entry.metadata)
+        # Nothing actually changed, so no audit row at all.
+        self.assertFalse(AuditLog.objects.filter(model_name="User", object_id=str(self.user.pk)).exists())
 
     def test_password_change_is_audited(self):
         url = reverse("admin:auth_user_password_change", args=[self.user.pk])
@@ -646,3 +645,60 @@ class AuditLogUserPayloadTest(TestCase):
         self.assertIsNone(payload["last_name"])
         self.assertIsNone(payload["username"])
         self.assertEqual(payload["email"], "ada@example.com")
+
+
+class ThirdPartyIdentityRevocationTest(TestCase):
+    """Plain staff may revoke identity records of regular users, never of
+    other platform accounts (e.g. strip a superuser's 2FA)."""
+
+    def setUp(self):
+        from django.contrib.auth.models import Permission
+
+        self.staff = User.objects.create_user(email="staff@example.com", password="x", is_staff=True)
+        self.staff.user_permissions.set(Permission.objects.filter(
+            content_type__app_label__in=["accounts", "otp_totp", "account"],
+        ))
+        self.client.force_login(self.staff)
+
+    def _device(self, user):
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        return TOTPDevice.objects.create(user=user, name="phone", confirmed=True)
+
+    def test_cannot_delete_superusers_2fa_device(self):
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        root = User.objects.create_superuser(email="root@example.com", password="x")
+        device = self._device(root)
+        url = reverse("admin:otp_totp_totpdevice_delete", args=[device.pk])
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
+        self.assertTrue(TOTPDevice.objects.filter(pk=device.pk).exists())
+
+    def test_can_reset_regular_users_2fa_and_it_is_audited(self):
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        regular = User.objects.create_user(email="regular@example.com", password="x")
+        device = self._device(regular)
+        url = reverse("admin:otp_totp_totpdevice_delete", args=[device.pk])
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 302)
+        self.assertFalse(TOTPDevice.objects.filter(pk=device.pk).exists())
+        self.assertTrue(
+            AuditLog.objects.filter(model_name="TOTPDevice", action="delete", metadata__source="admin").exists()
+        )
+
+
+class WorkspaceMembershipAdminAuditTest(TestCase):
+    def test_role_change_is_audited(self):
+        from tenants.models import WorkspaceMembership
+
+        root = User.objects.create_superuser(email="root@example.com", password="x")
+        self.client.force_login(root)
+        tenant = Tenant.objects.create(name="Acme")
+        workspace = Workspace.objects.get(tenant=tenant)
+        member = User.objects.create_user(email="m@example.com", password="x")
+        wm = WorkspaceMembership.objects.create(user=member, workspace=workspace, role="viewer")
+        url = reverse("admin:tenants_workspacemembership_change", args=[wm.pk])
+        response = self.client.post(url, {"user": str(member.pk), "workspace": str(workspace.pk), "role": "editor"})
+        self.assertEqual(response.status_code, 302)
+        entry = AuditLog.objects.get(model_name="WorkspaceMembership", action="update")
+        self.assertEqual(entry.metadata["changed_fields"], ["role"])

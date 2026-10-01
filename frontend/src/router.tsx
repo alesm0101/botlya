@@ -25,7 +25,8 @@ import { PageEditorPage } from '@/pages/pages/PageEditorPage'
 import { PublicServicesListPage } from '@/pages/public/PublicServicesListPage'
 import { PublicServiceDetailPage } from '@/pages/public/PublicServiceDetailPage'
 
-// BASE_URL is "/app/"; the router wants "/app" so the bare "/app" URL matches too.
+// BASE_URL always ends with "/" (e.g. "/" or "/app/"); the router wants it
+// without the trailing slash so a bare "/app" URL matches too.
 const ROUTER_BASENAME = import.meta.env.BASE_URL.replace(/\/$/, '') || '/'
 
 export function AppRouter() {

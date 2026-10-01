@@ -344,6 +344,23 @@ def _has_team_authority(caller) -> bool:
     return has_any_team_authority(caller)
 
 
+def _protected_account_response(caller, target):
+    """Staff/superuser accounts are managed by superusers only (same rule as
+    the Django admin): plain staff and tenant admins can't change their
+    roles or memberships. Editing your own account isn't covered here."""
+    if caller.is_superuser or caller.pk == target.pk:
+        return None
+    if target.is_staff or target.is_superuser:
+        return Response(
+            {
+                "detail": "Platform staff accounts can only be managed by a superuser.",
+                "code": "protected_account",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    return None
+
+
 def _caller_tenant_id(request) -> "str | None":
     """Caller's active tenant id resolved by middleware. None for
     anonymous users and for staff without an active workspace."""
@@ -543,6 +560,9 @@ def member_patch(request, user_id):
         )
         if target is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
+        protected = _protected_account_response(caller, target)
+        if protected is not None:
+            return protected
         # Same-tenant check: caller's active tenant must overlap with one of
         # target's memberships. Staff bypasses.
         if not caller.is_staff:
@@ -713,6 +733,9 @@ def member_delete(request, user_id):
         )
         if target is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
+        protected = _protected_account_response(caller, target)
+        if protected is not None:
+            return protected
         # Same-tenant check: target must have a membership in the tenant
         # the caller is acting on. Staff bypass.
         if not caller.is_staff:

@@ -225,6 +225,14 @@ export function ProfilePage() {
             {t('profile.security', { defaultValue: 'Security' })}
           </h2>
 
+          {user?.is_hijacked ? (
+            <p className="rounded-md border border-border bg-muted p-3 text-sm text-muted-foreground">
+              {t('profile.identityLockedHijack', {
+                defaultValue: 'Email, password and two-factor settings are hidden while you impersonate this user. Only the user can change them.',
+              })}
+            </p>
+          ) : (
+            <>
           {/* Email change */}
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -300,6 +308,8 @@ export function ProfilePage() {
           <div className="border-t border-border pt-4">
             <TwoFactorSection />
           </div>
+            </>
+          )}
 
           {/* Active sessions sub-section. Filtered to the current user's
               non-hijack sessions; revoke ends the matching django_session

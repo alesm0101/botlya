@@ -77,6 +77,9 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Adds request.user.is_verified() (2FA verified in this session); used by
+    # the OTP-protected Django admin (ADMIN_REQUIRE_2FA).
+    "django_otp.middleware.OTPMiddleware",
     # django-hijack must come AFTER AuthenticationMiddleware so request.user is
     # already resolved to the hijacked target by the time TenantMiddleware
     # below derives `request.tenant` from `active_workspace` / TenantMembership.
@@ -229,6 +232,14 @@ AXES_LOCKOUT_CALLABLE = "api.views_auth.axes_lockout_response"
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 ACCOUNT_EMAIL_VERIFICATION = "none"
+
+# django-otp admin: never render TOTP keys / QR codes / static backup tokens.
+OTP_ADMIN_HIDE_SENSITIVE_DATA = True
+
+# Require a verified 2FA (TOTP) device to use the Django admin. Off by default
+# in DEBUG so local development isn't blocked; on in production. Superusers
+# enroll from the SPA profile (Security → Two-factor authentication).
+ADMIN_REQUIRE_2FA = env.bool("ADMIN_REQUIRE_2FA", default=not DEBUG)
 # allauth login resolves users by email so the SPA's email-only form works
 # without us having to write a custom backend or rely on a coincidence
 # between username and email values.
@@ -270,6 +281,12 @@ EMAIL_SEND_ASYNC = env.bool("EMAIL_SEND_ASYNC", default=True)
 # Upper bound (seconds) for one SMTP conversation, so a stalled server can't
 # pin the mail pool.
 EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=10)
+
+# Throttles and the per-inbox password-reset cap count in the cache. LocMem
+# is per process, so with several workers every limit is multiplied — use a
+# shared cache in production (e.g. CACHE_URL=redis://redis:6379/1 or
+# dbcache://django_cache after `manage.py createcachetable`).
+CACHES = {"default": env.cache("CACHE_URL", default="locmemcache://")}
 # FRONTEND_URL may carry a path prefix (e.g. https://example.com/app); keep it
 # and avoid "//" when it ends with a slash. Runtime code uses
 # core.frontend.frontend_url(), which can't be imported from settings.

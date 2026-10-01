@@ -30,6 +30,13 @@ type Step =
   | { kind: 'otp'; otpToken: string }
   | { kind: 'forcedSetup'; setupToken: string }
 
+/** `?error=` codes from the backend's Google OAuth redirects. */
+const SOCIAL_ERROR_KEYS: Record<string, string> = {
+  social_cancelled: 'auth.login.socialCancelled',
+  social_error: 'auth.login.socialError',
+  inactive: 'auth.login.inactive',
+}
+
 export function LoginPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -108,7 +115,9 @@ export function LoginPage() {
       // `next` is router-relative; tolerate a full path that already
       // includes the SPA base (e.g. "/app/pages") so it isn't doubled.
       const base = import.meta.env.BASE_URL.replace(/\/$/, '')
-      const pathname = base && url.pathname.startsWith(`${base}/`) ? url.pathname.slice(base.length) : url.pathname
+      let pathname = url.pathname
+      if (base && pathname === base) pathname = '/'
+      else if (base && pathname.startsWith(`${base}/`)) pathname = pathname.slice(base.length)
       return pathname + url.search + url.hash
     } catch {
       return '/'
@@ -200,10 +209,22 @@ export function LoginPage() {
         </Alert>
       )}
 
+      {signupErrorCode && signupErrorCode in SOCIAL_ERROR_KEYS && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertCircle />
+          <AlertDescription>{t(SOCIAL_ERROR_KEYS[signupErrorCode])}</AlertDescription>
+        </Alert>
+      )}
+
       {error && (
         <Alert variant="destructive" className="mb-4">
           <AlertCircle />
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription className="flex flex-col gap-1">
+            <span>{error}</span>
+            {/* Accounts created for someone (invite-less, by staff) have no
+                password yet: point them to the reset flow. */}
+            <span className="text-xs">{t('auth.login.firstTimeHint')}</span>
+          </AlertDescription>
         </Alert>
       )}
 

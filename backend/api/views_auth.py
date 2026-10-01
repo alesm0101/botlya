@@ -3,7 +3,7 @@ import logging
 
 from allauth.account.models import EmailAddress, EmailConfirmation, EmailConfirmationHMAC
 from axes.handlers.proxy import AxesProxyHandler
-from accounts.emails import email_in_use, normalize_email, sync_primary_email_address
+from accounts.emails import email_in_use, mark_primary_email_verified, normalize_email
 from core.frontend import frontend_url
 from core.hijack import hijacked_forbidden_response, is_hijacked
 from core.mail import send_mail_quietly
@@ -608,12 +608,14 @@ def reset_password_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    user.set_password(new_password)
-    user.save()
-    # Following an emailed reset link proves control of the inbox: verify
-    # the address (activates accounts created by plain staff, and keeps
-    # allauth's Google auto-connect from wiping the new password).
-    sync_primary_email_address(user, verified=True)
+    with transaction.atomic():
+        user.set_password(new_password)
+        user.save()
+        # Following an emailed reset link proves control of the inbox: verify
+        # the address (activates accounts created by plain staff, and keeps
+        # allauth's Google auto-connect from wiping the new password). Other
+        # addresses (e.g. a pending email change) are left alone.
+        mark_primary_email_verified(user)
     return Response({"detail": "Password has been reset successfully."})
 
 

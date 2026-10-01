@@ -9,7 +9,7 @@ export interface PersonName {
   last_name?: string | null
   /** Optional display handle; never an auth identifier. */
   username?: string | null
-  email?: string | null
+  email: string | null
 }
 
 /**

@@ -26,7 +26,9 @@ Django staff users (`is_staff=True`) without a tenant can access all API endpoin
 - **DELETE**: requires `?tenant=<id>` query param
 - Non-staff users without a tenant still get 403
 - Staff vs superuser: both get this bypass, but only **superusers** may change identity (a user's email or password in the admin) or ownership (promote/demote/invite/remove tenant owners, TenantMembership in the admin). Plain staff: 403 on owner changes in `/api/team/...` (`owner_remove_forbidden`, `owner_invite_admin_forbidden`).
-- Impersonation (django-hijack): identity and ownership endpoints (change password, email change, 2FA setup/confirm/disable/regenerate, tenant 2FA policy, owner promotion/invite/resend/removal) return `403 {"code": "hijacked_session"}`.
+- Impersonation (django-hijack): identity and ownership endpoints (change password, email change request/resend/confirm, 2FA setup/confirm/disable/regenerate, tenant 2FA policy, owner promotion/invite/resend/removal) return `403 {"code": "hijacked_session"}`.
+- Staff/superuser accounts are protected in `/api/team/members/`: only superusers (or the account itself) can change their roles/memberships (`403 {"code": "protected_account"}`).
+- allauth's HTML pages are not exposed; `/accounts/` only serves Google OAuth (`/accounts/google/login/`, `/accounts/google/login/callback/`).
 
 ## Permission Levels
 

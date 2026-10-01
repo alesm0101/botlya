@@ -5,7 +5,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
-from core.admin_mixins import SuperuserOnlyGrantMixin, SuperuserOnlyWriteMixin
+from core.admin_mixins import AdminAuditMixin, SuperuserOnlyGrantMixin, SuperuserOnlyWriteMixin
 from core.audit import log_action
 from core.mail import send_mail_quietly
 from tenants.models import TenantMembership, WorkspaceMembership
@@ -50,7 +50,10 @@ def _audit_fields(form):
 
 def _can_access_workspace(user, workspace):
     """Same reach rules the SPA/API use: staff, an explicit
-    WorkspaceMembership, or ownership of the workspace's tenant."""
+    WorkspaceMembership, or ownership of the workspace's tenant — and only
+    for a live workspace (same filters as `User.default_workspace`)."""
+    if not workspace.active or workspace.deleted_at is not None or not workspace.tenant.active:
+        return False
     return (
         user.is_staff
         or user.role_for(workspace) is not None
@@ -131,9 +134,16 @@ class UserAdmin(BaseUserAdmin):
                 # Deactivating a tenant owner can leave the tenant without an
                 # active owner (ownership), and staff must not lock
                 # themselves out either.
-                if obj.pk == request.user.pk or obj.tenant_memberships.filter(is_owner=True).exists():
+                if obj.pk == request.user.pk or self._is_owner(request, obj):
                     fields.append("is_active")
         return fields
+
+    def _is_owner(self, request, obj):
+        # Called several times per request (readonly fields, fieldsets…).
+        cache = request.__dict__.setdefault("_admin_owner_cache", {})
+        if obj.pk not in cache:
+            cache[obj.pk] = obj.tenant_memberships.filter(is_owner=True).exists()
+        return cache[obj.pk]
 
     def get_form(self, request, obj=None, **kwargs):
         if obj is None and not request.user.is_superuser:
@@ -242,6 +252,8 @@ class UserAdmin(BaseUserAdmin):
                         "in the chosen one and does not own its tenant."
                     ) % {"name": new_workspace.name}
                 self.message_user(request, msg, level=messages.WARNING)
+        if action == "update" and not metadata["changed_fields"]:
+            return  # nothing changed: no audit row
         log_action(user=request.user, action=action, instance=user, metadata=metadata)
 
     def save_formset(self, request, form, formset, change):
@@ -292,7 +304,7 @@ class UserAdmin(BaseUserAdmin):
         # Bulk "delete selected" runs outside a transaction; keep the audit
         # rows and the deletes all-or-nothing.
         with transaction.atomic():
-            for obj in queryset:
+            for obj in queryset.prefetch_related("tenant_memberships", "memberships"):
                 self._log_delete(request, obj)
             super().delete_queryset(request, queryset)
 
@@ -306,7 +318,9 @@ def _restrict(model, mixin):
         return
     original = type(admin.site._registry[model])
     admin.site.unregister(model)
-    admin.site.register(model, type(f"Restricted{original.__name__}", (mixin, original), {}))
+    admin.site.register(
+        model, type(f"Restricted{original.__name__}", (AdminAuditMixin, mixin, original), {}),
+    )
 
 
 def _register_identity_admins():

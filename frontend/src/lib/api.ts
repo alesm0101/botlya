@@ -34,7 +34,18 @@ export interface ApiError {
 // component-level toast/alert handlers.
 const DRF_GENERIC_FORBIDDEN = 'You do not have permission to perform this action.'
 
-function localizeError(status: number, detail: string | undefined): string | undefined {
+/** Backend error codes with a dedicated translated message. */
+const CODE_MESSAGES: Record<string, [key: string, fallback: string]> = {
+  hijacked_session: ['errors.hijackedSession', "This action isn't available while you're impersonating a user."],
+  owner_remove_forbidden: ['errors.ownerRemoveForbidden', 'Only tenant owners or superusers can remove an owner.'],
+  protected_account: ['errors.protectedAccount', 'Platform staff accounts can only be managed by a superuser.'],
+}
+
+function localizeError(status: number, detail: string | undefined, code?: unknown): string | undefined {
+  if (typeof code === 'string' && code in CODE_MESSAGES) {
+    const [key, defaultValue] = CODE_MESSAGES[code]
+    return i18n.t(key, { defaultValue })
+  }
   if (status === 403 && detail === DRF_GENERIC_FORBIDDEN) {
     return i18n.t('errors.forbidden403', {
       defaultValue: 'Your role does not allow this action in the active workspace.',
@@ -80,7 +91,7 @@ export async function apiFetch<T = unknown>(
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: 'An error occurred' }))
-    const localizedDetail = localizeError(res.status, error.detail)
+    const localizedDetail = localizeError(res.status, error.detail, error.code)
     throw {
       status: res.status,
       ...flattenDrfErrors(error),

@@ -88,7 +88,10 @@
   },
   "errors": {
     "forbidden403": "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
-    "unauthorized": "Your session expired. Please log in again."
+    "unauthorized": "Your session expired. Please log in again.",
+    "hijackedSession": "This action isn't available while you're impersonating a user. Ask the user to do it from their own session.",
+    "ownerRemoveForbidden": "Only tenant owners or superusers can remove an owner.",
+    "protectedAccount": "Platform staff accounts can only be managed by a superuser."
   },
   "auth": {
     "login": {
@@ -117,7 +120,11 @@
       },
       "forcedSetup": {
         "completed": "2FA configured. Please log in again to continue."
-      }
+      },
+      "socialCancelled": "Google sign-in was cancelled.",
+      "socialError": "Google sign-in failed. Please try again.",
+      "inactive": "This account is inactive. Contact your administrator.",
+      "firstTimeHint": "First time here, or your account was created for you? Use “Forgot password” to set your password."
     },
     "signup": {
       "title": "Create account",
@@ -184,7 +191,8 @@
       "passwordRequired": "Password is required",
       "passwordMinLength": "Password must be at least 8 characters",
       "passwordNotNumeric": "Password cannot be entirely numeric",
-      "confirmPasswordRequired": "Please confirm your password"
+      "confirmPasswordRequired": "Please confirm your password",
+      "emailAscii": "Email addresses may only contain plain (ASCII) characters."
     }
   },
   "nav": {
@@ -1174,7 +1182,8 @@
       "resentToast": "Confirmation re-sent.",
       "cancelAction": "Cancel",
       "cancelledToast": "Pending change cancelled."
-    }
+    },
+    "identityLockedHijack": "Email, password and two-factor settings are hidden while you impersonate this user. Only the user can change them."
   },
   "confirmEmail": {
     "loading": "Confirming your email…",
@@ -1188,7 +1197,9 @@
     "errorTakenBody": "Someone else now uses this email. Request a different one from your profile.",
     "goDashboard": "Go to dashboard",
     "goLogin": "Go to login",
-    "goProfile": "Go to profile"
+    "goProfile": "Go to profile",
+    "errorHijackedTitle": "Not available while impersonating",
+    "errorHijackedBody": "Email changes must be confirmed by the user from their own session."
   },
   "locale": {
     "all": "All languages",

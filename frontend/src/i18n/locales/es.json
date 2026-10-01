@@ -88,7 +88,10 @@
   },
   "errors": {
     "forbidden403": "Tu rol no tiene acceso a este recurso en el workspace activo. Cambiá a un workspace donde seas miembro, o pedile a un admin que te asigne el rol correcto.",
-    "unauthorized": "Tu sesión expiró. Inicia sesión de nuevo."
+    "unauthorized": "Tu sesión expiró. Inicia sesión de nuevo.",
+    "hijackedSession": "Esta acción no está disponible mientras impersonás a un usuario. Pedile que la haga desde su propia sesión.",
+    "ownerRemoveForbidden": "Solo los propietarios del tenant o los superusuarios pueden quitar a un owner.",
+    "protectedAccount": "Las cuentas del staff de la plataforma solo las puede gestionar un superusuario."
   },
   "auth": {
     "login": {
@@ -117,7 +120,11 @@
       },
       "forcedSetup": {
         "completed": "2FA configurado. Iniciá sesión de nuevo para continuar."
-      }
+      },
+      "socialCancelled": "Se canceló el inicio de sesión con Google.",
+      "socialError": "No se pudo iniciar sesión con Google. Probá de nuevo.",
+      "inactive": "Esta cuenta está inactiva. Contactá a tu administrador.",
+      "firstTimeHint": "¿Es tu primera vez o te crearon la cuenta? Usá “Olvidé mi contraseña” para definir tu contraseña."
     },
     "signup": {
       "title": "Crear cuenta",
@@ -184,7 +191,8 @@
       "passwordRequired": "La contraseña es requerida",
       "passwordMinLength": "La contraseña debe tener al menos 8 caracteres",
       "passwordNotNumeric": "La contraseña no puede ser solo números",
-      "confirmPasswordRequired": "Confirma tu contraseña"
+      "confirmPasswordRequired": "Confirma tu contraseña",
+      "emailAscii": "El email solo puede tener caracteres simples (ASCII)."
     }
   },
   "nav": {
@@ -1180,7 +1188,8 @@
       "resentToast": "Confirmación reenviada.",
       "cancelAction": "Cancelar",
       "cancelledToast": "Cambio pendiente cancelado."
-    }
+    },
+    "identityLockedHijack": "El email, la contraseña y el 2FA están ocultos mientras impersonás a este usuario. Solo el usuario puede cambiarlos."
   },
   "confirmEmail": {
     "loading": "Confirmando tu email…",
@@ -1194,7 +1203,9 @@
     "errorTakenBody": "Otra persona ya usa este email. Pedí uno diferente desde tu perfil.",
     "goDashboard": "Ir al panel",
     "goLogin": "Ir al login",
-    "goProfile": "Ir al perfil"
+    "goProfile": "Ir al perfil",
+    "errorHijackedTitle": "No disponible durante la impersonación",
+    "errorHijackedBody": "El cambio de email lo tiene que confirmar el usuario desde su propia sesión."
   },
   "locale": {
     "all": "Todos los idiomas",

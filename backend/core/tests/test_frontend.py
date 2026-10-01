@@ -60,3 +60,25 @@ class ProxySettingsCheckTest(SimpleTestCase):
             self.assertEqual([w.id for w in proxy_settings_agree(None)], ["core.W002"])
         with override_settings(REST_FRAMEWORK=rest, TRUST_X_FORWARDED_FOR=True):
             self.assertEqual(proxy_settings_agree(None), [])
+
+
+class AdminRequires2FATest(SimpleTestCase):
+    def test_switches_to_otp_admin_site_only_when_required(self):
+        from django.contrib.admin import AdminSite
+        from django_otp.admin import OTPAdminSite
+
+        from core.admin_site import configure_admin_site
+
+        self.assertNotIsInstance(configure_admin_site(AdminSite(), require_2fa=False), OTPAdminSite)
+        self.assertIsInstance(configure_admin_site(AdminSite(), require_2fa=True), OTPAdminSite)
+
+    def test_otp_admin_rejects_unverified_superuser(self):
+        from types import SimpleNamespace
+
+        from django.contrib.admin import AdminSite
+
+        from core.admin_site import configure_admin_site
+
+        site = configure_admin_site(AdminSite(), require_2fa=True)
+        user = SimpleNamespace(is_active=True, is_staff=True, is_verified=lambda: False)
+        self.assertFalse(site.has_permission(SimpleNamespace(user=user)))
