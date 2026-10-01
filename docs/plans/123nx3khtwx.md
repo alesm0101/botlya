@@ -390,3 +390,20 @@ Kept by decision (user agreed): membership audit rows visible in the
 tenant feed (transparency about staff changes); SPA hides more owner
 actions during hijack than the backend blocks (fail-safe); the redundant
 `Lower(email)` + `unique=True` indexes (both prevent duplicates).
+
+## Partial items completed (user: "arreglá todos menos la regla de email")
+
+78. Google flow guarded at the start too (`accounts/allauth_urls.py`
+    `_login_only`): `?process=connect` and hijacked sessions never reach
+    Google.
+79. Known backend field messages (non-ASCII email, email taken) are
+    translated in `apiFetch` (`KNOWN_FIELD_MESSAGES`).
+80. Audit log: actors sharing a name get the email (or `#id`) appended in
+    both the filter and the timeline rows.
+81. Public bylines: rule in the backend guide (no personal data in public /
+    API-key payloads; add an explicit opt-in field if ever needed) — no
+    speculative field without a public endpoint.
+82. `email_in_use` uses `Lower()` for `EmailAddress` too.
+
+Kept (user decision): frontend (zod) stays stricter than the backend on
+fullwidth email characters.

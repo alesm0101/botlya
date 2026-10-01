@@ -8,12 +8,12 @@ an impersonated session. Authentication lives in the SPA + /api/auth/; here
 we keep the OAuth endpoints and turn the URL names allauth may reverse
 internally into redirects to the SPA login page.
 """
-from allauth.socialaccount.providers.google.provider import GoogleProvider
-from allauth.socialaccount.providers.oauth2.urls import default_urlpatterns
+from allauth.socialaccount.providers.google.views import oauth2_callback, oauth2_login
 from django.shortcuts import redirect
 from django.urls import path
 
 from core.frontend import frontend_url
+from core.hijack import is_hijacked
 
 
 def _to_spa_login(error=None):
@@ -23,9 +23,22 @@ def _to_spa_login(error=None):
     return view
 
 
+def _login_only(view):
+    """Refuse at the very start what pre_social_login also refuses at the
+    callback: `?process=connect` (attach Google to the current session) and
+    any flow from an impersonated session — no round-trip to Google."""
+
+    def guarded(request, *args, **kwargs):
+        if request.GET.get("process", "login") != "login" or is_hijacked(request):
+            return redirect(frontend_url("/login?error=social_error"))
+        return view(request, *args, **kwargs)
+
+    return guarded
+
+
 urlpatterns = [
-    # /accounts/google/login/ and /accounts/google/login/callback/
-    *default_urlpatterns(GoogleProvider),
+    path("google/login/", _login_only(oauth2_login), name="google_login"),
+    path("google/login/callback/", oauth2_callback, name="google_callback"),
     # Names allauth's social flow can reverse. None renders an allauth page.
     path("login/", _to_spa_login(), name="account_login"),
     path("signup/", _to_spa_login("not_invited"), name="account_signup"),

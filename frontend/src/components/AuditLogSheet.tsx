@@ -162,26 +162,33 @@ export function AuditLogSheet({
     return Array.from(byDay.entries())
   }, [entries])
 
-  const usersInResults = useMemo(() => {
+  // Display label per actor id, with the email (or #id) appended when two
+  // actors in the results share a name — used by the filter AND the rows.
+  const actorLabels = useMemo(() => {
     const users = new Map<string, NonNullable<AuditLogEntry['user']>>()
     for (const e of entries) {
       if (e.user && !users.has(e.user.id)) users.set(e.user.id, e.user)
     }
-    // Names aren't unique: when two actors share one, append the email so
-    // the filter options stay distinguishable.
+    const names = new Map<string, string>()
     const counts = new Map<string, number>()
     for (const u of users.values()) {
       const name = auditActorName(u)
+      names.set(u.id, name)
       counts.set(name, (counts.get(name) ?? 0) + 1)
     }
-    return Array.from(users.values()).map((u): [string, string] => {
-      const name = auditActorName(u)
-      const duplicated = (counts.get(name) ?? 0) > 1
+    const labels = new Map<string, string>()
+    for (const u of users.values()) {
+      const name = names.get(u.id)!
       const suffix = u.email && name !== u.email ? u.email : `#${u.id.slice(0, 8)}`
-      const label = duplicated ? `${name} (${suffix})` : name
-      return [u.id, label]
-    })
+      labels.set(u.id, (counts.get(name) ?? 0) > 1 ? `${name} (${suffix})` : name)
+    }
+    return labels
   }, [entries])
+
+  const usersInResults = useMemo(
+    () => Array.from(actorLabels.entries()),
+    [actorLabels],
+  )
 
   const toggleSet = <T,>(setter: (fn: (prev: Set<T>) => Set<T>) => void, value: T) => {
     setter((prev) => {
@@ -415,7 +422,7 @@ export function AuditLogSheet({
                               {/* `title` disambiguates actors sharing a name. */}
                               <span className="font-medium text-foreground" title={e.user?.email ?? undefined}>
                                 {e.user
-                                  ? auditActorName(e.user)
+                                  ? (actorLabels.get(e.user.id) ?? auditActorName(e.user))
                                   : t('audit.systemUser', { defaultValue: 'System' })}
                               </span>{' '}
                               <span className="text-muted-foreground">

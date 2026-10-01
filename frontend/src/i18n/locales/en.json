@@ -91,7 +91,9 @@
     "unauthorized": "Your session expired. Please log in again.",
     "hijackedSession": "This action isn't available while you're impersonating a user. Ask the user to do it from their own session.",
     "ownerRemoveForbidden": "Only tenant owners or superusers can remove an owner.",
-    "protectedAccount": "Platform staff accounts can only be managed by a superuser."
+    "protectedAccount": "Platform staff accounts can only be managed by a superuser.",
+    "emailNonAscii": "Email addresses may only contain plain (ASCII) characters.",
+    "emailTaken": "This email is already in use."
   },
   "auth": {
     "login": {

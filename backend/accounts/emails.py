@@ -47,7 +47,9 @@ def email_in_use(email: str, *, exclude_user: User | None = None) -> bool:
     # `Lower()` (not `__iexact`, which compiles to UPPER on Postgres) so the
     # lookup can use the `accounts_user_email_ci_unique` index.
     users = User.objects.annotate(email_lower=Lower("email")).filter(email_lower=email.lower())
-    addresses = EmailAddress.objects.filter(email__iexact=email, verified=True)
+    addresses = EmailAddress.objects.annotate(email_lower=Lower("email")).filter(
+        email_lower=email.lower(), verified=True,
+    )
     if exclude_user is not None:
         users = users.exclude(pk=exclude_user.pk)
         addresses = addresses.exclude(user=exclude_user)

@@ -91,7 +91,9 @@
     "unauthorized": "Tu sesión expiró. Inicia sesión de nuevo.",
     "hijackedSession": "Esta acción no está disponible mientras impersonás a un usuario. Pedile que la haga desde su propia sesión.",
     "ownerRemoveForbidden": "Solo los propietarios del tenant o los superusuarios pueden quitar a un owner.",
-    "protectedAccount": "Las cuentas del staff de la plataforma solo las puede gestionar un superusuario."
+    "protectedAccount": "Las cuentas del staff de la plataforma solo las puede gestionar un superusuario.",
+    "emailNonAscii": "El email solo puede tener caracteres simples (ASCII).",
+    "emailTaken": "Este email ya está en uso."
   },
   "auth": {
     "login": {

@@ -34,6 +34,7 @@ description: Guía de desarrollo backend para Django
 ## Public API (unauthenticated endpoints)
 
 - **Nunca exponer ids internos** en respuestas públicas. Stripear `id` a nivel de recurso y de bloques/nested.
+- **Nunca exponer datos personales de usuarios** (nombre, apellido, email, username) en respuestas públicas o de API key. Si un endpoint público necesita firma de autor, agregar un campo explícito y opt-in (p. ej. `byline` que el autor define) en el serializer público; no reutilizar `author_name` (que devuelve `null` sin sesión autenticada).
 - FKs navegables se emiten como `*_slug` (y opcionalmente `*_name` para display): e.g. `category_slug`, `linked_service_slug`, `parent_slug`, `landing_page_slug`.
 - Campos tenant/workspace internos (`workspace`, `tenant_id`, `translation_group`) NO van en payloads públicos.
 - Para contenido JSON que referencia otras entidades por id (dynamic blocks: `service_list.category_id`, `booking.service_id`, etc.), reescribir id→slug en `SerializerMethodField.get_content()` al momento de serializar. La DB guarda ids (fuente de verdad); solo la respuesta pública se traduce.

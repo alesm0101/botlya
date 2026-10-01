@@ -42,3 +42,21 @@ class AllauthHtmlPagesNotExposedTest(TestCase):
 
     def test_otp_admin_hides_sensitive_data(self):
         self.assertTrue(settings.OTP_ADMIN_HIDE_SENSITIVE_DATA)
+
+
+class GoogleConnectBlockedAtStartTest(TestCase):
+    def test_connect_never_reaches_google(self):
+        res = self.client.get("/accounts/google/login/?process=connect")
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("error=social_error", res["Location"])
+        self.assertNotIn("accounts.google.com", res["Location"])
+
+    def test_hijacked_session_never_reaches_google(self):
+        from accounts.models import User
+
+        self.client.force_login(User.objects.create_user(email="u@example.com", password="x"))
+        session = self.client.session
+        session["hijack_history"] = ["staff-id"]
+        session.save()
+        res = self.client.get("/accounts/google/login/")
+        self.assertIn("error=social_error", res["Location"])

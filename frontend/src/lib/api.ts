@@ -141,17 +141,34 @@ export function readApiError(err: unknown): string | undefined {
  *  the SPA expect a flat string per field. Recursively flatten anything
  *  array/object-shaped down to "msg1 msg2" strings so callers can do
  *  `apiError.password ?? apiError.detail` and not render `[object Object]`. */
+/** Backend field messages (English) that have a translated equivalent. The
+ *  backend doesn't localize these; mapping the exact string keeps the form
+ *  inline errors in the user's language. */
+const KNOWN_FIELD_MESSAGES: Record<string, [key: string, fallback: string]> = {
+  'Email addresses may only contain ASCII characters.': ['errors.emailNonAscii', 'Email addresses may only contain ASCII characters.'],
+  'A user with that email already exists.': ['errors.emailTaken', 'A user with that email already exists.'],
+  'This email is already in use.': ['errors.emailTaken', 'This email is already in use.'],
+}
+
+function translateKnown(message: string): string {
+  if (!Object.hasOwn(KNOWN_FIELD_MESSAGES, message)) return message
+  const [key, defaultValue] = KNOWN_FIELD_MESSAGES[message]
+  return i18n.t(key, { defaultValue })
+}
+
 function flattenDrfErrors(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return {}
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(input)) {
-    if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') {
+    if (typeof value === 'string') {
+      out[key] = translateKnown(value)
+    } else if (typeof value === 'boolean' || typeof value === 'number') {
       out[key] = value
     } else if (Array.isArray(value)) {
       // Most common DRF shape: array of strings, or array of nested objects.
       const parts: string[] = []
       for (const item of value) {
-        if (typeof item === 'string') parts.push(item)
+        if (typeof item === 'string') parts.push(translateKnown(item))
         else if (item && typeof item === 'object') {
           const nested = flattenDrfErrors(item)
           parts.push(...Object.values(nested).map((v) => String(v)))
