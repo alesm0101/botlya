@@ -92,3 +92,22 @@ class Staff2FARequiresAdmin2FACheckTest(SimpleTestCase):
             self.assertEqual([e.id for e in staff_2fa_requires_admin_2fa(None)], ["core.E003"])
         with override_settings(STAFF_REQUIRE_2FA=True, ADMIN_REQUIRE_2FA=True):
             self.assertEqual(staff_2fa_requires_admin_2fa(None), [])
+
+
+class SharedCacheInProductionCheckTest(SimpleTestCase):
+    LOCMEM = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    DBCACHE = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "django_cache"}}
+
+    def _ids(self):
+        from core.checks import shared_cache_in_production
+
+        return [e.id for e in shared_cache_in_production(None)]
+
+    def test_locmem_in_production_is_an_error(self):
+        with override_settings(DEBUG=False, CACHES=self.LOCMEM):
+            self.assertEqual(self._ids(), ["core.E004"])
+
+    def test_shared_cache_or_debug_passes(self):
+        for debug, caches in ((False, self.DBCACHE), (True, self.LOCMEM)):
+            with self.subTest(debug=debug), override_settings(DEBUG=debug, CACHES=caches):
+                self.assertEqual(self._ids(), [])

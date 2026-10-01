@@ -35,6 +35,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { MobileBreadcrumbBar } from '@/components/layout/Breadcrumb'
+import { localizedErrorOr } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import {
   cancelPendingEmail,
@@ -647,7 +648,8 @@ function ChangePasswordDialog({ open, onClose, hasPassword }: ChangePasswordDial
         form.setError('confirm_password', { message: apiError.confirm_password })
       }
       if (!apiError.current_password && !apiError.new_password && !apiError.confirm_password) {
-        toast.error(apiError.detail ?? t('profile.passwordChangeError', { defaultValue: 'Could not change password' }))
+        // Coded errors (`reauth_required`, `locked`…) come translated.
+        toast.error(localizedErrorOr(err, t('profile.passwordChangeError', { defaultValue: 'Could not change password' })))
       }
     } finally {
       setSaving(false)

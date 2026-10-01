@@ -555,3 +555,31 @@ flow can't be exercised end to end here to validate a change.
      `AxesMiddleware` never saw the lockout flag and the 5th failure answered
      401 instead of the lockout response. Now Django's request is passed.
      A dead setup token answers 400 `token_invalid` instead of a session 401.
+
+## Review 10 fixes (user: no browser binding for staff activation; fix everything)
+
+125. Staff activation page validates the link (`preview`) and shows when / IP
+     / browser of the setup; activation needs an explicit click (mail scanners
+     open links). Network errors keep the token and offer a retry. Activation
+     refused if the account already has an active authenticator; at most 3
+     activation emails per hour; the email shows the same setup details.
+126. Setting a first password needs a recent login (`reauth_required`), so a
+     stolen session can't add one and pass the email-change check.
+127. Confirmation links work once (row deleted, `verified` rechecked under a
+     row lock); inactive accounts refused; the unique-constraint race → 409.
+128. Hijack: acquire/release keep the staff session's OTP verification and
+     `auth_time` (release used to flush them); hijack logins don't stamp
+     `auth_time`.
+129. Session re-auth (email change, 2FA disable/regenerate, password change)
+     feeds the axes budget (`api.reauth`); 5th wrong OTP at login answers the
+     lockout; email change accepts recovery codes.
+130. Deploy check `core.E004`: shared cache required outside DEBUG. CSRF
+     failures on session endpoints carry `csrf_failed`
+     (`core.exceptions.exception_handler`). Codes `setup_not_started`,
+     `token_invalid`, `email_in_use` on the remaining 2FA / invite errors.
+     Bulk user delete counts nested rows from the prefetch cache.
+131. SPA: field-message overwrite only for real field errors; neutral "log in
+     again" copy; translated errors in Setup2FAModal and the password dialog;
+     sr-only description for the email step; email-change alert resets on
+     retry and offers "Log out"; `history.state` preserved; contrast and
+     `aria-live` fixes. Docs: `requires_otp`.

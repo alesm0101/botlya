@@ -81,5 +81,9 @@ def stamp_auth_time(sender, request, user, **kwargs):
     """Remember when this session last proved the user's identity (password,
     OTP, Google). Sensitive changes for accounts without a password require a
     recent one (`api.views_auth.request_email_change_view`)."""
+    # Hijack acquire/release log in through `login()` too, but nobody proved
+    # anything: `core.hijack_urls` carries the hijacker's own auth_time.
+    if getattr(request, "_hijack_flow", False):
+        return
     if request is not None and getattr(request, "session", None) is not None:
         request.session["auth_time"] = int(time.time())

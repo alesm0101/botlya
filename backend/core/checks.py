@@ -69,3 +69,20 @@ def staff_2fa_requires_admin_2fa(app_configs, **kwargs):
             )
         ]
     return []
+
+
+@register(deploy=True)
+def shared_cache_in_production(app_configs, **kwargs):
+    """Throttles, the reset-mail cap, activation-mail cap and the single-use
+    2FA tokens all live in the cache. LocMem is per process: with several
+    workers a leaked OTP/setup token could be replayed on another one."""
+    backend = settings.CACHES.get("default", {}).get("BACKEND", "")
+    if not settings.DEBUG and backend.endswith("LocMemCache"):
+        return [
+            Error(
+                "The default cache is per-process memory (LocMemCache).",
+                hint="Set CACHE_URL to a shared cache (redis://… or dbcache://django_cache).",
+                id="core.E004",
+            )
+        ]
+    return []

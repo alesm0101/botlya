@@ -107,8 +107,9 @@
     "required": "Este campo es obligatorio.",
     "generic": "Algo salió mal. Inténtalo de nuevo.",
     "tokenInvalid": "Este enlace o paso ha caducado o ya se usó. Empieza de nuevo.",
-    "reauthRequired": "Por seguridad, cierra sesión y vuelve a entrar antes de cambiar tu email.",
-    "csrfFailed": "El token de seguridad caducó. Recarga la página e inténtalo de nuevo."
+    "reauthRequired": "Por seguridad, cierra sesión y vuelve a entrar para continuar.",
+    "csrfFailed": "El token de seguridad caducó. Recarga la página e inténtalo de nuevo.",
+    "setupNotStarted": "Vuelve a empezar la configuración de la autenticación en dos pasos."
   },
   "auth": {
     "login": {
@@ -1128,7 +1129,9 @@
       "disabledToast": "2FA desactivado",
       "requiredForStaff": "Obligatorio para el staff de la plataforma",
       "emailSentTitle": "Revisa tu email",
-      "emailSentBody": "Las cuentas de staff de la plataforma activan su primer autenticador desde un enlace que te acabamos de enviar por email (válido 30 minutos). Ábrelo, guarda tus códigos de recuperación y luego inicia sesión con tu contraseña y un código."
+      "emailSentBody": "Las cuentas de staff de la plataforma activan su primer autenticador desde un enlace que te acabamos de enviar por email (válido 30 minutos). Ábrelo, pulsa Activar y guarda tus códigos de recuperación. Después vuelve a iniciar sesión usando el código de tu autenticador.",
+      "setupDescription": "Escanea el código QR con una app de autenticación e introduce el código de 6 dígitos para activar la autenticación en dos pasos.",
+      "saveCodesDescription": "Guarda tus códigos de recuperación de un solo uso antes de cerrar."
     },
     "sessions": {
       "title": "Sesiones activas",
@@ -1207,7 +1210,8 @@
       "cancelAction": "Cancelar",
       "cancelledToast": "Cambio pendiente cancelado.",
       "otpCode": "Código 2FA",
-      "otpInvalid": "Introduce el código de 6 dígitos de tu app"
+      "otpInvalid": "Introduce el código de 6 dígitos de tu app o un código de recuperación",
+      "logoutToReauth": "Cerrar sesión"
     },
     "identityLockedHijack": "El email, la contraseña y el 2FA están ocultos mientras impersonas a este usuario. Solo el usuario puede cambiarlos."
   },
@@ -1342,10 +1346,22 @@
     }
   },
   "activate2fa": {
-    "loading": "Activando…",
+    "loading": "Comprobando el enlace…",
     "successTitle": "La autenticación en dos pasos está activada",
     "goLogin": "Iniciar sesión",
     "errorTitle": "No se pudo activar",
-    "invalid": "Este enlace de activación no es válido, ha caducado o ya se usó."
+    "invalid": "Este enlace de activación no es válido, ha caducado o ya se usó.",
+    "confirmTitle": "¿Activar este autenticador?",
+    "confirmBody": "Se configuró una app de autenticación para {{email}} desde:",
+    "when": "Cuándo",
+    "ip": "Dirección IP",
+    "browser": "Navegador",
+    "notYouTitle": "¿No fuiste tú?",
+    "notYouBody": "No lo actives: alguien conoce tu contraseña. Cámbiala ya y avisa a un superusuario.",
+    "activate": "Activar",
+    "activating": "Activando…",
+    "successBody": "Vuelve a iniciar sesión usando el código de tu autenticador.",
+    "goProfile": "Ir a tu perfil",
+    "retry": "Reintentar"
   }
 }

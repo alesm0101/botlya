@@ -1270,3 +1270,113 @@ class AxesLockoutResponseTest(TestCase):
         res = client.post("/api/auth/login/", {"email": "lock@example.com", "password": "nope"}, format="json")
         self.assertEqual(res.status_code, 429)
         self.assertEqual(res.json()["code"], "locked")
+
+
+class SetFirstPasswordReauthTest(TestCase):
+    def setUp(self):
+        axes_reset()
+        self.user = User.objects.create_user(email="social@example.com")
+        self.user.set_unusable_password()
+        self.user.save()
+        self.client = APIClient()
+        self.client.force_login(self.user)
+
+    def _set(self):
+        return self.client.post("/api/auth/change-password/", {
+            "new_password": "NewStrongPass-42!", "confirm_password": "NewStrongPass-42!",
+        }, format="json")
+
+    def test_stale_session_needs_reauth(self):
+        session = self.client.session
+        del session["auth_time"]
+        session.save()
+        res = self._set()
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(res.data["code"], "reauth_required")
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.has_usable_password())
+
+    def test_fresh_login_may_set_it(self):
+        res = self._set()
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NewStrongPass-42!"))
+
+
+class ConfirmEmailEdgeCasesTest(TestCase):
+    def setUp(self):
+        axes_reset()
+        self.user = User.objects.create_user(email="alice@example.com", password="testpass123")
+        self.client = APIClient()
+        self.client.force_login(self.user)
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123", "new_email": "new@example.com",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+        from allauth.account.models import EmailConfirmation
+
+        self.key = EmailConfirmation.objects.filter(email_address__user=self.user).latest("sent").key
+
+    def _confirm(self):
+        return self.client.post(f"/api/auth/email/confirm/{self.key}/")
+
+    def test_replayed_link_is_invalid(self):
+        from allauth.account.models import EmailConfirmation
+
+        self.assertEqual(self._confirm().status_code, status.HTTP_200_OK)
+        self.assertFalse(EmailConfirmation.objects.filter(key=self.key).exists())
+        res = self._confirm()
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "invalid")
+
+    def test_inactive_user_link_is_rejected(self):
+        User.objects.filter(pk=self.user.pk).update(is_active=False)
+        res = APIClient().post(f"/api/auth/email/confirm/{self.key}/")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "alice@example.com")
+
+    def test_integrity_error_is_email_in_use(self):
+        from django.db import IntegrityError
+
+        with patch("api.views_auth._apply_confirmed_email", side_effect=IntegrityError):
+            res = self._confirm()
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(res.data["code"], "email_in_use")
+
+
+class EmailChangeRecoveryCodeTest(TestCase):
+    def test_recovery_code_is_accepted_and_consumed(self):
+        from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        axes_reset()
+        user = User.objects.create_user(email="alice@example.com", password="testpass123")
+        TOTPDevice.objects.create(user=user, name="default", confirmed=True)
+        static = StaticDevice.objects.create(user=user, name="backup", confirmed=True)
+        StaticToken.objects.create(device=static, token="ABCDEFGHJK")
+        client = APIClient()
+        client.force_login(user)
+        body = {"current_password": "testpass123", "otp_code": "abcdefghjk", "new_email": "new@example.com"}
+        res = client.post("/api/auth/me/email/", body, format="json")
+        self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+        self.assertFalse(StaticToken.objects.filter(device=static).exists())
+        res = client.post("/api/auth/me/email/", {**body, "new_email": "other@example.com"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "invalid_otp")
+
+
+class SessionEndpointsCsrfTest(TestCase):
+    def test_session_auth_without_token_has_csrf_code(self):
+        axes_reset()
+        user = User.objects.create_user(email="alice@example.com", password="testpass123")
+        client = APIClient(enforce_csrf_checks=True)
+        client.force_login(user)
+        for method, path, body in (
+            ("patch", "/api/auth/theme/", {"theme": "dark"}),
+            ("post", "/api/auth/me/email/", {"current_password": "testpass123", "new_email": "n@example.com"}),
+        ):
+            with self.subTest(path=path):
+                res = getattr(client, method)(path, body, format="json")
+                self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+                self.assertEqual(res.data["code"], "csrf_failed")

@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { AlertTriangle } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -31,7 +32,7 @@ const buildSchema = (t: TFn, needsPassword: boolean, needsOtp: boolean) =>
       ? z.string().min(1, t('auth.validation.required', { defaultValue: 'This field is required' }))
       : z.string(),
     otp_code: needsOtp
-      ? z.string().regex(/^\d{6}$/, t('profile.emailChange.otpInvalid', { defaultValue: 'Enter the 6-digit code from your app' }))
+      ? z.string().regex(/^(\d{6}|[A-Z0-9]{10})$/, t('profile.emailChange.otpInvalid'))
       : z.string(),
     new_email: z
       .string()
@@ -49,6 +50,8 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
   const { t, i18n } = useTranslation()
   const modal = useUrlModal('change-email')
   const user = useAuthStore((s) => s.user)
+  const logout = useAuthStore((s) => s.logout)
+  const navigate = useNavigate()
   const [submitting, setSubmitting] = useState(false)
   const [needsOtp, setNeedsOtp] = useState(false)
   const [reauthMessage, setReauthMessage] = useState<string | null>(null)
@@ -83,8 +86,14 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
     modal.closeModal()
   }
 
+  const handleLogout = async () => {
+    await logout()
+    navigate('/login')
+  }
+
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true)
+    setReauthMessage(null)
     try {
       const res = await requestEmailChange({
         new_email: values.new_email,
@@ -174,12 +183,11 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
                     <FormLabel>{t('profile.emailChange.otpCode', { defaultValue: '2FA code' })}</FormLabel>
                     <FormControl>
                       <Input
-                        inputMode="numeric"
                         autoComplete="one-time-code"
-                        maxLength={6}
+                        maxLength={10}
                         placeholder="123456"
                         {...field}
-                        onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                        onChange={(e) => field.onChange(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                       />
                     </FormControl>
                     <FormMessage />
@@ -209,7 +217,12 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
             {reauthMessage && (
               <Alert variant="destructive">
                 <AlertTriangle className="h-4 w-4" />
-                <AlertDescription>{reauthMessage}</AlertDescription>
+                <AlertDescription className="flex flex-col items-start gap-2">
+                  {reauthMessage}
+                  <Button type="button" variant="outline" size="sm" onClick={() => void handleLogout()}>
+                    {t('profile.emailChange.logoutToReauth')}
+                  </Button>
+                </AlertDescription>
               </Alert>
             )}
             <DialogFooter>

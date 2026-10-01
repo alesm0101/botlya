@@ -72,6 +72,23 @@ export async function loginWithOtp(payload: {
   })
 }
 
+export interface ActivationPreview {
+  email: string
+  /** Unix seconds when the setup was made. */
+  requested_at: number | null
+  ip: string
+  user_agent: string
+}
+
+/** Validate an activation link without activating (shows where the setup
+ *  came from). */
+export async function previewTwoFactorActivation(token: string): Promise<ActivationPreview> {
+  return apiFetch<ActivationPreview>('/auth/2fa/activate/', {
+    method: 'POST',
+    body: JSON.stringify({ token, preview: true }),
+  })
+}
+
 export async function activateTwoFactor(token: string): Promise<{ recovery_codes: string[] }> {
   return apiFetch<{ recovery_codes: string[] }>('/auth/2fa/activate/', {
     method: 'POST',

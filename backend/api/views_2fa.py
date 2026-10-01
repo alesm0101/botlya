@@ -18,12 +18,14 @@ mid-login) can still call /setup/ and /confirm/ to enroll.
 
 import hashlib
 import secrets
+import time
+from datetime import datetime
+from datetime import timezone as dt_timezone
 from typing import Optional
 
 from django.conf import settings
 from django.contrib.auth import get_user_model, login
 from django.core.cache import cache
-from django.contrib.auth.signals import user_login_failed
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.db import transaction
 from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
@@ -36,6 +38,8 @@ from rest_framework.response import Response
 from core.hijack import hijacked_forbidden_response, is_hijacked
 from core.csrf import CsrfEnforced
 from core.request_data import request_body
+
+from .reauth import locked_response, record_failure
 
 User = get_user_model()
 
@@ -297,7 +301,7 @@ def confirm_view(request):
     device = TOTPDevice.objects.filter(user=user, confirmed=False).order_by("-id").first()
     if device is None:
         return Response(
-            {"detail": "No pending TOTP device. Call /2fa/setup/ first."},
+            {"detail": "No pending TOTP device. Call /2fa/setup/ first.", "code": "setup_not_started"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     if not device.verify_token(code):
@@ -317,7 +321,12 @@ def confirm_view(request):
         # emailed to their inbox: a stolen password alone (or a leaked
         # setup token) must not let someone enroll their own authenticator
         # and get an OTP-verified admin/hijack session.
-        _send_staff_device_activation(user, device)
+        if not _reserve_activation_mail(user):
+            return Response(
+                {"detail": "Too many activation emails. Try again later.", "code": "locked"},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        _send_staff_device_activation(request, user, device)
         return Response(
             {"detail": "Check your email to activate two-factor authentication.", "code": "staff_2fa_email_sent"},
             status=status.HTTP_202_ACCEPTED,
@@ -411,13 +420,17 @@ def disable_view(request):
         )
     current_password = request_body(request).get("current_password", "")
     code = (request_body(request).get("code") or "").strip()
+    if (locked := locked_response(request, user)) is not None:
+        return locked
     if user.has_usable_password() and not user.check_password(current_password):
+        record_failure(request, user)
         return Response(
             {"current_password": "Current password is incorrect.", "code": "current_password_invalid"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
     if device is None or not device.verify_token(code):
+        record_failure(request, user)
         return Response(
             {"detail": "Invalid code.", "code": "invalid_otp"},
             status=status.HTTP_400_BAD_REQUEST,
@@ -451,7 +464,10 @@ def regenerate_codes_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
     current_password = request_body(request).get("current_password", "")
+    if (locked := locked_response(request, user)) is not None:
+        return locked
     if user.has_usable_password() and not user.check_password(current_password):
+        record_failure(request, user)
         return Response(
             {"current_password": "Current password is incorrect.", "code": "current_password_invalid"},
             status=status.HTTP_400_BAD_REQUEST,
@@ -492,13 +508,8 @@ def login_otp_view(request):
     # The axes lockout must stop OTP attempts too, not only count them:
     # otherwise a correct code (or a guessed recovery code) still logs in
     # while the account is locked.
-    from axes.handlers.proxy import AxesProxyHandler
-
-    if AxesProxyHandler.is_locked(request, credentials={"email": user.email}):
-        return Response(
-            {"detail": "Too many failed attempts. Try again later.", "code": "locked"},
-            status=status.HTTP_429_TOO_MANY_REQUESTS,
-        )
+    if (locked := locked_response(request, user)) is not None:
+        return locked
 
     # Differentiate by length: TOTP is 6 digits, recovery codes are 10 chars.
     # Both paths must be atomic to prevent two concurrent requests from
@@ -514,11 +525,7 @@ def login_otp_view(request):
         # Reuse the axes lockout budget by emitting the same signal as a
         # failed password — credentials keyed on email so it stacks with
         # password failures (5 fails in 30 min → lock).
-        user_login_failed.send(
-            sender=__name__,
-            credentials={"email": user.email},
-            request=request,
-        )
+        record_failure(request, user)
         return Response(
             {"detail": "Invalid code. Please try again.", "code": "invalid_otp"},
             status=status.HTTP_401_UNAUTHORIZED,
@@ -549,21 +556,55 @@ def _device_fingerprint(device) -> str:
     return hashlib.sha256(device.key.encode()).hexdigest()[:32]
 
 
-def _send_staff_device_activation(user, device) -> None:
+ACTIVATION_MAILS_PER_HOUR = 3
+
+
+def _reserve_activation_mail(user) -> bool:
+    """At most ACTIVATION_MAILS_PER_HOUR activation emails per account: someone
+    holding the password can't flood the inbox (or keep replacing the real
+    pending link)."""
+    key = f"2fa.activation_mails.{user.pk}"
+    cache.add(key, 0, timeout=3600)
+    try:
+        return cache.incr(key) <= ACTIVATION_MAILS_PER_HOUR
+    except ValueError:  # expired between add and incr
+        cache.set(key, 1, timeout=3600)
+        return True
+
+
+def _setup_context(request) -> dict:
+    """Where the setup came from, shown in the email and on the activation
+    page so the owner can tell an enrollment that isn't theirs."""
+    from core.client_ip import client_ip
+
+    return {
+        "ip": client_ip(getattr(request, "_request", request)) or "",
+        "ua": (request.META.get("HTTP_USER_AGENT") or "")[:200],
+        "at": int(time.time()),
+    }
+
+
+def _send_staff_device_activation(request, user, device) -> None:
     from core.frontend import frontend_url
     from core.mail import send_mail_quietly
 
+    context = _setup_context(request)
     token = TimestampSigner(salt=STAFF_ACTIVATION_SALT).sign_object(
-        {"uid": str(user.pk), "d": str(device.pk), "k": _device_fingerprint(device)}
+        {"uid": str(user.pk), "d": str(device.pk), "k": _device_fingerprint(device), "ctx": context}
     )
     # Fragment, not query: the token never reaches server/CDN access logs.
     url = frontend_url(f"/2fa/activate#token={token}")
+    when = datetime.fromtimestamp(context["at"], tz=dt_timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     send_mail_quietly(
         subject="Activate two-factor authentication on your Botlya account",
         message=(
-            "An authenticator app was just set up for your Botlya staff account.\n\n"
-            f"If it was you, activate it here (valid for 30 minutes):\n\n{url}\n\n"
-            "If it wasn't you, do NOT open the link: someone knows your password. "
+            "An authenticator app was just set up for your Botlya staff account:\n\n"
+            f"  When: {when}\n"
+            f"  IP address: {context['ip'] or 'unknown'}\n"
+            f"  Browser: {context['ua'] or 'unknown'}\n\n"
+            "If it was you, open this link and press \"Activate\" (valid for 30 minutes; "
+            f"it replaces any earlier activation link):\n\n{url}\n\n"
+            "If it wasn't you, don't activate it: someone knows your password. "
             "Change it right away and tell a superuser."
         ),
         recipient_list=[user.email],
@@ -572,10 +613,17 @@ def _send_staff_device_activation(user, device) -> None:
 
 @extend_schema(
     tags=["Auth"],
-    request=inline_serializer("Activate2FARequest", fields={"token": serializers.CharField()}),
+    request=inline_serializer("Activate2FARequest", fields={
+        "token": serializers.CharField(),
+        "preview": serializers.BooleanField(required=False),
+    }),
     responses={
         200: inline_serializer("Activate2FAResponse", fields={
-            "recovery_codes": serializers.ListField(child=serializers.CharField()),
+            "recovery_codes": serializers.ListField(child=serializers.CharField(), required=False),
+            "email": serializers.EmailField(required=False),
+            "requested_at": serializers.IntegerField(required=False),
+            "ip": serializers.CharField(required=False),
+            "user_agent": serializers.CharField(required=False),
         }),
         400: OpenApiResponse(description="Invalid, expired or already used link (`code: token_invalid`)"),
     },
@@ -586,7 +634,11 @@ def activate_view(request):
     """Activate a staff/superuser's first TOTP device from the emailed link.
     The device must still be the pending one the link was issued for, so the
     link works once. Doesn't log in: the user signs in with password + code
-    afterwards (an OTP-verified session)."""
+    afterwards (an OTP-verified session).
+
+    `preview: true` only validates the link and returns where the setup came
+    from: the page shows it and activates on an explicit click, so mail
+    scanners that open links don't activate anything."""
     if is_hijacked(request):
         return hijacked_forbidden_response()
     invalid = Response(
@@ -602,9 +654,10 @@ def activate_view(request):
         )
     except (BadSignature, SignatureExpired):
         return invalid
+    preview = request_body(request).get("preview") is True
     with transaction.atomic():
         device = (
-            TOTPDevice.objects.select_for_update()
+            TOTPDevice.objects.select_for_update(of=("self",))
             .filter(pk=payload.get("d"), user_id=payload.get("uid"), user__is_active=True, confirmed=False)
             .select_related("user")
             .first()
@@ -612,6 +665,18 @@ def activate_view(request):
         if device is None or not secrets.compare_digest(_device_fingerprint(device), str(payload.get("k"))):
             return invalid
         user = device.user
+        # One active authenticator per account (e.g. a superuser already
+        # enrolled one another way): never leave two confirmed devices.
+        if _user_has_confirmed_2fa(user):
+            return invalid
+        if preview:
+            context = payload.get("ctx") or {}
+            return Response({
+                "email": user.email,
+                "requested_at": context.get("at"),
+                "ip": context.get("ip") or "",
+                "user_agent": context.get("ua") or "",
+            })
         device.confirmed = True
         device.save(update_fields=["confirmed"])
         TOTPDevice.objects.filter(user=user, confirmed=False).delete()

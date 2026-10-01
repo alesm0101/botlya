@@ -37,6 +37,10 @@ const DRF_GENERIC_FORBIDDEN = 'You do not have permission to perform this action
 /** Backend error codes with a dedicated translated message (keys in
  *  `errors.*`). A coded error replaces `detail` and the field message it
  *  is about (e.g. `new_email`), so callers never show untranslated text. */
+/** Field names whose value is an error message when sent as a plain string
+ *  (our function views; DRF serializers always send lists). */
+const FIELD_ERROR_KEYS = new Set(['current_password', 'new_password', 'confirm_password', 'new_email', 'otp_code', 'email'])
+
 const CODE_MESSAGES: Record<string, string> = {
   invalid_otp: 'errors.invalidOtp',
   locked: 'errors.locked',
@@ -44,6 +48,7 @@ const CODE_MESSAGES: Record<string, string> = {
   current_password_invalid: 'errors.currentPasswordInvalid',
   required: 'errors.required',
   token_invalid: 'errors.tokenInvalid',
+  setup_not_started: 'errors.setupNotStarted',
   reauth_required: 'errors.reauthRequired',
   csrf_failed: 'errors.csrfFailed',
   hijacked_session: 'errors.hijackedSession',
@@ -120,8 +125,12 @@ export async function apiFetch<T = unknown>(
     // The code describes the field error when there is exactly one (or
     // every field shares it: `required`). Otherwise leave the server's
     // per-field messages alone instead of stamping one text on all.
+    // Only real field errors: DRF lists or plain field messages — never
+    // `detail`, `code` or other payload values (e.g. `pending_email`).
     const fieldNames = Object.keys(flattened).filter(
-      (field) => field !== 'code' && field !== 'detail' && typeof flattened[field] === 'string',
+      (field) => !['code', 'detail', 'status', 'body'].includes(field)
+        && typeof flattened[field] === 'string'
+        && (Array.isArray(error[field]) || FIELD_ERROR_KEYS.has(field)),
     )
     if (coded && (fieldNames.length === 1 || error.code === 'required')) {
       for (const field of fieldNames) flattened[field] = coded

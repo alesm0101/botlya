@@ -115,9 +115,9 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
         onTenantInactive()
         return
       }
-      // `apiFetch` already swapped `detail` for the translated message of
-      // known codes (`invalid_otp`, `locked`, `token_invalid`…).
-      setError(apiError.detail ?? t('profile.twoFactor.invalidCode', { defaultValue: 'Invalid code' }))
+      // Known codes (`invalid_otp`, `locked`, `token_invalid`…) come
+      // translated; anything else gets a generic translated message.
+      setError(localizedErrorOr(err, t('profile.twoFactor.invalidCode', { defaultValue: 'Invalid code' })))
     } finally {
       setSubmitting(false)
     }
@@ -148,7 +148,9 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
               ? t('profile.twoFactor.saveCodesDescription', {
                 defaultValue: 'Save your one-time recovery codes before closing.',
               })
-              : t('profile.twoFactor.setupDescription', {
+              : step === 'emailSent'
+                ? t('profile.twoFactor.emailSentBody')
+                : t('profile.twoFactor.setupDescription', {
                 defaultValue: 'Scan the QR code with an authenticator app and enter the 6-digit code to enable two-factor authentication.',
               })}
           </DialogDescription>

@@ -48,6 +48,11 @@ def _notify_email_changed(old_email):
 # Reverse accessors of the identity rows that cascade with a user (audited
 # on delete).
 IDENTITY_RELATIONS = ("emailaddress_set", "socialaccount_set", "totpdevice_set", "staticdevice_set")
+# Rows under those (and sessions), counted in the delete audit row.
+NESTED_RELATIONS = (
+    "emailaddress_set__emailconfirmation_set", "socialaccount_set__socialtoken_set",
+    "staticdevice_set__token_set", "sessions",
+)
 
 
 def _audit_fields(form):
@@ -325,11 +330,13 @@ class UserAdmin(BaseUserAdmin):
             log_action(user=request.user, action="delete", instance=row, metadata={"source": "admin"})
         # Rows nested under those (their text is a secret: recovery codes,
         # OAuth tokens, session keys) are recorded as counts on the user row.
+        # `len(….all())` reads the prefetch cache on bulk delete (see
+        # NESTED_RELATIONS); a single delete runs a few small queries.
         nested = {
-            "EmailConfirmation": sum(a.emailconfirmation_set.count() for a in user.emailaddress_set.all()),
-            "SocialToken": sum(a.socialtoken_set.count() for a in user.socialaccount_set.all()),
-            "StaticToken": sum(d.token_set.count() for d in user.staticdevice_set.all()),
-            "UserSession": user.sessions.count(),
+            "EmailConfirmation": sum(len(a.emailconfirmation_set.all()) for a in user.emailaddress_set.all()),
+            "SocialToken": sum(len(a.socialtoken_set.all()) for a in user.socialaccount_set.all()),
+            "StaticToken": sum(len(d.token_set.all()) for d in user.staticdevice_set.all()),
+            "UserSession": len(user.sessions.all()),
         }
         log_action(
             user=request.user, action="delete", instance=user,
@@ -345,7 +352,9 @@ class UserAdmin(BaseUserAdmin):
         # Bulk "delete selected" runs outside a transaction; keep the audit
         # rows and the deletes all-or-nothing.
         with transaction.atomic():
-            for obj in queryset.prefetch_related("tenant_memberships", "memberships", *IDENTITY_RELATIONS):
+            for obj in queryset.prefetch_related(
+                "tenant_memberships", "memberships", *IDENTITY_RELATIONS, *NESTED_RELATIONS,
+            ):
                 self._log_delete(request, obj)
             super().delete_queryset(request, queryset)
 

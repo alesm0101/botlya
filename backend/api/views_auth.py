@@ -16,12 +16,11 @@ from core.models import AuditLog
 from django.conf import settings
 from django.core.cache import cache
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
-from django.contrib.auth.signals import user_login_failed
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import EmailValidator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.utils.encoding import force_bytes, force_str
@@ -32,6 +31,8 @@ from rest_framework.decorators import api_view, permission_classes, throttle_cla
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+
+from .reauth import locked_response, record_failure
 
 from accounts.models import User
 
@@ -246,7 +247,7 @@ def login_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if AxesProxyHandler.is_locked(request, credentials={"email": email}):
+    if AxesProxyHandler.is_locked(request._request, credentials={"email": email}):
         return Response(
             {"detail": "Too many failed login attempts. Please try again in 30 minutes.", "code": "locked"},
             status=429,
@@ -567,8 +568,19 @@ def change_password_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    if not has_password and not _recently_authenticated(request):
+        # Setting the *first* password is a credential grant: a stolen
+        # session alone must not be able to add one (and then use it to
+        # pass the email-change re-authentication).
+        return Response(
+            {"detail": "For your security, log in again before setting a password.", "code": "reauth_required"},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     if has_password:
+        if (locked := locked_response(request, request.user)) is not None:
+            return locked
         if not request.user.check_password(current):
+            record_failure(request, request.user)
             return Response(
                 {"current_password": "Current password is incorrect.", "code": "current_password_invalid"},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -764,7 +776,9 @@ def request_email_change_view(request):
     # code when 2FA is on. An account with neither (Google-only, or created
     # without a password) must have logged in recently — a stolen or
     # unattended session alone can't move the account to another inbox.
-    from .views_2fa import _user_has_confirmed_2fa, _verify_totp_atomic
+    from .views_2fa import (
+        RECOVERY_CODE_LENGTH, _consume_recovery_code, _user_has_confirmed_2fa, _verify_totp_atomic,
+    )
 
     has_password = user.has_usable_password()
     has_2fa = _user_has_confirmed_2fa(user)
@@ -779,20 +793,23 @@ def request_email_change_view(request):
     if errors:
         return Response({**errors, "code": "required"}, status=status.HTTP_400_BAD_REQUEST)
 
+    if (has_password or has_2fa) and (locked := locked_response(request, user)) is not None:
+        return locked
     if has_password and not user.check_password(current):
+        record_failure(request, user)
         return Response(
             {"current_password": "Current password is incorrect.", "code": "current_password_invalid"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     if has_2fa:
-        # Same lockout budget as the login OTP step.
-        if AxesProxyHandler.is_locked(request, credentials={"email": user.email}):
-            return Response(
-                {"detail": "Too many failed attempts. Try again later.", "code": "locked"},
-                status=status.HTTP_429_TOO_MANY_REQUESTS,
-            )
-        if not _verify_totp_atomic(user, otp_code):
-            user_login_failed.send(sender=__name__, credentials={"email": user.email}, request=request)
+        # TOTP or a recovery code (someone who lost the phone can still
+        # change their email), same lockout budget as the login OTP step.
+        if len(otp_code) == RECOVERY_CODE_LENGTH:
+            otp_ok = _consume_recovery_code(user, otp_code.upper())
+        else:
+            otp_ok = _verify_totp_atomic(user, otp_code)
+        if not otp_ok:
+            record_failure(request, user)
             return Response(
                 {"otp_code": "Invalid code.", "code": "invalid_otp"},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -940,35 +957,66 @@ def confirm_email_view(request, key):
     new_addr = confirmation.email_address
     user = new_addr.user
     new_email = new_addr.email
+    # A confirmed link is spent (replaying it would re-run the identity
+    # cleanup: end every session, drop Google links…). Inactive accounts
+    # can't change their email either.
+    if new_addr.verified or not user.is_active:
+        return Response(
+            {"detail": "Invalid confirmation link.", "code": "invalid"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     # Race condition guard: another user could have grabbed this email between
     # the request and the confirm.
     if email_in_use(new_email, exclude_user=user):
         return Response(
-            {"detail": "This email is already in use."},
+            {"detail": "This email is already in use.", "code": "email_in_use"},
             status=status.HTTP_409_CONFLICT,
         )
 
-    with transaction.atomic():
-        old_email = user.email
-        # Drop every prior EmailAddress for this user (we don't expose
-        # multi-email; clean state).
-        EmailAddress.objects.filter(user=user).exclude(pk=new_addr.pk).delete()
-        new_addr.verified = True
-        new_addr.primary = True
-        new_addr.save(update_fields=["verified", "primary"])
-        user.email = new_email
-        user.save(update_fields=["email"])
-        # Same cleanup as an admin email change: other users' pending
-        # claims on the address go, and the old identity stops working
-        # (Google links, other sessions — the confirming session stays if
-        # it is this user's).
-        release_pending_claims(new_email, owner=user)
-        own_session = (
-            request.session.session_key
-            if request.user.is_authenticated and request.user.pk == user.pk else None
+    try:
+        with transaction.atomic():
+            revoked = _apply_confirmed_email(request, user, new_addr)
+    except IntegrityError:
+        # Lost a race with another account confirming the same address
+        # (case-insensitive unique constraint).
+        return Response(
+            {"detail": "This email is already in use.", "code": "email_in_use"},
+            status=status.HTTP_409_CONFLICT,
         )
-        revoked = revoke_identity_links(user, keep_session_key=own_session)
-        _audit_email_change(user, old_email, new_email, revoked=revoked)
-
+    if revoked is None:
+        return Response(
+            {"detail": "Invalid confirmation link.", "code": "invalid"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     return Response({"detail": "Email updated.", "email": new_email})
+
+
+def _apply_confirmed_email(request, user, new_addr):
+    """Body of `confirm_email_view`, run inside its transaction. Returns the
+    revocation counts, or None when a concurrent request confirmed first."""
+    new_addr = EmailAddress.objects.select_for_update().filter(pk=new_addr.pk, verified=False).first()
+    if new_addr is None:
+        return None
+    new_email = new_addr.email
+    old_email = user.email
+    # Drop every prior EmailAddress for this user (we don't expose
+    # multi-email; clean state) and spend the confirmation.
+    EmailAddress.objects.filter(user=user).exclude(pk=new_addr.pk).delete()
+    EmailConfirmation.objects.filter(email_address=new_addr).delete()
+    new_addr.verified = True
+    new_addr.primary = True
+    new_addr.save(update_fields=["verified", "primary"])
+    user.email = new_email
+    user.save(update_fields=["email"])
+    # Same cleanup as an admin email change: other users' pending claims on
+    # the address go, and the old identity stops working (Google links,
+    # other sessions — the confirming session stays if it is this user's).
+    release_pending_claims(new_email, owner=user)
+    own_session = (
+        request.session.session_key
+        if request.user.is_authenticated and request.user.pk == user.pk else None
+    )
+    revoked = revoke_identity_links(user, keep_session_key=own_session)
+    _audit_email_change(user, old_email, new_email, revoked=revoked)
+    return revoked

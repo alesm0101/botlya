@@ -530,7 +530,10 @@ class StaffFirstDeviceEmailActivationTest(TestCase):
         from axes.utils import reset as axes_reset
         from django.core import mail
 
+        from django.core.cache import cache
+
         axes_reset()
+        cache.clear()
         mail.outbox = []
         self.staff = User.objects.create_user(email="staff@example.com", password="testpass123", is_staff=True)
         self.root = User.objects.create_user(
@@ -641,6 +644,58 @@ class StaffFirstDeviceEmailActivationTest(TestCase):
         self.assertEqual(mail.outbox, [])
 
 
+    def test_activation_mail_shows_where_the_setup_came_from(self):
+        from django.core import mail
+
+        self._setup_and_confirm(self.staff)
+        body = mail.outbox[-1].body
+        self.assertIn("When:", body)
+        self.assertIn("127.0.0.1", body)
+
+    def test_preview_returns_context_without_confirming(self):
+        _, _, device = self._setup_and_confirm(self.staff)
+        token = self._last_token()
+        res = APIClient().post("/api/auth/2fa/activate/", {"token": token, "preview": True}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(res.data["email"], "staff@example.com")
+        self.assertIsInstance(res.data["requested_at"], int)
+        self.assertEqual(res.data["ip"], "127.0.0.1")
+        self.assertIn("user_agent", res.data)
+        self.assertNotIn("recovery_codes", res.data)
+        device.refresh_from_db()
+        self.assertFalse(device.confirmed)
+        res = self._activate(token)
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        device.refresh_from_db()
+        self.assertTrue(device.confirmed)
+
+    def test_activation_refused_when_a_device_is_already_confirmed(self):
+        _, _, device = self._setup_and_confirm(self.root)
+        token = self._last_token()
+        TOTPDevice.objects.create(user=self.root, name="other", confirmed=True)
+        for body in ({"token": token, "preview": True}, {"token": token}):
+            with self.subTest(body=body):
+                res = APIClient().post("/api/auth/2fa/activate/", body, format="json")
+                self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(res.data["code"], "token_invalid")
+        device.refresh_from_db()
+        self.assertFalse(device.confirmed)
+
+    def test_activation_mails_are_capped_per_hour(self):
+        from django.core import mail
+
+        from api.views_2fa import ACTIVATION_MAILS_PER_HOUR
+
+        for _ in range(ACTIVATION_MAILS_PER_HOUR):
+            _, res, _ = self._setup_and_confirm(self.staff)
+            self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+        _, res, device = self._setup_and_confirm(self.staff)
+        self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(res.data["code"], "locked")
+        self.assertEqual(len(mail.outbox), ACTIVATION_MAILS_PER_HOUR)
+        device.refresh_from_db()
+        self.assertFalse(device.confirmed)
+
 class SingleUseTokensTest(TestCase):
     def setUp(self):
         from axes.utils import reset as axes_reset
@@ -684,26 +739,17 @@ class SingleUseTokensTest(TestCase):
         self.assertEqual(res.data["code"], "token_invalid")
         self.assertIsNone(replay.session.get("_auth_user_id"))
 
-    def test_setup_token_consumed_concurrently_returns_token_invalid(self):
-        # The token resolved the user, but another request consumed it
-        # before this one reached `_consume_token`.
-        from unittest.mock import patch
+    def test_consume_token_is_atomic_single_use(self):
+        from django.core.cache import cache
 
-        tenant = Tenant.objects.create(name="Acme", require_2fa=True)
-        user = create_user_with_tenant(tenant=tenant, email="ada@example.com", password="testpass123")
+        from api.views_2fa import SETUP_TOKEN_SALT, SETUP_TOKEN_TTL_SECONDS, _consume_token
+
+        cache.clear()
+        user = User.objects.create_user(email="ada@example.com", password="testpass123")
         token = generate_setup_token(user)
-        client = APIClient()
-        client.post("/api/auth/me/2fa/setup/", HTTP_X_SETUP_TOKEN=token)
-        device = TOTPDevice.objects.get(user=user, confirmed=False)
-        with patch("api.views_2fa._consume_token", return_value=False):
-            res = client.post(
-                "/api/auth/me/2fa/confirm/", {"code": _current_totp(device)}, format="json",
-                HTTP_X_SETUP_TOKEN=token,
-            )
-        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(res.data["code"], "token_invalid")
-        device.refresh_from_db()
-        self.assertFalse(device.confirmed)
+        self.assertTrue(_consume_token(token, SETUP_TOKEN_SALT, SETUP_TOKEN_TTL_SECONDS))
+        self.assertFalse(_consume_token(token, SETUP_TOKEN_SALT, SETUP_TOKEN_TTL_SECONDS))
+        self.assertFalse(_consume_token("garbage", SETUP_TOKEN_SALT, SETUP_TOKEN_TTL_SECONDS))
 
 
 @override_settings(STAFF_REQUIRE_2FA=True)
@@ -761,3 +807,71 @@ class CurrentPasswordInvalidCodeTest(TestCase):
         }, format="json")
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(res.data["code"], "current_password_invalid")
+
+
+class TwoFactorErrorCodesTest(TestCase):
+    def setUp(self):
+        from axes.utils import reset as axes_reset
+
+        axes_reset()
+
+    def test_confirm_without_pending_device(self):
+        user = User.objects.create_user(email="ada@example.com", password="testpass123")
+        client = APIClient()
+        client.force_login(user)
+        res = client.post("/api/auth/me/2fa/confirm/", {"code": "123456"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "setup_not_started")
+
+    def test_pending_invite_confirm_with_invalid_setup_token(self):
+        res = APIClient().post(
+            "/api/team/pending-invite/2fa-confirm/", {"setup_token": "nope", "code": "123456"}, format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "token_invalid")
+
+
+class ReauthAxesBudgetTest(TestCase):
+    """Wrong passwords / codes inside a session feed the axes lockout."""
+
+    def setUp(self):
+        from axes.utils import reset as axes_reset
+
+        axes_reset()
+        self.user = User.objects.create_user(email="ada@example.com", password="testpass123")
+        self.device = TOTPDevice.objects.create(user=self.user, name="default", confirmed=True)
+
+    def _assert_locks_after_five(self, post):
+        # The 5th failure is answered by the axes lockout itself; later
+        # requests are refused before checking anything.
+        for _ in range(4):
+            res = post()
+            self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.content)
+        for _ in range(2):
+            res = post()
+            self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+            self.assertEqual(res.json()["code"], "locked")
+
+    def test_fifth_wrong_login_otp_is_locked(self):
+        client = APIClient()
+        for i in range(5):
+            res = client.post("/api/auth/login/otp/", {
+                "otp_token": generate_otp_token(self.user), "code": "000000",
+            }, format="json")
+            expected = status.HTTP_429_TOO_MANY_REQUESTS if i == 4 else status.HTTP_401_UNAUTHORIZED
+            self.assertEqual(res.status_code, expected, res.content)
+        self.assertEqual(res.json()["code"], "locked")
+
+    def test_email_change_wrong_password(self):
+        client = APIClient()
+        client.force_login(self.user)
+        self._assert_locks_after_five(lambda: client.post("/api/auth/me/email/", {
+            "current_password": "wrong", "otp_code": "000000", "new_email": "new@example.com",
+        }, format="json"))
+
+    def test_regenerate_codes_wrong_password(self):
+        client = APIClient()
+        client.force_login(self.user)
+        self._assert_locks_after_five(lambda: client.post(
+            "/api/auth/me/2fa/regenerate-codes/", {"current_password": "wrong"}, format="json",
+        ))

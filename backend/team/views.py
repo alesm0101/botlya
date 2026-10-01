@@ -1413,7 +1413,7 @@ def accept_invite(request):
                     invite.pk,
                 )
                 return Response(
-                    {"detail": "An account with this email was just created. Please sign in to accept the invite."},
+                    {"detail": "An account with this email was just created. Please sign in to accept the invite.", "code": "email_in_use"},
                     status=status.HTTP_409_CONFLICT,
                 )
             TenantMembership.objects.create(
@@ -1527,7 +1527,7 @@ def pending_invite_2fa_setup(request):
     data = _read_pending_invite(setup_token)
     if data is None:
         return Response(
-            {"detail": "Invalid or expired setup token."},
+            {"detail": "Invalid or expired setup token.", "code": "token_invalid"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     secret_hex = _make_otp_secret_hex()
@@ -1562,12 +1562,12 @@ def pending_invite_2fa_confirm(request):
     data = _read_pending_invite(setup_token)
     if data is None:
         return Response(
-            {"detail": "Invalid or expired setup token."},
+            {"detail": "Invalid or expired setup token.", "code": "token_invalid"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     if not data.get("totp_secret"):
         return Response(
-            {"detail": "Call /pending-invite/2fa-setup/ first."},
+            {"detail": "Call /pending-invite/2fa-setup/ first.", "code": "setup_not_started"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     if not _verify_totp_code(data["totp_secret"], code):
@@ -1600,7 +1600,7 @@ def pending_invite_2fa_confirm(request):
         if invite is None or invite.status != "pending" or invite.is_expired():
             _delete_pending_invite(setup_token)
             return Response(
-                {"detail": "Invitation no longer valid."},
+                {"detail": "Invitation no longer valid.", "code": "token_invalid"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         # Mirror the `accept_invite` 410 guard: if the tenant was
@@ -1620,7 +1620,7 @@ def pending_invite_2fa_confirm(request):
         if User.objects.filter(email__iexact=invite.email).exists():
             _delete_pending_invite(setup_token)
             return Response(
-                {"detail": "An account with this email was just created. Please sign in to accept the invite."},
+                {"detail": "An account with this email was just created. Please sign in to accept the invite.", "code": "email_in_use"},
                 status=status.HTTP_409_CONFLICT,
             )
         password = _unwrap_password(data.get("password_enc", ""))
@@ -1631,7 +1631,7 @@ def pending_invite_2fa_confirm(request):
                 invite.pk,
             )
             return Response(
-                {"detail": "Invitation no longer valid."},
+                {"detail": "Invitation no longer valid.", "code": "token_invalid"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         try:
@@ -1648,7 +1648,7 @@ def pending_invite_2fa_confirm(request):
                 invite.pk,
             )
             return Response(
-                {"detail": "An account with this email was just created. Please sign in to accept the invite."},
+                {"detail": "An account with this email was just created. Please sign in to accept the invite.", "code": "email_in_use"},
                 status=status.HTTP_409_CONFLICT,
             )
         TenantMembership.objects.create(

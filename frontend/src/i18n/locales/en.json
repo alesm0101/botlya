@@ -107,8 +107,9 @@
     "required": "This field is required.",
     "generic": "Something went wrong. Please try again.",
     "tokenInvalid": "This link or step has expired or was already used. Start again.",
-    "reauthRequired": "For your security, log out and log in again before changing your email.",
-    "csrfFailed": "Your session token expired. Reload the page and try again."
+    "reauthRequired": "For your security, log out and log in again to continue.",
+    "csrfFailed": "Your session token expired. Reload the page and try again.",
+    "setupNotStarted": "Start the two-factor setup again."
   },
   "auth": {
     "login": {
@@ -1128,7 +1129,9 @@
       "disabledToast": "2FA disabled",
       "requiredForStaff": "Required for platform staff",
       "emailSentTitle": "Check your email",
-      "emailSentBody": "Platform staff accounts activate their first authenticator from a link we just emailed you (valid for 30 minutes). Open it, save your recovery codes, then log in with your password and a code."
+      "emailSentBody": "Platform staff accounts activate their first authenticator from a link we just emailed you (valid for 30 minutes). Open it, press Activate and save your recovery codes. Then log in again using your authenticator code.",
+      "setupDescription": "Scan the QR code with an authenticator app and enter the 6-digit code to enable two-factor authentication.",
+      "saveCodesDescription": "Save your one-time recovery codes before closing."
     },
     "sessions": {
       "title": "Active sessions",
@@ -1207,7 +1210,8 @@
       "cancelAction": "Cancel",
       "cancelledToast": "Pending change cancelled.",
       "otpCode": "2FA code",
-      "otpInvalid": "Enter the 6-digit code from your app"
+      "otpInvalid": "Enter the 6-digit code from your app or a recovery code",
+      "logoutToReauth": "Log out"
     },
     "identityLockedHijack": "Email, password and two-factor settings are hidden while you impersonate this user. Only the user can change them."
   },
@@ -1342,10 +1346,22 @@
     }
   },
   "activate2fa": {
-    "loading": "Activating…",
+    "loading": "Checking the link…",
     "successTitle": "Two-factor authentication is on",
     "goLogin": "Log in",
     "errorTitle": "Could not activate",
-    "invalid": "This activation link is invalid, expired or already used."
+    "invalid": "This activation link is invalid, expired or already used.",
+    "confirmTitle": "Activate this authenticator?",
+    "confirmBody": "An authenticator app was set up for {{email}} from:",
+    "when": "When",
+    "ip": "IP address",
+    "browser": "Browser",
+    "notYouTitle": "Wasn't you?",
+    "notYouBody": "Don't activate it: someone knows your password. Change it right away and tell a superuser.",
+    "activate": "Activate",
+    "activating": "Activating…",
+    "successBody": "Log in again using your authenticator code.",
+    "goProfile": "Go to your profile",
+    "retry": "Try again"
   }
 }
