@@ -35,7 +35,15 @@ export function TwoFactorSection() {
       const s = await getTwoFactorStatus()
       setStatus(s)
     } catch {
-      setStatus({ enabled: false, recovery_codes_remaining: 0, tenant_required: false, staff_required: false })
+      // Unknown status: assume the strictest policy the user can be under
+      // (the backend refuses a disable it doesn't allow anyway).
+      const me = useAuthStore.getState().user
+      setStatus({
+        enabled: false,
+        recovery_codes_remaining: 0,
+        tenant_required: Boolean(me?.tenant_require_2fa),
+        staff_required: Boolean(me?.is_staff || me?.is_superuser),
+      })
     }
   }, [])
 
@@ -90,7 +98,7 @@ export function TwoFactorSection() {
                   {t('profile.twoFactor.requiredByTenant', { defaultValue: 'Required by tenant' })}
                 </Badge>
               )}
-              {enabled && !tenantRequired && status?.staff_required && (
+              {!tenantRequired && status?.staff_required && (
                 <Badge variant="outline" className="text-xs">
                   {t('profile.twoFactor.requiredForStaff', { defaultValue: 'Required for platform staff' })}
                 </Badge>

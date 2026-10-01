@@ -1,3 +1,5 @@
+import time
+
 from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.dispatch import receiver
 from hijack.signals import hijack_started
@@ -72,3 +74,12 @@ def on_user_logged_out(sender, request, user, **kwargs):
     session_key = request.session.session_key
     if session_key:
         UserSession.objects.filter(session_key=session_key).delete()
+
+
+@receiver(user_logged_in)
+def stamp_auth_time(sender, request, user, **kwargs):
+    """Remember when this session last proved the user's identity (password,
+    OTP, Google). Sensitive changes for accounts without a password require a
+    recent one (`api.views_auth.request_email_change_view`)."""
+    if request is not None and getattr(request, "session", None) is not None:
+        request.session["auth_time"] = int(time.time())

@@ -250,7 +250,7 @@ export function ProfilePage() {
               {/* Email change */}
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-500">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-500 dark:bg-sky-950/40">
                     <AtSign className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
@@ -293,7 +293,7 @@ export function ProfilePage() {
 
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-500">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-500 dark:bg-amber-950/40">
                     <KeyRound className="h-4 w-4" />
                   </div>
                   <div>
@@ -393,7 +393,7 @@ export function ProfilePage() {
 
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/40">
                   {theme === 'dark' ? (
                     <Moon className="h-4 w-4 text-amber-500" />
                   ) : theme === 'light' ? (

@@ -34,33 +34,34 @@ export interface ApiError {
 // component-level toast/alert handlers.
 const DRF_GENERIC_FORBIDDEN = 'You do not have permission to perform this action.'
 
-/** Backend error codes with a dedicated translated message. Fallbacks
- *  mirror `en.json`. A coded error replaces both `detail` and any field
- *  message (e.g. `new_email`), so callers never show untranslated text. */
-const CODE_MESSAGES: Record<string, [key: string, fallback: string]> = {
-  invalid_otp: ['errors.invalidOtp', "Invalid code. Please try again."],
-  locked: ['errors.locked', "Too many failed attempts. Try again later."],
-  invalid_credentials: ['errors.invalidCredentials', "Invalid email or password."],
-  current_password_invalid: ['errors.currentPasswordInvalid', "Current password is incorrect."],
-  required: ['errors.required', "This field is required."],
-  hijacked_session: ['errors.hijackedSession', "This action isn't available while you're impersonating a user. Ask the user to do it from their own session."],
-  owner_remove_forbidden: ['errors.ownerRemoveForbidden', "Only tenant owners or superusers can remove an owner."],
-  protected_account: ['errors.protectedAccount', "Platform staff accounts can only be managed by a superuser."],
-  owner_promote_forbidden: ['errors.ownerPromoteForbidden', "Only tenant owners or superusers can change ownership."],
-  invite_pending_exists: ['errors.invitePendingExists', "A pending invite for this email already exists."],
-  email_in_use: ['errors.emailTaken', "This email is already in use."],
-  email_non_ascii: ['errors.emailNonAscii', "Email addresses may only contain plain (ASCII) characters."],
-  email_invalid: ['errors.emailInvalid', "Please enter a valid email address."],
-  email_unchanged: ['errors.emailUnchanged', "The new email must be different from the current one."],
-  staff_2fa_required: ['errors.staff2faRequired', "Platform staff accounts must keep two-factor authentication."],
+/** Backend error codes with a dedicated translated message (keys in
+ *  `errors.*`). A coded error replaces `detail` and the field message it
+ *  is about (e.g. `new_email`), so callers never show untranslated text. */
+const CODE_MESSAGES: Record<string, string> = {
+  invalid_otp: 'errors.invalidOtp',
+  locked: 'errors.locked',
+  invalid_credentials: 'errors.invalidCredentials',
+  current_password_invalid: 'errors.currentPasswordInvalid',
+  required: 'errors.required',
+  token_invalid: 'errors.tokenInvalid',
+  reauth_required: 'errors.reauthRequired',
+  csrf_failed: 'errors.csrfFailed',
+  hijacked_session: 'errors.hijackedSession',
+  owner_remove_forbidden: 'errors.ownerRemoveForbidden',
+  protected_account: 'errors.protectedAccount',
+  owner_promote_forbidden: 'errors.ownerPromoteForbidden',
+  invite_pending_exists: 'errors.invitePendingExists',
+  email_in_use: 'errors.emailTaken',
+  email_non_ascii: 'errors.emailNonAscii',
+  email_invalid: 'errors.emailInvalid',
+  email_unchanged: 'errors.emailUnchanged',
+  staff_2fa_required: 'errors.staff2faRequired',
 }
 
 function codeMessage(code: unknown): string | undefined {
   if (typeof code !== 'string' || !Object.hasOwn(CODE_MESSAGES, code)) return undefined
-  const [key, defaultValue] = CODE_MESSAGES[code]
-  return i18n.t(key, { defaultValue })
+  return i18n.t(CODE_MESSAGES[code])
 }
-
 
 function localizeError(status: number, detail: string | undefined, code?: unknown): string | undefined {
   const coded = codeMessage(code)
@@ -112,14 +113,18 @@ export async function apiFetch<T = unknown>(
   })
 
   if (!res.ok) {
-    const error = await res.json().catch(() => ({ detail: 'An error occurred' }))
+    const error = await res.json().catch(() => ({ detail: i18n.t('errors.generic') }))
     const localizedDetail = localizeError(res.status, error.detail, error.code)
     const flattened = flattenDrfErrors(error)
     const coded = codeMessage(error.code)
-    if (coded) {
-      for (const [field, value] of Object.entries(flattened)) {
-        if (typeof value === 'string' && field !== 'code') flattened[field] = coded
-      }
+    // The code describes the field error when there is exactly one (or
+    // every field shares it: `required`). Otherwise leave the server's
+    // per-field messages alone instead of stamping one text on all.
+    const fieldNames = Object.keys(flattened).filter(
+      (field) => field !== 'code' && field !== 'detail' && typeof flattened[field] === 'string',
+    )
+    if (coded && (fieldNames.length === 1 || error.code === 'required')) {
+      for (const field of fieldNames) flattened[field] = coded
     }
     throw {
       status: res.status,
@@ -163,7 +168,6 @@ export function readApiError(err: unknown): string | undefined {
   }
   return undefined
 }
-
 
 /** DRF returns serializer errors as `{ field: [msg, ...] }` and nested
  *  ones as `{ field: [{ subfield: [msg] }] }`. The form-level toasts in

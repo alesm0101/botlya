@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { Trans, useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
@@ -54,9 +54,15 @@ export function LoginPage() {
   // Step is normally 'password'. Two ways to land in OTP / forced-setup:
   //   1. Password login returned a 2FA challenge (set in onSubmit below).
   //   2. Social adapter redirected back with ?otp_token / ?setup_token.
+  // The tokens come in the URL fragment (never sent to the server, so they
+  // don't land in access logs); read once and drop them from the address bar.
   const [step, setStep] = useState<Step>(() => {
-    const otpToken = searchParams.get('otp_token')
-    const setupToken = searchParams.get('setup_token')
+    const fragment = new URLSearchParams(window.location.hash.slice(1))
+    const otpToken = fragment.get('otp_token')
+    const setupToken = fragment.get('setup_token')
+    if (otpToken || setupToken) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    }
     if (otpToken) return { kind: 'otp', otpToken }
     if (setupToken) return { kind: 'forcedSetup', setupToken }
     return { kind: 'password' }
@@ -65,18 +71,6 @@ export function LoginPage() {
   const [otpCode, setOtpCode] = useState('')
   const [otpSubmitting, setOtpSubmitting] = useState(false)
   const [otpError, setOtpError] = useState<string | null>(null)
-
-  // Strip the 2fa query params after first read so a refresh doesn't
-  // re-trigger the step (the tokens have a 15-min TTL anyway).
-  useEffect(() => {
-    if (searchParams.get('otp_token') || searchParams.get('setup_token')) {
-      const next = new URLSearchParams(searchParams)
-      next.delete('otp_token')
-      next.delete('setup_token')
-      setSearchParams(next, { replace: true })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   const schema = z.object({
     email: z.string().email(t('auth.validation.emailInvalid')),
@@ -130,8 +124,13 @@ export function LoginPage() {
     user && signupErrorCode && Object.hasOwn(SOCIAL_ERROR_KEYS, signupErrorCode)
       ? SOCIAL_ERROR_KEYS[signupErrorCode]
       : null
+  // Once per page load (StrictMode re-runs effects; `t` changes on a
+  // language switch).
+  const socialToastShown = useRef(false)
   useEffect(() => {
-    if (loggedInSocialError) toast.error(t(loggedInSocialError))
+    if (!loggedInSocialError || socialToastShown.current) return
+    socialToastShown.current = true
+    toast.error(t(loggedInSocialError))
   }, [loggedInSocialError, t])
 
   if (initializing) return null

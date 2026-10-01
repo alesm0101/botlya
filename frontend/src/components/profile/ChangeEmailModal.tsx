@@ -17,13 +17,22 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { requestEmailChange } from '@/lib/auth'
+import { getTwoFactorStatus } from '@/lib/twoFactor'
 import { useAuthStore } from '@/stores/auth'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
-const buildSchema = (t: TFn) =>
+/** Re-authentication: the password when the account has one, a 2FA code
+ *  when 2FA is on (accounts with neither must have logged in recently —
+ *  the backend answers `reauth_required` otherwise). */
+const buildSchema = (t: TFn, needsPassword: boolean, needsOtp: boolean) =>
   z.object({
-    current_password: z.string().min(1, t('auth.validation.required', { defaultValue: 'This field is required' })),
+    current_password: needsPassword
+      ? z.string().min(1, t('auth.validation.required', { defaultValue: 'This field is required' }))
+      : z.string(),
+    otp_code: needsOtp
+      ? z.string().regex(/^\d{6}$/, t('profile.emailChange.otpInvalid', { defaultValue: 'Enter the 6-digit code from your app' }))
+      : z.string(),
     new_email: z
       .string()
       .email(t('auth.validation.emailInvalid', { defaultValue: 'Please enter a valid email address' }))
@@ -37,23 +46,38 @@ interface Props {
 }
 
 export function ChangeEmailModal({ onChangeRequested }: Props) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const modal = useUrlModal('change-email')
   const user = useAuthStore((s) => s.user)
   const [submitting, setSubmitting] = useState(false)
+  const [needsOtp, setNeedsOtp] = useState(false)
+  const [reauthMessage, setReauthMessage] = useState<string | null>(null)
+  const needsPassword = user?.has_password ?? true
 
-  const schema = useMemo(() => buildSchema(t), [t])
+  const schema = useMemo(() => buildSchema(t, needsPassword, needsOtp), [t, needsPassword, needsOtp])
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { current_password: '', new_email: '' },
+    defaultValues: { current_password: '', otp_code: '', new_email: '' },
   })
 
   useEffect(() => {
-    if (modal.open) {
-      form.reset({ current_password: '', new_email: '' })
-    }
+    if (!modal.open) return
+    form.reset({ current_password: '', otp_code: '', new_email: '' })
+    setReauthMessage(null)
+    let cancelled = false
+    getTwoFactorStatus()
+      .then((s) => { if (!cancelled) setNeedsOtp(s.enabled) })
+      .catch(() => { /* the backend still asks for the code if needed */ })
+    return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modal.open])
+
+  // Errors already on screen follow a language switch (the resolver is
+  // rebuilt with the new `t`; react-hook-form reads the latest one).
+  useEffect(() => {
+    if (Object.keys(form.formState.errors).length > 0) void form.trigger()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i18n.language])
 
   const handleClose = () => {
     modal.closeModal()
@@ -62,19 +86,28 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true)
     try {
-      const res = await requestEmailChange(values)
+      const res = await requestEmailChange({
+        new_email: values.new_email,
+        ...(needsPassword ? { current_password: values.current_password } : {}),
+        ...(needsOtp ? { otp_code: values.otp_code } : {}),
+      })
       toast.success(t('profile.emailChange.successToast', { email: res.pending_email }))
       onChangeRequested?.()
       handleClose()
     } catch (err: unknown) {
-      const apiError = err as { current_password?: string; new_email?: string; detail?: string }
-      if (apiError.current_password) {
-        form.setError('current_password', { message: apiError.current_password })
+      const apiError = err as {
+        current_password?: string; otp_code?: string; new_email?: string; detail?: string; code?: string
       }
-      if (apiError.new_email) {
-        form.setError('new_email', { message: apiError.new_email })
+      if (apiError.code === 'reauth_required') {
+        setReauthMessage(apiError.detail ?? t('errors.reauthRequired'))
+        return
       }
-      if (!apiError.current_password && !apiError.new_email) {
+      if (apiError.otp_code) setNeedsOtp(true)
+      const fields = ['current_password', 'otp_code', 'new_email'] as const
+      for (const field of fields) {
+        if (apiError[field]) form.setError(field, { message: apiError[field] })
+      }
+      if (!fields.some((f) => apiError[f])) {
         toast.error(apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }))
       }
     } finally {
@@ -112,24 +145,48 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
                 aria-readonly="true"
               />
             </div>
-            <FormField
-              control={form.control}
-              name="current_password"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('profile.emailChange.currentPassword')}</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="password"
-                      autoComplete="current-password"
-                      placeholder={t('profile.emailChange.currentPasswordPlaceholder')}
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            {needsPassword && (
+              <FormField
+                control={form.control}
+                name="current_password"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('profile.emailChange.currentPassword')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="password"
+                        autoComplete="current-password"
+                        placeholder={t('profile.emailChange.currentPasswordPlaceholder')}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+            {needsOtp && (
+              <FormField
+                control={form.control}
+                name="otp_code"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('profile.emailChange.otpCode', { defaultValue: '2FA code' })}</FormLabel>
+                    <FormControl>
+                      <Input
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        placeholder="123456"
+                        {...field}
+                        onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
             <FormField
               control={form.control}
               name="new_email"
@@ -149,6 +206,12 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
               )}
             />
 
+            {reauthMessage && (
+              <Alert variant="destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription>{reauthMessage}</AlertDescription>
+              </Alert>
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={handleClose} disabled={submitting}>
                 {t('common.cancel')}

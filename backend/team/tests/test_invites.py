@@ -217,3 +217,16 @@ class OwnerPromotionStaffVsSuperuserTest(TestCase):
         root = User.objects.create_superuser(email="root@example.com", password="x")
         self.assertFalse(can_promote_to_tenant_owner(staff))
         self.assertTrue(can_promote_to_tenant_owner(root))
+
+
+class InviteEmailCodeTest(_Base):
+    def test_non_ascii_email_has_a_top_level_code(self):
+        self.login(self.owner_a)
+        res = self.client.post("/api/team/invites/", {
+            "email": "ada@exаmple.com",  # Cyrillic "а"
+            "memberships": [{"workspace_id": str(self.workspace_a1.id), "role": "editor"}],
+        }, format="json")
+        self.assertEqual(res.status_code, 400, res.content)
+        self.assertEqual(res.data["code"], "email_non_ascii")
+        self.assertIn("email", res.data)
+        self.assertFalse(Invite.objects.exists())

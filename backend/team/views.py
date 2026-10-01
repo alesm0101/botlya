@@ -17,6 +17,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings as django_settings
 
 from accounts.emails import release_pending_claims
+from core.csrf import CsrfEnforced
 from core.request_data import request_body
 from core.frontend import frontend_url
 from core.hijack import hijacked_forbidden_response, is_hijacked
@@ -36,7 +37,7 @@ from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_sche
 from rest_framework import serializers as drf_serializers
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
@@ -940,7 +941,17 @@ def invites_list_create(request):
         return Response(status=status.HTTP_403_FORBIDDEN)
 
     serializer = InviteCreateSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
+    if not serializer.is_valid():
+        # Top-level `code` for the email rules the SPA translates (same
+        # codes as the email-change flow).
+        email_codes = [e.code for e in serializer.errors.get("email", []) if hasattr(e, "code")]
+        code = {"email_non_ascii": "email_non_ascii", "invalid": "email_invalid"}.get(
+            email_codes[0] if email_codes else "", None,
+        )
+        return Response(
+            {**serializer.errors, **({"code": code} if code else {})},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     payload = serializer.validated_data
 
     email = payload["email"]  # normalized by InviteCreateSerializer
@@ -1127,7 +1138,7 @@ def invite_resend(request, invite_id):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 @throttle_classes([InviteContinuationThrottle])
 def invite_continuation(request):
     """Exchange a raw invite token for a one-shot continuation id.
@@ -1177,7 +1188,7 @@ def invite_continuation(request):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 @throttle_classes([AcceptInviteThrottle])
 def accept_invite(request):
     """Public accept-invite handler.
@@ -1505,7 +1516,7 @@ def accept_invite(request):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 @throttle_classes([PendingInviteSetupThrottle])
 def pending_invite_2fa_setup(request):
     """Step 1 of the deferred-creation 2FA flow. Generates a fresh TOTP
@@ -1537,7 +1548,7 @@ def pending_invite_2fa_setup(request):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 @throttle_classes([PendingInviteConfirmThrottle])
 def pending_invite_2fa_confirm(request):
     """Step 2: verify the TOTP code, then atomically create the User +
@@ -1570,13 +1581,13 @@ def pending_invite_2fa_confirm(request):
         if fails >= PENDING_INVITE_MAX_TOTP_FAILS:
             _delete_pending_invite(setup_token)
             return Response(
-                {"detail": "Too many invalid codes. Open the invitation link again to retry."},
+                {"detail": "Too many invalid codes. Open the invitation link again to retry.", "code": "locked"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         data = {**data, "totp_fails": fails}
         _write_pending_invite(setup_token, data)
         return Response(
-            {"code": "Invalid code. Try again."},
+            {"detail": "Invalid code. Try again.", "code": "invalid_otp"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 

@@ -1,9 +1,13 @@
 import hashlib
 import logging
+import time
 
 from allauth.account.models import EmailAddress, EmailConfirmation, EmailConfirmationHMAC
 from axes.handlers.proxy import AxesProxyHandler
-from accounts.emails import email_in_use, mark_primary_email_verified, normalize_email
+from accounts.emails import (
+    email_in_use, mark_primary_email_verified, normalize_email, release_pending_claims, revoke_identity_links,
+)
+from core.csrf import CsrfEnforced
 from core.frontend import frontend_url
 from core.hijack import hijacked_forbidden_response, is_hijacked
 from core.request_data import request_body
@@ -12,6 +16,7 @@ from core.models import AuditLog
 from django.conf import settings
 from django.core.cache import cache
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth.signals import user_login_failed
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -159,7 +164,7 @@ def _user_payload(user, request=None):
 def axes_lockout_response(request, credentials, *args, **kwargs):
     """Custom lockout response for django-axes."""
     return JsonResponse(
-        {"detail": "Too many failed login attempts. Please try again in 30 minutes."},
+        {"detail": "Too many failed login attempts. Please try again in 30 minutes.", "code": "locked"},
         status=429,
     )
 
@@ -216,7 +221,7 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 def login_view(request):
     # Never authenticate / issue 2FA tokens from an impersonated session
     # (the tokens are bearer credentials usable from any client).
@@ -247,7 +252,10 @@ def login_view(request):
             status=429,
         )
 
-    user = authenticate(request, email=email, password=password)
+    # Django's request, not DRF's wrapper: axes flags the lockout on the
+    # object it receives, and AxesMiddleware reads it from Django's request
+    # to answer the 5th failure with the lockout response.
+    user = authenticate(request._request, email=email, password=password)
     if user is None:
         return Response(
             {"detail": "Invalid email or password.", "code": "invalid_credentials"},
@@ -476,7 +484,7 @@ def _reserve_reset_mail_slot(email: str) -> bool:
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 @throttle_classes([ForgotPasswordThrottle])
 def forgot_password_view(request):
     data = request_body(request)
@@ -562,7 +570,7 @@ def change_password_view(request):
     if has_password:
         if not request.user.check_password(current):
             return Response(
-                {"current_password": "Current password is incorrect."},
+                {"current_password": "Current password is incorrect.", "code": "current_password_invalid"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if new == current:
@@ -600,7 +608,7 @@ def change_password_view(request):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 def reset_password_view(request):
     uid = request_body(request).get("uid", "")
     token = request_body(request).get("token", "")
@@ -657,13 +665,16 @@ def reset_password_view(request):
 EMAIL_VALIDATOR = EmailValidator()
 
 
-def _audit_email_change(user, old_email, new_email):
+def _audit_email_change(user, old_email, new_email, revoked=None):
+    metadata = {"changed_fields": {"email": {"from": old_email, "to": new_email}}}
+    if revoked is not None:
+        metadata["revoked"] = revoked
     AuditLog.objects.create(
         user=user, workspace=None,
         action="update", model_name="User",
         object_id=str(user.pk),
         object_repr=new_email,
-        metadata={"changed_fields": {"email": {"from": old_email, "to": new_email}}},
+        metadata=metadata,
     )
 
 
@@ -710,10 +721,19 @@ class ResendEmailConfirmationThrottle(UserRateThrottle):
         return f"resend_email_confirmation_{request.user.pk}"
 
 
+REAUTH_MAX_AGE_SECONDS = 10 * 60
+
+
+def _recently_authenticated(request) -> bool:
+    auth_time = request.session.get("auth_time")
+    return isinstance(auth_time, int) and time.time() - auth_time <= REAUTH_MAX_AGE_SECONDS
+
+
 @extend_schema(
     tags=["Auth"],
     request=inline_serializer("RequestEmailChangeRequest", fields={
-        "current_password": serializers.CharField(),
+        "current_password": serializers.CharField(required=False),
+        "otp_code": serializers.CharField(required=False),
         "new_email": serializers.EmailField(),
     }),
     responses={
@@ -740,18 +760,47 @@ def request_email_change_view(request):
     except DjangoValidationError as exc:
         return Response({"new_email": exc.messages[0], "code": "email_non_ascii"}, status=status.HTTP_400_BAD_REQUEST)
 
+    # Re-authentication: the password if the account has one, plus a 2FA
+    # code when 2FA is on. An account with neither (Google-only, or created
+    # without a password) must have logged in recently — a stolen or
+    # unattended session alone can't move the account to another inbox.
+    from .views_2fa import _user_has_confirmed_2fa, _verify_totp_atomic
+
+    has_password = user.has_usable_password()
+    has_2fa = _user_has_confirmed_2fa(user)
+    otp_code = str(request_body(request).get("otp_code") or "").strip()
     errors = {}
-    if user.has_usable_password() and not current:
+    if has_password and not current:
         errors["current_password"] = "This field is required."
+    if has_2fa and not otp_code:
+        errors["otp_code"] = "This field is required."
     if not new_email:
         errors["new_email"] = "This field is required."
     if errors:
         return Response({**errors, "code": "required"}, status=status.HTTP_400_BAD_REQUEST)
 
-    if user.has_usable_password() and not user.check_password(current):
+    if has_password and not user.check_password(current):
         return Response(
             {"current_password": "Current password is incorrect.", "code": "current_password_invalid"},
             status=status.HTTP_400_BAD_REQUEST,
+        )
+    if has_2fa:
+        # Same lockout budget as the login OTP step.
+        if AxesProxyHandler.is_locked(request, credentials={"email": user.email}):
+            return Response(
+                {"detail": "Too many failed attempts. Try again later.", "code": "locked"},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        if not _verify_totp_atomic(user, otp_code):
+            user_login_failed.send(sender=__name__, credentials={"email": user.email}, request=request)
+            return Response(
+                {"otp_code": "Invalid code.", "code": "invalid_otp"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    elif not has_password and not _recently_authenticated(request):
+        return Response(
+            {"detail": "For your security, log in again before changing your email.", "code": "reauth_required"},
+            status=status.HTTP_403_FORBIDDEN,
         )
 
     try:
@@ -865,7 +914,7 @@ def resend_email_confirmation_view(request):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 def confirm_email_view(request, key):
     if is_hijacked(request):
         return hijacked_forbidden_response()
@@ -910,6 +959,16 @@ def confirm_email_view(request, key):
         new_addr.save(update_fields=["verified", "primary"])
         user.email = new_email
         user.save(update_fields=["email"])
-        _audit_email_change(user, old_email, new_email)
+        # Same cleanup as an admin email change: other users' pending
+        # claims on the address go, and the old identity stops working
+        # (Google links, other sessions — the confirming session stays if
+        # it is this user's).
+        release_pending_claims(new_email, owner=user)
+        own_session = (
+            request.session.session_key
+            if request.user.is_authenticated and request.user.pk == user.pk else None
+        )
+        revoked = revoke_identity_links(user, keep_session_key=own_session)
+        _audit_email_change(user, old_email, new_email, revoked=revoked)
 
     return Response({"detail": "Email updated.", "email": new_email})

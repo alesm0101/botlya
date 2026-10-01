@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { AlertTriangle, Copy, Download, Loader2 } from 'lucide-react'
+import { Loader2, MailCheck } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -11,6 +10,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { RecoveryCodesPanel } from '@/components/profile/RecoveryCodesPanel'
+import { localizedErrorOr } from '@/lib/api'
 import {
   confirmTwoFactor,
   setupTwoFactor,
@@ -18,7 +19,7 @@ import {
   type SetupResponse,
 } from '@/lib/twoFactor'
 
-type Step = 'qr' | 'codes' | 'done'
+type Step = 'qr' | 'codes' | 'emailSent' | 'done'
 
 /** Pluggable backend for the modal — defaults to the regular logged-in
  *  user 2FA endpoints (`/auth/me/2fa/{setup,confirm}/`). The team
@@ -83,7 +84,9 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
     let cancelled = false
     api.setup(setupToken)
       .then((res) => { if (!cancelled) setOtpauthUri(res.otpauth_uri) })
-      .catch(() => { if (!cancelled) setError(t('profile.twoFactor.setupError', { defaultValue: 'Could not start setup' })) })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(localizedErrorOr(err, t('profile.twoFactor.setupError', { defaultValue: 'Could not start setup' })))
+      })
     return () => { cancelled = true }
   }, [open, setupToken, t, api])
 
@@ -92,7 +95,12 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
     setError(null)
     try {
       const res: ConfirmResponse = await api.confirm(code, setupToken)
-      setRecoveryCodes(res.recovery_codes)
+      if (res.code === 'staff_2fa_email_sent') {
+        // Staff/superuser first device: activated from an emailed link.
+        setStep('emailSent')
+        return
+      }
+      setRecoveryCodes(res.recovery_codes ?? [])
       setConfirmResponse(res)
       setStep('codes')
     } catch (err: unknown) {
@@ -107,34 +115,11 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
         onTenantInactive()
         return
       }
-      // The BE uses `code` ambiguously: for TOTP-step errors it's the
-      // human "Invalid code. Try again." (the form field is also
-      // named `code`); for other paths it's a machine identifier.
-      // We prefer `detail` whenever it's present so machine codes
-      // never reach the UI raw. The legacy bad-TOTP path emits only
-      // `code` (no detail), so the fallback still works there.
+      // `apiFetch` already swapped `detail` for the translated message of
+      // known codes (`invalid_otp`, `locked`, `token_invalid`…).
       setError(apiError.detail ?? t('profile.twoFactor.invalidCode', { defaultValue: 'Invalid code' }))
     } finally {
       setSubmitting(false)
-    }
-  }
-
-  const handleDownload = () => {
-    const blob = new Blob([recoveryCodes.join('\n') + '\n'], { type: 'text/plain' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'botlya-recovery-codes.txt'
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(recoveryCodes.join('\n'))
-      toast.success(t('profile.twoFactor.codesCopied', { defaultValue: 'Recovery codes copied' }))
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not copy' }))
     }
   }
 
@@ -154,7 +139,9 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
           <DialogTitle>
             {step === 'codes'
               ? t('profile.twoFactor.saveCodesTitle', { defaultValue: 'Save your recovery codes' })
-              : t('profile.twoFactor.setupTitle', { defaultValue: 'Set up two-factor authentication' })}
+              : step === 'emailSent'
+                ? t('profile.twoFactor.emailSentTitle', { defaultValue: 'Check your email' })
+                : t('profile.twoFactor.setupTitle', { defaultValue: 'Set up two-factor authentication' })}
           </DialogTitle>
           <DialogDescription className="sr-only">
             {step === 'codes'
@@ -209,34 +196,30 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
           </div>
         )}
 
-        {step === 'codes' && (
+        {step === 'emailSent' && (
           <div className="flex flex-col gap-4">
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
+            <Alert>
+              <MailCheck className="h-4 w-4" />
               <AlertTitle>
-                {t('profile.twoFactor.codesAlertTitle', { defaultValue: 'Save these codes now' })}
+                {t('profile.twoFactor.emailSentTitle', { defaultValue: 'Check your email' })}
               </AlertTitle>
               <AlertDescription>
-                {t('profile.twoFactor.codesAlertBody', {
-                  defaultValue: 'These are your only way back in if you lose your phone. They will not be shown again.',
+                {t('profile.twoFactor.emailSentBody', {
+                  defaultValue: 'Platform staff accounts activate their first authenticator from a link we just emailed you (valid for 30 minutes). Open it, save your recovery codes, then log in with your password and a code.',
                 })}
               </AlertDescription>
             </Alert>
-            <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted p-4 font-mono text-sm">
-              {recoveryCodes.map((c) => (
-                <div key={c} className="text-foreground">{c}</div>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={handleDownload}>
-                <Download className="mr-1 h-4 w-4" />
-                {t('profile.twoFactor.downloadCodes', { defaultValue: 'Download .txt' })}
+            <DialogFooter>
+              <Button onClick={onClose}>
+                {t('common.close', { defaultValue: 'Close' })}
               </Button>
-              <Button variant="outline" size="sm" onClick={handleCopy}>
-                <Copy className="mr-1 h-4 w-4" />
-                {t('profile.twoFactor.copyCodes', { defaultValue: 'Copy' })}
-              </Button>
-            </div>
+            </DialogFooter>
+          </div>
+        )}
+
+        {step === 'codes' && (
+          <div className="flex flex-col gap-4">
+            <RecoveryCodesPanel codes={recoveryCodes} />
             <div className="flex items-center gap-2">
               <Checkbox
                 id="ack"

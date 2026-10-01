@@ -990,3 +990,84 @@ class TenantMembershipRemovalDropsWorkspaceAccessTest(TestCase):
         self.assertEqual(response.status_code, 302, getattr(response, "context", None) and response.context.get("errors"))
         self.assertFalse(TenantMembership.objects.filter(pk=self.tm.pk).exists())
         self._assert_dropped()
+
+
+class IdentityAdminReadOnlyStaffTest(TestCase):
+    """Plain staff with view permissions get no custom write actions and
+    never see secrets (confirmation keys, the Google app secret)."""
+
+    def setUp(self):
+        from django.contrib.auth.models import Permission
+
+        self.staff = User.objects.create_user(email="staff@example.com", password="x", is_staff=True)
+        self.staff.user_permissions.set(Permission.objects.filter(
+            content_type__app_label__in=["account", "socialaccount"], codename__startswith="view_",
+        ))
+        self.regular = User.objects.create_user(email="regular@example.com", password="x")
+        self.address = EmailAddress.objects.create(
+            user=self.regular, email="pending@example.com", verified=False, primary=False,
+        )
+        self.client.force_login(self.staff)
+
+    def test_no_make_verified_action(self):
+        url = reverse("admin:account_emailaddress_changelist")
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertNotContains(res, "make_verified")
+        self.client.post(url, {"action": "make_verified", "_selected_action": [str(self.address.pk)]})
+        self.address.refresh_from_db()
+        self.assertFalse(self.address.verified)
+
+    def _confirmation(self):
+        from allauth.account.models import EmailConfirmation
+
+        return EmailConfirmation.create(self.address)
+
+    def test_staff_never_sees_confirmation_key(self):
+        confirmation = self._confirmation()
+        change = self.client.get(reverse("admin:account_emailconfirmation_change", args=[confirmation.pk]))
+        self.assertEqual(change.status_code, 200)
+        self.assertNotContains(change, confirmation.key)
+        changelist = self.client.get(reverse("admin:account_emailconfirmation_changelist"))
+        self.assertEqual(changelist.status_code, 200)
+        self.assertContains(changelist, "pending@example.com")
+        self.assertNotContains(changelist, confirmation.key)
+
+    def test_superuser_sees_confirmation_key(self):
+        confirmation = self._confirmation()
+        self.client.force_login(User.objects.create_superuser(email="root@example.com", password="x"))
+        change = self.client.get(reverse("admin:account_emailconfirmation_change", args=[confirmation.pk]))
+        self.assertContains(change, confirmation.key)
+
+    def test_staff_never_sees_social_app_secret(self):
+        from allauth.socialaccount.models import SocialApp
+
+        app = SocialApp.objects.create(provider="google", name="Google", client_id="cid", secret="s3cr3t-value-xyz")
+        res = self.client.get(reverse("admin:socialaccount_socialapp_change", args=[app.pk]))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "cid")
+        self.assertNotContains(res, "s3cr3t-value-xyz")
+
+
+class UserDeleteCascadedCountsTest(TestCase):
+    def test_nested_rows_are_counts_and_codes_never_logged(self):
+        from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
+
+        from user_sessions.models import UserSession
+
+        root = User.objects.create_superuser(email="root@example.com", password="x")
+        user = User.objects.create_user(email="gone@example.com", password="x")
+        device = StaticDevice.objects.create(user=user, name="recovery", confirmed=True)
+        codes = ["RCODEAAAA1", "RCODEBBBB2", "RCODECCCC3"]
+        for code in codes:
+            StaticToken.objects.create(device=device, token=code)
+        UserSession.objects.create(user=user, session_key="k" * 32)
+        UserSession.objects.create(user=user, session_key="j" * 32)
+        self.client.force_login(root)
+        res = self.client.post(reverse("admin:accounts_user_delete", args=[user.pk]), {"post": "yes"})
+        self.assertEqual(res.status_code, 302)
+        entry = AuditLog.objects.get(model_name="User", object_id=str(user.pk), action="delete")
+        self.assertEqual(entry.metadata["cascaded_counts"], {"StaticToken": 3, "UserSession": 2})
+        dump = str(list(AuditLog.objects.values()))
+        for code in codes:
+            self.assertNotIn(code, dump)

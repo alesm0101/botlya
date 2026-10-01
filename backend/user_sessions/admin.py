@@ -1,12 +1,12 @@
 from django.contrib import admin
 
-from core.admin_mixins import ProtectPlatformAccountsMixin
+from core.admin_mixins import AdminAuditMixin, ProtectPlatformAccountsMixin
 
 from .models import UserSession
 
 
 @admin.register(UserSession)
-class UserSessionAdmin(ProtectPlatformAccountsMixin, admin.ModelAdmin):
+class UserSessionAdmin(AdminAuditMixin, ProtectPlatformAccountsMixin, admin.ModelAdmin):
     # `session_key` IS the session cookie: whoever reads it can act as that
     # user (including an admin session that already passed OTP). Never
     # render or search it — only a short, non-usable prefix.
@@ -25,6 +25,26 @@ class UserSessionAdmin(ProtectPlatformAccountsMixin, admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+    # Deleting the row must end the session it mirrors, otherwise the
+    # session stays alive and disappears from every "revoke" list.
+    def delete_model(self, request, obj):
+        from django.contrib.sessions.models import Session
+
+        from django.db import transaction
+
+        with transaction.atomic():
+            Session.objects.filter(session_key=obj.session_key).delete()
+            super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        from django.contrib.sessions.models import Session
+
+        from django.db import transaction
+
+        with transaction.atomic():
+            Session.objects.filter(session_key__in=list(queryset.values_list("session_key", flat=True))).delete()
+            super().delete_queryset(request, queryset)
 
     def has_view_permission(self, request, obj=None):
         # Sessions of other platform accounts are superuser-only.

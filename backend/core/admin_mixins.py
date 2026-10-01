@@ -16,6 +16,38 @@ class SuperuserOnlyWriteMixin:
     def has_delete_permission(self, request, obj=None):
         return request.user.is_superuser and super().has_delete_permission(request, obj)
 
+    def get_actions(self, request):
+        # Custom admin actions skip has_change_permission (e.g. allauth's
+        # "Mark as verified" on EmailAddress). Non-superusers keep only
+        # Django's bulk delete, which checks the delete permission per row.
+        actions = super().get_actions(request)
+        if request.user.is_superuser:
+            return actions
+        return {name: action for name, action in actions.items() if name == "delete_selected"}
+
+    # Secrets a read-only viewer must not see: allauth confirmation keys
+    # (would complete someone's pending email change), OAuth tokens and the
+    # Google app secret.
+    secret_fields = ("key", "token", "token_secret", "secret")
+
+    def get_fields(self, request, obj=None):
+        fields = super().get_fields(request, obj)
+        if request.user.is_superuser:
+            return fields
+        return [f for f in fields if f not in self.secret_fields]
+
+    def get_list_display(self, request):
+        display = super().get_list_display(request)
+        if request.user.is_superuser:
+            return display
+        return [f for f in display if f not in self.secret_fields and f != "truncated_token"]
+
+    def get_search_fields(self, request):
+        fields = super().get_search_fields(request)
+        if request.user.is_superuser:
+            return fields
+        return [f for f in fields if f.lstrip("^=@") not in self.secret_fields]
+
 
 class AdminAuditMixin:
     """Write `core.AuditLog` rows for admin create / update / delete

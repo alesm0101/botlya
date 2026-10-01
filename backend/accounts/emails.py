@@ -110,3 +110,21 @@ def release_pending_claims(email: str, *, owner: User) -> int:
         .delete()
     )
     return deleted
+
+
+def revoke_identity_links(user, *, keep_session_key=None):
+    """After an email change (admin edit or SPA confirmation): delete the
+    user's Google links (they'd keep logging in as this user) and end all
+    their sessions except `keep_session_key` (the session making the
+    change). Returns counts for the audit row."""
+    from allauth.socialaccount.models import SocialAccount
+    from django.contrib.sessions.models import Session
+
+    from user_sessions.models import UserSession
+
+    social, _ = SocialAccount.objects.filter(user=user).delete()
+    sessions = UserSession.objects.filter(user=user).exclude(session_key=keep_session_key or "")
+    keys = list(sessions.values_list("session_key", flat=True))
+    Session.objects.filter(session_key__in=keys).delete()
+    sessions.delete()
+    return {"social_accounts": social, "sessions": len(keys)}

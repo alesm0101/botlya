@@ -9,7 +9,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import type { ApiError } from '@/lib/api'
+import { localizedErrorOr, type ApiError } from '@/lib/api'
 import { memberLabel } from '@/lib/user'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
@@ -121,7 +121,7 @@ export function TeamPage() {
         }))
         return
       }
-      toast.error(apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }))
+      toast.error(localizedErrorOr(err, t('common.saveError')))
     }
   }
 
@@ -138,7 +138,7 @@ export function TeamPage() {
         }))
         return
       }
-      toast.error(apiError.detail ?? t('common.saveError', { defaultValue: 'Could not resend' }))
+      toast.error(localizedErrorOr(err, t('common.saveError')))
     }
   }
 
@@ -147,8 +147,8 @@ export function TeamPage() {
       await revokeInvite(inv.id)
       toast.success(t('team.invites.revokedToast', { defaultValue: 'Invite revoked' }))
       void refresh()
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not revoke' }))
+    } catch (err: unknown) {
+      toast.error(localizedErrorOr(err, t('common.saveError')))
     }
   }
 

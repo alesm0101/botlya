@@ -70,7 +70,7 @@ class InviteCreateSerializer(serializers.Serializer):
         try:
             return normalize_email(value)
         except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.messages) from exc
+            raise serializers.ValidationError(exc.messages, code="email_non_ascii") from exc
 
 
 class MemberPatchSerializer(serializers.Serializer):

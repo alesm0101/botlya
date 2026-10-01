@@ -6,7 +6,10 @@ export interface SetupResponse {
 }
 
 export interface ConfirmResponse {
-  recovery_codes: string[]
+  /** Absent when `code` is `staff_2fa_email_sent` (HTTP 202): a staff /
+   *  superuser's first device is activated from an emailed link. */
+  recovery_codes?: string[]
+  code?: 'staff_2fa_email_sent'
   /** Present ONLY when the user enrolled via the forced-setup flow
    *  (`X-Setup-Token` header). The backend completes the login in the
    *  same response, so the SPA can call `finalizeLogin(user)` directly
@@ -52,8 +55,8 @@ export async function disableTwoFactor(payload: {
   })
 }
 
-export async function regenerateRecoveryCodes(currentPassword: string): Promise<ConfirmResponse> {
-  return apiFetch<ConfirmResponse>('/auth/me/2fa/regenerate-codes/', {
+export async function regenerateRecoveryCodes(currentPassword: string): Promise<{ recovery_codes: string[] }> {
+  return apiFetch<{ recovery_codes: string[] }>('/auth/me/2fa/regenerate-codes/', {
     method: 'POST',
     body: JSON.stringify({ current_password: currentPassword }),
   })
@@ -66,6 +69,13 @@ export async function loginWithOtp(payload: {
   return apiFetch<AuthUser>('/auth/login/otp/', {
     method: 'POST',
     body: JSON.stringify(payload),
+  })
+}
+
+export async function activateTwoFactor(token: string): Promise<{ recovery_codes: string[] }> {
+  return apiFetch<{ recovery_codes: string[] }>('/auth/2fa/activate/', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
   })
 }
 

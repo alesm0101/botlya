@@ -86,7 +86,17 @@ class PreSocialLoginTest(TestCase):
         TOTPDevice.objects.create(user=victim, name="phone", confirmed=True)
         User.objects.create_user(email="attacker@example.com", password="x")
         sociallogin = _sociallogin(existing=True, user=victim)
-        self.assertIn("otp_token=", self._redirect(_request(), sociallogin))
+        location = self._redirect(_request(), sociallogin)
+        # Fragment, not query string: the token never reaches access logs.
+        self.assertIn("/login#otp_token=", location)
+        self.assertNotIn("?otp_token=", location)
+
+    @override_settings(STAFF_REQUIRE_2FA=True)
+    def test_forced_setup_redirect_uses_a_fragment(self):
+        staff = User.objects.create_user(email="staff@example.com", password="x", is_staff=True)
+        location = self._redirect(_request(), _sociallogin(existing=True, user=staff))
+        self.assertIn("/login#setup_token=", location)
+        self.assertNotIn("?setup_token=", location)
 
     def test_plain_login_without_2fa_passes(self):
         user = User.objects.create_user(email="a@example.com", password="x")

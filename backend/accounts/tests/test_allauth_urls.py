@@ -51,6 +51,11 @@ class GoogleConnectBlockedAtStartTest(TestCase):
         self.assertIn("error=social_error", res["Location"])
         self.assertNotIn("accounts.google.com", res["Location"])
 
+    def test_connect_via_post_never_reaches_google(self):
+        res = self.client.post("/accounts/google/login/", {"process": "connect"})
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("/login?error=social_error", res["Location"])
+
     def test_hijacked_session_never_reaches_google(self):
         from accounts.models import User
 

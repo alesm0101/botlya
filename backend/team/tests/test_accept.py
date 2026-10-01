@@ -531,7 +531,7 @@ class PendingInvite2FAFlowTest(_Base):
                     "setup_token": setup_token, "code": "000000",
                 }, format="json")
                 self.assertEqual(res.status_code, 400)
-                self.assertEqual(res.data.get("code"), "Invalid code. Try again.")
+                self.assertEqual(res.data.get("code"), "invalid_otp")
             # The cap-th attempt drops the slot.
             res = self.client.post("/api/team/pending-invite/2fa-confirm/", {
                 "setup_token": setup_token, "code": "000000",

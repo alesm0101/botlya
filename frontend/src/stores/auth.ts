@@ -65,7 +65,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     } catch (err: unknown) {
       const error = err as { detail?: string; body?: { code?: unknown } }
       const code = typeof error.body?.code === 'string' ? error.body.code : null
-      set({ error: error.detail || 'Login failed', errorCode: code, loading: false })
+      set({ error: error.detail || i18n.t('auth.login.error'), errorCode: code, loading: false })
       throw err
     }
   },

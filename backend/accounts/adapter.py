@@ -130,11 +130,11 @@ class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
         # 2FA gate: prevent allauth from completing the login.
         if views_2fa._user_has_confirmed_2fa(user):
             token = views_2fa.generate_otp_token(user)
-            url = frontend_url(f"/login?otp_token={token}")
+            url = frontend_url(f"/login#otp_token={token}")
             raise ImmediateHttpResponse(redirect(url))
         if views_2fa._user_must_setup_2fa(user):
             token = views_2fa.generate_setup_token(user)
-            url = frontend_url(f"/login?setup_token={token}")
+            url = frontend_url(f"/login#setup_token={token}")
             raise ImmediateHttpResponse(redirect(url))
 
     def can_authenticate_by_email(self, login, email):

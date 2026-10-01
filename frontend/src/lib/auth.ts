@@ -183,7 +183,10 @@ export async function changePassword(payload: ChangePasswordPayload): Promise<De
 // ----- Email change (verification flow) -----
 
 export interface RequestEmailChangePayload {
-  current_password: string
+  /** Required when the account has a password. */
+  current_password?: string
+  /** Required when 2FA is on. */
+  otp_code?: string
   new_email: string
 }
 

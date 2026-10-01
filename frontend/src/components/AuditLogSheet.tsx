@@ -96,6 +96,8 @@ function auditActorName(user: NonNullable<AuditLogEntry['user']>): string {
   return userDisplayName(user) || `#${user.id.slice(0, 8)}`
 }
 
+type Actor = NonNullable<AuditLogEntry['user']>
+
 export function AuditLogSheet({
   open, onOpenChange, modelName, objectId, title, createdAt, updatedAt,
 }: Props) {
@@ -166,12 +168,12 @@ export function AuditLogSheet({
   // re-query the server, so `entries` alone would make labels — and the
   // filter options — change as you filter). Reset when the object changes.
   // "Adjust state during render" pattern instead of an effect.
-  type Actor = NonNullable<AuditLogEntry['user']>
+  const objectKey = `${modelName}:${objectId}`
   const [actors, setActors] = useState<Map<string, Actor>>(() => new Map())
-  const [actorsFor, setActorsFor] = useState(objectId)
+  const [actorsFor, setActorsFor] = useState(objectKey)
   const [actorsSeen, setActorsSeen] = useState<AuditLogEntry[] | null>(null)
-  if (actorsFor !== objectId) {
-    setActorsFor(objectId)
+  if (actorsFor !== objectKey) {
+    setActorsFor(objectKey)
     setActors(new Map())
     // `entries` still holds the previous object's results until the new
     // fetch lands: mark them seen so they don't leak into the new map.

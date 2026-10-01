@@ -3,7 +3,7 @@
 > Last updated: 2026-04-16
 
 **Base URL:** `http://localhost:8000/api/`
-**Auth:** Session-based (login via `/admin/`)
+**Auth:** Session-based (SPA login, see the Auth & 2FA API; anonymous POSTs need the CSRF token)
 **Pagination:** PageNumberPagination, 20 items per page (except nested resources)
 **Interactive docs:** Swagger UI `/api/docs/` | ReDoc `/api/redoc/` | OpenAPI schema `/api/schema/`
 
@@ -17,6 +17,7 @@
 - [Bookings API](../backend/bookings/llm-api.md) — Availability, Overrides, Appointments, Slots, Public Booking
 - [Core API](../backend/core/llm-api.md) — Audit Log
 - [Team API](../backend/team/llm-api.md) — Members, Invites, ownership rules
+- [Auth & 2FA API](../backend/api/llm-api-auth.md) — Login, OTP, CSRF, 2FA setup/activation, email change, password
 
 ## Staff Bypass
 
@@ -28,7 +29,7 @@ Django staff users (`is_staff=True`) without a tenant can access all API endpoin
 - Staff vs superuser: both get this bypass, but only **superusers** may change identity (a user's email or password in the admin) or ownership (promote/demote/invite/remove tenant owners, TenantMembership in the admin). Plain staff: 403 on owner changes in `/api/team/...` (`owner_promote_forbidden` on PATCH / invite create, `owner_invite_admin_forbidden` on resend, `owner_remove_forbidden` on delete).
 - Impersonation (django-hijack): identity and ownership endpoints (change password, email change request/resend/confirm, 2FA setup/confirm/disable/regenerate, tenant 2FA policy, session revocation, owner promotion/invite/resend/removal, accepting any invite, logging in, cancelling a pending email change) return `403 {"code": "hijacked_session"}`.
 - Staff/superuser accounts are protected in `/api/team/members/`: only superusers (or the account itself) can change their roles/memberships (`403 {"code": "protected_account"}`).
-- Error responses that the SPA translates carry a stable `code` (e.g. `hijacked_session`, `protected_account`, `owner_*_forbidden`, `invite_pending_exists`, `email_in_use`, `email_non_ascii`, `email_invalid`, `email_unchanged`, `staff_2fa_required`, `invalid_credentials`, `invalid_otp`, `locked`, `required`, `current_password_invalid`); clients should branch on `code`, not on the English text.
+- Error responses that the SPA translates carry a stable `code` (e.g. `hijacked_session`, `protected_account`, `owner_*_forbidden`, `invite_pending_exists`, `email_in_use`, `email_non_ascii`, `email_invalid`, `email_unchanged`, `staff_2fa_required`, `invalid_credentials`, `invalid_otp`, `locked`, `required`, `current_password_invalid`, `token_invalid`, `reauth_required`, `csrf_failed`); clients should branch on `code`, not on the English text.
 - allauth's HTML pages are not exposed; `/accounts/` only serves Google OAuth (`/accounts/google/login/`, `/accounts/google/login/callback/`).
 
 ## Permission Levels

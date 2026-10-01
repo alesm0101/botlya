@@ -1107,3 +1107,166 @@ class ForgotPasswordInactiveUserTest(TestCase):
         self.assertEqual(inactive.status_code, status.HTTP_200_OK)
         self.assertEqual(inactive.data, unknown.data)
         self.assertEqual(mail.outbox, [])
+
+
+class AnonymousEndpointsCsrfTest(TestCase):
+    """Anonymous POST endpoints enforce CSRF (login CSRF)."""
+
+    def setUp(self):
+        axes_reset()
+        cache.clear()
+        self.client = APIClient(enforce_csrf_checks=True)
+
+    def test_login_without_token_is_rejected(self):
+        res = self.client.post("/api/auth/login/", {"email": "a@example.com", "password": "x"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(res.data["code"], "csrf_failed")
+
+    def test_login_with_token_reaches_the_view(self):
+        token = self.client.get("/api/auth/csrf/").data["csrfToken"]
+        self.assertIn("csrftoken", self.client.cookies)
+        res = self.client.post(
+            "/api/auth/login/", {"email": "a@example.com", "password": "x"}, format="json",
+            HTTP_X_CSRFTOKEN=token,
+        )
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED, res.content)
+        self.assertEqual(res.data["code"], "invalid_credentials")
+
+    def test_other_anonymous_endpoints_reject_without_token(self):
+        for path, body in (
+            ("/api/auth/login/otp/", {"otp_token": "x", "code": "000000"}),
+            ("/api/auth/forgot-password/", {"email": "a@example.com"}),
+            ("/api/team/accept-invite/", {"token": "x"}),
+            ("/api/auth/2fa/activate/", {"token": "x"}),
+        ):
+            with self.subTest(path=path):
+                res = self.client.post(path, body, format="json")
+                self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+                self.assertEqual(res.data["code"], "csrf_failed")
+
+
+class EmailChangeReauthTest(TestCase):
+    def setUp(self):
+        axes_reset()
+        self.client = APIClient()
+
+    def _request(self, **body):
+        return self.client.post("/api/auth/me/email/", {"new_email": "new@example.com", **body}, format="json")
+
+    def test_2fa_user_must_send_a_valid_code(self):
+        from django_otp.oath import totp
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        user = User.objects.create_user(email="alice@example.com", password="testpass123")
+        device = TOTPDevice.objects.create(user=user, name="default", confirmed=True)
+        self.client.force_login(user)
+
+        res = self._request(current_password="testpass123")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "required")
+        self.assertIn("otp_code", res.data)
+
+        res = self._request(current_password="testpass123", otp_code="000000")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "invalid_otp")
+
+        # django-otp throttles verification after a failure; clear it.
+        TOTPDevice.objects.filter(pk=device.pk).update(throttling_failure_count=0, throttling_failure_timestamp=None)
+        code = f"{totp(device.bin_key, step=device.step, t0=device.t0, digits=device.digits):06d}"
+        res = self._request(current_password="testpass123", otp_code=code)
+        self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+
+    def _passwordless_user(self):
+        user = User.objects.create_user(email="alice@example.com")
+        user.set_unusable_password()
+        user.save()
+        return user
+
+    def test_passwordless_user_needs_a_recent_login(self):
+        import time
+
+        self.client.force_login(self._passwordless_user())
+        self.assertIsInstance(self.client.session.get("auth_time"), int)
+        session = self.client.session
+        del session["auth_time"]
+        session.save()
+        res = self._request()
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(res.data["code"], "reauth_required")
+
+        session = self.client.session
+        session["auth_time"] = int(time.time()) - 11 * 60
+        session.save()
+        res = self._request()
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(res.data["code"], "reauth_required")
+
+    def test_passwordless_user_with_fresh_login_succeeds(self):
+        self.client.force_login(self._passwordless_user())
+        res = self._request()
+        self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+
+
+class ConfirmEmailRevokesIdentityTest(TestCase):
+    def test_confirm_revokes_links_and_other_sessions(self):
+        from allauth.account.models import EmailAddress, EmailConfirmation
+        from allauth.socialaccount.models import SocialAccount
+        from django.contrib.sessions.models import Session
+
+        from core.models import AuditLog
+        from user_sessions.models import UserSession
+
+        axes_reset()
+        user = User.objects.create_user(email="alice@example.com", password="testpass123")
+        SocialAccount.objects.create(user=user, provider="google", uid="42")
+        client = APIClient()
+        client.force_login(user)
+        own_key = client.session.session_key
+        other = APIClient()
+        other.force_login(user)
+        other_key = other.session.session_key
+        self.assertTrue(UserSession.objects.filter(session_key=other_key).exists())
+
+        res = client.post("/api/auth/me/email/", {
+            "current_password": "testpass123", "new_email": "new@example.com",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+        bob = User.objects.create_user(email="bob@example.com", password="x")
+        claim = EmailAddress.objects.create(user=bob, email="new@example.com", verified=False, primary=False)
+        key = EmailConfirmation.objects.filter(email_address__user=user).latest("sent").key
+
+        res = client.post(f"/api/auth/email/confirm/{key}/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertFalse(SocialAccount.objects.filter(user=user).exists())
+        self.assertFalse(Session.objects.filter(session_key=other_key).exists())
+        self.assertFalse(UserSession.objects.filter(session_key=other_key).exists())
+        self.assertTrue(Session.objects.filter(session_key=own_key).exists())
+        self.assertTrue(UserSession.objects.filter(session_key=own_key).exists())
+        self.assertFalse(EmailAddress.objects.filter(pk=claim.pk).exists())
+        entry = AuditLog.objects.get(model_name="User", object_id=str(user.pk), action="update")
+        self.assertEqual(entry.metadata["revoked"], {"social_accounts": 1, "sessions": 1})
+        self.assertEqual(client.get("/api/auth/me/").status_code, status.HTTP_200_OK)
+
+
+class AxesLockoutResponseTest(TestCase):
+    def test_lockout_callable_has_a_code(self):
+        import json
+
+        from django.test import RequestFactory
+
+        from api.views_auth import axes_lockout_response
+
+        res = axes_lockout_response(RequestFactory().post("/api/auth/login/"), {"email": "a@example.com"})
+        self.assertEqual(res.status_code, 429)
+        self.assertEqual(json.loads(res.content)["code"], "locked")
+
+    def test_fifth_failed_login_gets_the_coded_lockout(self):
+        axes_reset()
+        User.objects.create_user(email="lock@example.com", password="testpass123")
+        client = APIClient()
+        for _ in range(4):
+            res = client.post("/api/auth/login/", {"email": "lock@example.com", "password": "nope"}, format="json")
+            self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+        res = client.post("/api/auth/login/", {"email": "lock@example.com", "password": "nope"}, format="json")
+        self.assertEqual(res.status_code, 429)
+        self.assertEqual(res.json()["code"], "locked")

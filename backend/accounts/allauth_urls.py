@@ -31,7 +31,9 @@ def _login_only(view):
     def guarded(request, *args, **kwargs):
         if is_hijacked(request):
             return redirect(frontend_url("/login?error=social_hijacked"))
-        if request.GET.get("process", "login") != "login":
+        # allauth reads `process` from POST as well as GET.
+        process = request.POST.get("process") or request.GET.get("process") or "login"
+        if process != "login":
             return redirect(frontend_url("/login?error=social_error"))
         return view(request, *args, **kwargs)
 

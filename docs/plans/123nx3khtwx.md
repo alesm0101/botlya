@@ -510,3 +510,48 @@ flow can't be exercised end to end here to validate a change.
      JSON array/scalar body is treated as empty (400) instead of raising a
      500 (`api/views_auth.py`, `views_2fa.py`, `translate.py`, `viewsets.py`,
      `team/views.py`; the bulk endpoint that accepts lists is unchanged).
+
+## Review 9 fixes (user: B for staff 2FA, re-auth and login CSRF here, fix everything)
+
+114. **Staff first 2FA device via email (option B).** For `is_staff` or
+     `is_superuser`, `/2fa/confirm/` with a valid code answers
+     `202 staff_2fa_email_sent`: the device stays pending and a link
+     `/2fa/activate#token=…` (30 min, bound to the device secret) is emailed.
+     `POST /api/auth/2fa/activate/` confirms it and returns the recovery codes;
+     the user then logs in with password + code. SPA: "check your email" step
+     in `Setup2FAModal`, `ActivateTwoFactorPage`, shared `RecoveryCodesPanel`.
+115. OTP / setup tokens are single-use (nonce in the cache) and travel in the
+     URL fragment (`/login#otp_token=…`); `token_invalid` code.
+116. Login CSRF: anonymous auth POSTs use `core.csrf.CsrfEnforced`
+     (`403 csrf_failed`).
+117. Email change re-auth: password if any, 2FA code if 2FA is on (axes
+     lockout budget), recent login (10 min, `session["auth_time"]`) for
+     accounts with neither → `reauth_required`. `ChangeEmailModal` shows the
+     fields the account needs.
+118. SPA email confirmation does the admin cleanup too: Google links removed,
+     other sessions ended, other users' unverified claims released (shared
+     `accounts.emails.revoke_identity_links`).
+119. Admin: no custom actions for non-superusers in `SuperuserOnlyWriteMixin`
+     (closes allauth "Mark as verified"); secrets hidden from staff
+     (`key`, `token`, `token_secret`, `secret`); deleting a `UserSession`
+     ends the Django session and is audited; user delete audits nested
+     secret-bearing rows as counts; generated admin classes get the right
+     `__module__`.
+120. Staff 2FA policy covers superusers without `is_staff`
+     (`staff_2fa_required()`); `_login_only` also checks POST `process`.
+121. Codes: axes lockout `locked`; pending-invite 2FA `invalid_otp` /
+     `locked`; `current_password_invalid` on disable / regenerate /
+     change-password; invite email `email_non_ascii` / `email_invalid`.
+122. SPA: `apiFetch` maps codes to i18n keys only and overwrites a field
+     message only when the code is about that field; translated login
+     fallback; Team page errors via `localizedErrorOr`; audit actors keyed by
+     model+object; Google error toast once; staff 2FA badge without 2FA;
+     `aria-describedby` on the disabled switch; dark variants; dead i18n keys
+     removed; last voseo fixed; validation errors re-translate on language
+     switch.
+123. Docs: `backend/api/llm-api-auth.md` (auth / 2FA / email / password),
+     index, ARCHITECTURE, team API, backend guide rules.
+124. Axes: the SPA login passed DRF's request to `authenticate`, so
+     `AxesMiddleware` never saw the lockout flag and the 5th failure answered
+     401 instead of the lockout response. Now Django's request is passed.
+     A dead setup token answers 400 `token_invalid` instead of a session 401.

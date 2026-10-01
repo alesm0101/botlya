@@ -50,3 +50,46 @@ class UserSessionAdminTest(TestCase):
             res = self._change(row)
             self.assertIn(res.status_code, (302, 403))
             self.assertNotContains(res, row.user.email, status_code=res.status_code)
+
+
+class UserSessionAdminDeleteEndsSessionTest(TestCase):
+    def setUp(self):
+        self.root = User.objects.create_superuser(email="root@example.com", password="x")
+        self.user = User.objects.create_user(email="ada@example.com", password="x")
+
+    def _live_session(self):
+        other = self.client_class()
+        other.force_login(self.user)
+        return UserSession.objects.get(session_key=other.session.session_key)
+
+    def _assert_ended(self, row):
+        from django.contrib.sessions.models import Session
+
+        from core.models import AuditLog
+
+        self.assertFalse(UserSession.objects.filter(pk=row.pk).exists())
+        self.assertFalse(Session.objects.filter(session_key=row.session_key).exists())
+        self.assertTrue(
+            AuditLog.objects.filter(model_name="UserSession", object_id=str(row.pk), action="delete").exists()
+        )
+
+    def test_delete_view(self):
+        from django.contrib.sessions.models import Session
+
+        row = self._live_session()
+        self.assertTrue(Session.objects.filter(session_key=row.session_key).exists())
+        self.client.force_login(self.root)
+        res = self.client.post(reverse("admin:user_sessions_usersession_delete", args=[row.pk]), {"post": "yes"})
+        self.assertEqual(res.status_code, 302)
+        self._assert_ended(row)
+
+    def test_bulk_delete(self):
+        rows = [self._live_session(), self._live_session()]
+        self.client.force_login(self.root)
+        res = self.client.post(
+            reverse("admin:user_sessions_usersession_changelist"),
+            {"action": "delete_selected", "_selected_action": [str(r.pk) for r in rows], "post": "yes"},
+        )
+        self.assertEqual(res.status_code, 302)
+        for row in rows:
+            self._assert_ended(row)

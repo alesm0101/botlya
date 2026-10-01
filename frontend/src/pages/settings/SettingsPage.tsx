@@ -665,7 +665,7 @@ function TenantRequire2FACard() {
               })}
             </p>
             {user.is_hijacked && (
-              <p className="text-xs text-muted-foreground">
+              <p id="require-2fa-hijacked-hint" className="text-xs text-muted-foreground">
                 {t("settings.tenant.require2fa.hijackedHint", {
                   defaultValue: "Not available while impersonating a user.",
                 })}
@@ -677,6 +677,8 @@ function TenantRequire2FACard() {
           checked={user.tenant_require_2fa}
           onCheckedChange={handleToggle}
           disabled={saving || Boolean(user.is_hijacked)}
+          aria-label={t("settings.tenant.require2fa.title", { defaultValue: "Require two-factor authentication" })}
+          aria-describedby={user.is_hijacked ? "require-2fa-hijacked-hint" : undefined}
         />
       </div>
     </Card>

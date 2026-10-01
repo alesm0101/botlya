@@ -11,7 +11,7 @@ from core.mail import send_mail_quietly
 from tenants.memberships import drop_tenant_workspace_access
 from tenants.models import TenantMembership, WorkspaceMembership
 
-from .emails import sync_primary_email_address
+from .emails import revoke_identity_links, sync_primary_email_address
 from .forms import StaffUserCreationForm, UserAdminChangeForm, UserAdminCreationForm
 from .models import User
 
@@ -43,24 +43,6 @@ def _notify_email_changed(old_email):
         ),
         recipient_list=[old_email],
     )
-
-
-def _revoke_identity_links(user, *, keep_session_key=None):
-    """After an admin email change: delete the user's Google links and end
-    all their sessions (except `keep_session_key`: a superuser editing their
-    own email keeps the admin session doing it). Returns counts for the
-    audit row."""
-    from allauth.socialaccount.models import SocialAccount
-    from django.contrib.sessions.models import Session
-
-    from user_sessions.models import UserSession
-
-    social, _ = SocialAccount.objects.filter(user=user).delete()
-    sessions = UserSession.objects.filter(user=user).exclude(session_key=keep_session_key or "")
-    keys = list(sessions.values_list("session_key", flat=True))
-    Session.objects.filter(session_key__in=keys).delete()
-    sessions.delete()
-    return {"social_accounts": social, "sessions": len(keys)}
 
 
 # Reverse accessors of the identity rows that cascade with a user (audited
@@ -254,7 +236,7 @@ class UserAdmin(BaseUserAdmin):
             metadata["email_change"] = {"from": old_email, "to": obj.email}
             # The old identity must not keep working: drop Google links
             # (they'd still log in as this user) and end every session.
-            metadata["revoked"] = _revoke_identity_links(
+            metadata["revoked"] = revoke_identity_links(
                 obj, keep_session_key=request.session.session_key if obj.pk == request.user.pk else None,
             )
             # After commit: never notify about a change that rolled back,
@@ -341,7 +323,18 @@ class UserAdmin(BaseUserAdmin):
             cascaded += list(getattr(user, relation).all())
         for row in cascaded:
             log_action(user=request.user, action="delete", instance=row, metadata={"source": "admin"})
-        log_action(user=request.user, action="delete", instance=user, metadata={"source": "admin"})
+        # Rows nested under those (their text is a secret: recovery codes,
+        # OAuth tokens, session keys) are recorded as counts on the user row.
+        nested = {
+            "EmailConfirmation": sum(a.emailconfirmation_set.count() for a in user.emailaddress_set.all()),
+            "SocialToken": sum(a.socialtoken_set.count() for a in user.socialaccount_set.all()),
+            "StaticToken": sum(d.token_set.count() for d in user.staticdevice_set.all()),
+            "UserSession": user.sessions.count(),
+        }
+        log_action(
+            user=request.user, action="delete", instance=user,
+            metadata={"source": "admin", "cascaded_counts": {k: v for k, v in nested.items() if v}},
+        )
 
     def delete_model(self, request, obj):
         with transaction.atomic():
@@ -369,7 +362,8 @@ def _restrict(model, mixin):
     original = type(admin.site._registry[model])
     admin.site.unregister(model)
     admin.site.register(
-        model, type(f"Restricted{original.__name__}", (AdminAuditMixin, mixin, original), {}),
+        model,
+        type(f"Restricted{original.__name__}", (AdminAuditMixin, mixin, original), {"__module__": __name__}),
     )
 
 

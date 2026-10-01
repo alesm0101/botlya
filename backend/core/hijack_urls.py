@@ -4,7 +4,7 @@
 users, so it can check that the hijacker *has* a confirmed TOTP device but
 not that *this session* passed it. With STAFF_REQUIRE_2FA the acquire view
 additionally requires an OTP-verified session (django-otp `is_verified()`,
-set by the SPA's OTP login / forced-setup flows and the OTP admin login).
+set by the SPA's OTP login and the OTP admin login).
 """
 from django.conf import settings
 from django.http import HttpResponseForbidden
@@ -19,7 +19,11 @@ def _require_verified_session(view):
         if settings.STAFF_REQUIRE_2FA:
             is_verified = getattr(request.user, "is_verified", None)
             if not (callable(is_verified) and is_verified()):
-                return HttpResponseForbidden("Log in with two-factor authentication to impersonate users.")
+                return HttpResponseForbidden(
+                    "This session hasn't passed two-factor authentication (for example, 2FA was "
+                    "set up after logging in). Log out and log in again with your 2FA code to "
+                    "impersonate users."
+                )
         return view(request, *args, **kwargs)
 
     return guarded

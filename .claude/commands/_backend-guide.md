@@ -28,6 +28,9 @@ description: Guía de desarrollo backend para Django
 - Lo operativo (contenido de cualquier tenant, hijack de no-staff, roles por workspace, crear usuarios sin ownership) puede usar `is_staff`.
 - En el admin: `core.admin_mixins.SuperuserOnlyWriteMixin` para modelos de propiedad/permisos y para registros de identidad por usuario (solo superusuarios agregan, editan o borran — revocar identidad también es identidad). Si el modelo de identidad cuelga del usuario (cascade), sumarlo a `accounts.admin._identity_models()` para que staff pueda seguir borrando usuarios regulares. Si se suma una app de terceros que vincula identidad a un usuario (emails, cuentas sociales, 2FA, API keys personales), registrarla con este mixin.
 - Hijack es solo soporte: todo endpoint nuevo que cambie identidad o propiedad DEBE rechazar sesiones impersonadas con `core.hijack.is_hijacked(request)` → `hijacked_forbidden_response()`.
+- Endpoints anónimos que hacen POST (login, tokens, invitaciones, reset…) usan `permission_classes([CsrfEnforced])` (`core.csrf`), nunca `AllowAny` a secas: DRF no exige CSRF sin sesión autenticada (login CSRF).
+- Tokens de un solo uso en links (2FA, activaciones) van en el fragmento de la URL (`#token=…`), nunca en el query string, y se consumen al usarse.
+- Los admins con `SuperuserOnlyWriteMixin` no ofrecen acciones custom a staff (las acciones del admin no pasan por `has_change_permission`) y ocultan campos secretos (`secret_fields`).
 - Antes de implementar un cambio de permisos, listar TODAS las vías que tocan el mismo dato (admin propio, admins de terceros, API, SPA, hijack, señales) y cubrirlas con tests por rol (superuser / staff / owner / miembro).
 - Detalle y racional: `docs/ARCHITECTURE.md` → "Staff vs superuser".
 

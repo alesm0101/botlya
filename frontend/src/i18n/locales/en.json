@@ -84,7 +84,8 @@
     "optional": "optional",
     "chooseFile": "Choose file",
     "noFileSelected": "No file selected",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "close": "Close"
   },
   "errors": {
     "forbidden403": "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
@@ -103,7 +104,11 @@
     "locked": "Too many failed attempts. Try again later.",
     "invalidCredentials": "Invalid email or password.",
     "currentPasswordInvalid": "Current password is incorrect.",
-    "required": "This field is required."
+    "required": "This field is required.",
+    "generic": "Something went wrong. Please try again.",
+    "tokenInvalid": "This link or step has expired or was already used. Start again.",
+    "reauthRequired": "For your security, log out and log in again before changing your email.",
+    "csrfFailed": "Your session token expired. Reload the page and try again."
   },
   "auth": {
     "login": {
@@ -137,7 +142,6 @@
       "socialError": "Google sign-in failed. Please try again.",
       "inactive": "This account is inactive. Contact your administrator.",
       "firstTimeHint": "First time here, or was your account created for you? <link>Set your password</link>.",
-      "invalidCredentials": "Invalid email or password.",
       "socialHijacked": "Google sign-in isn't available while impersonating a user.",
       "socialUnverified": "Your Google account's email isn't verified. Verify it with Google, or sign in with your password."
     },
@@ -1122,7 +1126,9 @@
       "disableBody": "Confirm your password and enter a current code to remove 2FA from your account.",
       "disableConfirm": "Disable 2FA",
       "disabledToast": "2FA disabled",
-      "requiredForStaff": "Required for platform staff"
+      "requiredForStaff": "Required for platform staff",
+      "emailSentTitle": "Check your email",
+      "emailSentBody": "Platform staff accounts activate their first authenticator from a link we just emailed you (valid for 30 minutes). Open it, save your recovery codes, then log in with your password and a code."
     },
     "sessions": {
       "title": "Active sessions",
@@ -1199,7 +1205,9 @@
       "resending": "Resending…",
       "resentToast": "Confirmation re-sent.",
       "cancelAction": "Cancel",
-      "cancelledToast": "Pending change cancelled."
+      "cancelledToast": "Pending change cancelled.",
+      "otpCode": "2FA code",
+      "otpInvalid": "Enter the 6-digit code from your app"
     },
     "identityLockedHijack": "Email, password and two-factor settings are hidden while you impersonate this user. Only the user can change them."
   },
@@ -1272,7 +1280,6 @@
     "inviteAction": "Invite member",
     "editAction": "Edit",
     "removeAction": "Remove",
-    "actionsLabel": "Actions",
     "actionsFor": "Actions for {{name}}",
     "tenantOwnerLabel": "Tenant owner",
     "confirmRemoveWorkspace": {
@@ -1333,5 +1340,12 @@
       "restoreAnyway": "Restore anyway",
       "refreshError": "Restored, but the editor could not refresh — reload the page."
     }
+  },
+  "activate2fa": {
+    "loading": "Activating…",
+    "successTitle": "Two-factor authentication is on",
+    "goLogin": "Log in",
+    "errorTitle": "Could not activate",
+    "invalid": "This activation link is invalid, expired or already used."
   }
 }
