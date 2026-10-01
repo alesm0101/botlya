@@ -342,14 +342,23 @@ class UserAdminPrivilegeTest(TestCase):
         self.assertFalse(self.regular.is_superuser)
 
     def test_cannot_change_regular_user_email_but_can_edit_names(self):
+        # An unverified address must stay unverified after a staff edit.
+        EmailAddress.objects.create(user=self.regular, email="regular@example.com", verified=False, primary=True)
         url = reverse("admin:accounts_user_change", args=[self.regular.pk])
-        response = self.client.post(
-            url, change_data(self.regular, email="fixed@example.com", first_name="Reg") | EMPTY_INLINES
-        )
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            response = self.client.post(
+                url, change_data(self.regular, email="fixed@example.com", first_name="Reg") | EMPTY_INLINES
+            )
         self.assertEqual(response.status_code, 302)
         self.regular.refresh_from_db()
         self.assertEqual(self.regular.email, "regular@example.com")
         self.assertEqual(self.regular.first_name, "Reg")
+        # A name-only edit is not an email change: no notice, no re-verify.
+        self.assertEqual(callbacks, [])
+        self.assertFalse(EmailAddress.objects.get(user=self.regular).verified)
+        entry = AuditLog.objects.get(model_name="User", object_id=str(self.regular.pk), action="update")
+        self.assertNotIn("email_change", entry.metadata)
+        self.assertEqual(entry.metadata["changed_fields"], ["first_name"])
 
     def test_cannot_set_regular_user_password(self):
         url = reverse("admin:auth_user_password_change", args=[self.regular.pk])
@@ -378,12 +387,72 @@ class UserAdminPrivilegeTest(TestCase):
         )
         self.assertEqual(self.client.get(reverse("admin:tenants_tenantmembership_add")).status_code, 403)
 
-    def test_can_create_user_without_ownership(self):
+    def test_creates_user_without_password_and_unverified_email(self):
+        # Staff can't set identity: even if a password is posted, the account
+        # gets none, and the email stays unverified until "Forgot password".
+        response = self.client.get(reverse("admin:accounts_user_add"))
+        self.assertNotContains(response, 'name="password1"')
         response = self.client.post(
             reverse("admin:accounts_user_add"), {**creation_data(email="new@example.com"), **EMPTY_INLINES}
         )
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(User.objects.filter(email="new@example.com").exists())
+        user = User.objects.get(email="new@example.com")
+        self.assertFalse(user.has_usable_password())
+        self.assertFalse(EmailAddress.objects.get(user=user).verified)
+
+    def test_cannot_add_identity_records_in_third_party_admins(self):
+        from django.contrib.auth.models import Permission
+
+        self.staff.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label__in=["account", "socialaccount", "otp_totp", "otp_static", "auth"],
+        ))
+        for name in (
+            "account_emailaddress_add", "socialaccount_socialaccount_add",
+            "otp_totp_totpdevice_add", "auth_group_add",
+        ):
+            self.assertEqual(self.client.get(reverse(f"admin:{name}")).status_code, 403, name)
+
+    def test_can_delete_non_owner_user_but_not_owner(self):
+        from django.contrib.auth.models import Permission
+
+        self.staff.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label__in=["account", "tenants"],
+        ))
+        tenant = Tenant.objects.create(name="Acme")
+        member = User.objects.create_user(email="member@example.com", password="x")
+        TenantMembership.objects.create(user=member, tenant=tenant, is_owner=False)
+        sync_primary_email_address(member)
+        owner = User.objects.create_user(email="owner@example.com", password="x")
+        TenantMembership.objects.create(user=owner, tenant=tenant, is_owner=True)
+
+        url = reverse("admin:accounts_user_delete", args=[member.pk])
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 302)
+        self.assertFalse(User.objects.filter(pk=member.pk).exists())
+
+        url = reverse("admin:accounts_user_delete", args=[owner.pk])
+        self.client.post(url, {"post": "yes"})
+        self.assertTrue(User.objects.filter(pk=owner.pk).exists())
+
+    def test_cannot_deactivate_owner_or_self(self):
+        tenant = Tenant.objects.create(name="Acme")
+        TenantMembership.objects.create(user=self.regular, tenant=tenant, is_owner=True)
+        url = reverse("admin:accounts_user_change", args=[self.regular.pk])
+        self.client.post(url, change_data(self.regular, is_active="") | EMPTY_INLINES | {
+            "tenant_memberships-TOTAL_FORMS": "1", "tenant_memberships-INITIAL_FORMS": "1",
+            "tenant_memberships-0-id": str(TenantMembership.objects.get(user=self.regular).pk),
+            "tenant_memberships-0-user": str(self.regular.pk),
+            "tenant_memberships-0-tenant": str(tenant.pk), "tenant_memberships-0-is_owner": "on",
+        })
+        self.regular.refresh_from_db()
+        self.assertTrue(self.regular.is_active)
+        url = reverse("admin:accounts_user_change", args=[self.staff.pk])
+        self.client.post(url, change_data(self.staff, is_active="") | EMPTY_INLINES)
+        self.staff.refresh_from_db()
+        self.assertTrue(self.staff.is_active)
+        self.assertEqual(
+            self.client.post(reverse("admin:accounts_user_delete", args=[self.staff.pk]), {"post": "yes"}).status_code,
+            403,
+        )
 
     def test_can_edit_own_name_but_not_own_email(self):
         url = reverse("admin:accounts_user_change", args=[self.staff.pk])

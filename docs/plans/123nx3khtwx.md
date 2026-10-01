@@ -258,3 +258,53 @@ Medium / Low:
 Kept as-is (by convention): `InviteMemberModal` reads `apiError.email` as a
 string — `apiFetch` flattens DRF field arrays into strings by design
 (`lib/api.ts`).
+
+## Review 4 fixes (approved by user: "si todo")
+
+Critical:
+37. Admin `save_model` read the old email from `form.initial`, which is empty
+    when `email` is read-only (plain staff) → every staff edit counted as an
+    email change and verified an unconfirmed `EmailAddress`. Now read from
+    the DB. Test: name-only staff edit → no `email_change`, address stays
+    unverified.
+
+High:
+38. `member_delete` (tenant scope): removing an owner requires
+    `can_promote_to_tenant_owner` (`owner_remove_forbidden`).
+39. Hijack is support-only (user decision): identity/ownership endpoints
+    reject impersonated sessions (`core.hijack`, code `hijacked_session`):
+    change password, email change request/resend/confirm, 2FA
+    setup/confirm/disable/regenerate, tenant 2FA policy, owner
+    promote/invite/resend/remove.
+40. Third-party admins: allauth EmailAddress/EmailConfirmation/
+    SocialAccount/SocialToken and django-otp TOTP/Static devices re-registered
+    with `SuperuserOnlyGrantMixin` (grant = superuser-only, revoke =
+    operational); SocialApp/Group/Permission with `SuperuserOnlyWriteMixin`.
+41. Router `basename` without trailing slash (bare `/app` works).
+42. Staff may delete non-owner users (user decision): `TenantMembershipAdmin`
+    allows deleting non-owner rows to staff, so the cascade passes; owners
+    stay superuser-only.
+
+Medium / Low:
+43. Users created by plain staff (user decision): `StaffUserCreationForm` —
+    no password (unusable), unverified email; `reset_password_view` verifies
+    the address on success.
+44. Forgot-password: per-inbox cap (3 / 5 min) that silently skips sending
+    instead of answering 429; non-object JSON body → 400.
+45. `core.mail`: bounded pool (4 workers) + `EMAIL_TIMEOUT`; synchronous with
+    the locmem test backend (no per-test overrides needed).
+46. System checks: `core.E001` (absolute `FRONTEND_URL`), `core.E002`
+    (https in deploy, was W001), `core.W002` (`DRF_NUM_PROXIES` vs
+    `TRUST_X_FORWARDED_FOR`).
+47. Revoking owner invites stays allowed to staff (user decision);
+    documented. Owner-invite Resend hidden from plain staff in the SPA;
+    message mentions superusers.
+48. Staff can't deactivate owners or themselves, nor delete themselves.
+49. FE: hreflang links include `BASE_URL`; `safeNext` tolerates a
+    base-prefixed `next`; audit filter collisions fall back to `#id`;
+    per-member actions `aria-label`; Vite `loadEnv` from `__dirname`.
+50. Docs: `backend/team/llm-api.md` (new), `docs/llm-apis.md`,
+    ARCHITECTURE.md "Staff vs superuser" (hijack, grant vs revoke,
+    staff-created users), backend guide rules (mixins, hijack, enumerate all
+    paths + role-matrix tests), `.env.example` (`TRUST_X_FORWARDED_FOR`,
+    `EMAIL_TIMEOUT`, root-level backend routes).

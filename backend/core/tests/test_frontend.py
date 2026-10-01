@@ -18,7 +18,7 @@ class FrontendUrlTest(SimpleTestCase):
 class FrontendUrlHttpsCheckTest(SimpleTestCase):
     @override_settings(DEBUG=False, FRONTEND_URL="http://example.com")
     def test_warns_on_http_in_production(self):
-        self.assertEqual([w.id for w in frontend_url_uses_https(None)], ["core.W001"])
+        self.assertEqual([w.id for w in frontend_url_uses_https(None)], ["core.E002"])
 
     @override_settings(DEBUG=False, FRONTEND_URL="https://example.com")
     def test_https_is_fine(self):
@@ -39,3 +39,24 @@ class SendMailQuietlyTest(SimpleTestCase):
         with patch("core.mail.send_mail", side_effect=OSError("smtp down")), \
                 self.assertLogs("core.mail", level="ERROR"):
             send_mail_quietly(subject="s", message="m", recipient_list=["a@example.com"])
+
+
+class FrontendUrlValidityCheckTest(SimpleTestCase):
+    @override_settings(FRONTEND_URL="example.com")
+    def test_rejects_url_without_scheme(self):
+        from core.checks import frontend_url_is_valid
+
+        self.assertEqual([e.id for e in frontend_url_is_valid(None)], ["core.E001"])
+
+
+class ProxySettingsCheckTest(SimpleTestCase):
+    def test_warns_when_they_disagree(self):
+        from django.conf import settings
+
+        from core.checks import proxy_settings_agree
+
+        rest = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 1}
+        with override_settings(REST_FRAMEWORK=rest, TRUST_X_FORWARDED_FOR=False):
+            self.assertEqual([w.id for w in proxy_settings_agree(None)], ["core.W002"])
+        with override_settings(REST_FRAMEWORK=rest, TRUST_X_FORWARDED_FOR=True):
+            self.assertEqual(proxy_settings_agree(None), [])

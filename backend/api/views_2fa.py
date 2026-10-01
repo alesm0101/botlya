@@ -17,6 +17,7 @@ mid-login) can still call /setup/ and /confirm/ to enroll.
 """
 
 import secrets
+from core.hijack import hijacked_forbidden_response, is_hijacked
 from typing import Optional
 
 from django.contrib.auth import get_user_model, login
@@ -187,6 +188,8 @@ def _resolve_setup_user(request) -> tuple[Optional["User"], bool]:
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def setup_view(request):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     user, _ = _resolve_setup_user(request)
     if user is None:
         return Response(
@@ -220,6 +223,8 @@ def setup_view(request):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def confirm_view(request):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     from .views_auth import _user_payload  # local import to avoid circular
 
     user, used_setup_token = _resolve_setup_user(request)
@@ -301,6 +306,8 @@ def status_view(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def disable_view(request):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     user = request.user
     # Tenant enforcement blocks self-disable. Staff has to either lift the
     # tenant flag or remove the user's TOTPDevice via /admin.
@@ -348,6 +355,8 @@ def disable_view(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def regenerate_codes_view(request):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     user = request.user
     if not _user_has_confirmed_2fa(user):
         return Response(
@@ -445,6 +454,8 @@ def update_tenant_require_2fa_view(request):
     """Flip Tenant.require_2fa. Gated by `TenantMembership.is_owner` —
     workspace admins / editors / viewers cannot enforce 2FA on the rest
     of the tenant. Django staff can flip the same flag from /admin."""
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     user = request.user
     tenant = user.resolved_tenant()
     if tenant is None:

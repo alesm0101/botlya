@@ -62,7 +62,7 @@ function ServiceSeo({ service, translations, tenantSlug, workspaceSlug }: {
           key={tr.locale}
           rel="alternate"
           hrefLang={tr.locale}
-          href={`/p/${tenantSlug}/${workspaceSlug}/${tr.locale}/services/${tr.slug}`}
+          href={`${import.meta.env.BASE_URL}p/${tenantSlug}/${workspaceSlug}/${tr.locale}/services/${tr.slug}`}
         />
       ))}
     </>

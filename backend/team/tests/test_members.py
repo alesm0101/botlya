@@ -485,3 +485,45 @@ class MemberDeleteTest(_Base):
         self.login(self.staff)
         res = self.client.delete(f"/api/team/members/{self.admin_a1.id}/delete/")
         self.assertEqual(res.status_code, 400)
+
+
+class OwnershipRequiresSuperuserTest(_Base):
+    """Staff vs superuser: removing an owner is an ownership change."""
+
+    def setUp(self):
+        super().setUp()
+        # Second owner so the last-owner guard isn't what blocks the call.
+        TenantMembership.objects.update_or_create(
+            user=self.admin_a1, tenant=self.tenant_a, defaults={"is_owner": True},
+        )
+        self.plain_staff = create_user_with_tenant(
+            tenant=self.tenant_a, email="plain-staff@example.com", password="x", is_staff=True,
+        )
+
+    def test_plain_staff_cannot_remove_an_owner(self):
+        self.login(self.plain_staff)
+        res = self.client.delete(f"/api/team/members/{self.owner_a.id}/delete/")
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.data["code"], "owner_remove_forbidden")
+        self.assertTrue(TenantMembership.objects.filter(user=self.owner_a, tenant=self.tenant_a).exists())
+
+    def test_plain_staff_can_remove_a_non_owner_member(self):
+        self.login(self.plain_staff)
+        res = self.client.delete(f"/api/team/members/{self.editor_a1.id}/delete/")
+        self.assertEqual(res.status_code, 204)
+
+    def test_superuser_can_remove_an_owner(self):
+        self.login(self.staff)  # superuser
+        res = self.client.delete(f"/api/team/members/{self.owner_a.id}/delete/")
+        self.assertEqual(res.status_code, 204)
+
+    def test_owner_change_blocked_in_hijacked_session(self):
+        self.login(self.staff)
+        session = self.client.session
+        session["hijack_history"] = [str(self.staff.pk)]
+        session.save()
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/", {"is_tenant_owner": True}, format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.data["code"], "hijacked_session")

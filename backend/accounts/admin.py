@@ -5,13 +5,13 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
-from core.admin_mixins import SuperuserOnlyWriteMixin
+from core.admin_mixins import SuperuserOnlyGrantMixin, SuperuserOnlyWriteMixin
 from core.audit import log_action
 from core.mail import send_mail_quietly
 from tenants.models import TenantMembership, WorkspaceMembership
 
 from .emails import sync_primary_email_address
-from .forms import UserAdminChangeForm, UserAdminCreationForm
+from .forms import StaffUserCreationForm, UserAdminChangeForm, UserAdminCreationForm
 from .models import User
 
 # Staff vs superuser (docs/ARCHITECTURE.md): identity (email, password) and
@@ -128,16 +128,28 @@ class UserAdmin(BaseUserAdmin):
                 # Creating a brand-new user with an email is fine; changing
                 # an existing user's email is an identity change.
                 fields += list(IDENTITY_FIELDS)
+                # Deactivating a tenant owner can leave the tenant without an
+                # active owner (ownership), and staff must not lock
+                # themselves out either.
+                if obj.pk == request.user.pk or obj.tenant_memberships.filter(is_owner=True).exists():
+                    fields.append("is_active")
         return fields
+
+    def get_form(self, request, obj=None, **kwargs):
+        if obj is None and not request.user.is_superuser:
+            kwargs["form"] = StaffUserCreationForm
+        return super().get_form(request, obj, **kwargs)
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = super().get_fieldsets(request, obj)
-        if obj is None or request.user.is_superuser:
+        if request.user.is_superuser:
             return fieldsets
-        # The password widget links to the password page, which is
-        # superuser-only; don't render a link that returns 403.
+        # Plain staff never set passwords: drop the password widget on the
+        # change page (it links to the superuser-only password page) and the
+        # password inputs on the add page (StaffUserCreationForm).
+        hidden = {"password", "usable_password", "password1", "password2"}
         return tuple(
-            (name, {**opts, "fields": tuple(f for f in opts["fields"] if f != "password")})
+            (name, {**opts, "fields": tuple(f for f in opts["fields"] if f not in hidden)})
             for name, opts in fieldsets
         )
 
@@ -158,6 +170,8 @@ class UserAdmin(BaseUserAdmin):
     def has_delete_permission(self, request, obj=None):
         if self._is_protected(request, obj):
             return False
+        if obj is not None and obj.pk == request.user.pk and not request.user.is_superuser:
+            return False
         return super().has_delete_permission(request, obj)
 
     # ---- Writes: one audit row per save + allauth EmailAddress sync ------
@@ -168,17 +182,32 @@ class UserAdmin(BaseUserAdmin):
     # `active_workspace` adjustment.
 
     def save_model(self, request, obj, form, change):
-        old_email = form.initial.get("email", "") if change else ""
+        # Read the stored email from the DB: for plain staff `email` is a
+        # read-only field, so it isn't in `form.initial`, and an empty "old"
+        # value would turn every edit into an email change (and verify an
+        # address nobody confirmed).
+        old_email = (
+            User.objects.filter(pk=obj.pk).values_list("email", flat=True).first() or ""
+            if change else ""
+        )
         super().save_model(request, obj, form, change)
-        # Compare normalized values: a case-only edit is not an email change.
+        # Stored emails are normalized: a case-only edit is not a change.
         email_changed = change and old_email != obj.email
         fields = _audit_fields(form)
         if change and not email_changed and "email" in fields:
             fields.remove("email")
         metadata = {"source": "admin", "changed_fields": fields}
         if not change or email_changed:
-            # The admin vouches for the address, so it is stored verified.
-            sync_primary_email_address(obj)
+            # A superuser vouches for the address, so it is stored verified.
+            # A user created by plain staff stays unverified until they prove
+            # control of the inbox ("Forgot password").
+            sync_primary_email_address(obj, verified=request.user.is_superuser)
+            if not change and not request.user.is_superuser:
+                self.message_user(
+                    request,
+                    _("User created without a password. They activate the account with “Forgot password”."),
+                    level=messages.INFO,
+                )
         if email_changed:
             metadata["email_change"] = {"from": old_email, "to": obj.email}
             # After commit: never notify about a change that rolled back,
@@ -189,7 +218,7 @@ class UserAdmin(BaseUserAdmin):
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         user = form.instance
-        action, metadata = getattr(user, "_admin_audit", ("update" if change else "create", {"source": "admin", "changed_fields": []}))
+        action, metadata = user._admin_audit  # prepared by save_model
         workspace = user.active_workspace
         reachable = workspace is None or _can_access_workspace(user, workspace)
         # Land the user somewhere they can reach (same rule as
@@ -266,3 +295,34 @@ class UserAdmin(BaseUserAdmin):
             for obj in queryset:
                 self._log_delete(request, obj)
             super().delete_queryset(request, queryset)
+
+
+# ---- Third-party admins: granting identity is superuser-only --------------
+# These models can attach an email or a Google account to a user, expose 2FA
+# secrets, or grant admin permissions — each is an account-takeover path.
+
+def _restrict(model, mixin):
+    if not admin.site.is_registered(model):
+        return
+    original = type(admin.site._registry[model])
+    admin.site.unregister(model)
+    admin.site.register(model, type(f"Restricted{original.__name__}", (mixin, original), {}))
+
+
+def _register_identity_admins():
+    from allauth.account.models import EmailAddress, EmailConfirmation
+    from allauth.socialaccount.models import SocialAccount, SocialApp, SocialToken
+    from django.contrib.auth.models import Group, Permission
+    from django_otp.plugins.otp_static.models import StaticDevice
+    from django_otp.plugins.otp_totp.models import TOTPDevice
+
+    # Per-user identity records: granting is superuser-only, revoking stays
+    # operational (they cascade when a user is deleted).
+    for model in (EmailAddress, EmailConfirmation, SocialAccount, SocialToken, TOTPDevice, StaticDevice):
+        _restrict(model, SuperuserOnlyGrantMixin)
+    # Platform config / permission grants: fully superuser-only.
+    for model in (SocialApp, Group, Permission):
+        _restrict(model, SuperuserOnlyWriteMixin)
+
+
+_register_identity_admins()

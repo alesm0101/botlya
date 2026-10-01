@@ -54,9 +54,10 @@ def email_in_use(email: str, *, exclude_user: User | None = None) -> bool:
     return users.exists() or addresses.exists()
 
 
-def sync_primary_email_address(user: User) -> None:
+def sync_primary_email_address(user: User, *, verified: bool = True) -> None:
     """Leave `user` with exactly one allauth `EmailAddress`: `user.email`,
-    verified and primary.
+    primary, and verified unless `verified=False` (an address nobody has
+    proven control of yet, e.g. a user created by plain staff).
 
     Same end state as `accept_invite` and the SPA email-change confirm flow.
     Without a verified row, allauth's email-authentication auto-connect
@@ -66,9 +67,9 @@ def sync_primary_email_address(user: User) -> None:
     EmailAddress.objects.filter(user=user).exclude(email__iexact=user.email).delete()
     address = EmailAddress.objects.filter(user=user).first()
     if address is None:
-        EmailAddress.objects.create(user=user, email=user.email, verified=True, primary=True)
+        EmailAddress.objects.create(user=user, email=user.email, verified=verified, primary=True)
         return
     address.email = user.email
-    address.verified = True
+    address.verified = verified
     address.primary = True
     address.save(update_fields=["email", "verified", "primary"])

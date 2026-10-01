@@ -63,3 +63,11 @@ class TenantMembershipAdmin(SuperuserOnlyWriteMixin, admin.ModelAdmin):
     list_filter = ("is_owner", "tenant")
     search_fields = ("user__username", "user__email", "tenant__name")
     autocomplete_fields = ("user", "tenant", "branch")
+
+    def has_delete_permission(self, request, obj=None):
+        # Removing a plain member is operational (staff may, e.g. when
+        # deleting a non-owner user, whose memberships cascade); removing an
+        # owner is an ownership change (superuser-only).
+        if obj is not None and not obj.is_owner and not request.user.is_superuser:
+            return admin.ModelAdmin.has_delete_permission(self, request, obj)
+        return super().has_delete_permission(request, obj)

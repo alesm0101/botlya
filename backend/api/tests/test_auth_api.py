@@ -576,18 +576,20 @@ class ForgotPasswordAPITest(TestCase):
         self.client.post("/api/auth/forgot-password/", {"email": "test@example.com"})
         self.assertIn("https://example.com/app/reset-password?uid=", mail.outbox[0].body)
 
-    def test_forgot_password_throttles_per_email_across_ips(self):
-        # Rotating the client IP must not allow mail-bombing one inbox.
-        for i in range(3):
+    def test_forgot_password_caps_mails_per_inbox_without_429(self):
+        # Rotating IPs can't mail-bomb one inbox, and the cap never answers
+        # 429 (which would let anyone lock a victim out of resetting).
+        for i in range(5):
             res = self.client.post(
                 "/api/auth/forgot-password/", {"email": "test@example.com"},
                 REMOTE_ADDR=f"10.0.0.{i}",
             )
             self.assertEqual(res.status_code, status.HTTP_200_OK)
-        res = self.client.post(
-            "/api/auth/forgot-password/", {"email": "TEST@example.com"}, REMOTE_ADDR="10.0.0.99",
-        )
-        self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(len(mail.outbox), 3)
+
+    def test_forgot_password_non_object_body_is_400(self):
+        res = self.client.post("/api/auth/forgot-password/", ["x"], format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_forgot_password_ignores_forged_x_forwarded_for(self):
         # NUM_PROXIES=0: the per-IP bucket keys on REMOTE_ADDR, so a forged
@@ -619,6 +621,37 @@ class ForgotPasswordAPITest(TestCase):
         self.assertNotIn("reset-password", output)
 
 
+class HijackedSessionIdentityTest(TestCase):
+    """Hijack is for support: no permanent identity changes on the target."""
+
+    def setUp(self):
+        axes_reset()
+        self.client = APIClient()
+        self.user = User.objects.create_user(email="target@example.com", password="testpass123")
+        self.client.force_login(self.user)
+        session = self.client.session
+        session["hijack_history"] = ["some-staff-id"]
+        session.save()
+
+    def _assert_blocked(self, res):
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(res.data["code"], "hijacked_session")
+
+    def test_change_password_blocked(self):
+        self._assert_blocked(self.client.post("/api/auth/change-password/", {
+            "current_password": "testpass123", "new_password": "Xk9!pQ2#vLm7", "confirm_password": "Xk9!pQ2#vLm7",
+        }, format="json"))
+
+    def test_email_change_blocked(self):
+        self._assert_blocked(self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123", "new_email": "mine@example.com",
+        }, format="json"))
+
+    def test_2fa_setup_and_disable_blocked(self):
+        self._assert_blocked(self.client.post("/api/auth/me/2fa/setup/", {}, format="json"))
+        self._assert_blocked(self.client.post("/api/auth/me/2fa/disable/", {}, format="json"))
+
+
 class ResetPasswordAPITest(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -639,6 +672,18 @@ class ResetPasswordAPITest(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("newpass456"))
+
+    def test_reset_password_verifies_the_email(self):
+        # Following the emailed link proves inbox control: activates accounts
+        # created by plain staff (unverified EmailAddress, no password).
+        from allauth.account.models import EmailAddress
+
+        EmailAddress.objects.create(user=self.user, email="test@example.com", verified=False, primary=True)
+        self.client.post("/api/auth/reset-password/", {
+            "uid": self.uid, "token": self.token, "new_password": "newpass456",
+        })
+        address = EmailAddress.objects.get(user=self.user)
+        self.assertTrue(address.verified)
 
     def test_reset_password_invalid_token(self):
         response = self.client.post("/api/auth/reset-password/", {

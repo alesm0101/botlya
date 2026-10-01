@@ -324,7 +324,7 @@ function TeamTabContent({
         <h3 className="mb-3 text-sm font-semibold text-foreground">
           {t('team.invites.title', { defaultValue: 'Pending invites' })}
         </h3>
-        <PendingInvitesList invites={invites} onResend={onResend} onRevoke={onRevoke} />
+        <PendingInvitesList invites={invites} canPromote={canPromote} onResend={onResend} onRevoke={onRevoke} />
       </Card>
     </div>
   )

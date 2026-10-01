@@ -1244,6 +1244,7 @@
     "editAction": "Edit",
     "removeAction": "Remove",
     "actionsLabel": "Actions",
+    "actionsFor": "Actions for {{name}}",
     "tenantOwnerLabel": "Tenant owner",
     "confirmRemoveWorkspace": {
       "title": "Remove from this workspace?",
@@ -1265,7 +1266,7 @@
       "empty": "No pending invites.",
       "pendingBadge": "pending",
       "ownerOnly": "tenant owner",
-      "ownerResendForbidden": "Only tenant owners can refresh owner invites.",
+      "ownerResendForbidden": "Only tenant owners or superusers can refresh owner invites.",
       "expired": "expired",
       "expiresInDays_one": "expires in {{count}}d",
       "expiresInDays_other": "expires in {{count}}d",

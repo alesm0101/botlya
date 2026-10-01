@@ -16,6 +16,7 @@
 - [Services API](../backend/services/llm-api.md) — ServiceCategories, Services, ServiceBlocks, Public Services
 - [Bookings API](../backend/bookings/llm-api.md) — Availability, Overrides, Appointments, Slots, Public Booking
 - [Core API](../backend/core/llm-api.md) — Audit Log
+- [Team API](../backend/team/llm-api.md) — Members, Invites, ownership rules
 
 ## Staff Bypass
 
@@ -24,7 +25,8 @@ Django staff users (`is_staff=True`) without a tenant can access all API endpoin
 - **POST/PUT/PATCH**: requires `?tenant=<id>` query param (400 if missing)
 - **DELETE**: requires `?tenant=<id>` query param
 - Non-staff users without a tenant still get 403
-- Staff vs superuser: both get this bypass, but only **superusers** may change identity (a user's email or password in the admin) or ownership (promote/demote/invite tenant owners, TenantMembership in the admin). Plain staff: 403 on `is_tenant_owner` changes in `/api/team/...`.
+- Staff vs superuser: both get this bypass, but only **superusers** may change identity (a user's email or password in the admin) or ownership (promote/demote/invite/remove tenant owners, TenantMembership in the admin). Plain staff: 403 on owner changes in `/api/team/...` (`owner_remove_forbidden`, `owner_invite_admin_forbidden`).
+- Impersonation (django-hijack): identity and ownership endpoints (change password, email change, 2FA setup/confirm/disable/regenerate, tenant 2FA policy, owner promotion/invite/resend/removal) return `403 {"code": "hijacked_session"}`.
 
 ## Permission Levels
 

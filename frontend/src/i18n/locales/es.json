@@ -1250,6 +1250,7 @@
     "editAction": "Editar",
     "removeAction": "Quitar",
     "actionsLabel": "Acciones",
+    "actionsFor": "Acciones para {{name}}",
     "tenantOwnerLabel": "Owner del tenant",
     "confirmRemoveWorkspace": {
       "title": "¿Quitar de este workspace?",
@@ -1271,7 +1272,7 @@
       "empty": "No hay invitaciones pendientes.",
       "pendingBadge": "pendiente",
       "ownerOnly": "owner del tenant",
-      "ownerResendForbidden": "Solo los propietarios del tenant pueden refrescar invitaciones de owner.",
+      "ownerResendForbidden": "Solo los propietarios del tenant o los superusuarios pueden refrescar invitaciones de owner.",
       "expired": "expirada",
       "expiresInDays_one": "expira en {{count}}d",
       "expiresInDays_other": "expira en {{count}}d",

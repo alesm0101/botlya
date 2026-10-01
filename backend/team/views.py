@@ -17,6 +17,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings as django_settings
 
 from core.frontend import frontend_url
+from core.hijack import hijacked_forbidden_response, is_hijacked
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
@@ -563,6 +564,8 @@ def member_patch(request, user_id):
         )
 
         if "is_tenant_owner" in payload:
+            if is_hijacked(request):
+                return hijacked_forbidden_response()
             if not can_promote_to_tenant_owner(caller, tenant=tenant_id):
                 return Response(status=status.HTTP_403_FORBIDDEN)
             if target_membership is None:
@@ -750,6 +753,19 @@ def member_delete(request, user_id):
             return Response(status=status.HTTP_204_NO_CONTENT)
 
         if target_tm.is_owner:
+            # Removing an owner is an ownership change: same authority as
+            # promoting/demoting (superusers or owners of this tenant), and
+            # never from an impersonated session.
+            if is_hijacked(request):
+                return hijacked_forbidden_response()
+            if not can_promote_to_tenant_owner(caller, tenant=tenant_id):
+                return Response(
+                    {
+                        "detail": "Only tenant owners or superusers can remove an owner.",
+                        "code": "owner_remove_forbidden",
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             other_owner_ids = list(
                 TenantMembership.objects.select_for_update(of=("self",))
                 .filter(tenant_id=tenant_id, is_owner=True)
@@ -894,6 +910,8 @@ def invites_list_create(request):
     memberships = payload.get("memberships", [])
 
     # Permission checks.
+    if is_owner and is_hijacked(request):
+        return hijacked_forbidden_response()
     if is_owner and not can_promote_to_tenant_owner(caller, tenant=target_tenant_id):
         return Response(
             {"is_tenant_owner": "You cannot promote to tenant owner."},
@@ -1030,12 +1048,14 @@ def invite_resend(request, invite_id):
     # the lifetime of an owner-grant indefinitely (phishing surface
     # widening flagged by the adversarial review). `code` lets the SPA
     # distinguish this 403 from the generic scope-mismatch 403 above.
+    if invite.is_tenant_owner and is_hijacked(request):
+        return hijacked_forbidden_response()
     if invite.is_tenant_owner and not can_promote_to_tenant_owner(
         caller, tenant=invite.tenant_id,
     ):
         return Response(
             {
-                "detail": "Only tenant owners can refresh owner invites.",
+                "detail": "Only tenant owners or superusers can refresh owner invites.",
                 "code": "owner_invite_admin_forbidden",
             },
             status=status.HTTP_403_FORBIDDEN,

@@ -267,6 +267,9 @@ FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
 # Send transactional emails from a background thread (core.mail) so SMTP
 # latency/failures never shape a response. Tests set it to False.
 EMAIL_SEND_ASYNC = env.bool("EMAIL_SEND_ASYNC", default=True)
+# Upper bound (seconds) for one SMTP conversation, so a stalled server can't
+# pin the mail pool.
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=10)
 # FRONTEND_URL may carry a path prefix (e.g. https://example.com/app); keep it
 # and avoid "//" when it ends with a slash. Runtime code uses
 # core.frontend.frontend_url(), which can't be imported from settings.

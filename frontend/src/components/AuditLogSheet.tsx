@@ -176,7 +176,9 @@ export function AuditLogSheet({
     }
     return Array.from(users.values()).map((u): [string, string] => {
       const name = auditActorName(u)
-      const label = (counts.get(name) ?? 0) > 1 && u.email && name !== u.email ? `${name} (${u.email})` : name
+      const duplicated = (counts.get(name) ?? 0) > 1
+      const suffix = u.email && name !== u.email ? u.email : `#${u.id.slice(0, 8)}`
+      const label = duplicated ? `${name} (${suffix})` : name
       return [u.id, label]
     })
   }, [entries])

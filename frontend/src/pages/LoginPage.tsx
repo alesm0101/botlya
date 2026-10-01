@@ -105,7 +105,11 @@ export function LoginPage() {
     try {
       const url = new URL(raw, window.location.origin)
       if (url.origin !== window.location.origin) return '/'
-      return url.pathname + url.search + url.hash
+      // `next` is router-relative; tolerate a full path that already
+      // includes the SPA base (e.g. "/app/pages") so it isn't doubled.
+      const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+      const pathname = base && url.pathname.startsWith(`${base}/`) ? url.pathname.slice(base.length) : url.pathname
+      return pathname + url.search + url.hash
     } catch {
       return '/'
     }

@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => ({
   // Path prefix the SPA is served under. Must match the path of the
   // backend's FRONTEND_URL (e.g. FRONTEND_URL=https://example.com/app ->
   // VITE_BASE_PATH=/app). The router reads it back via import.meta.env.BASE_URL.
-  base: normalizeBase(loadEnv(mode, process.cwd(), '').VITE_BASE_PATH),
+  base: normalizeBase(loadEnv(mode, __dirname, '').VITE_BASE_PATH),
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

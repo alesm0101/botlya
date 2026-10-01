@@ -3,11 +3,13 @@ import logging
 
 from allauth.account.models import EmailAddress, EmailConfirmation, EmailConfirmationHMAC
 from axes.handlers.proxy import AxesProxyHandler
-from accounts.emails import email_in_use, normalize_email
+from accounts.emails import email_in_use, normalize_email, sync_primary_email_address
 from core.frontend import frontend_url
+from core.hijack import hijacked_forbidden_response, is_hijacked
 from core.mail import send_mail_quietly
 from core.models import AuditLog
 from django.conf import settings
+from django.core.cache import cache
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
@@ -423,21 +425,20 @@ class ForgotPasswordThrottle(AnonRateThrottle):
         return f"forgot_password_{self.get_ident(request)}"
 
 
-class ForgotPasswordEmailThrottle(AnonRateThrottle):
-    """3 forgot-password requests per 5 minutes per target email, whatever
-    the client IP — stops mail-bombing one inbox from rotating IPs."""
-    rate = "3/min"
+RESET_MAILS_PER_INBOX = 3
+RESET_MAIL_WINDOW_SECONDS = 300
 
-    def parse_rate(self, rate):
-        num_requests, _ = super().parse_rate(rate)
-        return (num_requests, 300)
 
-    def get_cache_key(self, request, view):
-        email = request.data.get("email", "")
-        if not isinstance(email, str) or not email.strip():
-            return None
-        digest = hashlib.sha256(email.strip().lower().encode()).hexdigest()
-        return f"forgot_password_email_{digest}"
+def _reserve_reset_mail_slot(email: str) -> bool:
+    """True if another reset mail may go to `email` in the current window."""
+    key = "forgot_password_inbox_" + hashlib.sha256(email.encode()).hexdigest()
+    cache.add(key, 0, RESET_MAIL_WINDOW_SECONDS)
+    try:
+        sent = cache.incr(key)
+    except ValueError:  # expired between add and incr
+        cache.set(key, 1, RESET_MAIL_WINDOW_SECONDS)
+        sent = 1
+    return sent <= RESET_MAILS_PER_INBOX
 
 
 @extend_schema(
@@ -455,9 +456,10 @@ class ForgotPasswordEmailThrottle(AnonRateThrottle):
 )
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([ForgotPasswordThrottle, ForgotPasswordEmailThrottle])
+@throttle_classes([ForgotPasswordThrottle])
 def forgot_password_view(request):
-    email = request.data.get("email", "")
+    data = request.data if isinstance(request.data, dict) else {}
+    email = data.get("email", "")
     email = email.strip().lower() if isinstance(email, str) else ""
     if not email:
         return Response(
@@ -472,13 +474,17 @@ def forgot_password_view(request):
         reset_url = frontend_url(f"/reset-password?uid={uid}&token={token}")
         # Background send: the response must look the same (timing, status)
         # whether or not the account exists, even if SMTP is slow or down.
-        send_mail_quietly(
-            subject="Reset your Botlya password",
-            message=f"Click the link to reset your password:\n\n{reset_url}",
-            recipient_list=[email],
-        )
-        # Never log the URL: it carries a valid reset token.
-        logger.info("Password reset email sent to user %s", user.pk)
+        # Per-inbox cap: past it we silently skip sending (no 429), so nobody
+        # can lock a victim out of resetting — the mails that did go out
+        # carry working links.
+        if _reserve_reset_mail_slot(email):
+            send_mail_quietly(
+                subject="Reset your Botlya password",
+                message=f"Click the link to reset your password:\n\n{reset_url}",
+                recipient_list=[email],
+            )
+            # Never log the URL: it carries a valid reset token.
+            logger.info("Password reset email sent to user %s", user.pk)
     except User.DoesNotExist:
         pass
 
@@ -503,6 +509,8 @@ def forgot_password_view(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def change_password_view(request):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     has_password = request.user.has_usable_password()
     current = request.data.get("current_password", "")
     new = request.data.get("new_password", "")
@@ -602,6 +610,10 @@ def reset_password_view(request):
 
     user.set_password(new_password)
     user.save()
+    # Following an emailed reset link proves control of the inbox: verify
+    # the address (activates accounts created by plain staff, and keeps
+    # allauth's Google auto-connect from wiping the new password).
+    sync_primary_email_address(user, verified=True)
     return Response({"detail": "Password has been reset successfully."})
 
 
@@ -687,6 +699,8 @@ class ResendEmailConfirmationThrottle(UserRateThrottle):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def request_email_change_view(request):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     user = request.user
     current = request.data.get("current_password", "")
     raw_email = request.data.get("new_email", "") or ""
@@ -793,6 +807,8 @@ def pending_email_view(request):
 @permission_classes([IsAuthenticated])
 @throttle_classes([ResendEmailConfirmationThrottle])
 def resend_email_confirmation_view(request):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     pending = _pending_email_address(request.user)
     if pending is None:
         return Response(
@@ -819,6 +835,8 @@ def resend_email_confirmation_view(request):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def confirm_email_view(request, key):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     # Strip quoted-printable soft-break artifacts (`=` mid-key) that may
     # leak in when the user copies the URL from a raw mail body. Allauth
     # keys are lowercase letters + digits (HMAC=False) or url-safe base64

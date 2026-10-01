@@ -1,0 +1,47 @@
+# Team API Reference
+
+> Last updated: 2026-10-01
+
+Members and invites of the caller's tenant/workspaces. All endpoints live
+under `/api/team/`. Ownership rules follow the project criterion
+(ARCHITECTURE.md, "Staff vs superuser"): **identity and ownership are
+reserved for superusers (and the tenant's own owners); operational actions
+stay available to staff.** Any ownership change attempted from an
+impersonated (django-hijack) session returns
+`403 {"code": "hijacked_session"}`.
+
+## Members
+
+### GET /api/team/members/?workspace=<id>
+- Auth: workspace admin, tenant owner, staff (workspace tab); without `workspace`: tenant owner / staff (platform tab).
+- Response 200: `[Member]`
+- `Member`: `{id, public_id, email, username, first_name, last_name, is_tenant_owner, is_active, last_login, memberships: [{workspace_id, workspace_name, role}]}`
+  - `username` is an optional display handle (`""` when unset). Display rule (SPA `lib/user.ts`): full name → username → email.
+
+### PATCH /api/team/members/<user_id>/
+- Request: `{is_tenant_owner?, memberships?: [{workspace_id, role}]}`
+- `is_tenant_owner` changes require tenant owner or **superuser** (plain staff → 403).
+- Response 200: `Member`
+
+### DELETE /api/team/members/<user_id>/delete/[?workspace=<id>]
+- With `workspace`: removes that workspace membership (workspace admins, owners, staff).
+- Without `workspace` (tenant scope): removes the tenant membership.
+  - Target is an **owner** → requires tenant owner or **superuser**; otherwise `403 {"code": "owner_remove_forbidden"}`. The last active owner can never be removed (400).
+  - Target is a plain member → owners and staff.
+- Response 204.
+
+## Invites
+
+### GET/POST /api/team/invites/
+- POST request: `{email, is_tenant_owner?, memberships?: [{workspace_id, role}]}`; `email` is normalized (NFKC, lowercase, ASCII-only — 400 otherwise).
+- `is_tenant_owner: true` requires tenant owner or **superuser** (`403 {"is_tenant_owner": ...}`).
+- Response 201: invite.
+
+### DELETE /api/team/invites/<invite_id>/
+- Revoke. Staff may revoke any invite, including owner invites: revoking grants nothing.
+
+### POST /api/team/invites/<invite_id>/resend/
+- Rotates the token and re-sends. Owner invites require tenant owner or **superuser** (`403 {"code": "owner_invite_admin_forbidden"}`).
+
+### POST /api/team/accept-invite/ · /invite-continuation/ · /pending-invite/2fa-setup/ · /pending-invite/2fa-confirm/
+- Public, throttled (see ARCHITECTURE.md "Invite tokens").

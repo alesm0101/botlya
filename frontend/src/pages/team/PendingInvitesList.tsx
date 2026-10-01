@@ -8,6 +8,8 @@ import type { Invite } from '@/lib/team'
 
 interface Props {
   invites: Invite[]
+  /** Owner invites can only be refreshed by owners/superusers. */
+  canPromote: boolean
   onResend: (invite: Invite) => void
   onRevoke: (invite: Invite) => void
 }
@@ -21,7 +23,7 @@ function relativeExpires(iso: string, t: ReturnType<typeof useTranslation>['t'])
   return t('team.invites.expiresInHours', { count: Math.max(1, hours), defaultValue: 'expires in {{count}}h' })
 }
 
-export function PendingInvitesList({ invites, onResend, onRevoke }: Props) {
+export function PendingInvitesList({ invites, canPromote, onResend, onRevoke }: Props) {
   const { t } = useTranslation()
   if (invites.length === 0) {
     return (
@@ -57,9 +59,11 @@ export function PendingInvitesList({ invites, onResend, onRevoke }: Props) {
                 <MoreHorizontal className="h-4 w-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => onResend(inv)}>
-                  <RefreshCw className="h-4 w-4" /> {t('team.invites.resend', { defaultValue: 'Resend' })}
-                </DropdownMenuItem>
+                {(!inv.is_tenant_owner || canPromote) && (
+                  <DropdownMenuItem onClick={() => onResend(inv)}>
+                    <RefreshCw className="h-4 w-4" /> {t('team.invites.resend', { defaultValue: 'Resend' })}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem variant="destructive" onClick={() => onRevoke(inv)}>
                   <Trash2 className="h-4 w-4" /> {t('team.invites.revoke', { defaultValue: 'Revoke' })}
                 </DropdownMenuItem>
