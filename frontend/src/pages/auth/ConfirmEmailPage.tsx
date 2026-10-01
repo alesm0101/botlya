@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
@@ -23,8 +23,10 @@ export function ConfirmEmailPage() {
   const { t } = useTranslation()
   const { key } = useParams<{ key: string }>()
   const setUser = useAuthStore((s) => s.setUser)
-  const currentUser = useAuthStore((s) => s.user)
   const [status, setStatus] = useState<Status>({ kind: 'loading' })
+  // The link works once: StrictMode's double effect (and any re-render)
+  // must reuse the same request.
+  const request = useRef<{ key: string; promise: ReturnType<typeof confirmEmailChange> } | null>(null)
 
   useEffect(() => {
     if (!key) {
@@ -33,17 +35,17 @@ export function ConfirmEmailPage() {
       return
     }
     let cancelled = false
-    confirmEmailChange(key)
+    if (request.current?.key !== key) request.current = { key, promise: confirmEmailChange(key) }
+    request.current.promise
       .then(async (res) => {
         if (cancelled) return
         setStatus({ kind: 'success', email: res.email })
-        // If the user is logged in, refresh user.email everywhere.
-        if (currentUser) {
-          try {
-            const fresh = await fetchMe()
-            if (!cancelled) setUser(fresh)
-          } catch { /* not logged in or server hiccup; skip */ }
-        }
+        // Logged in here (or not): refresh the session so user.email and the
+        // "Go to profile / Log in" links reflect it.
+        try {
+          const fresh = await fetchMe()
+          if (!cancelled) setUser(fresh)
+        } catch { /* not logged in; skip */ }
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -54,7 +56,7 @@ export function ConfirmEmailPage() {
         else setStatus({ kind: 'error', key: 'invalid' })
       })
     return () => { cancelled = true }
-  }, [key, currentUser, setUser])
+  }, [key, setUser])
 
   return (
     <div className="cmp-confirm-email-page flex min-h-screen items-center justify-center bg-background px-4">

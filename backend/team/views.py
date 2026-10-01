@@ -999,7 +999,7 @@ def invites_list_create(request):
         email__iexact=email, tenant_memberships__tenant_id=target_tenant_id,
     ).exists():
         return Response(
-            {"email": "An account with this email already belongs to your tenant."},
+            {"email": "An account with this email already belongs to your tenant.", "code": "member_exists"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -1581,7 +1581,7 @@ def pending_invite_2fa_confirm(request):
         if fails >= PENDING_INVITE_MAX_TOTP_FAILS:
             _delete_pending_invite(setup_token)
             return Response(
-                {"detail": "Too many invalid codes. Open the invitation link again to retry.", "code": "locked"},
+                {"detail": "Too many invalid codes. Open the invitation link again to retry.", "code": "setup_burned"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         data = {**data, "totp_fails": fails}

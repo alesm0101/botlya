@@ -110,6 +110,7 @@ class InviteCreateTest(_Base):
         }, format="json")
         self.assertEqual(res.status_code, 400)
         self.assertIn("email", res.data)
+        self.assertEqual(res.data["code"], "member_exists")
 
     def test_invite_to_email_in_other_tenant_allowed(self):
         """Post 86c9qg28d: the same email can belong to multiple tenants

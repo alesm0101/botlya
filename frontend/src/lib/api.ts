@@ -34,13 +34,13 @@ export interface ApiError {
 // component-level toast/alert handlers.
 const DRF_GENERIC_FORBIDDEN = 'You do not have permission to perform this action.'
 
-/** Backend error codes with a dedicated translated message (keys in
- *  `errors.*`). A coded error replaces `detail` and the field message it
- *  is about (e.g. `new_email`), so callers never show untranslated text. */
 /** Field names whose value is an error message when sent as a plain string
  *  (our function views; DRF serializers always send lists). */
 const FIELD_ERROR_KEYS = new Set(['current_password', 'new_password', 'confirm_password', 'new_email', 'otp_code', 'email'])
 
+/** Backend error codes with a dedicated translated message (keys in
+ *  `errors.*`). A coded error replaces `detail` and the field message it
+ *  is about (e.g. `new_email`), so callers never show untranslated text. */
 const CODE_MESSAGES: Record<string, string> = {
   invalid_otp: 'errors.invalidOtp',
   locked: 'errors.locked',
@@ -49,6 +49,12 @@ const CODE_MESSAGES: Record<string, string> = {
   required: 'errors.required',
   token_invalid: 'errors.tokenInvalid',
   setup_not_started: 'errors.setupNotStarted',
+  setup_burned: 'errors.setupBurned',
+  activation_limit: 'errors.activationLimit',
+  two_factor_already_enabled: 'errors.twoFactorAlreadyEnabled',
+  two_factor_not_enabled: 'errors.twoFactorNotEnabled',
+  tenant_2fa_required: 'errors.tenant2faRequired',
+  member_exists: 'errors.memberExists',
   reauth_required: 'errors.reauthRequired',
   csrf_failed: 'errors.csrfFailed',
   hijacked_session: 'errors.hijackedSession',
@@ -216,6 +222,13 @@ function flattenDrfErrors(input: unknown): Record<string, unknown> {
 /** The error's `detail` when the backend sent a known `code` (apiFetch has
  *  already translated it), else the caller's translated fallback — never
  *  raw, untranslated backend text. */
+/** i18n key of a coded API error (for messages translated at render time,
+ *  so they follow a language switch), or null. */
+export function errorMessageKey(err: unknown): string | null {
+  const code = (err as { body?: { code?: unknown } } | null)?.body?.code
+  return typeof code === 'string' && Object.hasOwn(CODE_MESSAGES, code) ? CODE_MESSAGES[code] : null
+}
+
 export function localizedErrorOr(err: unknown, fallback: string): string {
   const e = err as { detail?: unknown; body?: { code?: unknown } } | null
   if (e && typeof e.detail === 'string' && codeMessage(e.body?.code)) return e.detail

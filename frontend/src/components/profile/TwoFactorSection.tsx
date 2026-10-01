@@ -1,23 +1,32 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { Loader2, ShieldCheck, ShieldOff } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialog, AlertDialogAction, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   getTwoFactorStatus,
-  regenerateRecoveryCodes,
   type StatusResponse,
 } from '@/lib/twoFactor'
 import { useAuthStore } from '@/stores/auth'
 import { Setup2FAModal } from './Setup2FAModal'
 import { Disable2FAModal } from './Disable2FAModal'
+import { RegenerateCodesDialog } from './RegenerateCodesDialog'
+
+/** Status fetch failed: assume the strictest policy the user can be under
+ *  (the backend refuses a disable it doesn't allow anyway). */
+function unknownStatus(): StatusResponse {
+  const me = useAuthStore.getState().user
+  return {
+    enabled: false,
+    recovery_codes_remaining: 0,
+    tenant_required: Boolean(me?.tenant_require_2fa),
+    staff_required: Boolean(me?.is_staff || me?.is_superuser),
+  }
+}
 
 export function TwoFactorSection() {
   const { t } = useTranslation()
@@ -26,46 +35,23 @@ export function TwoFactorSection() {
   const [setupOpen, setSetupOpen] = useState(false)
   const [disableOpen, setDisableOpen] = useState(false)
   const [regenOpen, setRegenOpen] = useState(false)
-  const [regenPassword, setRegenPassword] = useState('')
-  const [regenSubmitting, setRegenSubmitting] = useState(false)
   const [newCodes, setNewCodes] = useState<string[] | null>(null)
 
   const refresh = useCallback(async () => {
     try {
-      const s = await getTwoFactorStatus()
-      setStatus(s)
+      setStatus(await getTwoFactorStatus())
     } catch {
-      // Unknown status: assume the strictest policy the user can be under
-      // (the backend refuses a disable it doesn't allow anyway).
-      const me = useAuthStore.getState().user
-      setStatus({
-        enabled: false,
-        recovery_codes_remaining: 0,
-        tenant_required: Boolean(me?.tenant_require_2fa),
-        staff_required: Boolean(me?.is_staff || me?.is_superuser),
-      })
+      setStatus(unknownStatus())
     }
   }, [])
 
   useEffect(() => {
-    void refresh()
-  }, [refresh])
-
-  const handleRegenerate = async () => {
-    setRegenSubmitting(true)
-    try {
-      const res = await regenerateRecoveryCodes(regenPassword)
-      setNewCodes(res.recovery_codes)
-      setRegenOpen(false)
-      setRegenPassword('')
-      await refresh()
-    } catch (err: unknown) {
-      const apiError = err as { current_password?: string; detail?: string }
-      toast.error(apiError.current_password ?? apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }))
-    } finally {
-      setRegenSubmitting(false)
-    }
-  }
+    let cancelled = false
+    getTwoFactorStatus()
+      .then((s) => { if (!cancelled) setStatus(s) })
+      .catch(() => { if (!cancelled) setStatus(unknownStatus()) })
+    return () => { cancelled = true }
+  }, [])
 
   const tenantRequired = status?.tenant_required ?? user?.tenant_require_2fa ?? false
   // Disabling is refused for tenants that enforce 2FA and for platform staff.
@@ -152,40 +138,11 @@ export function TwoFactorSection() {
         onDisabled={refresh}
       />
 
-      <AlertDialog open={regenOpen} onOpenChange={(v) => !v && setRegenOpen(false)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t('profile.twoFactor.regenerateTitle', { defaultValue: 'Regenerate recovery codes?' })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('profile.twoFactor.regenerateBody', {
-                defaultValue: 'Your existing codes will stop working immediately. You will see the 10 new codes once.',
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="my-2">
-            <Label htmlFor="regen-pw">
-              {t('profile.currentPassword', { defaultValue: 'Current password' })}
-            </Label>
-            <Input
-              id="regen-pw"
-              type="password"
-              autoComplete="current-password"
-              value={regenPassword}
-              onChange={(e) => setRegenPassword(e.target.value)}
-            />
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel', { defaultValue: 'Cancel' })}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleRegenerate} disabled={regenSubmitting || !regenPassword}>
-              {regenSubmitting
-                ? t('common.saving', { defaultValue: 'Saving…' })
-                : t('profile.twoFactor.regenerateConfirm', { defaultValue: 'Regenerate' })}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <RegenerateCodesDialog
+        open={regenOpen}
+        onClose={() => setRegenOpen(false)}
+        onRegenerated={(codes) => { setNewCodes(codes); void refresh() }}
+      />
 
       {/* Show new codes once after regeneration. */}
       <AlertDialog open={newCodes !== null} onOpenChange={(v) => !v && setNewCodes(null)}>

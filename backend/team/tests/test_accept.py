@@ -538,6 +538,7 @@ class PendingInvite2FAFlowTest(_Base):
             }, format="json")
             self.assertEqual(res.status_code, 400)
             self.assertIn("Too many", res.data["detail"])
+            self.assertEqual(res.data["code"], "setup_burned")
             # Subsequent attempts (even with the right code) see no
             # cache slot and 400 with "invalid setup token".
             res = self.client.post("/api/team/pending-invite/2fa-confirm/", {

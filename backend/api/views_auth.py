@@ -1,6 +1,5 @@
 import hashlib
 import logging
-import time
 
 from allauth.account.models import EmailAddress, EmailConfirmation, EmailConfirmationHMAC
 from axes.handlers.proxy import AxesProxyHandler
@@ -32,7 +31,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
-from .reauth import locked_response, record_failure
+from .reauth import step_up
 
 from accounts.models import User
 
@@ -568,23 +567,11 @@ def change_password_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if not has_password and not _recently_authenticated(request):
-        # Setting the *first* password is a credential grant: a stolen
-        # session alone must not be able to add one (and then use it to
-        # pass the email-change re-authentication).
-        return Response(
-            {"detail": "For your security, log in again before setting a password.", "code": "reauth_required"},
-            status=status.HTTP_403_FORBIDDEN,
-        )
+    # The current password, or — setting a *first* password, a credential
+    # grant — a recent login (a stolen session alone can't add one).
+    if (denied := step_up(request, request.user, password=current)) is not None:
+        return denied
     if has_password:
-        if (locked := locked_response(request, request.user)) is not None:
-            return locked
-        if not request.user.check_password(current):
-            record_failure(request, request.user)
-            return Response(
-                {"current_password": "Current password is incorrect.", "code": "current_password_invalid"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
         if new == current:
             return Response(
                 {"new_password": "New password must differ from current password."},
@@ -733,14 +720,6 @@ class ResendEmailConfirmationThrottle(UserRateThrottle):
         return f"resend_email_confirmation_{request.user.pk}"
 
 
-REAUTH_MAX_AGE_SECONDS = 10 * 60
-
-
-def _recently_authenticated(request) -> bool:
-    auth_time = request.session.get("auth_time")
-    return isinstance(auth_time, int) and time.time() - auth_time <= REAUTH_MAX_AGE_SECONDS
-
-
 @extend_schema(
     tags=["Auth"],
     request=inline_serializer("RequestEmailChangeRequest", fields={
@@ -772,54 +751,10 @@ def request_email_change_view(request):
     except DjangoValidationError as exc:
         return Response({"new_email": exc.messages[0], "code": "email_non_ascii"}, status=status.HTTP_400_BAD_REQUEST)
 
-    # Re-authentication: the password if the account has one, plus a 2FA
-    # code when 2FA is on. An account with neither (Google-only, or created
-    # without a password) must have logged in recently — a stolen or
-    # unattended session alone can't move the account to another inbox.
-    from .views_2fa import (
-        RECOVERY_CODE_LENGTH, _consume_recovery_code, _user_has_confirmed_2fa, _verify_totp_atomic,
-    )
-
-    has_password = user.has_usable_password()
-    has_2fa = _user_has_confirmed_2fa(user)
-    otp_code = str(request_body(request).get("otp_code") or "").strip()
-    errors = {}
-    if has_password and not current:
-        errors["current_password"] = "This field is required."
-    if has_2fa and not otp_code:
-        errors["otp_code"] = "This field is required."
     if not new_email:
-        errors["new_email"] = "This field is required."
-    if errors:
-        return Response({**errors, "code": "required"}, status=status.HTTP_400_BAD_REQUEST)
-
-    if (has_password or has_2fa) and (locked := locked_response(request, user)) is not None:
-        return locked
-    if has_password and not user.check_password(current):
-        record_failure(request, user)
         return Response(
-            {"current_password": "Current password is incorrect.", "code": "current_password_invalid"},
-            status=status.HTTP_400_BAD_REQUEST,
+            {"new_email": "This field is required.", "code": "required"}, status=status.HTTP_400_BAD_REQUEST,
         )
-    if has_2fa:
-        # TOTP or a recovery code (someone who lost the phone can still
-        # change their email), same lockout budget as the login OTP step.
-        if len(otp_code) == RECOVERY_CODE_LENGTH:
-            otp_ok = _consume_recovery_code(user, otp_code.upper())
-        else:
-            otp_ok = _verify_totp_atomic(user, otp_code)
-        if not otp_ok:
-            record_failure(request, user)
-            return Response(
-                {"otp_code": "Invalid code.", "code": "invalid_otp"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-    elif not has_password and not _recently_authenticated(request):
-        return Response(
-            {"detail": "For your security, log in again before changing your email.", "code": "reauth_required"},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
     try:
         EMAIL_VALIDATOR(new_email)
     except DjangoValidationError:
@@ -841,6 +776,13 @@ def request_email_change_view(request):
             {"new_email": "This email is already in use.", "code": "email_in_use"},
             status=status.HTTP_400_BAD_REQUEST,
         )
+
+    # Re-authentication last, so a typo in the address doesn't spend a
+    # single-use recovery code (see `api.reauth.step_up` for the rule).
+    if (denied := step_up(
+        request, user, password=current, otp_code=request_body(request).get("otp_code"), otp="totp_or_recovery",
+    )) is not None:
+        return denied
 
     with transaction.atomic():
         # A new request supersedes any prior pending row for this user.

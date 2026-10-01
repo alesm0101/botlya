@@ -39,7 +39,7 @@ from core.hijack import hijacked_forbidden_response, is_hijacked
 from core.csrf import CsrfEnforced
 from core.request_data import request_body
 
-from .reauth import locked_response, record_failure
+from .reauth import locked_response, record_failure, require_recent_login_if_passwordless, step_up
 
 User = get_user_model()
 
@@ -260,13 +260,22 @@ def _setup_unauthorized(request):
 def setup_view(request):
     if is_hijacked(request):
         return hijacked_forbidden_response()
-    user, _ = _resolve_setup_user(request)
+    user, used_setup_token = _resolve_setup_user(request)
     if user is None:
         return _setup_unauthorized(request)
     if _user_has_confirmed_2fa(user):
         return Response(
-            {"detail": "Two-factor authentication is already enabled."},
+            {"detail": "Two-factor authentication is already enabled.", "code": "two_factor_already_enabled"},
             status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not used_setup_token and (denied := require_recent_login_if_passwordless(request, user)) is not None:
+        return denied
+    if is_platform_account(user) and not _reserve_platform_setup(user):
+        # Each setup replaces the pending device (and kills its emailed
+        # activation link): cap it so a password holder can't keep doing it.
+        return Response(
+            {"detail": "Too many two-factor setup attempts. Try again in an hour.", "code": "activation_limit"},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
         )
     # Wipe any unconfirmed devices from previous incomplete attempts.
     TOTPDevice.objects.filter(user=user, confirmed=False).delete()
@@ -297,6 +306,8 @@ def confirm_view(request):
     user, used_setup_token = _resolve_setup_user(request)
     if user is None:
         return _setup_unauthorized(request)
+    if not used_setup_token and (denied := require_recent_login_if_passwordless(request, user)) is not None:
+        return denied
     code = (request_body(request).get("code") or "").strip()
     device = TOTPDevice.objects.filter(user=user, confirmed=False).order_by("-id").first()
     if device is None:
@@ -323,7 +334,7 @@ def confirm_view(request):
         # and get an OTP-verified admin/hijack session.
         if not _reserve_activation_mail(user):
             return Response(
-                {"detail": "Too many activation emails. Try again later.", "code": "locked"},
+                {"detail": "Too many activation emails. Try again in an hour.", "code": "activation_limit"},
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
         _send_staff_device_activation(request, user, device)
@@ -410,31 +421,19 @@ def disable_view(request):
     user_tenant = user.resolved_tenant()
     if user_tenant and getattr(user_tenant, "require_2fa", False):
         return Response(
-            {"detail": "Your tenant requires 2FA. Contact a tenant owner to disable enforcement."},
+            {"detail": "Your tenant requires 2FA. Contact a tenant owner to disable enforcement.", "code": "tenant_2fa_required"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     if not _user_has_confirmed_2fa(user):
         return Response(
-            {"detail": "Two-factor authentication is not enabled."},
+            {"detail": "Two-factor authentication is not enabled.", "code": "two_factor_not_enabled"},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    current_password = request_body(request).get("current_password", "")
-    code = (request_body(request).get("code") or "").strip()
-    if (locked := locked_response(request, user)) is not None:
-        return locked
-    if user.has_usable_password() and not user.check_password(current_password):
-        record_failure(request, user)
-        return Response(
-            {"current_password": "Current password is incorrect.", "code": "current_password_invalid"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-    if device is None or not device.verify_token(code):
-        record_failure(request, user)
-        return Response(
-            {"detail": "Invalid code.", "code": "invalid_otp"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+    body = request_body(request)
+    if (denied := step_up(
+        request, user, password=body.get("current_password"), otp_code=body.get("code"), otp="totp",
+    )) is not None:
+        return denied
     with transaction.atomic():
         TOTPDevice.objects.filter(user=user).delete()
         StaticDevice.objects.filter(user=user).delete()
@@ -445,6 +444,7 @@ def disable_view(request):
     tags=["Auth"],
     request=inline_serializer("Regenerate2FARequest", fields={
         "current_password": serializers.CharField(required=False, allow_blank=True),
+        "code": serializers.CharField(min_length=TOTP_CODE_LENGTH, max_length=TOTP_CODE_LENGTH),
     }),
     responses={
         200: inline_serializer("Regenerate2FAResponse", fields={
@@ -460,18 +460,16 @@ def regenerate_codes_view(request):
     user = request.user
     if not _user_has_confirmed_2fa(user):
         return Response(
-            {"detail": "Enable 2FA first."},
+            {"detail": "Enable 2FA first.", "code": "two_factor_not_enabled"},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    current_password = request_body(request).get("current_password", "")
-    if (locked := locked_response(request, user)) is not None:
-        return locked
-    if user.has_usable_password() and not user.check_password(current_password):
-        record_failure(request, user)
-        return Response(
-            {"current_password": "Current password is incorrect.", "code": "current_password_invalid"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+    # A code from the authenticator, not a recovery code: fresh recovery
+    # codes are a second factor of their own (email change accepts them).
+    body = request_body(request)
+    if (denied := step_up(
+        request, user, password=body.get("current_password"), otp_code=body.get("code"), otp="totp",
+    )) is not None:
+        return denied
     codes = _replace_recovery_codes(user)
     return Response({"recovery_codes": codes})
 
@@ -557,19 +555,29 @@ def _device_fingerprint(device) -> str:
 
 
 ACTIVATION_MAILS_PER_HOUR = 3
+PLATFORM_SETUPS_PER_HOUR = 5
 
 
-def _reserve_activation_mail(user) -> bool:
-    """At most ACTIVATION_MAILS_PER_HOUR activation emails per account: someone
-    holding the password can't flood the inbox (or keep replacing the real
-    pending link)."""
-    key = f"2fa.activation_mails.{user.pk}"
+def _hourly_slot(key: str, limit: int) -> bool:
+    """Best-effort hourly counter (exact on Redis; `cache.add` + `incr` can
+    overshoot slightly under concurrency on the database cache)."""
     cache.add(key, 0, timeout=3600)
     try:
-        return cache.incr(key) <= ACTIVATION_MAILS_PER_HOUR
+        return cache.incr(key) <= limit
     except ValueError:  # expired between add and incr
         cache.set(key, 1, timeout=3600)
         return True
+
+
+def _reserve_platform_setup(user) -> bool:
+    return _hourly_slot(f"2fa.platform_setups.{user.pk}", PLATFORM_SETUPS_PER_HOUR)
+
+
+def _reserve_activation_mail(user) -> bool:
+    """At most ACTIVATION_MAILS_PER_HOUR activation emails per account (no
+    inbox flooding). Replacing the pending device is capped separately in
+    `/setup/` (PLATFORM_SETUPS_PER_HOUR)."""
+    return _hourly_slot(f"2fa.activation_mails.{user.pk}", ACTIVATION_MAILS_PER_HOUR)
 
 
 def _setup_context(request) -> dict:

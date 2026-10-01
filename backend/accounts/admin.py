@@ -55,6 +55,16 @@ NESTED_RELATIONS = (
 )
 
 
+def _count(manager) -> int:
+    """Row count from the prefetch cache when there is one (bulk delete,
+    NESTED_RELATIONS), else a COUNT query — never loading rows to count."""
+    cache = getattr(manager.instance, "_prefetched_objects_cache", {})
+    name = manager.field.remote_field.cache_name
+    if name in cache:
+        return len(cache[name])
+    return manager.count()
+
+
 def _audit_fields(form):
     return sorted({"password" if name in PASSWORD_FORM_FIELDS else name for name in form.changed_data})
 
@@ -330,13 +340,11 @@ class UserAdmin(BaseUserAdmin):
             log_action(user=request.user, action="delete", instance=row, metadata={"source": "admin"})
         # Rows nested under those (their text is a secret: recovery codes,
         # OAuth tokens, session keys) are recorded as counts on the user row.
-        # `len(….all())` reads the prefetch cache on bulk delete (see
-        # NESTED_RELATIONS); a single delete runs a few small queries.
         nested = {
-            "EmailConfirmation": sum(len(a.emailconfirmation_set.all()) for a in user.emailaddress_set.all()),
-            "SocialToken": sum(len(a.socialtoken_set.all()) for a in user.socialaccount_set.all()),
-            "StaticToken": sum(len(d.token_set.all()) for d in user.staticdevice_set.all()),
-            "UserSession": len(user.sessions.all()),
+            "EmailConfirmation": sum(_count(a.emailconfirmation_set) for a in user.emailaddress_set.all()),
+            "SocialToken": sum(_count(a.socialtoken_set) for a in user.socialaccount_set.all()),
+            "StaticToken": sum(_count(d.token_set) for d in user.staticdevice_set.all()),
+            "UserSession": _count(user.sessions),
         }
         log_action(
             user=request.user, action="delete", instance=user,

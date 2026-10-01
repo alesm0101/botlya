@@ -55,10 +55,15 @@ export async function disableTwoFactor(payload: {
   })
 }
 
-export async function regenerateRecoveryCodes(currentPassword: string): Promise<{ recovery_codes: string[] }> {
+/** Needs a code from the authenticator app, plus the password when the
+ *  account has one. */
+export async function regenerateRecoveryCodes(payload: {
+  code: string
+  current_password?: string
+}): Promise<{ recovery_codes: string[] }> {
   return apiFetch<{ recovery_codes: string[] }>('/auth/me/2fa/regenerate-codes/', {
     method: 'POST',
-    body: JSON.stringify({ current_password: currentPassword }),
+    body: JSON.stringify(payload),
   })
 }
 

@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { requestEmailChange } from '@/lib/auth'
+import { localizedErrorOr } from '@/lib/api'
 import { getTwoFactorStatus } from '@/lib/twoFactor'
 import { useAuthStore } from '@/stores/auth'
 
@@ -54,7 +55,7 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
   const navigate = useNavigate()
   const [submitting, setSubmitting] = useState(false)
   const [needsOtp, setNeedsOtp] = useState(false)
-  const [reauthMessage, setReauthMessage] = useState<string | null>(null)
+  const [reauthRequired, setReauthRequired] = useState(false)
   const needsPassword = user?.has_password ?? true
 
   const schema = useMemo(() => buildSchema(t, needsPassword, needsOtp), [t, needsPassword, needsOtp])
@@ -66,19 +67,24 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
   useEffect(() => {
     if (!modal.open) return
     form.reset({ current_password: '', otp_code: '', new_email: '' })
-    setReauthMessage(null)
+    setReauthRequired(false)
+    setNeedsOtp(false)
     let cancelled = false
     getTwoFactorStatus()
       .then((s) => { if (!cancelled) setNeedsOtp(s.enabled) })
-      .catch(() => { /* the backend still asks for the code if needed */ })
+      .catch(() => { /* the backend asks for the code if needed (otp_code error) */ })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modal.open])
 
-  // Errors already on screen follow a language switch (the resolver is
-  // rebuilt with the new `t`; react-hook-form reads the latest one).
+  // Client-side errors already on screen follow a language switch (the
+  // resolver is rebuilt with the new `t`; react-hook-form reads the latest
+  // one). Only those fields: re-validating everything would flag untouched
+  // fields and wipe server errors (set with type "server").
   useEffect(() => {
-    if (Object.keys(form.formState.errors).length > 0) void form.trigger()
+    const fields = (Object.keys(form.formState.errors) as (keyof FormValues)[])
+      .filter((name) => form.formState.errors[name]?.type !== 'server')
+    if (fields.length > 0) void form.trigger(fields)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [i18n.language])
 
@@ -93,7 +99,7 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true)
-    setReauthMessage(null)
+    setReauthRequired(false)
     try {
       const res = await requestEmailChange({
         new_email: values.new_email,
@@ -108,16 +114,16 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
         current_password?: string; otp_code?: string; new_email?: string; detail?: string; code?: string
       }
       if (apiError.code === 'reauth_required') {
-        setReauthMessage(apiError.detail ?? t('errors.reauthRequired'))
+        setReauthRequired(true)
         return
       }
       if (apiError.otp_code) setNeedsOtp(true)
       const fields = ['current_password', 'otp_code', 'new_email'] as const
       for (const field of fields) {
-        if (apiError[field]) form.setError(field, { message: apiError[field] })
+        if (apiError[field]) form.setError(field, { type: 'server', message: apiError[field] })
       }
       if (!fields.some((f) => apiError[f])) {
-        toast.error(apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }))
+        toast.error(localizedErrorOr(err, t('common.saveError', { defaultValue: 'Could not save' })))
       }
     } finally {
       setSubmitting(false)
@@ -214,11 +220,11 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
               )}
             />
 
-            {reauthMessage && (
+            {reauthRequired && (
               <Alert variant="destructive">
                 <AlertTriangle className="h-4 w-4" />
                 <AlertDescription className="flex flex-col items-start gap-2">
-                  {reauthMessage}
+                  {t('errors.reauthRequired')}
                   <Button type="button" variant="outline" size="sm" onClick={() => void handleLogout()}>
                     {t('profile.emailChange.logoutToReauth')}
                   </Button>

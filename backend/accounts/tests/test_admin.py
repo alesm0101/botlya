@@ -1071,3 +1071,53 @@ class UserDeleteCascadedCountsTest(TestCase):
         dump = str(list(AuditLog.objects.values()))
         for code in codes:
             self.assertNotIn(code, dump)
+
+
+class UserDeleteCascadedCountsAllRelationsTest(TestCase):
+    """`_count` reads the prefetch cache on bulk delete and a COUNT query on
+    a single delete; both write the same `cascaded_counts`."""
+
+    def setUp(self):
+        self.root = User.objects.create_superuser(email="root@example.com", password="x")
+        self.client.force_login(self.root)
+
+    def _user_with_nested_rows(self, email):
+        from allauth.account.models import EmailConfirmation
+        from allauth.socialaccount.models import SocialAccount, SocialApp, SocialToken
+        from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
+
+        from user_sessions.models import UserSession
+
+        user = User.objects.create_user(email=email, password="x")
+        sync_primary_email_address(user)
+        address = EmailAddress.objects.get(user=user)
+        EmailConfirmation.create(address)
+        app, _ = SocialApp.objects.get_or_create(provider="google", name="Google", client_id="cid", secret="s")
+        account = SocialAccount.objects.create(user=user, provider="google", uid=email)
+        SocialToken.objects.create(app=app, account=account, token="secret-token")
+        static = StaticDevice.objects.create(user=user, name="recovery", confirmed=True)
+        StaticToken.objects.create(device=static, token="RCODEAAAA1")
+        for prefix in "ab":
+            UserSession.objects.create(user=user, session_key=prefix + user.pk.hex[1:])
+        return user
+
+    EXPECTED = {"EmailConfirmation": 1, "SocialToken": 1, "StaticToken": 1, "UserSession": 2}
+
+    def _counts(self, user):
+        return AuditLog.objects.get(model_name="User", object_id=str(user.pk), action="delete").metadata["cascaded_counts"]
+
+    def test_single_delete(self):
+        user = self._user_with_nested_rows("one@example.com")
+        res = self.client.post(reverse("admin:accounts_user_delete", args=[user.pk]), {"post": "yes"})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(self._counts(user), self.EXPECTED)
+
+    def test_bulk_delete(self):
+        users = [self._user_with_nested_rows(f"u{i}@example.com") for i in range(2)]
+        res = self.client.post(reverse("admin:accounts_user_changelist"), {
+            "action": "delete_selected", "_selected_action": [str(u.pk) for u in users], "post": "yes",
+        })
+        self.assertEqual(res.status_code, 302)
+        for user in users:
+            self.assertEqual(self._counts(user), self.EXPECTED)
+        self.assertNotIn("secret-token", str(list(AuditLog.objects.values())))

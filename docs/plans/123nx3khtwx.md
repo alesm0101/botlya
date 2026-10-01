@@ -583,3 +583,27 @@ flow can't be exercised end to end here to validate a change.
      sr-only description for the email step; email-change alert resets on
      retry and offers "Log out"; `history.state` preserved; contrast and
      `aria-live` fixes. Docs: `requires_otp`.
+
+## Review 11 fixes (user: fix everything with one re-authentication rule)
+
+132. **One re-authentication rule** (`api.reauth.step_up`) for email change,
+     2FA setup/confirm from a session, 2FA disable, recovery-code
+     regeneration and first password. Password accounts: the password every
+     time. Passwordless accounts: a login in the last 10 minutes every time —
+     a 2FA code never replaces it. Closes two takeover chains from a stolen
+     session (enrol an own authenticator, or regenerate recovery codes, then
+     change the email). Regeneration needs a TOTP code; the SPA dialog
+     (`RegenerateCodesDialog`, react-hook-form + zod) asks for it.
+133. Email change validates the address before spending a code.
+134. `/setup/` capped at 5 per hour for platform accounts (it replaces the
+     pending device); activation/setup caps answer `activation_limit`;
+     pending-invite burn answers `setup_burned`; codes
+     `two_factor_already_enabled`, `two_factor_not_enabled`,
+     `tenant_2fa_required`, `member_exists`.
+135. Delete audit counts use the prefetch cache or COUNT (`_count`).
+136. SPA: activation retry after a lost response says 2FA is probably on;
+     CSRF failures are retryable; error copy translated at render time;
+     ConfirmEmailPage confirms once (StrictMode / re-render safe, needed now
+     that links are single-use) and refreshes the session; the email modal
+     re-validates only client errors on a language switch, keeps server
+     errors, resets `needsOtp`, translates toasts.

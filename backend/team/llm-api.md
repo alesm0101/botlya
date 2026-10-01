@@ -35,7 +35,7 @@ changed by a superuser (or themselves): `403 {"code": "protected_account"}`.
 ## Invites
 
 ### GET/POST /api/team/invites/
-- POST request: `{email, is_tenant_owner?, memberships?: [{workspace_id, role}]}`; `email` is normalized (NFKC, lowercase, ASCII-only — 400 `{"email": [...], "code": "email_non_ascii" | "email_invalid"}` otherwise).
+- POST request: `{email, is_tenant_owner?, memberships?: [{workspace_id, role}]}`; `email` is normalized (NFKC, lowercase, ASCII-only — 400 `{"email": [...], "code": "email_non_ascii" | "email_invalid"}` otherwise); 400 `member_exists` if the email already belongs to the tenant.
 - `is_tenant_owner: true` requires tenant owner or **superuser** (`403 {"is_tenant_owner": ..., "code": "owner_promote_forbidden"}`). A pending invite for the same email → `400 {"email": ..., "code": "invite_pending_exists"}`.
 - Response 201: invite.
 
@@ -46,4 +46,4 @@ changed by a superuser (or themselves): `403 {"code": "protected_account"}`.
 - Rotates the token and re-sends. Owner invites require tenant owner or **superuser** (`403 {"code": "owner_invite_admin_forbidden"}`).
 
 ### POST /api/team/accept-invite/ · /invite-continuation/ · /pending-invite/2fa-setup/ · /pending-invite/2fa-confirm/
-- Public, throttled, CSRF token required (see ARCHITECTURE.md "Invite tokens"). The 2FA confirm step answers 400 `invalid_otp` for a wrong code and 400 `locked` once too many wrong codes burned the setup token.
+- Public, throttled, CSRF token required (see ARCHITECTURE.md "Invite tokens"). The 2FA confirm step answers 400 `invalid_otp` for a wrong code, 400 `setup_burned` once too many wrong codes burned the setup token (reopen the invitation link), `token_invalid` for a dead token / invitation and `setup_not_started`.

@@ -109,7 +109,13 @@
     "tokenInvalid": "This link or step has expired or was already used. Start again.",
     "reauthRequired": "For your security, log out and log in again to continue.",
     "csrfFailed": "Your session token expired. Reload the page and try again.",
-    "setupNotStarted": "Start the two-factor setup again."
+    "setupNotStarted": "Start the two-factor setup again.",
+    "setupBurned": "Too many invalid codes. Open the invitation link again to start over.",
+    "activationLimit": "Too many two-factor setups for this account in the last hour. Try again later.",
+    "twoFactorAlreadyEnabled": "Two-factor authentication is already enabled.",
+    "twoFactorNotEnabled": "Two-factor authentication isn't enabled.",
+    "tenant2faRequired": "Your tenant requires two-factor authentication. Ask a tenant owner to turn the requirement off.",
+    "memberExists": "An account with this email already belongs to your tenant."
   },
   "auth": {
     "login": {
@@ -1131,7 +1137,8 @@
       "emailSentTitle": "Check your email",
       "emailSentBody": "Platform staff accounts activate their first authenticator from a link we just emailed you (valid for 30 minutes). Open it, press Activate and save your recovery codes. Then log in again using your authenticator code.",
       "setupDescription": "Scan the QR code with an authenticator app and enter the 6-digit code to enable two-factor authentication.",
-      "saveCodesDescription": "Save your one-time recovery codes before closing."
+      "saveCodesDescription": "Save your one-time recovery codes before closing.",
+      "codeInvalid": "Enter the 6-digit code from your authenticator app"
     },
     "sessions": {
       "title": "Active sessions",
@@ -1362,6 +1369,7 @@
     "activating": "Activating…",
     "successBody": "Log in again using your authenticator code.",
     "goProfile": "Go to your profile",
-    "retry": "Try again"
+    "retry": "Try again",
+    "maybeActive": "We couldn't confirm the activation and the link is now used: two-factor authentication is probably on. Log in with your authenticator code and regenerate your recovery codes from your profile."
   }
 }

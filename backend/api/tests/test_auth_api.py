@@ -1380,3 +1380,37 @@ class SessionEndpointsCsrfTest(TestCase):
                 res = getattr(client, method)(path, body, format="json")
                 self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
                 self.assertEqual(res.data["code"], "csrf_failed")
+
+
+class EmailChangeValidatesBeforeSpendingCodeTest(TestCase):
+    """The address is checked before re-authentication, so a rejected
+    address doesn't spend a single-use recovery code."""
+
+    def setUp(self):
+        from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        axes_reset()
+        self.user = User.objects.create_user(email="alice@example.com", password="testpass123")
+        User.objects.create_user(email="taken@example.com", password="x")
+        TOTPDevice.objects.create(user=self.user, name="default", confirmed=True)
+        self.static = StaticDevice.objects.create(user=self.user, name="recovery", confirmed=True)
+        StaticToken.objects.create(device=self.static, token="ABCDEFGHJK")
+        self.client = APIClient()
+        self.client.force_login(self.user)
+
+    def _request(self, new_email):
+        return self.client.post("/api/auth/me/email/", {
+            "current_password": "testpass123", "otp_code": "ABCDEFGHJK", "new_email": new_email,
+        }, format="json")
+
+    def test_rejected_address_keeps_the_recovery_code(self):
+        for new_email, code in (("taken@example.com", "email_in_use"), ("alice@example.com", "email_unchanged")):
+            with self.subTest(code=code):
+                res = self._request(new_email)
+                self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(res.data["code"], code)
+                self.assertTrue(self.static.token_set.filter(token="ABCDEFGHJK").exists())
+        res = self._request("new@example.com")
+        self.assertEqual(res.status_code, status.HTTP_202_ACCEPTED, res.content)
+        self.assertFalse(self.static.token_set.exists())

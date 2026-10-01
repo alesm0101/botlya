@@ -28,16 +28,30 @@ requires the CSRF token: GET `/api/auth/csrf/` → send `X-CSRFToken`
   is_tenant_owner, is_staff, is_superuser, tenant_*, tenants[], active_workspace_*,
   ui_locale, theme, has_password, purge_retention_days, is_hijacked, hijacker_*`.
 
+## Re-authentication rule (every sensitive action in a session)
+Email change, 2FA setup/confirm from a session, 2FA disable, recovery-code
+regeneration and setting a first password (`api.reauth.step_up`):
+- account **with** a password → `current_password` every time;
+- account **without** one → a login in the last 10 minutes every time
+  (403 `reauth_required`) — a 2FA code never replaces it;
+- plus a code from the authenticator where noted (`otp_code` / `code`).
+Wrong passwords / codes count toward the axes lockout (429 `locked`).
+
 ## 2FA (`/api/auth/me/2fa/…`)
 - `setup/` POST → `{otpauth_uri}` (session, or `X-Setup-Token` header during forced setup).
+  400 `two_factor_already_enabled`; 403 `reauth_required` (session, no password, no recent
+  login); 429 `activation_limit` (staff/superuser: 5 setups per hour).
 - `confirm/` POST `{code}` (400 `setup_not_started` if `/setup/` wasn't called) → 200 `{recovery_codes, user?}` (`user` when the setup token
   completed the login). **Staff / superuser first device:** 202
   `{"code": "staff_2fa_email_sent"}` — the device stays pending and a link
   `/2fa/activate#token=…` (30 min) is emailed; no login. 400 `invalid_otp` / `token_invalid`.
 - `status/` GET → `{enabled, recovery_codes_remaining, tenant_required, staff_required}`.
 - `disable/` POST `{current_password?, code}` → 204; 400 `staff_2fa_required`,
-  `current_password_invalid`, `invalid_otp`.
-- `regenerate-codes/` POST `{current_password?}` → `{recovery_codes}`; 400 `current_password_invalid`.
+  `tenant_2fa_required`, `two_factor_not_enabled`, `required`, `current_password_invalid`,
+  `invalid_otp`; 403 `reauth_required`; 429 `locked`.
+- `regenerate-codes/` POST `{current_password?, code}` (`code` = authenticator TOTP, not a
+  recovery code) → `{recovery_codes}`; 400 `two_factor_not_enabled`, `required`,
+  `current_password_invalid`, `invalid_otp`; 403 `reauth_required`; 429 `locked`.
 
 ### POST /api/auth/2fa/activate/
 - Body `{token, preview?}` from the emailed link. `preview: true` only validates
@@ -46,16 +60,15 @@ requires the CSRF token: GET `/api/auth/csrf/` → send `X-CSRFToken`
   link activate nothing). Without `preview`: 200 `{recovery_codes}` (device
   active; the user then logs in again with their code). 400 `token_invalid`
   (bad, expired, used, superseded by a newer setup, or the user already has an
-  active authenticator). Confirm answers 429 `locked` after 3 activation emails
-  per hour.
+  active authenticator). Confirm answers 429 `activation_limit` after 3
+  activation emails per hour.
 
 ## Email change
 ### POST /api/auth/me/email/
 - Body `{new_email, current_password?, otp_code?}`. Re-authentication:
-  `current_password` when the account has one, `otp_code` (TOTP or a recovery
-  code) when 2FA is on — wrong ones count toward the axes lockout; an
-  account with neither must have logged in within 10 minutes
-  (403 `reauth_required`). 202 `{pending_email}`.
+  the rule above, with `otp_code` (TOTP or a recovery code) when 2FA is on.
+  The new address is validated first, so a typo doesn't spend a recovery
+  code. 202 `{pending_email}`.
 - 400 `required`, `current_password_invalid`, `invalid_otp`, `email_invalid`,
   `email_non_ascii`, `email_unchanged`, `email_in_use`; 429 `locked`.
 ### GET/DELETE /api/auth/me/email/pending/ · POST …/resend/

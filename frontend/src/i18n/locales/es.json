@@ -109,7 +109,13 @@
     "tokenInvalid": "Este enlace o paso ha caducado o ya se usó. Empieza de nuevo.",
     "reauthRequired": "Por seguridad, cierra sesión y vuelve a entrar para continuar.",
     "csrfFailed": "El token de seguridad caducó. Recarga la página e inténtalo de nuevo.",
-    "setupNotStarted": "Vuelve a empezar la configuración de la autenticación en dos pasos."
+    "setupNotStarted": "Vuelve a empezar la configuración de la autenticación en dos pasos.",
+    "setupBurned": "Demasiados códigos incorrectos. Vuelve a abrir el enlace de la invitación para empezar de nuevo.",
+    "activationLimit": "Demasiadas configuraciones de autenticación en dos pasos para esta cuenta en la última hora. Inténtalo más tarde.",
+    "twoFactorAlreadyEnabled": "La autenticación en dos pasos ya está activada.",
+    "twoFactorNotEnabled": "La autenticación en dos pasos no está activada.",
+    "tenant2faRequired": "Tu tenant exige la autenticación en dos pasos. Pide a un owner del tenant que quite el requisito.",
+    "memberExists": "Una cuenta con este email ya pertenece a tu tenant."
   },
   "auth": {
     "login": {
@@ -1131,7 +1137,8 @@
       "emailSentTitle": "Revisa tu email",
       "emailSentBody": "Las cuentas de staff de la plataforma activan su primer autenticador desde un enlace que te acabamos de enviar por email (válido 30 minutos). Ábrelo, pulsa Activar y guarda tus códigos de recuperación. Después vuelve a iniciar sesión usando el código de tu autenticador.",
       "setupDescription": "Escanea el código QR con una app de autenticación e introduce el código de 6 dígitos para activar la autenticación en dos pasos.",
-      "saveCodesDescription": "Guarda tus códigos de recuperación de un solo uso antes de cerrar."
+      "saveCodesDescription": "Guarda tus códigos de recuperación de un solo uso antes de cerrar.",
+      "codeInvalid": "Introduce el código de 6 dígitos de tu app de autenticación"
     },
     "sessions": {
       "title": "Sesiones activas",
@@ -1362,6 +1369,7 @@
     "activating": "Activando…",
     "successBody": "Vuelve a iniciar sesión usando el código de tu autenticador.",
     "goProfile": "Ir a tu perfil",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "maybeActive": "No pudimos confirmar la activación y el enlace ya se usó: probablemente la autenticación en dos pasos está activada. Inicia sesión con el código de tu autenticador y regenera tus códigos de recuperación desde tu perfil."
   }
 }

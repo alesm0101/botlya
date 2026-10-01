@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { localizedErrorOr } from '@/lib/api'
 import { disableTwoFactor } from '@/lib/twoFactor'
 import { useAuthStore } from '@/stores/auth'
 
@@ -48,11 +49,7 @@ export function Disable2FAModal({ open, onClose, onDisabled }: Props) {
       const apiError = err as { current_password?: string; code?: string; detail?: string }
       // `detail` is already localized for coded errors (invalid_otp,
       // staff_2fa_required, hijacked_session…) by apiFetch.
-      setError(
-        apiError.current_password
-          ?? apiError.detail
-          ?? t('common.saveError', { defaultValue: 'Could not save' }),
-      )
+      setError(apiError.current_password ?? localizedErrorOr(err, t('common.saveError', { defaultValue: 'Could not save' })))
     } finally {
       setSubmitting(false)
     }

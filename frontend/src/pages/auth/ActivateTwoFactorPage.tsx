@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { RecoveryCodesPanel } from '@/components/profile/RecoveryCodesPanel'
-import { localizedErrorOr, type ApiError } from '@/lib/api'
+import { errorMessageKey, type ApiError } from '@/lib/api'
 import { activateTwoFactor, previewTwoFactorActivation, type ActivationPreview } from '@/lib/twoFactor'
 import { parseUserAgent } from '@/lib/userAgent'
 import { useAuthStore } from '@/stores/auth'
@@ -18,7 +18,8 @@ type Status =
   | { kind: 'confirm'; preview: ActivationPreview }
   | { kind: 'activating'; preview: ActivationPreview }
   | { kind: 'success'; codes: string[] }
-  | { kind: 'error'; message: string; retry: (() => void) | null }
+  /** `messageKey` is translated at render time (follows a language switch). */
+  | { kind: 'error'; messageKey: string; retry: (() => void) | null }
 
 /** Read the token from the URL fragment once and drop it from the address
  *  bar (fragments never reach server logs; history shouldn't keep it). The
@@ -30,9 +31,12 @@ function takeTokenFromHash(): string | null {
 }
 
 /** A response from the backend saying the link itself is bad (vs. a network
- *  error or a 5xx, where retrying with the same token makes sense). */
+ *  error, a 5xx or an expired CSRF token, where retrying with the same token
+ *  makes sense). */
 function isLinkError(err: unknown): boolean {
-  const status = (err as ApiError | null)?.status
+  const e = err as ApiError | null
+  const status = e?.status
+  if (errorMessageKey(err) === 'errors.csrfFailed') return false
   return status !== undefined && status >= 400 && status < 500
 }
 
@@ -47,11 +51,15 @@ export function ActivateTwoFactorPage() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const loggedIn = useAuthStore((s) => s.user !== null)
+  const fetchUser = useAuthStore((s) => s.fetchUser)
   const [token] = useState(takeTokenFromHash)
-  const invalidMessage = t('activate2fa.invalid')
   const [status, setStatus] = useState<Status>(() =>
-    token ? { kind: 'loading' } : { kind: 'error', message: invalidMessage, retry: null },
+    token ? { kind: 'loading' } : { kind: 'error', messageKey: 'activate2fa.invalid', retry: null },
   )
+
+  // Opened from the email in a fresh tab: learn whether there's a session
+  // (decides "Go to your profile" vs "Log in").
+  useEffect(() => { void fetchUser() }, [fetchUser])
   const [acknowledged, setAcknowledged] = useState(false)
   const [attempt, setAttempt] = useState(0)
   // StrictMode runs effects twice: one preview request per attempt.
@@ -59,8 +67,8 @@ export function ActivateTwoFactorPage() {
 
   const failure = (err: unknown, retry: () => void): Status => (
     isLinkError(err)
-      ? { kind: 'error', message: localizedErrorOr(err, invalidMessage), retry: null }
-      : { kind: 'error', message: t('errors.generic'), retry }
+      ? { kind: 'error', messageKey: errorMessageKey(err) ?? 'activate2fa.invalid', retry: null }
+      : { kind: 'error', messageKey: 'errors.generic', retry }
   )
 
   useEffect(() => {
@@ -75,17 +83,22 @@ export function ActivateTwoFactorPage() {
         if (!cancelled) setStatus(failure(err, () => { setStatus({ kind: 'loading' }); setAttempt((n) => n + 1) }))
       })
     return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, attempt])
 
-  const handleActivate = async (preview: ActivationPreview) => {
+  const handleActivate = async (preview: ActivationPreview, isRetry = false) => {
     if (!token) return
     setStatus({ kind: 'activating', preview })
     try {
       const res = await activateTwoFactor(token)
       setStatus({ kind: 'success', codes: res.recovery_codes })
     } catch (err: unknown) {
-      setStatus(failure(err, () => void handleActivate(preview)))
+      if (isRetry && isLinkError(err)) {
+        // The earlier attempt may have gone through without us getting the
+        // answer: the link is spent but 2FA is on, codes never shown.
+        setStatus({ kind: 'error', messageKey: 'activate2fa.maybeActive', retry: null })
+        return
+      }
+      setStatus(failure(err, () => void handleActivate(preview, true)))
     }
   }
 
@@ -157,7 +170,7 @@ export function ActivateTwoFactorPage() {
           <div role="alert" className="flex flex-col items-center gap-3 text-center">
             <XCircle className="h-10 w-10 text-destructive" />
             <h1 className="text-xl font-semibold text-foreground">{t('activate2fa.errorTitle')}</h1>
-            <p className="text-sm text-muted-foreground">{status.message}</p>
+            <p className="text-sm text-muted-foreground">{t(status.messageKey)}</p>
             {status.retry && (
               <Button variant="outline" onClick={status.retry}>{t('activate2fa.retry')}</Button>
             )}
