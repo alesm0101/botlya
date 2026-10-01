@@ -23,6 +23,7 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import { isForcedSetup, isOtpChallenge } from '@/lib/auth'
 import { loginWithOtp, type ConfirmResponse } from '@/lib/twoFactor'
+import { stripSpaBase } from '@/lib/spaUrl'
 import { Setup2FAModal } from '@/components/profile/Setup2FAModal'
 
 type Step =
@@ -114,11 +115,7 @@ export function LoginPage() {
       if (url.origin !== window.location.origin) return '/'
       // `next` is router-relative; tolerate a full path that already
       // includes the SPA base (e.g. "/app/pages") so it isn't doubled.
-      const base = import.meta.env.BASE_URL.replace(/\/$/, '')
-      let pathname = url.pathname
-      if (base && pathname === base) pathname = '/'
-      else if (base && pathname.startsWith(`${base}/`)) pathname = pathname.slice(base.length)
-      return pathname + url.search + url.hash
+      return stripSpaBase(url.pathname) + url.search + url.hash
     } catch {
       return '/'
     }

@@ -407,3 +407,14 @@ actions during hijack than the backend blocks (fail-safe); the redundant
 
 Kept (user decision): frontend (zod) stays stricter than the backend on
 fullwidth email characters.
+
+## Final decisions (user)
+
+83. SPA base path rule (option B): stored paths never carry the SPA base;
+    the SPA prefixes raw links at render time with `spaHref` /
+    `spaAbsoluteUrl` (`frontend/src/lib/spaUrl.ts`; `stripSpaBase` for
+    `?next=`; router basename from `SPA_BASE`). Documented in the frontend
+    guide, ARCHITECTURE.md and `frontend/.env.example`.
+84. Per-inbox password-reset cap kept as is: attacker-triggered mails land
+    in the victim's inbox with working links, so the victim is never locked
+    out; keying by IP would re-enable mail-bombing from many IPs.
