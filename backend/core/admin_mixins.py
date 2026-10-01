@@ -17,31 +17,6 @@ class SuperuserOnlyWriteMixin:
         return request.user.is_superuser and super().has_delete_permission(request, obj)
 
 
-class SuperuserOnlyGrantMixin:
-    """Admin mixin: only superusers may add or change; delete keeps the
-    normal model permissions.
-
-    For identity records owned by a user (allauth EmailAddress /
-    SocialAccount, 2FA devices): granting or editing one is an account
-    takeover path, but revoking one is an operational action (and these rows
-    cascade when a user is deleted, so blocking delete would block deleting
-    any user).
-    """
-
-    def has_add_permission(self, request, *args, **kwargs):
-        return request.user.is_superuser and super().has_add_permission(request, *args, **kwargs)
-
-    def has_change_permission(self, request, obj=None):
-        return request.user.is_superuser and super().has_change_permission(request, obj)
-
-    def has_delete_permission(self, request, obj=None):
-        # Revoking is operational — except on platform accounts: plain staff
-        # must not strip another staff/superuser's 2FA, email or Google link.
-        if obj is not None and _owned_by_other_platform_account(request, obj):
-            return False
-        return super().has_delete_permission(request, obj)
-
-
 class AdminAuditMixin:
     """Write `core.AuditLog` rows for admin create / update / delete
     (`metadata.source = "admin"`, changed field names only)."""

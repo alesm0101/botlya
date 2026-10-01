@@ -46,9 +46,10 @@ export function Disable2FAModal({ open, onClose, onDisabled }: Props) {
       handleClose()
     } catch (err: unknown) {
       const apiError = err as { current_password?: string; code?: string; detail?: string }
+      // `detail` is already localized for coded errors (invalid_otp,
+      // staff_2fa_required, hijacked_session…) by apiFetch.
       setError(
         apiError.current_password
-          ?? apiError.code
           ?? apiError.detail
           ?? t('common.saveError', { defaultValue: 'Could not save' }),
       )

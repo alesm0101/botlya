@@ -9,6 +9,7 @@ from core.admin_mixins import (
     _owned_by_other_platform_account,
 )
 
+from .memberships import drop_tenant_workspace_access
 from .models import Tenant, TenantBranch, TenantMembership, TenantProfile, Workspace, WorkspaceMembership
 
 
@@ -79,3 +80,24 @@ class TenantMembershipAdmin(AdminAuditMixin, ProtectPlatformAccountsMixin, Super
         if obj is not None and not obj.is_owner and not request.user.is_superuser:
             return admin.ModelAdmin.has_delete_permission(self, request, obj)
         return super().has_delete_permission(request, obj)
+
+    # Leaving a tenant also drops access to its workspaces (as in the team
+    # API), otherwise the user keeps editing a tenant they no longer belong to.
+    def delete_model(self, request, obj):
+        from django.db import transaction
+
+        with transaction.atomic():
+            super().delete_model(request, obj)
+            drop_tenant_workspace_access(request.user, obj.user, obj.tenant_id)
+
+    def delete_queryset(self, request, queryset):
+        from django.db import transaction
+
+        with transaction.atomic():
+            pairs = list(queryset.select_related("user").values_list("user_id", "tenant_id"))
+            super().delete_queryset(request, queryset)
+            from accounts.models import User
+
+            users = User.objects.in_bulk({user_id for user_id, _ in pairs})
+            for user_id, tenant_id in pairs:
+                drop_tenant_workspace_access(request.user, users[user_id], tenant_id)

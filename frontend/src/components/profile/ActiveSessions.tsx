@@ -15,6 +15,7 @@ import {
   type MySession,
 } from '@/lib/sessions'
 import { parseUserAgent, type DeviceKind } from '@/lib/userAgent'
+import { localizedErrorOr } from '@/lib/api'
 
 function formatRelative(iso: string, t: ReturnType<typeof useTranslation>['t']): string {
   const ms = Date.now() - new Date(iso).getTime()
@@ -70,8 +71,7 @@ export function ActiveSessions({ readOnly = false }: ActiveSessionsProps) {
       await revokeSession(id)
       await refresh()
     } catch (err: unknown) {
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('profile.sessions.revokeError', { defaultValue: 'Could not revoke session' }))
+      toast.error(localizedErrorOr(err, t('profile.sessions.revokeError', { defaultValue: 'Could not revoke session' })))
     } finally {
       setRevokingId(null)
     }
@@ -87,8 +87,7 @@ export function ActiveSessions({ readOnly = false }: ActiveSessionsProps) {
       }))
       await refresh()
     } catch (err: unknown) {
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('profile.sessions.revokeError', { defaultValue: 'Could not revoke sessions' }))
+      toast.error(localizedErrorOr(err, t('profile.sessions.revokeError', { defaultValue: 'Could not revoke sessions' })))
     } finally {
       setRevokingOthers(false)
       setConfirmOthers(false)

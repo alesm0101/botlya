@@ -1013,3 +1013,97 @@ class EmailChangeErrorCodesTest(TestCase):
             "current_password": "testpass123", "new_email": "taken@example.com",
         }, format="json")
         self.assertEqual(res.data["code"], "email_in_use")
+
+    def test_wrong_current_password_has_a_code(self):
+        res = self.client.post("/api/auth/me/email/", {
+            "current_password": "wrongpass", "new_email": "new@example.com",
+        }, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "current_password_invalid")
+
+    def test_missing_fields_have_a_code(self):
+        res = self.client.post("/api/auth/me/email/", {}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "required")
+
+
+class LoginErrorCodesTest(TestCase):
+    def setUp(self):
+        axes_reset()
+        self.client = APIClient()
+        self.user = User.objects.create_user(email="ada@example.com", password="testpass123")
+
+    def _login(self, email="ada@example.com", password="testpass123"):
+        return self.client.post("/api/auth/login/", {"email": email, "password": password}, format="json")
+
+    def test_non_object_body_is_a_400_not_a_500(self):
+        for path in ("/api/auth/login/", "/api/auth/login/otp/", "/api/auth/forgot-password/"):
+            res = self.client.post(path, ["x"], format="json")
+            self.assertLess(res.status_code, 500, path)
+
+    def test_wrong_password_code(self):
+        res = self._login(password="wrongpass")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(res.data["code"], "invalid_credentials")
+
+    def test_missing_fields_code(self):
+        for body in ({"email": "ada@example.com"}, {"password": "testpass123"}):
+            res = self.client.post("/api/auth/login/", body, format="json")
+            self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertEqual(res.data["code"], "required")
+
+    def test_locked_code(self):
+        for _ in range(5):
+            self._login(password="wrongpass")
+        res = self._login()
+        self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(res.data["code"], "locked")
+
+    def test_fullwidth_domain_logs_into_ascii_account(self):
+        res = self._login(email="ada@ｅｘａｍｐｌｅ.com")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(res.data["email"], "ada@example.com")
+
+    def test_non_string_email_is_not_a_500(self):
+        res = self.client.post("/api/auth/login/", {"email": 12345, "password": "x"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(res.data["code"], "invalid_credentials")
+
+    def test_hijacked_session_cannot_log_in(self):
+        self.client.force_login(self.user)
+        session = self.client.session
+        session["hijack_history"] = ["some-staff-id"]
+        session.save()
+        res = self._login()
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(res.data["code"], "hijacked_session")
+
+
+class PendingEmailHijackTest(TestCase):
+    def test_cancel_blocked_and_pending_kept(self):
+        from allauth.account.models import EmailAddress
+
+        client = APIClient()
+        user = User.objects.create_user(email="alice@example.com", password="testpass123")
+        pending = EmailAddress.objects.create(user=user, email="new@example.com", verified=False, primary=False)
+        client.force_login(user)
+        session = client.session
+        session["hijack_history"] = ["some-staff-id"]
+        session.save()
+        res = client.delete("/api/auth/me/email/pending/")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(res.data["code"], "hijacked_session")
+        self.assertTrue(EmailAddress.objects.filter(pk=pending.pk).exists())
+
+
+@override_settings(EMAIL_SEND_ASYNC=False)
+class ForgotPasswordInactiveUserTest(TestCase):
+    def test_inactive_user_gets_no_mail_and_the_unknown_email_response(self):
+        cache.clear()
+        client = APIClient()
+        User.objects.create_user(email="gone@example.com", password="x", is_active=False)
+        inactive = client.post("/api/auth/forgot-password/", {"email": "gone@example.com"})
+        unknown = client.post("/api/auth/forgot-password/", {"email": "nobody@example.com"})
+        self.assertEqual(inactive.status_code, status.HTTP_200_OK)
+        self.assertEqual(inactive.data, unknown.data)
+        self.assertEqual(mail.outbox, [])

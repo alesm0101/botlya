@@ -84,7 +84,7 @@ export function ConfirmEmailPage() {
         )}
         {status.kind === 'error' && (
           <>
-            <XCircle className="mx-auto h-10 w-10 text-red-500" />
+            <XCircle className="mx-auto h-10 w-10 text-destructive" />
             <h1 className="text-xl font-semibold text-foreground">
               {t(`confirmEmail.error${ERROR_KEY_SUFFIX[status.key]}Title`)}
             </h1>

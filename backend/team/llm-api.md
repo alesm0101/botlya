@@ -7,7 +7,7 @@ under `/api/team/`. Ownership rules follow the project criterion
 (ARCHITECTURE.md, "Staff vs superuser"): **identity and ownership are
 reserved for superusers (and the tenant's own owners); operational actions
 stay available to staff.** Any ownership change attempted from an
-impersonated (django-hijack) session returns
+impersonated (django-hijack) session — and accepting any invite — returns
 `403 {"code": "hijacked_session"}`. Staff/superuser targets can only be
 changed by a superuser (or themselves): `403 {"code": "protected_account"}`.
 

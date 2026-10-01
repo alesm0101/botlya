@@ -246,8 +246,6 @@ AXES_LOCKOUT_CALLABLE = "api.views_auth.axes_lockout_response"
 
 # Django Allauth
 
-ACCOUNT_LOGIN_METHODS = {"email"}
-ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 ACCOUNT_EMAIL_VERIFICATION = "none"
 
 # django-otp admin: never render TOTP keys / QR codes / static backup tokens.
@@ -353,9 +351,13 @@ USER_SESSION_ACTIVITY_THROTTLE_SECONDS = env.int("USER_SESSION_ACTIVITY_THROTTLE
 TRUST_X_FORWARDED_FOR = env.bool("TRUST_X_FORWARDED_FOR", default=False)
 
 # Behind a TLS-terminating proxy, trust its scheme header so request.is_secure()
-# (and the secure cookies) work.
+# (and the secure cookies) work. The proxy MUST overwrite X-Forwarded-Proto
+# (never pass a client-sent one through), or a client could claim https.
 if TRUST_X_FORWARDED_FOR:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Redirect plain-HTTP requests to HTTPS. Only meaningful behind the TLS proxy
+# above (otherwise every request would look insecure and loop).
+SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=not DEBUG and TRUST_X_FORWARDED_FOR)
 
 # django-axes uses the project's client-IP helper (same proxy rules as DRF
 # throttles and the session list). Without it, behind a proxy every client

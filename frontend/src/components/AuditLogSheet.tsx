@@ -173,7 +173,9 @@ export function AuditLogSheet({
   if (actorsFor !== objectId) {
     setActorsFor(objectId)
     setActors(new Map())
-    setActorsSeen(null)
+    // `entries` still holds the previous object's results until the new
+    // fetch lands: mark them seen so they don't leak into the new map.
+    setActorsSeen(entries)
   } else if (actorsSeen !== entries) {
     setActorsSeen(entries)
     const fresh = entries.filter((e) => e.user && !actors.has(e.user.id))

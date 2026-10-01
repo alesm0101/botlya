@@ -5,9 +5,10 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
-from core.admin_mixins import AdminAuditMixin, SuperuserOnlyGrantMixin, SuperuserOnlyWriteMixin
+from core.admin_mixins import AdminAuditMixin, SuperuserOnlyWriteMixin
 from core.audit import log_action
 from core.mail import send_mail_quietly
+from tenants.memberships import drop_tenant_workspace_access
 from tenants.models import TenantMembership, WorkspaceMembership
 
 from .emails import sync_primary_email_address
@@ -44,19 +45,27 @@ def _notify_email_changed(old_email):
     )
 
 
-def _revoke_identity_links(user):
+def _revoke_identity_links(user, *, keep_session_key=None):
     """After an admin email change: delete the user's Google links and end
-    all their sessions. Returns counts for the audit row."""
+    all their sessions (except `keep_session_key`: a superuser editing their
+    own email keeps the admin session doing it). Returns counts for the
+    audit row."""
     from allauth.socialaccount.models import SocialAccount
     from django.contrib.sessions.models import Session
 
     from user_sessions.models import UserSession
 
     social, _ = SocialAccount.objects.filter(user=user).delete()
-    keys = list(UserSession.objects.filter(user=user).values_list("session_key", flat=True))
+    sessions = UserSession.objects.filter(user=user).exclude(session_key=keep_session_key or "")
+    keys = list(sessions.values_list("session_key", flat=True))
     Session.objects.filter(session_key__in=keys).delete()
-    UserSession.objects.filter(user=user).delete()
+    sessions.delete()
     return {"social_accounts": social, "sessions": len(keys)}
+
+
+# Reverse accessors of the identity rows that cascade with a user (audited
+# on delete).
+IDENTITY_RELATIONS = ("emailaddress_set", "socialaccount_set", "totpdevice_set", "staticdevice_set")
 
 
 def _audit_fields(form):
@@ -199,6 +208,14 @@ class UserAdmin(BaseUserAdmin):
             return False
         return super().has_delete_permission(request, obj)
 
+    def get_deleted_objects(self, objs, request):
+        # A user's identity rows (emails, Google links, 2FA devices) are
+        # superuser-only to revoke one by one, but they go away with the user
+        # itself: deleting a regular user stays operational for staff.
+        deleted, model_count, perms_needed, protected = super().get_deleted_objects(objs, request)
+        perms_needed -= {model._meta.verbose_name for model in _identity_models()}
+        return deleted, model_count, perms_needed, protected
+
     # ---- Writes: one audit row per save + allauth EmailAddress sync ------
     # Admin writes bypass the API viewsets, so they log to `core.AuditLog`
     # here (`metadata.source = "admin"`, field names only). `save_model`
@@ -237,7 +254,9 @@ class UserAdmin(BaseUserAdmin):
             metadata["email_change"] = {"from": old_email, "to": obj.email}
             # The old identity must not keep working: drop Google links
             # (they'd still log in as this user) and end every session.
-            metadata["revoked"] = _revoke_identity_links(obj)
+            metadata["revoked"] = _revoke_identity_links(
+                obj, keep_session_key=request.session.session_key if obj.pk == request.user.pk else None,
+            )
             # After commit: never notify about a change that rolled back,
             # and a mail failure never fails the save.
             transaction.on_commit(lambda: _notify_email_changed(old_email))
@@ -246,6 +265,8 @@ class UserAdmin(BaseUserAdmin):
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         user = form.instance
+        for tenant_id in getattr(user, "_left_tenant_ids", []):
+            drop_tenant_workspace_access(request.user, user, tenant_id)
         action, metadata = user._admin_audit  # prepared by save_model
         workspace = user.active_workspace
         reachable = workspace is None or _can_access_workspace(user, workspace)
@@ -278,6 +299,11 @@ class UserAdmin(BaseUserAdmin):
         # Log deletions before saving: deleted instances lose their pk.
         for inline_form in formset.deleted_forms:
             if inline_form.instance.pk:
+                if formset.model is TenantMembership:
+                    # Workspace access in that tenant goes too (save_related).
+                    form.instance._left_tenant_ids = [
+                        *getattr(form.instance, "_left_tenant_ids", []), inline_form.instance.tenant_id,
+                    ]
                 log_action(
                     user=request.user, action="delete", instance=inline_form.instance,
                     metadata={"source": "admin"},
@@ -310,14 +336,9 @@ class UserAdmin(BaseUserAdmin):
     def _log_delete(self, request, user):
         # Memberships and identity records cascade with the user; log them
         # too, before they go.
-        from allauth.account.models import EmailAddress
-        from allauth.socialaccount.models import SocialAccount
-        from django_otp.plugins.otp_static.models import StaticDevice
-        from django_otp.plugins.otp_totp.models import TOTPDevice
-
         cascaded = [*user.tenant_memberships.all(), *user.memberships.all()]
-        for model in (EmailAddress, SocialAccount, TOTPDevice, StaticDevice):
-            cascaded += list(model.objects.filter(user=user))
+        for relation in IDENTITY_RELATIONS:
+            cascaded += list(getattr(user, relation).all())
         for row in cascaded:
             log_action(user=request.user, action="delete", instance=row, metadata={"source": "admin"})
         log_action(user=request.user, action="delete", instance=user, metadata={"source": "admin"})
@@ -331,14 +352,16 @@ class UserAdmin(BaseUserAdmin):
         # Bulk "delete selected" runs outside a transaction; keep the audit
         # rows and the deletes all-or-nothing.
         with transaction.atomic():
-            for obj in queryset.prefetch_related("tenant_memberships", "memberships"):
+            for obj in queryset.prefetch_related("tenant_memberships", "memberships", *IDENTITY_RELATIONS):
                 self._log_delete(request, obj)
             super().delete_queryset(request, queryset)
 
 
-# ---- Third-party admins: granting identity is superuser-only --------------
+# ---- Third-party admins: identity is superuser-only -----------------------
 # These models can attach an email or a Google account to a user, expose 2FA
 # secrets, or grant admin permissions — each is an account-takeover path.
+# Revoking one (e.g. resetting 2FA) is an identity change too, so plain staff
+# only get a read-only view.
 
 def _restrict(model, mixin):
     if not admin.site.is_registered(model):
@@ -350,19 +373,21 @@ def _restrict(model, mixin):
     )
 
 
-def _register_identity_admins():
+def _identity_models():
+    """Per-user identity records (they cascade when the user is deleted)."""
     from allauth.account.models import EmailAddress, EmailConfirmation
-    from allauth.socialaccount.models import SocialAccount, SocialApp, SocialToken
-    from django.contrib.auth.models import Group, Permission
-    from django_otp.plugins.otp_static.models import StaticDevice
+    from allauth.socialaccount.models import SocialAccount, SocialToken
+    from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
     from django_otp.plugins.otp_totp.models import TOTPDevice
 
-    # Per-user identity records: granting is superuser-only, revoking stays
-    # operational (they cascade when a user is deleted).
-    for model in (EmailAddress, EmailConfirmation, SocialAccount, SocialToken, TOTPDevice, StaticDevice):
-        _restrict(model, SuperuserOnlyGrantMixin)
-    # Platform config / permission grants: fully superuser-only.
-    for model in (SocialApp, Group, Permission):
+    return (EmailAddress, EmailConfirmation, SocialAccount, SocialToken, TOTPDevice, StaticDevice, StaticToken)
+
+
+def _register_identity_admins():
+    from allauth.socialaccount.models import SocialApp
+    from django.contrib.auth.models import Group, Permission
+
+    for model in (*_identity_models(), SocialApp, Group, Permission):
         _restrict(model, SuperuserOnlyWriteMixin)
 
 

@@ -141,6 +141,47 @@ class ReleasePendingClaimsTest(TestCase):
         self.assertFalse(EmailAddress.objects.filter(user=attacker, email="victim@example.com").exists())
 
 
+class SocialLoginLookupIntegrationTest(TestCase):
+    """Real allauth `SocialLogin.lookup()` + our `pre_social_login`, no fakes."""
+
+    def setUp(self):
+        self.adapter = BotlyaSocialAccountAdapter()
+
+    def _google_login(self, email):
+        from allauth.account.models import EmailAddress
+        from allauth.socialaccount.models import SocialAccount, SocialLogin
+
+        sociallogin = SocialLogin(
+            user=User(email=email),
+            account=SocialAccount(provider="google", uid="google-uid-1", extra_data={"email": email}),
+            email_addresses=[EmailAddress(email=email, verified=True, primary=True)],
+        )
+        sociallogin.state = {"process": "login"}
+        sociallogin.lookup()
+        return sociallogin
+
+    def test_verified_google_email_resolves_to_the_owner(self):
+        from accounts.emails import sync_primary_email_address
+
+        user = User.objects.create_user(email="ada@example.com", password="x")
+        sync_primary_email_address(user)
+        sociallogin = self._google_login("ada@example.com")
+        self.assertTrue(sociallogin.is_existing)
+        self.assertEqual(sociallogin.user, user)
+        self.adapter.pre_social_login(_request(), sociallogin)  # no raise
+
+    def test_email_only_parked_unverified_never_logs_into_the_parker(self):
+        from allauth.account.models import EmailAddress
+
+        attacker = User.objects.create_user(email="attacker@example.com", password="x")
+        EmailAddress.objects.create(user=attacker, email="victim@example.com", verified=False, primary=False)
+        sociallogin = self._google_login("victim@example.com")
+        self.assertNotEqual(sociallogin.user.pk, attacker.pk)
+        with self.assertRaises(ImmediateHttpResponse) as ctx:
+            self.adapter.pre_social_login(_request(), sociallogin)
+        self.assertIn("error=not_invited", ctx.exception.response["Location"])
+
+
 class ClientIpTest(TestCase):
     def _request(self, xff="", remote="10.0.0.1"):
         request = RequestFactory().get("/")
@@ -161,6 +202,15 @@ class ClientIpTest(TestCase):
         from core.client_ip import client_ip
 
         self.assertEqual(client_ip(self._request("1.1.1.1")), "10.0.0.1")
+
+    @override_settings(TRUST_X_FORWARDED_FOR=True, DRF_NUM_PROXIES=2)
+    def test_two_proxies_follow_drfs_min_rule(self):
+        from core.client_ip import client_ip
+
+        # Fewer hops than proxies: DRF's `-min(n, len)` takes the only one.
+        self.assertEqual(client_ip(self._request("203.0.113.9")), "203.0.113.9")
+        self.assertEqual(client_ip(self._request("1.1.1.1, 203.0.113.9, 10.0.0.2")), "203.0.113.9")
+        self.assertEqual(client_ip(self._request()), "10.0.0.1")
 
     def test_axes_uses_the_project_helper(self):
         from django.conf import settings

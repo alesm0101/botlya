@@ -126,12 +126,13 @@ export function ProfilePage() {
   // `?modal=change-email|change-password` from the URL (a navigation side
   // effect, so it belongs in an effect, not in render).
   const isHijacked = Boolean(user?.is_hijacked)
-  const staleIdentityModal = isHijacked && (emailModal.open || passwordModal.open)
+  const { open: emailOpen, closeModal: closeEmailModal } = emailModal
+  const { open: passwordOpen, closeModal: closePasswordModal } = passwordModal
   useEffect(() => {
-    if (!staleIdentityModal) return
-    if (emailModal.open) emailModal.closeModal()
-    else passwordModal.closeModal()
-  }, [staleIdentityModal, emailModal, passwordModal])
+    if (!isHijacked) return
+    if (emailOpen) closeEmailModal()
+    else if (passwordOpen) closePasswordModal()
+  }, [isHijacked, emailOpen, passwordOpen, closeEmailModal, closePasswordModal])
 
   const handleResend = async () => {
     setResending(true)

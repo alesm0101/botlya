@@ -38,6 +38,11 @@ const DRF_GENERIC_FORBIDDEN = 'You do not have permission to perform this action
  *  mirror `en.json`. A coded error replaces both `detail` and any field
  *  message (e.g. `new_email`), so callers never show untranslated text. */
 const CODE_MESSAGES: Record<string, [key: string, fallback: string]> = {
+  invalid_otp: ['errors.invalidOtp', "Invalid code. Please try again."],
+  locked: ['errors.locked', "Too many failed attempts. Try again later."],
+  invalid_credentials: ['errors.invalidCredentials', "Invalid email or password."],
+  current_password_invalid: ['errors.currentPasswordInvalid', "Current password is incorrect."],
+  required: ['errors.required', "This field is required."],
   hijacked_session: ['errors.hijackedSession', "This action isn't available while you're impersonating a user. Ask the user to do it from their own session."],
   owner_remove_forbidden: ['errors.ownerRemoveForbidden', "Only tenant owners or superusers can remove an owner."],
   protected_account: ['errors.protectedAccount', "Platform staff accounts can only be managed by a superuser."],
@@ -56,10 +61,6 @@ function codeMessage(code: unknown): string | undefined {
   return i18n.t(key, { defaultValue })
 }
 
-// DRF's message when no credentials were sent at all — the only 401 that
-// means "your session expired". Other 401s (e.g. login's "Invalid email or
-// password.") keep their own message.
-const DRF_NOT_AUTHENTICATED = 'Authentication credentials were not provided.'
 
 function localizeError(status: number, detail: string | undefined, code?: unknown): string | undefined {
   const coded = codeMessage(code)
@@ -69,7 +70,10 @@ function localizeError(status: number, detail: string | undefined, code?: unknow
       defaultValue: "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
     })
   }
-  if (status === 401 && (detail === undefined || detail === DRF_NOT_AUTHENTICATED)) {
+  // Any other (uncoded) 401 means the session/credentials are no longer
+  // valid. Login's wrong-password 401 carries `invalid_credentials` and was
+  // handled above.
+  if (status === 401) {
     return i18n.t('errors.unauthorized', {
       defaultValue: 'Your session expired. Please log in again.',
     })
@@ -194,4 +198,13 @@ function flattenDrfErrors(input: unknown): Record<string, unknown> {
     }
   }
   return out
+}
+
+/** The error's `detail` when the backend sent a known `code` (apiFetch has
+ *  already translated it), else the caller's translated fallback — never
+ *  raw, untranslated backend text. */
+export function localizedErrorOr(err: unknown, fallback: string): string {
+  const e = err as { detail?: unknown; body?: { code?: unknown } } | null
+  if (e && typeof e.detail === 'string' && codeMessage(e.body?.code)) return e.detail
+  return fallback
 }

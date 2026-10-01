@@ -17,6 +17,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings as django_settings
 
 from accounts.emails import release_pending_claims
+from core.request_data import request_body
 from core.frontend import frontend_url
 from core.hijack import hijacked_forbidden_response, is_hijacked
 from django.contrib.auth import get_user_model, login
@@ -1202,6 +1203,13 @@ def accept_invite(request):
     from api.views_2fa import _user_must_setup_2fa, generate_setup_token  # local: avoid circular
     from api.views_auth import _user_payload
 
+    # Accepting an invite logs the user in or issues a 2FA setup token —
+    # a bearer credential usable from any client. From an impersonated
+    # session that would turn a support hijack into a permanent login (and
+    # let the impersonator enroll their own TOTP). Refuse outright.
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
+
     serializer = AcceptInviteSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     payload = serializer.validated_data
@@ -1276,9 +1284,6 @@ def accept_invite(request):
                     {"detail": "This account is inactive. Contact support."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            if invite.is_tenant_owner and is_hijacked(request):
-                # Accepting an owner invite is an ownership change.
-                return hijacked_forbidden_response()
             # Lock User FIRST (same order as `member_patch`) to avoid an
             # ABBA deadlock against a concurrent role demotion that
             # targets the same (user, tenant). member_patch acquires
@@ -1507,7 +1512,7 @@ def pending_invite_2fa_setup(request):
     secret, stores it in the cache slot tied to the setup_token, and
     returns the otpauth URI for the SPA to render as a QR. The User
     still doesn't exist at this point."""
-    setup_token = (request.data.get("setup_token") or "").strip()
+    setup_token = (request_body(request).get("setup_token") or "").strip()
     data = _read_pending_invite(setup_token)
     if data is None:
         return Response(
@@ -1541,8 +1546,8 @@ def pending_invite_2fa_confirm(request):
     from api.views_2fa import _replace_recovery_codes  # local: avoid circular
     from api.views_auth import _user_payload
 
-    setup_token = (request.data.get("setup_token") or "").strip()
-    code = (request.data.get("code") or "").strip()
+    setup_token = (request_body(request).get("setup_token") or "").strip()
+    code = (request_body(request).get("code") or "").strip()
     data = _read_pending_invite(setup_token)
     if data is None:
         return Response(

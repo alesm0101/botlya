@@ -43,7 +43,7 @@ const SOCIAL_ERROR_KEYS: Record<string, string> = {
 export function LoginPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { user, login, finalizeLogin, error, errorStatus, loading, clearError, fetchUser, initializing } = useAuthStore()
+  const { user, login, finalizeLogin, error, errorCode, loading, clearError, fetchUser, initializing } = useAuthStore()
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -123,6 +123,17 @@ export function LoginPage() {
     }
   })()
 
+  // A Google redirect can land here while a session already exists (e.g.
+  // `social_hijacked` during impersonation): the page immediately navigates
+  // away, so surface the error as a toast instead of the inline alert.
+  const loggedInSocialError =
+    user && signupErrorCode && Object.hasOwn(SOCIAL_ERROR_KEYS, signupErrorCode)
+      ? SOCIAL_ERROR_KEYS[signupErrorCode]
+      : null
+  useEffect(() => {
+    if (loggedInSocialError) toast.error(t(loggedInSocialError))
+  }, [loggedInSocialError, t])
+
   if (initializing) return null
   if (user) return <Navigate to={safeNext} replace />
 
@@ -139,9 +150,9 @@ export function LoginPage() {
       }
       toast.success(t('auth.toasts.loggedIn'))
       navigate(safeNext, { replace: true })
-    } catch (err: unknown) {
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('auth.login.error'))
+    } catch {
+      // The auth store keeps the (translated) error and the alert above the
+      // form shows it — no toast, so the message isn't duplicated.
     }
   }
 
@@ -156,7 +167,7 @@ export function LoginPage() {
       navigate(safeNext, { replace: true })
     } catch (err: unknown) {
       const apiError = err as { detail?: string; code?: string }
-      setOtpError(apiError.code ?? apiError.detail ?? t('auth.login.otp.invalidCode', {
+      setOtpError(apiError.detail ?? t('auth.login.otp.invalidCode', {
         defaultValue: 'Invalid code, please try again',
       }))
     } finally {
@@ -232,13 +243,12 @@ export function LoginPage() {
         <Alert variant="destructive" className="mb-4">
           <AlertCircle />
           <AlertDescription className="flex flex-col gap-1">
-            {/* 401 = invalid credentials: own translated message (the
-                generic 401 copy is "session expired"). */}
-            <span>{errorStatus === 401 ? t('auth.login.invalidCredentials') : error}</span>
+            {/* Already translated by apiFetch for coded errors. */}
+            <span>{error}</span>
             {/* Invalid credentials only: accounts created for someone (by
                 staff) have no password yet — point them to the reset flow.
                 Lockouts, throttling and network errors don't get the hint. */}
-            {errorStatus === 401 && (
+            {errorCode === 'invalid_credentials' && (
               <span className="text-xs">
                 <Trans
                   i18nKey="auth.login.firstTimeHint"

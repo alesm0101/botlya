@@ -648,15 +648,16 @@ class AuditLogUserPayloadTest(TestCase):
 
 
 class ThirdPartyIdentityRevocationTest(TestCase):
-    """Plain staff may revoke identity records of regular users, never of
-    other platform accounts (e.g. strip a superuser's 2FA)."""
+    """Identity records are superuser-only, revoking included: plain staff
+    can't reset anyone's 2FA, but can still delete a regular user (whose
+    identity rows cascade)."""
 
     def setUp(self):
         from django.contrib.auth.models import Permission
 
         self.staff = User.objects.create_user(email="staff@example.com", password="x", is_staff=True)
         self.staff.user_permissions.set(Permission.objects.filter(
-            content_type__app_label__in=["accounts", "otp_totp", "account"],
+            content_type__app_label__in=["accounts", "otp_totp", "account", "socialaccount"],
         ))
         self.client.force_login(self.staff)
 
@@ -674,17 +675,62 @@ class ThirdPartyIdentityRevocationTest(TestCase):
         self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
         self.assertTrue(TOTPDevice.objects.filter(pk=device.pk).exists())
 
-    def test_can_reset_regular_users_2fa_and_it_is_audited(self):
+    def test_cannot_reset_regular_users_2fa(self):
         from django_otp.plugins.otp_totp.models import TOTPDevice
 
         regular = User.objects.create_user(email="regular@example.com", password="x")
         device = self._device(regular)
+        url = reverse("admin:otp_totp_totpdevice_delete", args=[device.pk])
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
+        self.assertTrue(TOTPDevice.objects.filter(pk=device.pk).exists())
+
+    def test_cannot_delete_regular_users_email_address(self):
+        from allauth.account.models import EmailAddress
+
+        regular = User.objects.create_user(email="regular@example.com", password="x")
+        sync_primary_email_address(regular)
+        address = EmailAddress.objects.get(user=regular)
+        url = reverse("admin:account_emailaddress_delete", args=[address.pk])
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
+        self.assertTrue(EmailAddress.objects.filter(pk=address.pk).exists())
+
+    def test_superuser_can_reset_2fa_and_it_is_audited(self):
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        root = User.objects.create_superuser(email="root@example.com", password="x")
+        regular = User.objects.create_user(email="regular@example.com", password="x")
+        device = self._device(regular)
+        self.client.force_login(root)
         url = reverse("admin:otp_totp_totpdevice_delete", args=[device.pk])
         self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 302)
         self.assertFalse(TOTPDevice.objects.filter(pk=device.pk).exists())
         self.assertTrue(
             AuditLog.objects.filter(model_name="TOTPDevice", action="delete", metadata__source="admin").exists()
         )
+
+    def test_staff_can_still_delete_a_regular_user_with_identity_rows(self):
+        from allauth.socialaccount.models import SocialAccount
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        regular = User.objects.create_user(email="regular@example.com", password="x")
+        sync_primary_email_address(regular)
+        SocialAccount.objects.create(user=regular, provider="google", uid="7")
+        self._device(regular)
+        url = reverse("admin:accounts_user_delete", args=[regular.pk])
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 302)
+        self.assertFalse(User.objects.filter(pk=regular.pk).exists())
+        self.assertFalse(TOTPDevice.objects.filter(user_id=regular.pk).exists())
+
+    def test_staff_can_bulk_delete_regular_users_with_identity_rows(self):
+        regular = User.objects.create_user(email="regular@example.com", password="x")
+        sync_primary_email_address(regular)
+        self._device(regular)
+        response = self.client.post(
+            reverse("admin:accounts_user_changelist"),
+            {"action": "delete_selected", "_selected_action": [str(regular.pk)], "post": "yes"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(User.objects.filter(pk=regular.pk).exists())
 
 
 class WorkspaceMembershipAdminAuditTest(TestCase):
@@ -726,6 +772,43 @@ class AdminEmailChangeRevokesLinksTest(TestCase):
         self.assertFalse(Session.objects.filter(session_key=key).exists())
         entry = AuditLog.objects.get(model_name="User", object_id=str(user.pk), action="update")
         self.assertEqual(entry.metadata["revoked"]["social_accounts"], 1)
+
+
+    def test_other_users_sessions_all_end(self):
+        from django.contrib.sessions.models import Session
+
+        from user_sessions.models import UserSession
+
+        root = User.objects.create_superuser(email="root@example.com", password="x")
+        user = User.objects.create_user(email="old@example.com", password="x")
+        keys = []
+        for _ in range(2):
+            other = self.client_class()
+            other.force_login(user)
+            keys.append(other.session.session_key)
+            UserSession.objects.get_or_create(user=user, session_key=keys[-1])
+        self.client.force_login(root)
+        url = reverse("admin:accounts_user_change", args=[user.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, change_data(user, email="new@example.com") | EMPTY_INLINES)
+        self.assertFalse(Session.objects.filter(session_key__in=keys).exists())
+        self.assertFalse(UserSession.objects.filter(user=user).exists())
+
+    def test_superuser_changing_own_email_keeps_current_session(self):
+        from user_sessions.models import UserSession
+
+        root = User.objects.create_superuser(email="root@example.com", password="x")
+        self.client.force_login(root)
+        key = self.client.session.session_key
+        UserSession.objects.get_or_create(user=root, session_key=key)
+        url = reverse("admin:accounts_user_change", args=[root.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, change_data(root, email="boss@example.com") | EMPTY_INLINES)
+        self.assertEqual(response.status_code, 302)
+        root.refresh_from_db()
+        self.assertEqual(root.email, "boss@example.com")
+        self.assertTrue(UserSession.objects.filter(user=root, session_key=key).exists())
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
 
 
 class MembershipAdminProtectsPlatformAccountsTest(TestCase):
@@ -834,3 +917,76 @@ class MembershipAdminPlatformAccountGapsTest(TestCase):
         token = SimpleNamespace(account=SimpleNamespace(user=self.root))
         request = SimpleNamespace(user=self.staff)
         self.assertTrue(_owned_by_other_platform_account(request, token))
+
+
+class TenantMembershipRemovalDropsWorkspaceAccessTest(TestCase):
+    """Removing a user from a tenant in the admin also removes their
+    workspace memberships there and clears an active workspace in it."""
+
+    def setUp(self):
+        from tenants.models import WorkspaceMembership
+
+        self.root = User.objects.create_superuser(email="root@example.com", password="x")
+        self.client.force_login(self.root)
+        self.tenant = Tenant.objects.create(name="Acme")
+        self.other = Tenant.objects.create(name="Other")
+        self.workspace = Workspace.objects.create(tenant=self.tenant, name="Acme main")
+        self.other_workspace = Workspace.objects.create(tenant=self.other, name="Other main")
+        self.user = User.objects.create_user(email="member@example.com", password="x")
+        self.tm = TenantMembership.objects.create(user=self.user, tenant=self.tenant)
+        TenantMembership.objects.create(user=self.user, tenant=self.other)
+        WorkspaceMembership.objects.create(user=self.user, workspace=self.workspace, role="editor")
+        WorkspaceMembership.objects.create(user=self.user, workspace=self.other_workspace, role="editor")
+        self.user.active_workspace = self.workspace
+        self.user.save(update_fields=["active_workspace"])
+
+    def _assert_dropped(self):
+        from tenants.models import WorkspaceMembership
+
+        self.assertFalse(WorkspaceMembership.objects.filter(user=self.user, workspace=self.workspace).exists())
+        self.assertTrue(WorkspaceMembership.objects.filter(user=self.user, workspace=self.other_workspace).exists())
+        self.user.refresh_from_db()
+        self.assertNotEqual(self.user.active_workspace_id, self.workspace.pk)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                model_name="WorkspaceMembership", action="delete", metadata__reason="tenant_membership_removed",
+            ).exists()
+        )
+
+    def test_delete_view(self):
+        url = reverse("admin:tenants_tenantmembership_delete", args=[self.tm.pk])
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 302)
+        self._assert_dropped()
+
+    def test_bulk_delete(self):
+        response = self.client.post(
+            reverse("admin:tenants_tenantmembership_changelist"),
+            {"action": "delete_selected", "_selected_action": [str(self.tm.pk)], "post": "yes"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self._assert_dropped()
+
+    def test_user_inline_delete(self):
+        from tenants.models import WorkspaceMembership
+
+        other_tm = TenantMembership.objects.get(user=self.user, tenant=self.other)
+        other_wm = WorkspaceMembership.objects.get(user=self.user, workspace=self.other_workspace)
+        url = reverse("admin:accounts_user_change", args=[self.user.pk])
+        response = self.client.post(url, change_data(self.user) | {
+            "tenant_memberships-TOTAL_FORMS": "2", "tenant_memberships-INITIAL_FORMS": "2",
+            "tenant_memberships-0-id": str(self.tm.pk),
+            "tenant_memberships-0-user": str(self.user.pk),
+            "tenant_memberships-0-tenant": str(self.tenant.pk),
+            "tenant_memberships-0-DELETE": "on",
+            "tenant_memberships-1-id": str(other_tm.pk),
+            "tenant_memberships-1-user": str(self.user.pk),
+            "tenant_memberships-1-tenant": str(self.other.pk),
+            "memberships-TOTAL_FORMS": "1", "memberships-INITIAL_FORMS": "1",
+            "memberships-0-id": str(other_wm.pk),
+            "memberships-0-user": str(self.user.pk),
+            "memberships-0-workspace": str(self.other_workspace.pk),
+            "memberships-0-role": "editor",
+        })
+        self.assertEqual(response.status_code, 302, getattr(response, "context", None) and response.context.get("errors"))
+        self.assertFalse(TenantMembership.objects.filter(pk=self.tm.pk).exists())
+        self._assert_dropped()

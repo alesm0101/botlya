@@ -32,6 +32,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from core.hijack import hijacked_forbidden_response, is_hijacked
+from core.request_data import request_body
 
 User = get_user_model()
 
@@ -78,6 +79,18 @@ def generate_setup_token(user) -> str:
     is created; passed to /2fa/setup/ and /2fa/confirm/ in the Authorization
     header."""
     return _make_token(user, SETUP_TOKEN_SALT)
+
+
+def _mark_session_otp_verified(request, user) -> None:
+    """Record in the session that this login passed a second factor
+    (django-otp `request.user.is_verified()`). Only login flows call this —
+    enrolling a device inside an existing session does not verify it, so a
+    stolen session can't enroll its own TOTP and become "verified"."""
+    from django_otp import login as otp_login
+
+    device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+    if device is not None:
+        otp_login(request, device)
 
 
 def _user_has_confirmed_2fa(user) -> bool:
@@ -239,7 +252,7 @@ def confirm_view(request):
             {"detail": "Authentication required."},
             status=status.HTTP_401_UNAUTHORIZED,
         )
-    code = (request.data.get("code") or "").strip()
+    code = (request_body(request).get("code") or "").strip()
     device = TOTPDevice.objects.filter(user=user, confirmed=False).order_by("-id").first()
     if device is None:
         return Response(
@@ -248,7 +261,7 @@ def confirm_view(request):
         )
     if not device.verify_token(code):
         return Response(
-            {"code": "Invalid code. Try again."},
+            {"detail": "Invalid code. Try again.", "code": "invalid_otp"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     with transaction.atomic():
@@ -268,6 +281,7 @@ def confirm_view(request):
         # have no way to authenticate (no password to retry with).
         user.backend = "allauth.account.auth_backends.AuthenticationBackend"
         login(request, user)
+        _mark_session_otp_verified(request, user)
         payload["user"] = _user_payload(user, request=request)
     return Response(payload)
 
@@ -337,8 +351,8 @@ def disable_view(request):
             {"detail": "Two-factor authentication is not enabled."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    current_password = request.data.get("current_password", "")
-    code = (request.data.get("code") or "").strip()
+    current_password = request_body(request).get("current_password", "")
+    code = (request_body(request).get("code") or "").strip()
     if user.has_usable_password() and not user.check_password(current_password):
         return Response(
             {"current_password": "Current password is incorrect."},
@@ -347,7 +361,7 @@ def disable_view(request):
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
     if device is None or not device.verify_token(code):
         return Response(
-            {"code": "Invalid code."},
+            {"detail": "Invalid code.", "code": "invalid_otp"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     with transaction.atomic():
@@ -378,7 +392,7 @@ def regenerate_codes_view(request):
             {"detail": "Enable 2FA first."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    current_password = request.data.get("current_password", "")
+    current_password = request_body(request).get("current_password", "")
     if user.has_usable_password() and not user.check_password(current_password):
         return Response(
             {"current_password": "Current password is incorrect."},
@@ -408,13 +422,24 @@ def regenerate_codes_view(request):
 def login_otp_view(request):
     from .views_auth import _user_payload  # local import to avoid circular
 
-    token = request.data.get("otp_token", "")
-    code = (request.data.get("code") or "").strip()
+    token = request_body(request).get("otp_token", "")
+    code = (request_body(request).get("code") or "").strip()
     user = _verify_token(token, OTP_TOKEN_SALT)
     if user is None:
         return Response(
             {"detail": "Invalid or expired login token. Please log in again."},
             status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # The axes lockout must stop OTP attempts too, not only count them:
+    # otherwise a correct code (or a guessed recovery code) still logs in
+    # while the account is locked.
+    from axes.handlers.proxy import AxesProxyHandler
+
+    if AxesProxyHandler.is_locked(request, credentials={"email": user.email}):
+        return Response(
+            {"detail": "Too many failed attempts. Try again later.", "code": "locked"},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
         )
 
     # Differentiate by length: TOTP is 6 digits, recovery codes are 10 chars.
@@ -437,7 +462,7 @@ def login_otp_view(request):
             request=request,
         )
         return Response(
-            {"code": "Invalid code. Please try again."},
+            {"detail": "Invalid code. Please try again.", "code": "invalid_otp"},
             status=status.HTTP_401_UNAUTHORIZED,
         )
 
@@ -445,6 +470,7 @@ def login_otp_view(request):
     # `authenticate()` — same backend the password path uses.
     user.backend = "allauth.account.auth_backends.AuthenticationBackend"
     login(request, user)
+    _mark_session_otp_verified(request, user)
     return Response(_user_payload(user, request=request))
 
 
@@ -483,7 +509,7 @@ def update_tenant_require_2fa_view(request):
             {"detail": "Only a tenant owner can change this setting."},
             status=status.HTTP_403_FORBIDDEN,
         )
-    value = request.data.get("require_2fa")
+    value = request_body(request).get("require_2fa")
     if not isinstance(value, bool):
         return Response(
             {"require_2fa": "Must be a boolean."},

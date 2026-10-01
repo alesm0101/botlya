@@ -6,6 +6,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from blog.models import Post, PostTranslation
+from core.request_data import request_body
 from core.translation_signals import disable_stale_signal
 from core.translator import (
     PAGE_BLOCK_TRANSLATABLE,
@@ -112,8 +113,8 @@ def perform_page_translate(*, request, page):
     locales that don't yet have one.
     """
     workspace = page.workspace
-    locale = request.data.get("locale")
-    skip = bool(request.data.get("skip_translation", False))
+    locale = request_body(request).get("locale")
+    skip = bool(request_body(request).get("skip_translation", False))
 
     source, source_locale = _resolve_source_translation(page, workspace, workspace.default_locale)
     if source is None:
@@ -200,8 +201,8 @@ def perform_page_translate(*, request, page):
 def perform_page_block_translate(*, request, block):
     """Create a PageBlockTranslation for a single block in a target locale."""
     workspace = block.page.workspace
-    locale = request.data.get("locale")
-    skip = bool(request.data.get("skip_translation", False))
+    locale = request_body(request).get("locale")
+    skip = bool(request_body(request).get("skip_translation", False))
 
     source_tr, source_locale = _resolve_source_translation(
         block, workspace, workspace.default_locale,
@@ -252,8 +253,8 @@ SERVICE_TEXT_FIELDS = ["name", "subtitle", "description", "short_description"]
 @_with_stale_disabled
 def perform_service_translate(*, request, service):
     workspace = service.workspace
-    locale = request.data.get("locale")
-    skip = bool(request.data.get("skip_translation", False))
+    locale = request_body(request).get("locale")
+    skip = bool(request_body(request).get("skip_translation", False))
 
     source, source_locale = _resolve_source_translation(service, workspace, workspace.default_locale)
     if source is None:
@@ -302,8 +303,8 @@ PRODUCT_TEXT_FIELDS = ["name", "description"]
 @_with_stale_disabled
 def perform_product_translate(*, request, product):
     workspace = product.workspace
-    locale = request.data.get("locale")
-    skip = bool(request.data.get("skip_translation", False))
+    locale = request_body(request).get("locale")
+    skip = bool(request_body(request).get("skip_translation", False))
 
     source, source_locale = _resolve_source_translation(product, workspace, workspace.default_locale)
     if source is None:
@@ -347,8 +348,8 @@ POST_TEXT_FIELDS = ["title", "content", "excerpt"]
 @_with_stale_disabled
 def perform_post_translate(*, request, post):
     workspace = post.workspace
-    locale = request.data.get("locale")
-    skip = bool(request.data.get("skip_translation", False))
+    locale = request_body(request).get("locale")
+    skip = bool(request_body(request).get("skip_translation", False))
 
     source, source_locale = _resolve_source_translation(post, workspace, workspace.default_locale)
     if source is None:
@@ -390,8 +391,8 @@ def perform_post_translate(*, request, post):
 def perform_category_translate(*, request, category, translation_model, parent_fk):
     """Generic translator for Category/ServiceCategory/PostCategory. Text: name only."""
     workspace = category.workspace
-    locale = request.data.get("locale")
-    skip = bool(request.data.get("skip_translation", False))
+    locale = request_body(request).get("locale")
+    skip = bool(request_body(request).get("skip_translation", False))
 
     source, source_locale = _resolve_source_translation(category, workspace, workspace.default_locale)
     if source is None:

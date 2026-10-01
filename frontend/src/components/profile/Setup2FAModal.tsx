@@ -113,7 +113,7 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
       // We prefer `detail` whenever it's present so machine codes
       // never reach the UI raw. The legacy bad-TOTP path emits only
       // `code` (no detail), so the fallback still works there.
-      setError(apiError.detail ?? apiError.code ?? t('profile.twoFactor.invalidCode', { defaultValue: 'Invalid code' }))
+      setError(apiError.detail ?? t('profile.twoFactor.invalidCode', { defaultValue: 'Invalid code' }))
     } finally {
       setSubmitting(false)
     }

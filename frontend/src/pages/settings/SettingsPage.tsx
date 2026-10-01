@@ -28,6 +28,7 @@ import { canManageWorkspace, isTenantOwner } from '@/lib/permissions'
 import { deleteWorkspace, updateWorkspace } from '@/lib/workspaces'
 import { fetchMe } from '@/lib/auth'
 import { updateTenantRequire2fa } from '@/lib/twoFactor'
+import { localizedErrorOr } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 
@@ -641,8 +642,7 @@ function TenantRequire2FACard() {
         defaultValue: next ? "Enforcement enabled" : "Enforcement disabled",
       }))
     } catch (err: unknown) {
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t("common.saveError", { defaultValue: "Could not save" }))
+      toast.error(localizedErrorOr(err, t("common.saveError", { defaultValue: "Could not save" })))
     } finally {
       setSaving(false)
     }
@@ -664,6 +664,13 @@ function TenantRequire2FACard() {
                 defaultValue: "When on, every user in this tenant is forced to set up 2FA at next login.",
               })}
             </p>
+            {user.is_hijacked && (
+              <p className="text-xs text-muted-foreground">
+                {t("settings.tenant.require2fa.hijackedHint", {
+                  defaultValue: "Not available while impersonating a user.",
+                })}
+              </p>
+            )}
           </div>
         </div>
         <Switch

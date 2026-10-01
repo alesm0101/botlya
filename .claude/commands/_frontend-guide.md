@@ -124,6 +124,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 - Archivos de traducción en `src/i18n/locales/{lang}.json` (en, es).
 - Estructura de claves: `{module}.{section}.{key}` (e.g., `auth.login.title`).
 - Al crear una nueva página o componente con texto, agregar las claves en todos los archivos de idioma.
+- **Español = castellano de España, tuteo (tú)**. Nunca voseo: "Introduce tu email", "Puedes cambiarlo", "Pídele a un admin" — no "Ingresá", "Podés", "Pedile". Vocabulario de España ("aquí", "móvil", "sesión iniciada"; no "acá", "celular", "logueado").
 
 ## Identificador raíz de componentes (`cmp-`)
 - TODO componente (exportado o local) DEBE llevar la clase `cmp-<nombre-en-kebab-case>` en el primer elemento del DOM que renderiza, para identificarlo rápido en Inspect Element. Ej: `WorkspaceRail` → `cmp-workspace-rail`, `Setup2FAModal` → `cmp-setup-2fa-modal`.

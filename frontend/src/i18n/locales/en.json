@@ -98,7 +98,12 @@
     "invitePendingExists": "A pending invite for this email already exists.",
     "emailInvalid": "Please enter a valid email address.",
     "emailUnchanged": "The new email must be different from the current one.",
-    "staff2faRequired": "Platform staff accounts must keep two-factor authentication."
+    "staff2faRequired": "Platform staff accounts must keep two-factor authentication.",
+    "invalidOtp": "Invalid code. Please try again.",
+    "locked": "Too many failed attempts. Try again later.",
+    "invalidCredentials": "Invalid email or password.",
+    "currentPasswordInvalid": "Current password is incorrect.",
+    "required": "This field is required."
   },
   "auth": {
     "login": {
@@ -202,7 +207,8 @@
       "passwordMinLength": "Password must be at least 8 characters",
       "passwordNotNumeric": "Password cannot be entirely numeric",
       "confirmPasswordRequired": "Please confirm your password",
-      "required": "This field is required"
+      "required": "This field is required",
+      "emailTooLong": "Email addresses can be at most 254 characters."
     }
   },
   "nav": {
@@ -983,7 +989,8 @@
       "require2fa": {
         "title": "Require two-factor authentication",
         "description": "When on, every user in this tenant is forced to set up 2FA at next login.",
-        "savedToast": "Saved"
+        "savedToast": "Saved",
+        "hijackedHint": "Not available while impersonating a user."
       }
     },
     "general": {
@@ -1114,7 +1121,8 @@
       "disableTitle": "Disable two-factor authentication",
       "disableBody": "Confirm your password and enter a current code to remove 2FA from your account.",
       "disableConfirm": "Disable 2FA",
-      "disabledToast": "2FA disabled"
+      "disabledToast": "2FA disabled",
+      "requiredForStaff": "Required for platform staff"
     },
     "sessions": {
       "title": "Active sessions",

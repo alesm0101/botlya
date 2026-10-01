@@ -61,12 +61,18 @@ class UserManager(BaseUserManager):
             email = normalize_email(email)
             if email_in_use(email):
                 raise ValidationError(f"The email {email!r} is already in use.")
-        user = self._create_user(email, password, **extra_fields)
-        if email:
-            # `createsuperuser` bypasses the admin form, so give the account
-            # the same verified primary allauth `EmailAddress` (otherwise
-            # allauth wipes the password on the first Google login).
-            sync_primary_email_address(user)
+        from django.db import transaction
+
+        # One unit: a failing EmailAddress sync must not leave a superuser
+        # without its verified address behind.
+        with transaction.atomic():
+            user = self._create_user(email, password, **extra_fields)
+            if email:
+                # `createsuperuser` bypasses the admin form, so give the
+                # account the same verified primary allauth `EmailAddress`
+                # (otherwise allauth wipes the password on the first Google
+                # login).
+                sync_primary_email_address(user)
         return user
 
     def _create_user(self, email, password, **extra_fields):

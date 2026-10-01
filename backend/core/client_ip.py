@@ -16,9 +16,11 @@ def client_ip(request) -> str | None:
     if not (settings.TRUST_X_FORWARDED_FOR and num_proxies):
         return remote
     hops = [h.strip() for h in request.META.get("HTTP_X_FORWARDED_FOR", "").split(",") if h.strip()]
-    if len(hops) < num_proxies:
+    if not hops:
         return remote
-    return hops[-num_proxies]
+    # Same pick as DRF's throttles (`addrs[-min(num_proxies, len(addrs))]`),
+    # so lockouts, throttles and the session list agree on the client IP.
+    return hops[-min(num_proxies, len(hops))]
 
 
 def axes_client_ip(request) -> str | None:

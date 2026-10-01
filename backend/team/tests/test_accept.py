@@ -696,3 +696,18 @@ class AcceptInviteThrottleWiredTest(_Base):
         self.assertIn(AcceptInviteThrottle, cls.throttle_classes)
         # And our subclass advertises the right scope.
         self.assertEqual(AcceptInviteThrottle.scope, "accept_invite")
+
+
+class AcceptHijackedSessionTest(_Base):
+    def test_any_invite_is_refused_while_impersonating(self):
+        invite = self.make_invite(email="loner@example.com")
+        loner = User.objects.create_user(email="loner@example.com", password="x")
+        self.client.force_login(loner)
+        session = self.client.session
+        session["hijack_history"] = ["staff-id"]
+        session.save()
+        res = self.client.post("/api/team/accept-invite/", {"token": invite.token}, format="json")
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.data["code"], "hijacked_session")
+        invite.refresh_from_db()
+        self.assertEqual(invite.status, "pending")

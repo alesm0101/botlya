@@ -90,6 +90,11 @@ export function TwoFactorSection() {
                   {t('profile.twoFactor.requiredByTenant', { defaultValue: 'Required by tenant' })}
                 </Badge>
               )}
+              {enabled && !tenantRequired && status?.staff_required && (
+                <Badge variant="outline" className="text-xs">
+                  {t('profile.twoFactor.requiredForStaff', { defaultValue: 'Required for platform staff' })}
+                </Badge>
+              )}
             </div>
             <p className="text-xs text-muted-foreground">
               {enabled

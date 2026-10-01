@@ -1,7 +1,7 @@
 """Tests for the django-hijack integration: signal -> AuditLog wiring +
 `_user_payload` exposing impersonation state to the SPA.
 """
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -93,3 +93,32 @@ class HijackPayloadTests(TestCase):
         self.assertTrue(data["is_hijacked"])
         self.assertEqual(data["hijacker_id"], str(self.staff.pk))
         self.assertEqual(data["hijacker_email"], "staff@example.test")
+
+
+@override_settings(STAFF_REQUIRE_2FA=True)
+class HijackRequiresVerifiedSessionTest(TestCase):
+    """With STAFF_REQUIRE_2FA, acquire needs a session that passed OTP, not
+    just a hijacker who owns a confirmed device."""
+
+    def setUp(self):
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        self.staff = User.objects.create_user(
+            email="staff@example.com", password="x", is_staff=True, is_superuser=True,
+        )
+        self.device = TOTPDevice.objects.create(user=self.staff, name="phone", confirmed=True)
+        self.target = User.objects.create_user(email="target@example.com", password="x")
+        self.client.force_login(self.staff)
+
+    def test_unverified_session_is_forbidden(self):
+        res = self.client.post("/hijack/acquire/", {"user_pk": self.target.pk})
+        self.assertEqual(res.status_code, 403)
+        self.assertFalse(AuditLog.objects.filter(action="hijack_started").exists())
+
+    def test_verified_session_may_hijack(self):
+        session = self.client.session
+        session["otp_device_id"] = self.device.persistent_id
+        session.save()
+        res = self.client.post("/hijack/acquire/", {"user_pk": self.target.pk})
+        self.assertEqual(res.status_code, 302, msg=res.content)
+        self.assertTrue(AuditLog.objects.filter(action="hijack_started").exists())

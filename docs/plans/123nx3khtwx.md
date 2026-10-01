@@ -467,3 +467,46 @@ has no per-user session index; finding untracked rows means decoding every
 session in the table. All authenticated sessions are tracked by
 `UserSessionActivityMiddleware` / the login signal, and there is no
 production data predating it.
+
+## Review 8 fixes (user: fix everything; decisions: tú, option B)
+
+101. Spanish copy converted from voseo to **tú** (castellano); convention
+     recorded in CLAUDE.md and the frontend guide.
+102. **Identity records are superuser-only, revoking included (option B).**
+     `SuperuserOnlyGrantMixin` removed; allauth `EmailAddress` /
+     `EmailConfirmation` / `SocialAccount` / `SocialToken` and django-otp
+     devices use `SuperuserOnlyWriteMixin` (staff: read-only). Staff can
+     still delete regular users: `UserAdmin.get_deleted_objects` exempts the
+     identity models (`_identity_models()`) that cascade with the user.
+103. Removing a `TenantMembership` in the admin (delete view, bulk delete,
+     or the user inline) also removes the user's workspace memberships in
+     that tenant (audited, `reason: tenant_membership_removed`) and clears
+     an `active_workspace` there (`tenants.memberships`).
+104. Hijack guards: login, accept any invite (not only owner invites),
+     cancel pending email change.
+105. Session-key never rendered in the sessions admin (prefix only); plain
+     staff don't see other platform accounts' sessions.
+106. OTP login: axes lock → 429 `locked`; wrong code → `invalid_otp`;
+     session marked OTP-verified; hijack acquire requires a verified
+     session under `STAFF_REQUIRE_2FA`.
+107. Stable codes: `invalid_credentials`, `required`, `locked`,
+     `current_password_invalid`; FE maps them.
+108. Login email uses `normalize_email` (NFKC); non-string input no 500.
+109. `SECURE_SSL_REDIRECT` env (default on outside DEBUG behind the proxy);
+     docs: the proxy must overwrite `X-Forwarded-Proto`. `core.E003` is a
+     regular system check. Duplicate allauth settings removed.
+110. `client_ip` picks `hops[-min(n, len(hops))]` like DRF.
+111. `create_superuser` is atomic; EmailAddress lookups use the indexed
+     column (allauth stores it lowercased); an admin editing their own email
+     keeps the current session; bulk user delete prefetches identity rows.
+112. Tests for all of the above, plus an integration test of the Google
+     adapter with real allauth objects.
+
+Not done (criterion): `SOCIALACCOUNT_LOGIN_ON_GET` stays as is — the login
+CSRF it allows only signs a victim into their *own* account, and the Google
+flow can't be exercised end to end here to validate a change.
+
+113. Function views read the body via `core.request_data.request_body`: a
+     JSON array/scalar body is treated as empty (400) instead of raising a
+     500 (`api/views_auth.py`, `views_2fa.py`, `translate.py`, `viewsets.py`,
+     `team/views.py`; the bulk endpoint that accepts lists is unchanged).

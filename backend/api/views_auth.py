@@ -6,6 +6,7 @@ from axes.handlers.proxy import AxesProxyHandler
 from accounts.emails import email_in_use, mark_primary_email_verified, normalize_email
 from core.frontend import frontend_url
 from core.hijack import hijacked_forbidden_response, is_hijacked
+from core.request_data import request_body
 from core.mail import send_mail_quietly
 from core.models import AuditLog
 from django.conf import settings
@@ -217,28 +218,39 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def login_view(request):
+    # Never authenticate / issue 2FA tokens from an impersonated session
+    # (the tokens are bearer credentials usable from any client).
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     # USERNAME_FIELD is "email" on User, so we pass `email=...` as the
     # credentials key throughout (axes' AXES_USERNAME_FORM_FIELD also
     # defaults to USERNAME_FIELD, so it reads credentials["email"]).
-    email = request.data.get("email", "").strip().lower()
-    password = request.data.get("password", "")
+    # Same normalization as every write path (NFKC fold + lowercase), so
+    # `ｅｘａｍｐｌｅ.com` logs into `example.com`. A still non-ASCII address
+    # can't belong to anyone: it falls through to "invalid credentials".
+    raw_email = str(request_body(request).get("email") or "")
+    try:
+        email = normalize_email(raw_email)
+    except DjangoValidationError:
+        email = raw_email.strip().lower()
+    password = str(request_body(request).get("password") or "")
 
     if not email or not password:
         return Response(
-            {"detail": "Email and password are required."},
+            {"detail": "Email and password are required.", "code": "required"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
     if AxesProxyHandler.is_locked(request, credentials={"email": email}):
         return Response(
-            {"detail": "Too many failed login attempts. Please try again in 30 minutes."},
+            {"detail": "Too many failed login attempts. Please try again in 30 minutes.", "code": "locked"},
             status=429,
         )
 
     user = authenticate(request, email=email, password=password)
     if user is None:
         return Response(
-            {"detail": "Invalid email or password."},
+            {"detail": "Invalid email or password.", "code": "invalid_credentials"},
             status=status.HTTP_401_UNAUTHORIZED,
         )
 
@@ -265,7 +277,7 @@ def login_view(request):
         )
 
     login(request, user)
-    remember = request.data.get("remember", False)
+    remember = request_body(request).get("remember", False)
     if not remember:
         request.session.set_expiry(0)
     else:
@@ -343,9 +355,9 @@ def me_view(request):
         errors = {}
         updates = {}
         for field in ME_EDITABLE_FIELDS:
-            if field not in request.data:
+            if field not in request_body(request):
                 continue
-            value = request.data.get(field)
+            value = request_body(request).get(field)
             if value is None:
                 value = ""
             if not isinstance(value, str):
@@ -377,7 +389,7 @@ def me_view(request):
 @api_view(["PATCH"])
 @permission_classes([IsAuthenticated])
 def update_locale_view(request):
-    ui_locale = request.data.get("ui_locale", "")
+    ui_locale = request_body(request).get("ui_locale", "")
     request.user.ui_locale = ui_locale
     request.user.save(update_fields=["ui_locale"])
     return Response({"ui_locale": ui_locale})
@@ -398,7 +410,7 @@ def update_locale_view(request):
 @api_view(["PATCH"])
 @permission_classes([IsAuthenticated])
 def update_theme_view(request):
-    theme = request.data.get("theme", "")
+    theme = request_body(request).get("theme", "")
     valid = {choice[0] for choice in User._meta.get_field("theme").choices}
     if theme not in valid:
         return Response(
@@ -467,7 +479,7 @@ def _reserve_reset_mail_slot(email: str) -> bool:
 @permission_classes([AllowAny])
 @throttle_classes([ForgotPasswordThrottle])
 def forgot_password_view(request):
-    data = request.data if isinstance(request.data, dict) else {}
+    data = request_body(request)
     email = data.get("email", "")
     try:
         # Same normalization as every other flow (NFKC, lowercase, ASCII).
@@ -481,7 +493,9 @@ def forgot_password_view(request):
         )
 
     try:
-        user = User.objects.get(email=email)
+        # Inactive accounts can't log in: don't send them a reset that would
+        # "succeed" and still leave them locked out.
+        user = User.objects.get(email=email, is_active=True)
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = default_token_generator.make_token(user)
         reset_url = frontend_url(f"/reset-password?uid={uid}&token={token}")
@@ -525,9 +539,9 @@ def change_password_view(request):
     if is_hijacked(request):
         return hijacked_forbidden_response()
     has_password = request.user.has_usable_password()
-    current = request.data.get("current_password", "")
-    new = request.data.get("new_password", "")
-    confirm = request.data.get("confirm_password", "")
+    current = request_body(request).get("current_password", "")
+    new = request_body(request).get("new_password", "")
+    confirm = request_body(request).get("confirm_password", "")
 
     errors = {}
     if has_password and not current:
@@ -588,9 +602,9 @@ def change_password_view(request):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def reset_password_view(request):
-    uid = request.data.get("uid", "")
-    token = request.data.get("token", "")
-    new_password = request.data.get("new_password", "")
+    uid = request_body(request).get("uid", "")
+    token = request_body(request).get("token", "")
+    new_password = request_body(request).get("new_password", "")
 
     if not uid or not token or not new_password:
         return Response(
@@ -717,8 +731,8 @@ def request_email_change_view(request):
     if is_hijacked(request):
         return hijacked_forbidden_response()
     user = request.user
-    current = request.data.get("current_password", "")
-    raw_email = request.data.get("new_email", "") or ""
+    current = request_body(request).get("current_password", "")
+    raw_email = request_body(request).get("new_email", "") or ""
     if not isinstance(raw_email, str):
         return Response({"new_email": "Enter a valid email address.", "code": "email_invalid"}, status=status.HTTP_400_BAD_REQUEST)
     try:
@@ -732,11 +746,11 @@ def request_email_change_view(request):
     if not new_email:
         errors["new_email"] = "This field is required."
     if errors:
-        return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+        return Response({**errors, "code": "required"}, status=status.HTTP_400_BAD_REQUEST)
 
     if user.has_usable_password() and not user.check_password(current):
         return Response(
-            {"current_password": "Current password is incorrect."},
+            {"current_password": "Current password is incorrect.", "code": "current_password_invalid"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -789,6 +803,9 @@ def request_email_change_view(request):
 def pending_email_view(request):
     pending = _pending_email_address(request.user)
     if request.method == "DELETE":
+        # Cancelling the user's own email change is theirs to do.
+        if is_hijacked(request):
+            return hijacked_forbidden_response()
         if pending:
             EmailConfirmation.objects.filter(email_address=pending).delete()
             pending.delete()

@@ -482,3 +482,36 @@ class TwoFactorHijackBypassTest(TestCase):
         self.assertEqual(res.data["email"], "target@example.com")
         # The response is the regular user payload, not a 202 OTP challenge.
         self.assertNotIn("requires_otp", res.data)
+
+
+class LoginOtpCodesTest(TestCase):
+    def setUp(self):
+        from axes.utils import reset as axes_reset
+
+        axes_reset()
+        self.user = User.objects.create_user(email="ada@example.com", password="testpass123")
+        self.device = TOTPDevice.objects.create(user=self.user, name="default", confirmed=True)
+        self.client = APIClient()
+
+    def _otp(self, code):
+        return self.client.post("/api/auth/login/otp/", {
+            "otp_token": generate_otp_token(self.user), "code": code,
+        }, format="json")
+
+    def test_wrong_code_has_a_code(self):
+        res = self._otp("000000")
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(res.data["code"], "invalid_otp")
+
+    def test_axes_lock_stops_even_the_right_code(self):
+        for _ in range(5):
+            self._otp("000000")
+        res = self._otp(_current_totp(self.device))
+        self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(res.data["code"], "locked")
+        self.assertIsNone(self.client.session.get("_auth_user_id"))
+
+    def test_successful_otp_login_verifies_the_session(self):
+        res = self._otp(_current_totp(self.device))
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(self.client.session.get("otp_device_id"), self.device.persistent_id)

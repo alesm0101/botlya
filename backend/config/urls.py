@@ -16,7 +16,8 @@ urlpatterns = [
     # (see accounts/allauth_urls.py).
     path("accounts/", include("accounts.allauth_urls")),
     # django-hijack: /hijack/acquire/ + /hijack/release/ for staff impersonation.
-    path("hijack/", include("hijack.urls")),
+    # Acquire requires an OTP-verified session when STAFF_REQUIRE_2FA (core/hijack_urls.py).
+    path("hijack/", include("core.hijack_urls")),
 ]
 
 if settings.DEBUG:

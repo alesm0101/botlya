@@ -45,11 +45,11 @@ def email_in_use(email: str, *, exclude_user: User | None = None) -> bool:
     reusing it on a second account would route that login to the wrong user.
     """
     # `Lower()` (not `__iexact`, which compiles to UPPER on Postgres) so the
-    # lookup can use the `accounts_user_email_ci_unique` index.
+    # lookup can use the `accounts_user_email_ci_unique` index. allauth
+    # stores EmailAddress.email lowercased, so a plain match there uses the
+    # column's own index.
     users = User.objects.annotate(email_lower=Lower("email")).filter(email_lower=email.lower())
-    addresses = EmailAddress.objects.annotate(email_lower=Lower("email")).filter(
-        email_lower=email.lower(), verified=True,
-    )
+    addresses = EmailAddress.objects.filter(email=email.lower(), verified=True)
     if exclude_user is not None:
         users = users.exclude(pk=exclude_user.pk)
         addresses = addresses.exclude(user=exclude_user)
@@ -105,8 +105,7 @@ def release_pending_claims(email: str, *, owner: User) -> int:
     change parked on someone else's account must not linger: allauth could
     otherwise resolve logins for this address to that account."""
     deleted, _ = (
-        EmailAddress.objects.annotate(email_lower=Lower("email"))
-        .filter(email_lower=email.lower(), verified=False)
+        EmailAddress.objects.filter(email=email.lower(), verified=False)
         .exclude(user=owner)
         .delete()
     )
