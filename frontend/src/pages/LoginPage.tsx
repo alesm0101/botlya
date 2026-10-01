@@ -40,7 +40,7 @@ const SOCIAL_ERROR_KEYS: Record<string, string> = {
 export function LoginPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { user, login, finalizeLogin, error, loading, clearError, fetchUser, initializing } = useAuthStore()
+  const { user, login, finalizeLogin, error, errorStatus, loading, clearError, fetchUser, initializing } = useAuthStore()
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -209,10 +209,19 @@ export function LoginPage() {
         </Alert>
       )}
 
-      {signupErrorCode && signupErrorCode in SOCIAL_ERROR_KEYS && (
+      {signupErrorCode && Object.hasOwn(SOCIAL_ERROR_KEYS, signupErrorCode) && (
         <Alert variant="destructive" className="mb-4">
           <AlertCircle />
-          <AlertDescription>{t(SOCIAL_ERROR_KEYS[signupErrorCode])}</AlertDescription>
+          <AlertDescription className="flex items-center justify-between gap-2">
+            <span>{t(SOCIAL_ERROR_KEYS[signupErrorCode])}</span>
+            <button
+              type="button"
+              onClick={() => setSignupErrorCode(null)}
+              className="shrink-0 text-xs underline hover:no-underline"
+            >
+              {t('common.dismiss', { defaultValue: 'Dismiss' })}
+            </button>
+          </AlertDescription>
         </Alert>
       )}
 
@@ -221,9 +230,17 @@ export function LoginPage() {
           <AlertCircle />
           <AlertDescription className="flex flex-col gap-1">
             <span>{error}</span>
-            {/* Accounts created for someone (invite-less, by staff) have no
-                password yet: point them to the reset flow. */}
-            <span className="text-xs">{t('auth.login.firstTimeHint')}</span>
+            {/* Invalid credentials only: accounts created for someone (by
+                staff) have no password yet — point them to the reset flow.
+                Lockouts, throttling and network errors don't get the hint. */}
+            {errorStatus === 401 && (
+              <span className="text-xs">
+                {t('auth.login.firstTimeHint')}{' '}
+                <Link to="/forgot-password" className="font-medium underline">
+                  {t('auth.login.forgotPassword')}
+                </Link>
+              </span>
+            )}
           </AlertDescription>
         </Alert>
       )}

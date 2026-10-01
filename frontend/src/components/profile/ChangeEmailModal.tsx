@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -19,12 +19,17 @@ import { useUrlModal } from '@/hooks/useUrlModal'
 import { requestEmailChange } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth'
 
-const schema = z.object({
-  current_password: z.string().min(1),
-  // ASCII-only, like the backend (homoglyph protection).
-  new_email: z.string().email().max(254).regex(/^[\x20-\x7E]+$/),
-})
-type FormValues = z.infer<typeof schema>
+type TFn = ReturnType<typeof useTranslation>['t']
+
+const buildSchema = (t: TFn) =>
+  z.object({
+    current_password: z.string().min(1, t('auth.validation.required', { defaultValue: 'This field is required' })),
+    new_email: z
+      .string()
+      .email(t('auth.validation.emailInvalid', { defaultValue: 'Please enter a valid email address' }))
+      .max(254),
+  })
+type FormValues = z.infer<ReturnType<typeof buildSchema>>
 
 interface Props {
   /** Called when the request succeeded so the parent can refetch the pending banner. */
@@ -37,6 +42,7 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
   const user = useAuthStore((s) => s.user)
   const [submitting, setSubmitting] = useState(false)
 
+  const schema = useMemo(() => buildSchema(t), [t])
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { current_password: '', new_email: '' },

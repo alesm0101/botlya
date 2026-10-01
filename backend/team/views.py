@@ -292,6 +292,9 @@ def _serialize_member(
         "first_name": user.first_name,
         "last_name": user.last_name,
         "is_tenant_owner": is_owner,
+        # Platform staff/superuser accounts: only superusers may change them
+        # (`protected_account`). Lets the SPA hide Edit/Remove on those rows.
+        "is_protected": user.is_staff or user.is_superuser,
         "is_active": user.is_active,
         "last_login": user.last_login,
         "memberships": [
@@ -560,9 +563,6 @@ def member_patch(request, user_id):
         )
         if target is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        protected = _protected_account_response(caller, target)
-        if protected is not None:
-            return protected
         # Same-tenant check: caller's active tenant must overlap with one of
         # target's memberships. Staff bypasses.
         if not caller.is_staff:
@@ -570,6 +570,11 @@ def member_patch(request, user_id):
                 user=target, tenant_id=tenant_id,
             ).exists():
                 return Response(status=status.HTTP_404_NOT_FOUND)
+        # After the same-tenant 404, so the 403 doesn't reveal which ids in
+        # other tenants are platform accounts.
+        protected = _protected_account_response(caller, target)
+        if protected is not None:
+            return protected
 
         changed: dict = {}
         # `order_by()` strips the default Meta.ordering, which joins to
@@ -733,9 +738,6 @@ def member_delete(request, user_id):
         )
         if target is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        protected = _protected_account_response(caller, target)
-        if protected is not None:
-            return protected
         # Same-tenant check: target must have a membership in the tenant
         # the caller is acting on. Staff bypass.
         if not caller.is_staff:
@@ -743,6 +745,11 @@ def member_delete(request, user_id):
                 user=target, tenant_id=tenant_id,
             ).exists():
                 return Response(status=status.HTTP_404_NOT_FOUND)
+        # After the same-tenant 404, so the 403 doesn't reveal which ids in
+        # other tenants are platform accounts.
+        protected = _protected_account_response(caller, target)
+        if protected is not None:
+            return protected
         if target.pk == caller.pk:
             return Response(
                 {"detail": "Use the delete-account flow to remove yourself."},

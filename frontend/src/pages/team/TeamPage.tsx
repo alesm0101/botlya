@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { userDisplayName } from '@/lib/user'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Plus, Users } from 'lucide-react'
@@ -11,6 +10,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import type { ApiError } from '@/lib/api'
+import { userDisplayName } from '@/lib/user'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import {
@@ -162,6 +162,7 @@ export function TeamPage() {
     userId: user?.id,
     adminWorkspaceIds,
     canPromote: canPromoteToOwner(user),
+    isSuperuser: Boolean(user?.is_superuser),
     canSeePlatform: canViewPlatformTeam(user),
     onInviteOpen: () => setInviteOpen(true),
     onEdit: setEditing,
@@ -264,6 +265,8 @@ interface TeamTabContentProps {
   userId: string | undefined
   adminWorkspaceIds: Set<string>
   canPromote: boolean
+  /** Superusers alone may edit/remove protected (platform staff) members. */
+  isSuperuser: boolean
   canSeePlatform: boolean
   onInviteOpen: () => void
   onEdit: (m: Member) => void
@@ -274,7 +277,7 @@ interface TeamTabContentProps {
 
 function TeamTabContent({
   scope, loading, members, invites, workspaceId, userId, adminWorkspaceIds,
-  canPromote, canSeePlatform, onInviteOpen, onEdit, onRemove, onResend, onRevoke,
+  canPromote, isSuperuser, canSeePlatform, onInviteOpen, onEdit, onRemove, onResend, onRevoke,
 }: TeamTabContentProps) {
   const { t } = useTranslation()
   return (
@@ -299,6 +302,7 @@ function TeamTabContent({
             // never render Edit/Remove for rows the server will 403.
             canEdit={(m) => {
               if (m.id === userId) return false
+              if (m.is_protected && !isSuperuser) return false
               if (m.is_tenant_owner && !canPromote) return false
               if (scope === 'platform') return canSeePlatform
               // Workspace tab: caller must admin THIS workspace, AND target
@@ -310,6 +314,7 @@ function TeamTabContent({
             }}
             canRemove={(m) => {
               if (m.id === userId) return false
+              if (m.is_protected && !isSuperuser) return false
               if (m.is_tenant_owner && !canPromote) return false
               if (scope === 'platform') return canSeePlatform
               // Workspace tab: removal drops THIS workspace's membership.

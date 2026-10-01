@@ -37,11 +37,7 @@ export function InviteMemberModal(props: Props) {
   const schema = useMemo(
     () => z
       .object({
-        email: z
-          .string()
-          .email(t('auth.validation.emailInvalid', { defaultValue: 'Please enter a valid email address' }))
-          // Backend rejects non-ASCII addresses (homoglyph protection).
-          .regex(/^[\x20-\x7E]+$/, t('auth.validation.emailAscii')),
+        email: z.string().email(t('auth.validation.emailInvalid', { defaultValue: 'Please enter a valid email address' })),
         is_tenant_owner: z.boolean(),
         memberships: z.array(z.object({
           workspace_id: z.string(),

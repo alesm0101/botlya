@@ -44,6 +44,21 @@ def _notify_email_changed(old_email):
     )
 
 
+def _revoke_identity_links(user):
+    """After an admin email change: delete the user's Google links and end
+    all their sessions. Returns counts for the audit row."""
+    from allauth.socialaccount.models import SocialAccount
+    from django.contrib.sessions.models import Session
+
+    from user_sessions.models import UserSession
+
+    social, _ = SocialAccount.objects.filter(user=user).delete()
+    keys = list(UserSession.objects.filter(user=user).values_list("session_key", flat=True))
+    Session.objects.filter(session_key__in=keys).delete()
+    UserSession.objects.filter(user=user).delete()
+    return {"social_accounts": social, "sessions": len(keys)}
+
+
 def _audit_fields(form):
     return sorted({"password" if name in PASSWORD_FORM_FIELDS else name for name in form.changed_data})
 
@@ -220,6 +235,9 @@ class UserAdmin(BaseUserAdmin):
                 )
         if email_changed:
             metadata["email_change"] = {"from": old_email, "to": obj.email}
+            # The old identity must not keep working: drop Google links
+            # (they'd still log in as this user) and end every session.
+            metadata["revoked"] = _revoke_identity_links(obj)
             # After commit: never notify about a change that rolled back,
             # and a mail failure never fails the save.
             transaction.on_commit(lambda: _notify_email_changed(old_email))
@@ -290,9 +308,18 @@ class UserAdmin(BaseUserAdmin):
         return response
 
     def _log_delete(self, request, user):
-        # Memberships cascade with the user; log them too, before they go.
-        for membership in (*user.tenant_memberships.all(), *user.memberships.all()):
-            log_action(user=request.user, action="delete", instance=membership, metadata={"source": "admin"})
+        # Memberships and identity records cascade with the user; log them
+        # too, before they go.
+        from allauth.account.models import EmailAddress
+        from allauth.socialaccount.models import SocialAccount
+        from django_otp.plugins.otp_static.models import StaticDevice
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        cascaded = [*user.tenant_memberships.all(), *user.memberships.all()]
+        for model in (EmailAddress, SocialAccount, TOTPDevice, StaticDevice):
+            cascaded += list(model.objects.filter(user=user))
+        for row in cascaded:
+            log_action(user=request.user, action="delete", instance=row, metadata={"source": "admin"})
         log_action(user=request.user, action="delete", instance=user, metadata={"source": "admin"})
 
     def delete_model(self, request, obj):

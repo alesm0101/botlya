@@ -16,7 +16,8 @@ changed by a superuser (or themselves): `403 {"code": "protected_account"}`.
 ### GET /api/team/members/?workspace=<id>
 - Auth: workspace admin, tenant owner, staff (workspace tab); without `workspace`: tenant owner / staff (platform tab).
 - Response 200: `[Member]`
-- `Member`: `{id, public_id, email, username, first_name, last_name, is_tenant_owner, is_active, last_login, memberships: [{workspace_id, workspace_name, role}]}`
+- `Member`: `{id, public_id, email, username, first_name, last_name, is_tenant_owner, is_protected, is_active, last_login, memberships: [{workspace_id, workspace_name, role}]}`
+  - `is_protected`: platform staff/superuser account — only superusers (or the account itself) can change it.
   - `username` is an optional display handle (`""` when unset). Display rule (SPA `lib/user.ts`): full name → username → email.
 
 ### PATCH /api/team/members/<user_id>/

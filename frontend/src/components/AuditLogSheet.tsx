@@ -412,7 +412,8 @@ export function AuditLogSheet({
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="text-sm">
-                              <span className="font-medium text-foreground">
+                              {/* `title` disambiguates actors sharing a name. */}
+                              <span className="font-medium text-foreground" title={e.user?.email ?? undefined}>
                                 {e.user
                                   ? auditActorName(e.user)
                                   : t('audit.systemUser', { defaultValue: 'System' })}

@@ -86,6 +86,22 @@ class PostAuthorNameTest(BlogAPITestBase):
     def test_null_without_author(self):
         self.assertIsNone(self._author_name(None))
 
+    def test_hidden_without_an_authenticated_request(self):
+        # If the serializer is ever reused by a public / API-key endpoint,
+        # real names must not leak.
+        from types import SimpleNamespace
+
+        from django.contrib.auth.models import AnonymousUser
+
+        from api.serializers import PostSerializer
+
+        self.admin.first_name = "Ada"
+        self.admin.save()
+        post = Post.objects.create(workspace=self.workspace, author=self.admin)
+        anon = SimpleNamespace(user=AnonymousUser())
+        self.assertIsNone(PostSerializer(post, context={"request": anon}).data["author_name"])
+        self.assertIsNone(PostSerializer(post).data["author_name"])
+
 
 class PostTrashQueryCountTest(BlogAPITestBase):
     def _trash_queries(self, n):

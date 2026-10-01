@@ -173,6 +173,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Django REST Framework
 
+# Number of trusted reverse proxies in front of Django (DRF throttles and
+# django-axes). 0 = use REMOTE_ADDR and ignore X-Forwarded-For.
+DRF_NUM_PROXIES = env.int("DRF_NUM_PROXIES", default=0)
+
 REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
@@ -200,7 +204,7 @@ REST_FRAMEWORK = {
     # Number of trusted reverse proxies in front of Django. 0 = use
     # REMOTE_ADDR and ignore X-Forwarded-For (which clients can forge to dodge
     # per-IP throttles). Set to the real proxy count in production.
-    "NUM_PROXIES": env.int("DRF_NUM_PROXIES", default=0),
+    "NUM_PROXIES": DRF_NUM_PROXIES,
 }
 
 # drf-spectacular
@@ -210,6 +214,10 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Multi-tenant Backend as a Service API",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # The schema lists the whole internal API surface: public only in dev.
+    "SERVE_PERMISSIONS": (
+        ["rest_framework.permissions.AllowAny"] if DEBUG else ["rest_framework.permissions.IsAdminUser"]
+    ),
 }
 
 # Security headers
@@ -240,6 +248,9 @@ OTP_ADMIN_HIDE_SENSITIVE_DATA = True
 # in DEBUG so local development isn't blocked; on in production. Superusers
 # enroll from the SPA profile (Security → Two-factor authentication).
 ADMIN_REQUIRE_2FA = env.bool("ADMIN_REQUIRE_2FA", default=not DEBUG)
+# Platform staff must enroll 2FA at SPA login, and only staff with a
+# confirmed device may impersonate users (core.hijack.can_hijack).
+STAFF_REQUIRE_2FA = env.bool("STAFF_REQUIRE_2FA", default=ADMIN_REQUIRE_2FA)
 # allauth login resolves users by email so the SPA's email-only form works
 # without us having to write a custom backend or rely on a coincidence
 # between username and email values.
@@ -302,7 +313,7 @@ ACCOUNT_LOGOUT_REDIRECT_URL = f"{_FRONTEND_BASE}/login"
 DJANGO_ADMIN_URL = env("DJANGO_ADMIN_URL", default="admin/")
 
 # django-hijack: who can impersonate, and where to land on hijack/release.
-HIJACK_PERMISSION_CHECK = "hijack.permissions.superusers_and_staff"
+HIJACK_PERMISSION_CHECK = "core.hijack.can_hijack"
 # django-hijack v3.x reads `LOGIN_REDIRECT_URL` for acquire and
 # `LOGOUT_REDIRECT_URL` for release (NOT `HIJACK_LOGIN/LOGOUT_REDIRECT_URL`
 # — those don't exist in the package, despite what older docs suggest).
@@ -331,6 +342,14 @@ USER_SESSION_ACTIVITY_THROTTLE_SECONDS = env.int("USER_SESSION_ACTIVITY_THROTTLE
 # Cloudflare, AWS ALB, etc.). When False we fall back to REMOTE_ADDR,
 # which is the immediate-peer IP — accurate when there's no proxy chain.
 TRUST_X_FORWARDED_FOR = env.bool("TRUST_X_FORWARDED_FOR", default=False)
+
+# django-axes resolves the client IP on its own (ipware). Keep it in sync with
+# the proxy settings above: otherwise, behind a proxy every client shares the
+# proxy IP and anyone could lock out any account (lockout is username + IP).
+AXES_IPWARE_PROXY_COUNT = DRF_NUM_PROXIES or None
+AXES_IPWARE_META_PRECEDENCE_ORDER = (
+    ("HTTP_X_FORWARDED_FOR", "REMOTE_ADDR") if TRUST_X_FORWARDED_FOR else ("REMOTE_ADDR",)
+)
 
 # CSRF
 

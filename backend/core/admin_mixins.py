@@ -37,13 +37,7 @@ class SuperuserOnlyGrantMixin:
     def has_delete_permission(self, request, obj=None):
         # Revoking is operational — except on platform accounts: plain staff
         # must not strip another staff/superuser's 2FA, email or Google link.
-        owner = getattr(obj, "user", None)
-        if (
-            owner is not None
-            and not request.user.is_superuser
-            and owner.pk != request.user.pk
-            and (owner.is_staff or owner.is_superuser)
-        ):
+        if obj is not None and _owned_by_other_platform_account(request, obj):
             return False
         return super().has_delete_permission(request, obj)
 
@@ -82,3 +76,28 @@ class AdminAuditMixin:
             for obj in queryset:
                 log_action(user=request.user, action="delete", instance=obj, metadata={"source": "admin"})
             super().delete_queryset(request, queryset)
+
+
+def _owned_by_other_platform_account(request, obj):
+    owner = getattr(obj, "user", None)
+    return (
+        owner is not None
+        and not request.user.is_superuser
+        and owner.pk != request.user.pk
+        and (owner.is_staff or owner.is_superuser)
+    )
+
+
+class ProtectPlatformAccountsMixin:
+    """Rows owned by another staff/superuser account are read-only for plain
+    staff (same rule as UserAdmin and the team API's `protected_account`)."""
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and _owned_by_other_platform_account(request, obj):
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and _owned_by_other_platform_account(request, obj):
+            return False
+        return super().has_delete_permission(request, obj)

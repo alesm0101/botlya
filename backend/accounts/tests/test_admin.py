@@ -702,3 +702,101 @@ class WorkspaceMembershipAdminAuditTest(TestCase):
         self.assertEqual(response.status_code, 302)
         entry = AuditLog.objects.get(model_name="WorkspaceMembership", action="update")
         self.assertEqual(entry.metadata["changed_fields"], ["role"])
+
+
+class AdminEmailChangeRevokesLinksTest(TestCase):
+    def test_google_links_and_sessions_are_revoked(self):
+        from allauth.socialaccount.models import SocialAccount
+        from django.contrib.sessions.models import Session
+
+        from user_sessions.models import UserSession
+
+        root = User.objects.create_superuser(email="root@example.com", password="x")
+        user = User.objects.create_user(email="old@example.com", password="x")
+        SocialAccount.objects.create(user=user, provider="google", uid="123")
+        other = self.client_class()
+        other.force_login(user)
+        key = other.session.session_key
+        UserSession.objects.get_or_create(user=user, session_key=key)
+        self.client.force_login(root)
+        url = reverse("admin:accounts_user_change", args=[user.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, change_data(user, email="new@example.com") | EMPTY_INLINES)
+        self.assertFalse(SocialAccount.objects.filter(user=user).exists())
+        self.assertFalse(Session.objects.filter(session_key=key).exists())
+        entry = AuditLog.objects.get(model_name="User", object_id=str(user.pk), action="update")
+        self.assertEqual(entry.metadata["revoked"]["social_accounts"], 1)
+
+
+class MembershipAdminProtectsPlatformAccountsTest(TestCase):
+    def test_staff_cannot_edit_or_delete_a_superusers_workspace_membership(self):
+        from django.contrib.auth.models import Permission
+
+        from tenants.models import WorkspaceMembership
+
+        staff = User.objects.create_user(email="staff@example.com", password="x", is_staff=True)
+        staff.user_permissions.set(Permission.objects.filter(content_type__app_label="tenants"))
+        root = User.objects.create_superuser(email="root@example.com", password="x")
+        workspace = Workspace.objects.get(tenant=Tenant.objects.create(name="Acme"))
+        wm = WorkspaceMembership.objects.create(user=root, workspace=workspace, role="admin")
+        self.client.force_login(staff)
+        url = reverse("admin:tenants_workspacemembership_delete", args=[wm.pk])
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
+        self.assertTrue(WorkspaceMembership.objects.filter(pk=wm.pk).exists())
+
+
+class CascadedIdentityAuditTest(TestCase):
+    def test_user_delete_audits_identity_rows(self):
+        from allauth.socialaccount.models import SocialAccount
+
+        root = User.objects.create_superuser(email="root@example.com", password="x")
+        user = User.objects.create_user(email="gone@example.com", password="x")
+        sync_primary_email_address(user)
+        SocialAccount.objects.create(user=user, provider="google", uid="9")
+        self.client.force_login(root)
+        self.client.post(reverse("admin:accounts_user_delete", args=[user.pk]), {"post": "yes"})
+        models = set(AuditLog.objects.filter(action="delete").values_list("model_name", flat=True))
+        self.assertTrue({"User", "EmailAddress", "SocialAccount"} <= models)
+
+
+class OTPAdminSiteTest(TestCase):
+    """With ADMIN_REQUIRE_2FA the admin needs a session verified with TOTP."""
+
+    def setUp(self):
+        from django.contrib import admin
+        from django_otp.admin import OTPAdminSite
+
+        self._original = admin.site.__class__
+        admin.site.__class__ = OTPAdminSite
+        self.addCleanup(setattr, admin.site, "__class__", self._original)
+        self.root = User.objects.create_superuser(email="root@example.com", password="x")
+
+    def test_unverified_superuser_is_sent_to_login(self):
+        self.client.force_login(self.root)
+        response = self.client.get(reverse("admin:index"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("admin:login"), response["Location"])
+
+    def test_verified_superuser_gets_in(self):
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        device = TOTPDevice.objects.create(user=self.root, name="phone", confirmed=True)
+        self.client.force_login(self.root)
+        session = self.client.session
+        session["otp_device_id"] = device.persistent_id
+        session.save()
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
+
+
+class MePayloadDropsDeadWorkspaceTest(TestCase):
+    def test_soft_deleted_active_workspace_is_reassigned(self):
+        tenant = Tenant.objects.create(name="Acme")
+        first = Workspace.objects.get(tenant=tenant)
+        second = Workspace.objects.create(tenant=tenant, name="Second")
+        owner = User.objects.create_user(email="o@example.com", password="x")
+        TenantMembership.objects.create(user=owner, tenant=tenant, is_owner=True)
+        User.objects.filter(pk=owner.pk).update(active_workspace=first)
+        first.soft_delete()
+        self.client.force_login(owner)
+        me = self.client.get("/api/auth/me/").json()
+        self.assertEqual(me["active_workspace_id"], str(second.pk))

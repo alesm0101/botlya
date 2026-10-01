@@ -29,6 +29,7 @@ class MemberReadSerializer(serializers.Serializer):
     first_name = serializers.CharField(allow_blank=True)
     last_name = serializers.CharField(allow_blank=True)
     is_tenant_owner = serializers.BooleanField()
+    is_protected = serializers.BooleanField()
     is_active = serializers.BooleanField()
     last_login = serializers.DateTimeField(allow_null=True)
     memberships = MembershipReadSerializer(many=True)

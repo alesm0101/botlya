@@ -47,7 +47,7 @@
 - Auth: IsTenantViewer
 - Response 200: `{count, next, previous, results: [Post]}`
 - `Post` shape: `{id, workspace, category, author, author_name, featured, status, published_at, translations: [{id, locale, slug, title, content, excerpt, created_at, updated_at}], created_at, updated_at}`
-  - `author_name: string | null` — author's full name, else username, else `null`. Never the email.
+  - `author_name: string | null` — author's full name, else username, else `null`. Never the email. Only for authenticated (session) users; anonymous / API-key callers get `null`.
   - Translatable fields (title, slug, content, excerpt) live in `translations[]`, one per locale.
 - Response 403: `{"detail": "You do not have permission to perform this action."}` or `{"detail": "You must belong to a workspace."}`
 - Notes: Paginated. Scoped to the active workspace.

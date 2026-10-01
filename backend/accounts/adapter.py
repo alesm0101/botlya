@@ -5,6 +5,7 @@ from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from django.shortcuts import redirect
 
 from core.frontend import frontend_url
+from core.hijack import is_hijacked
 
 
 class BotlyaAccountAdapter(DefaultAccountAdapter):
@@ -80,32 +81,40 @@ class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
         return False
 
     def pre_social_login(self, request, sociallogin):
-        """Two responsibilities:
+        """Gatekeeper for every Google OAuth completion.
 
-        1. If the visitor's Google email isn't registered, redirect to
-           SPA `/login?error=not_invited`. Replaces allauth's plain-HTML
-           "Signup closed" page.
-        2. 2FA gate: if the resolved user has 2FA enabled, OR their
-           tenant forces 2FA and they haven't enrolled yet, intercept
-           and redirect to the SPA's OTP step / forced-setup step.
-           Otherwise the social login would silently bypass our 2FA
+        1. Login only: allauth also supports `?process=connect` (attach a
+           Google account to the *current* session's user). That is an
+           identity change — from an impersonated session it would give the
+           impersonator a permanent login — so it is never allowed, and no
+           social flow runs from a hijacked session.
+        2. Target user: an existing SocialAccount link wins (that's the user
+           allauth will log in), else the user owning the Google email. No
+           email / unknown email → SPA `/login?error=not_invited` (instead of
+           allauth's plain-HTML "Signup closed" page).
+        3. 2FA gate on that target user: if they have 2FA, OR their tenant
+           forces it and they haven't enrolled, redirect to the SPA's OTP /
+           forced-setup step. Otherwise the social login would bypass the
            gate that lives in views_auth.login_view.
         """
         from accounts.models import User
         from api import views_2fa
 
-        email = (getattr(sociallogin.user, "email", "") or "").lower()
-        if not email:
-            return
+        process = (getattr(sociallogin, "state", None) or {}).get("process", "login")
+        if process != "login" or is_hijacked(request):
+            raise ImmediateHttpResponse(redirect(frontend_url("/login?error=social_error")))
 
-        user = User.objects.filter(email__iexact=email).first()
+        if sociallogin.is_existing:
+            user = sociallogin.user
+        else:
+            email = (getattr(sociallogin.user, "email", "") or "").lower()
+            user = User.objects.filter(email__iexact=email).first() if email else None
         if user is None:
             # Future (team-management ticket 86c9dh1wt):
             # from accounts.models import Invite
             # if Invite.objects.filter(email__iexact=email, status="pending").exists():
             #     return
-            login_url = frontend_url("/login?error=not_invited")
-            raise ImmediateHttpResponse(redirect(login_url))
+            raise ImmediateHttpResponse(redirect(frontend_url("/login?error=not_invited")))
 
         # 2FA gate: prevent allauth from completing the login.
         if views_2fa._user_has_confirmed_2fa(user):
@@ -116,3 +125,16 @@ class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
             token = views_2fa.generate_setup_token(user)
             url = frontend_url(f"/login?setup_token={token}")
             raise ImmediateHttpResponse(redirect(url))
+
+    def on_authentication_error(self, request, provider, error=None, exception=None, extra_context=None):
+        """Any OAuth failure (cancel, state mismatch, token exchange, provider
+        error) returns to the SPA login instead of allauth's HTML error page."""
+        from allauth.socialaccount.providers.base.constants import AuthError
+
+        code = "social_cancelled" if error == AuthError.CANCELLED else "social_error"
+        raise ImmediateHttpResponse(redirect(frontend_url(f"/login?error={code}")))
+
+    def get_connect_redirect_url(self, request, socialaccount):
+        # Connecting is refused in pre_social_login; never point at the
+        # (unmounted) allauth connections page.
+        return frontend_url("/profile")

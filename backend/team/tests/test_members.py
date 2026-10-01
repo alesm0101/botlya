@@ -574,3 +574,15 @@ class ProtectedPlatformAccountTest(_Base):
         )
         self.assertEqual(res.status_code, 403)
         self.assertEqual(res.data["code"], "protected_account")
+
+
+class ProtectedAccountEnumerationTest(_Base):
+    def test_other_tenant_staff_is_a_plain_404(self):
+        # owner_b (tenant B) probes the superuser who has no membership in B:
+        # same 404 as any unknown member, no protected_account leak.
+        outsider_staff = User.objects.create_user(email="other-staff@example.com", password="x", is_staff=True)
+        self.login(self.owner_b)
+        res = self.client.patch(
+            f"/api/team/members/{outsider_staff.id}/", {"memberships": []}, format="json",
+        )
+        self.assertEqual(res.status_code, 404)

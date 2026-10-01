@@ -10,6 +10,8 @@ interface AuthState {
   loading: boolean
   initializing: boolean
   error: string | null
+  /** HTTP status of the last login error (401 = invalid credentials). */
+  errorStatus: number | null
   login: (email: string, password: string, remember?: boolean) => Promise<LoginResult>
   finalizeLogin: (user: AuthUser) => Promise<void>
   logout: () => Promise<void>
@@ -42,9 +44,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   loading: false,
   initializing: true,
   error: null,
+  errorStatus: null,
 
   login: async (email, password, remember = false) => {
-    set({ error: null, loading: true })
+    set({ error: null, errorStatus: null, loading: true })
     try {
       const result = await authApi.login({ email, password, remember })
       // 2FA branches return a partial response — the caller decides what to
@@ -60,8 +63,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       await bootstrapWorkspaces(result)
       return result
     } catch (err: unknown) {
-      const error = err as { detail?: string }
-      set({ error: error.detail || 'Login failed', loading: false })
+      const error = err as { detail?: string; status?: number }
+      set({ error: error.detail || 'Login failed', errorStatus: error.status ?? null, loading: false })
       throw err
     }
   },
@@ -98,5 +101,5 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   setUser: (user) => set({ user }),
 
-  clearError: () => set({ error: null }),
+  clearError: () => set({ error: null, errorStatus: null }),
 }))

@@ -51,9 +51,15 @@ def _user_payload(user, request=None):
     from tenants.models import TenantMembership, Workspace
 
     workspace = user.active_workspace
-    # If the active workspace was deactivated (by the user via /settings or
-    # by an admin), drop it so we re-assign to a still-active one below.
-    if workspace is not None and not workspace.active:
+    # If the active workspace is no longer usable (deactivated, soft-deleted,
+    # its tenant deactivated, or no longer reachable by this user), drop it
+    # so we re-assign to a reachable one below.
+    if workspace is not None and not (
+        workspace.active
+        and workspace.deleted_at is None
+        and workspace.tenant.active
+        and (user.is_staff or user.role_for(workspace) is not None or user.is_owner_of(workspace.tenant_id))
+    ):
         workspace = None
     # Auto-assign a reachable workspace if none is active yet: first one with
     # a WorkspaceMembership, else one of a tenant the user owns (owners reach
@@ -460,7 +466,11 @@ def _reserve_reset_mail_slot(email: str) -> bool:
 def forgot_password_view(request):
     data = request.data if isinstance(request.data, dict) else {}
     email = data.get("email", "")
-    email = email.strip().lower() if isinstance(email, str) else ""
+    try:
+        # Same normalization as every other flow (NFKC, lowercase, ASCII).
+        email = normalize_email(email) if isinstance(email, str) else ""
+    except DjangoValidationError:
+        email = "invalid"  # can't match any account; same 200 response
     if not email:
         return Response(
             {"detail": "Email is required."},

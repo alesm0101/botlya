@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from billing.models import Subscription
 from core.admin import TenantAdminMixin
-from core.admin_mixins import AdminAuditMixin, SuperuserOnlyWriteMixin
+from core.admin_mixins import AdminAuditMixin, ProtectPlatformAccountsMixin, SuperuserOnlyWriteMixin
 
 from .models import Tenant, TenantBranch, TenantMembership, TenantProfile, Workspace, WorkspaceMembership
 
@@ -50,7 +50,7 @@ class WorkspaceAdmin(admin.ModelAdmin):
 
 
 @admin.register(WorkspaceMembership)
-class WorkspaceMembershipAdmin(AdminAuditMixin, admin.ModelAdmin):
+class WorkspaceMembershipAdmin(AdminAuditMixin, ProtectPlatformAccountsMixin, admin.ModelAdmin):
     list_display = ("user", "workspace", "role", "created_at")
     list_filter = ("role", "workspace")
     search_fields = ("user__username", "user__email", "workspace__name")
@@ -58,7 +58,7 @@ class WorkspaceMembershipAdmin(AdminAuditMixin, admin.ModelAdmin):
 
 
 @admin.register(TenantMembership)
-class TenantMembershipAdmin(AdminAuditMixin, SuperuserOnlyWriteMixin, admin.ModelAdmin):
+class TenantMembershipAdmin(AdminAuditMixin, ProtectPlatformAccountsMixin, SuperuserOnlyWriteMixin, admin.ModelAdmin):
     list_display = ("user", "tenant", "is_owner", "branch", "created_at")
     list_filter = ("is_owner", "tenant")
     search_fields = ("user__username", "user__email", "tenant__name")

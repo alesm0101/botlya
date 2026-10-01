@@ -347,3 +347,46 @@ Medium / Low:
     bulk-delete prefetch, `_can_access_workspace` skips dead workspaces.
 63. Docs: ARCHITECTURE ("Authentication surface: SPA only"), llm-apis,
     team llm-api, `.env.example` (`CACHE_URL`, `ADMIN_REQUIRE_2FA`).
+
+## Review 6 fixes (approved by user: fix everything; ask before skipping)
+
+Critical:
+64. Google OAuth "connect" closed: `pre_social_login` refuses any
+    `process != "login"` and any social flow from a hijacked session (a
+    hijacker could otherwise link their own Google account to the victim
+    and keep a permanent login). The 2FA gate now runs on the user actually
+    logged in (`sociallogin.user` when the SocialAccount is already linked),
+    not on the owner of the Google email.
+
+High:
+65. Hijack requires staff 2FA: `HIJACK_PERMISSION_CHECK =
+    core.hijack.can_hijack` (confirmed TOTP when `STAFF_REQUIRE_2FA`);
+    staff must enroll 2FA at SPA login (`_user_must_setup_2fa`).
+66. OAuth failures and email-less Google logins go back to the SPA
+    (`on_authentication_error`, `pre_social_login`), never allauth HTML.
+67. SPA: dropped the dead ASCII regexes (zod `.email()` already rejects
+    non-ASCII; the backend still enforces it); "first time?" hint only on
+    401 invalid credentials, as a link to /forgot-password.
+
+Medium / Low:
+68. Session revocation endpoints blocked while impersonating; identity
+    dialogs not mounted during hijack (`?modal=` can't open them).
+69. django-axes IP resolution derived from the proxy settings.
+70. Membership admins protect platform accounts; team `Member.is_protected`
+    gates Edit/Remove in the SPA; same-tenant 404 before `protected_account`.
+71. Admin email change deletes Google links and ends sessions.
+72. OTP admin path tested (unverified → login, verified → 200).
+73. `_user_payload` re-assigns a dead/unreachable active workspace.
+74. `Object.hasOwn` for URL/backend-driven keys; social error alerts get
+    "Dismiss"; JSDoc placement, ProfilePage indentation, import order,
+    audit timeline `title` with the actor email.
+75. `create_user` and forgot-password use `normalize_email`; user deletion
+    audits cascaded EmailAddress/SocialAccount/2FA rows.
+76. `author_name` only for authenticated session users (null for
+    anonymous / API-key callers) — safe if a public blog endpoint appears.
+77. drf-spectacular schema/docs require `IsAdminUser` outside DEBUG.
+
+Kept by decision (user agreed): membership audit rows visible in the
+tenant feed (transparency about staff changes); SPA hides more owner
+actions during hijack than the backend blocks (fail-safe); the redundant
+`Lower(email)` + `unique=True` indexes (both prevent duplicates).

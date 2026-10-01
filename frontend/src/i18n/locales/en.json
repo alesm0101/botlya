@@ -124,7 +124,7 @@
       "socialCancelled": "Google sign-in was cancelled.",
       "socialError": "Google sign-in failed. Please try again.",
       "inactive": "This account is inactive. Contact your administrator.",
-      "firstTimeHint": "First time here, or your account was created for you? Use “Forgot password” to set your password."
+      "firstTimeHint": "First time here, or was your account created for you? Set your password with"
     },
     "signup": {
       "title": "Create account",
@@ -192,7 +192,7 @@
       "passwordMinLength": "Password must be at least 8 characters",
       "passwordNotNumeric": "Password cannot be entirely numeric",
       "confirmPasswordRequired": "Please confirm your password",
-      "emailAscii": "Email addresses may only contain plain (ASCII) characters."
+      "required": "This field is required"
     }
   },
   "nav": {

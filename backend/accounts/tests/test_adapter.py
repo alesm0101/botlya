@@ -8,8 +8,11 @@ from accounts.models import User
 
 
 def _social(email):
+    # Shape of a real allauth SocialLogin for a first-time Google login.
     sl = MagicMock()
     sl.user = MagicMock(email=email)
+    sl.state = {"process": "login"}
+    sl.is_existing = False
     return sl
 
 
@@ -60,8 +63,10 @@ class PreSocialLoginTests(TestCase):
         request = self.factory.get("/")
         self.adapter.pre_social_login(request, _social("ALEX@EXAMPLE.COM"))
 
-    def test_empty_email_does_not_redirect(self):
-        # Empty email is rejected later by allauth's own validation; the
-        # adapter just returns without raising.
+    def test_empty_email_redirects_to_login_with_error(self):
+        # Without this, allauth would render its HTML "signup closed" page
+        # outside the SPA.
         request = self.factory.get("/")
-        self.adapter.pre_social_login(request, _social(""))
+        with self.assertRaises(ImmediateHttpResponse) as ctx:
+            self.adapter.pre_social_login(request, _social(""))
+        self.assertIn("error=not_invited", ctx.exception.response.url)

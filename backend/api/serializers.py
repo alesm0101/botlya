@@ -408,7 +408,13 @@ class PostSerializer(serializers.ModelSerializer):
 
     def get_author_name(self, obj) -> str | None:
         """Author display name: full name, else username (an optional display
-        handle). Never the email — posts can be published. None when empty."""
+        handle). Never the email. Only for authenticated users: if this
+        serializer is ever reused by a public or API-key endpoint, real names
+        must not leak — those callers get None (expose an explicit public
+        byline field instead). None when empty."""
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return None
         author = obj.author
         if author is None:
             return None

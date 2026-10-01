@@ -233,81 +233,81 @@ export function ProfilePage() {
             </p>
           ) : (
             <>
-          {/* Email change */}
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-500">
-                <AtSign className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-foreground">
-                  {t('profile.email', { defaultValue: 'Email' })}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
-              </div>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => emailModal.openModal()}>
-              {t('profile.emailChange.editAction')}
-            </Button>
-          </div>
-
-          {pendingEmail && (
-            <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/30">
-              <div className="flex items-start gap-3">
-                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
-                    {t('profile.emailChange.pendingTitle')}
-                  </p>
-                  <p className="text-xs text-amber-800 dark:text-amber-300">
-                    {t('profile.emailChange.pendingBody', { email: pendingEmail })}
-                  </p>
+              {/* Email change */}
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-500">
+                    <AtSign className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground">
+                      {t('profile.email', { defaultValue: 'Email' })}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+                  </div>
                 </div>
-              </div>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={handleResend} disabled={resending}>
-                  {resending
-                    ? t('profile.emailChange.resending')
-                    : t('profile.emailChange.resendAction')}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={handleCancelPending} disabled={cancelling}>
-                  {t('profile.emailChange.cancelAction')}
+                <Button variant="outline" size="sm" onClick={() => emailModal.openModal()}>
+                  {t('profile.emailChange.editAction')}
                 </Button>
               </div>
-            </div>
-          )}
 
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-500">
-                <KeyRound className="h-4 w-4" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  {t('profile.changePassword', { defaultValue: 'Password' })}
-                </p>
-                <p className="text-xs text-muted-foreground">
+              {pendingEmail && (
+                <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/30">
+                  <div className="flex items-start gap-3">
+                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
+                        {t('profile.emailChange.pendingTitle')}
+                      </p>
+                      <p className="text-xs text-amber-800 dark:text-amber-300">
+                        {t('profile.emailChange.pendingBody', { email: pendingEmail })}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={handleResend} disabled={resending}>
+                      {resending
+                        ? t('profile.emailChange.resending')
+                        : t('profile.emailChange.resendAction')}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={handleCancelPending} disabled={cancelling}>
+                      {t('profile.emailChange.cancelAction')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-500">
+                    <KeyRound className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-foreground">
+                      {t('profile.changePassword', { defaultValue: 'Password' })}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {user?.has_password === false
+                        ? t('profile.setPasswordHint', {
+                            defaultValue: 'Set a password so you can log in with email + password (in addition to Google).',
+                          })
+                        : t('profile.changePasswordHint', {
+                            defaultValue: 'Change your password without leaving the dashboard.',
+                          })}
+                    </p>
+                  </div>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => passwordModal.openModal()}>
                   {user?.has_password === false
-                    ? t('profile.setPasswordHint', {
-                        defaultValue: 'Set a password so you can log in with email + password (in addition to Google).',
-                      })
-                    : t('profile.changePasswordHint', {
-                        defaultValue: 'Change your password without leaving the dashboard.',
-                      })}
-                </p>
+                    ? t('profile.setPasswordBtn', { defaultValue: 'Set password' })
+                    : t('profile.changePasswordBtn', { defaultValue: 'Change password' })}
+                </Button>
               </div>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => passwordModal.openModal()}>
-              {user?.has_password === false
-                ? t('profile.setPasswordBtn', { defaultValue: 'Set password' })
-                : t('profile.changePasswordBtn', { defaultValue: 'Change password' })}
-            </Button>
-          </div>
 
-          {/* Two-factor authentication */}
-          <div className="border-t border-border pt-4">
-            <TwoFactorSection />
-          </div>
+              {/* Two-factor authentication */}
+              <div className="border-t border-border pt-4">
+                <TwoFactorSection />
+              </div>
             </>
           )}
 
@@ -329,7 +329,7 @@ export function ProfilePage() {
           </div>
         </Card>
 
-        <ChangeEmailModal onChangeRequested={refreshPending} />
+        {!user?.is_hijacked && <ChangeEmailModal onChangeRequested={refreshPending} />}
 
         {/* Preferences */}
         <Card className="gap-4 p-6">
@@ -452,7 +452,7 @@ export function ProfilePage() {
         />
       )}
 
-      {passwordModal.open && (
+      {passwordModal.open && !user?.is_hijacked && (
         <ChangePasswordDialog
           open={passwordModal.open}
           onClose={passwordModal.closeModal}

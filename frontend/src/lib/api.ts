@@ -42,7 +42,7 @@ const CODE_MESSAGES: Record<string, [key: string, fallback: string]> = {
 }
 
 function localizeError(status: number, detail: string | undefined, code?: unknown): string | undefined {
-  if (typeof code === 'string' && code in CODE_MESSAGES) {
+  if (typeof code === 'string' && Object.hasOwn(CODE_MESSAGES, code)) {
     const [key, defaultValue] = CODE_MESSAGES[code]
     return i18n.t(key, { defaultValue })
   }

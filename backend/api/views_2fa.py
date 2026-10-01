@@ -17,9 +17,9 @@ mid-login) can still call /setup/ and /confirm/ to enroll.
 """
 
 import secrets
-from core.hijack import hijacked_forbidden_response, is_hijacked
 from typing import Optional
 
+from django.conf import settings
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.signals import user_login_failed
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
@@ -31,6 +31,7 @@ from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from core.hijack import hijacked_forbidden_response, is_hijacked
 
 User = get_user_model()
 
@@ -86,6 +87,10 @@ def _user_must_setup_2fa(user) -> bool:
     """The tenant requires 2FA but this user hasn't enrolled yet."""
     if _user_has_confirmed_2fa(user):
         return False
+    # Platform staff hold cross-tenant powers (god-mode, hijack): they must
+    # enroll regardless of any tenant policy when STAFF_REQUIRE_2FA is on.
+    if user.is_staff and settings.STAFF_REQUIRE_2FA:
+        return True
     tenant = user.resolved_tenant() if hasattr(user, "resolved_tenant") else None
     return bool(tenant and getattr(tenant, "require_2fa", False))
 

@@ -587,6 +587,11 @@ class ForgotPasswordAPITest(TestCase):
             self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(mail.outbox), 3)
 
+    def test_forgot_password_non_ascii_email_is_a_silent_200(self):
+        res = self.client.post("/api/auth/forgot-password/", {"email": "test@exаmple.com"})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_forgot_password_non_object_body_is_400(self):
         res = self.client.post("/api/auth/forgot-password/", ["x"], format="json")
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
@@ -654,6 +659,12 @@ class HijackedSessionIdentityTest(TestCase):
         ):
             self._assert_blocked(self.client.post(path, {}, format="json"))
         self._assert_blocked(self.client.patch("/api/auth/me/tenant/require-2fa/", {}, format="json"))
+
+    def test_session_revocation_blocked(self):
+        import uuid
+
+        self._assert_blocked(self.client.post("/api/auth/me/sessions/revoke-others/", {}, format="json"))
+        self._assert_blocked(self.client.delete(f"/api/auth/me/sessions/{uuid.uuid4()}/"))
 
     def test_email_resend_and_confirm_blocked(self):
         self._assert_blocked(self.client.post("/api/auth/me/email/resend/", {}, format="json"))

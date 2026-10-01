@@ -19,6 +19,8 @@ export interface Member {
   first_name: string
   last_name: string
   is_tenant_owner: boolean
+  /** Platform staff/superuser account: only superusers may edit/remove it. */
+  is_protected: boolean
   is_active: boolean
   last_login: string | null
   memberships: Membership[]
