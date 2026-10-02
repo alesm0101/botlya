@@ -9,6 +9,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { isStepUpCancelled, useStepUp } from '@/hooks/useStepUp'
 import { localizedErrorOr, type ApiError } from '@/lib/api'
 import { memberLabel } from '@/lib/user'
 import { useAuthStore } from '@/stores/auth'
@@ -29,6 +30,7 @@ type TabValue = 'workspace' | 'platform'
 
 export function TeamPage() {
   const { t } = useTranslation()
+  const { requestStepUp, stepUpDialog } = useStepUp()
   const user = useAuthStore((s) => s.user)
   const workspace = useActiveWorkspace()
   const allWorkspaces = useWorkspaceStore((s) => s.workspaces)
@@ -104,14 +106,18 @@ export function TeamPage() {
   const handleRemoveConfirmed = async () => {
     if (!pendingRemove) return
     try {
-      await removeMember(
-        pendingRemove.member.id,
-        pendingRemove.scope === 'workspace' ? { workspace: workspace.id } : undefined,
-      )
+      const scope = pendingRemove.scope === 'workspace' ? { workspace: workspace.id } : undefined
+      // Removing an owner from the tenant re-authenticates (see useStepUp).
+      if (!scope && pendingRemove.member.is_tenant_owner) {
+        await requestStepUp((current_password) => removeMember(pendingRemove.member.id, scope, current_password ?? ''))
+      } else {
+        await removeMember(pendingRemove.member.id, scope)
+      }
       toast.success(t('team.removed', { defaultValue: 'Removed' }))
       setPendingRemove(null)
       void refresh()
     } catch (err: unknown) {
+      if (isStepUpCancelled(err)) return
       const apiError = err as ApiError
       // Backend emits a stable `code` for the no-active-tenant 400 so
       // the SPA can localize without parsing the English detail.
@@ -127,10 +133,15 @@ export function TeamPage() {
 
   const handleResend = async (inv: Invite) => {
     try {
-      await resendInvite(inv.id)
+      if (inv.is_tenant_owner) {
+        await requestStepUp((current_password) => resendInvite(inv.id, current_password ?? ''))
+      } else {
+        await resendInvite(inv.id)
+      }
       toast.success(t('team.invites.resentToast', { defaultValue: 'Invite re-sent' }))
       void refresh()
     } catch (err: unknown) {
+      if (isStepUpCancelled(err)) return
       const apiError = err as ApiError
       if (apiError.code === 'owner_invite_admin_forbidden') {
         toast.error(t('team.invites.ownerResendForbidden', {
@@ -252,6 +263,7 @@ export function TeamPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {stepUpDialog}
     </div>
   )
 }

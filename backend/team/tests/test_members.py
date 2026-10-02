@@ -335,7 +335,7 @@ class MemberPatchTest(_Base):
         self.login(self.owner_a)
         res = self.client.patch(
             f"/api/team/members/{self.editor_a1.id}/",
-            {"is_tenant_owner": True}, format="json",
+            {"is_tenant_owner": True, "current_password": "x"}, format="json",
         )
         self.assertEqual(res.status_code, 200, res.content)
         self.editor_a1.refresh_from_db()
@@ -346,9 +346,10 @@ class MemberPatchTest(_Base):
         self.login(self.owner_a)
         res = self.client.patch(
             f"/api/team/members/{self.owner_a.id}/",
-            {"is_tenant_owner": False}, format="json",
+            {"is_tenant_owner": False, "current_password": "x"}, format="json",
         )
         self.assertEqual(res.status_code, 400)
+        self.assertIn("last owner", res.data["detail"])
         self.owner_a.refresh_from_db()
         self.assertTrue(self.owner_a.is_tenant_owner)
 
@@ -475,7 +476,9 @@ class MemberDeleteTest(_Base):
             user=self.admin_a1, tenant=self.tenant_a, defaults={"is_owner": True},
         )
         self.login(self.admin_a1)  # admin_a1 is now also an owner
-        res = self.client.delete(f"/api/team/members/{self.owner_a.id}/delete/")
+        res = self.client.delete(
+            f"/api/team/members/{self.owner_a.id}/delete/", {"current_password": "x"}, format="json",
+        )
         self.assertEqual(res.status_code, 204)
         # Now admin_a1 is the sole owner; try to remove them.
         # Reload self.admin_a1.
@@ -483,8 +486,11 @@ class MemberDeleteTest(_Base):
         # Login as staff to attempt the removal — they bypass the
         # owner-membership requirement.
         self.login(self.staff)
-        res = self.client.delete(f"/api/team/members/{self.admin_a1.id}/delete/")
+        res = self.client.delete(
+            f"/api/team/members/{self.admin_a1.id}/delete/", {"current_password": "x"}, format="json",
+        )
         self.assertEqual(res.status_code, 400)
+        self.assertIn("last owner", res.data["detail"])
 
 
 class OwnershipRequiresSuperuserTest(_Base):
@@ -514,7 +520,9 @@ class OwnershipRequiresSuperuserTest(_Base):
 
     def test_superuser_can_remove_an_owner(self):
         self.login(self.staff)  # superuser
-        res = self.client.delete(f"/api/team/members/{self.owner_a.id}/delete/")
+        res = self.client.delete(
+            f"/api/team/members/{self.owner_a.id}/delete/", {"current_password": "x"}, format="json",
+        )
         self.assertEqual(res.status_code, 204)
 
     def test_owner_change_blocked_in_hijacked_session(self):
@@ -597,3 +605,125 @@ class OwnerErrorsHaveCodesTest(_Base):
         )
         self.assertEqual(res.status_code, 403)
         self.assertEqual(res.data["code"], "owner_promote_forbidden")
+
+
+class OwnershipChangesRequireReauthTest(_Base):
+    """Ownership grants / removals re-authenticate the caller (api.reauth):
+    without `current_password` → 400 `required` and nothing changes."""
+
+    def setUp(self):
+        from axes.utils import reset as axes_reset
+
+        axes_reset()
+        super().setUp()
+        mail.outbox = []
+        self.login(self.owner_a)
+
+    def _assert_required(self, res):
+        self.assertEqual(res.status_code, 400, res.content)
+        self.assertEqual(res.data["code"], "required")
+        self.assertIn("current_password", res.data)
+
+    def _is_owner(self, user):
+        return TenantMembership.objects.get(user=user, tenant=self.tenant_a).is_owner
+
+    def _owner_invite(self):
+        return Invite.objects.create(
+            tenant=self.tenant_a, email="pending@example.com", is_tenant_owner=True, invited_by=self.owner_a,
+        )
+
+    # -- Invites --
+
+    def test_owner_invite_create(self):
+        body = {"email": "new-owner@example.com", "is_tenant_owner": True}
+        self._assert_required(self.client.post("/api/team/invites/", body, format="json"))
+        self.assertFalse(Invite.objects.filter(email="new-owner@example.com").exists())
+        self.assertEqual(mail.outbox, [])
+
+        res = self.client.post("/api/team/invites/", {**body, "current_password": "x"}, format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertTrue(Invite.objects.get(email="new-owner@example.com").is_tenant_owner)
+
+    def test_owner_invite_create_wrong_password(self):
+        res = self.client.post("/api/team/invites/", {
+            "email": "new-owner@example.com", "is_tenant_owner": True, "current_password": "wrong",
+        }, format="json")
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.data["code"], "current_password_invalid")
+        self.assertFalse(Invite.objects.filter(email="new-owner@example.com").exists())
+
+    def test_non_owner_invite_needs_no_password(self):
+        res = self.client.post("/api/team/invites/", {
+            "email": "editor@example.com",
+            "memberships": [{"workspace_id": str(self.workspace_a1.id), "role": "editor"}],
+        }, format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+
+    def test_owner_invite_resend(self):
+        invite = self._owner_invite()
+        old_token, old_expiry = invite.token, invite.expires_at
+        self._assert_required(self.client.post(f"/api/team/invites/{invite.id}/resend/", {}, format="json"))
+        invite.refresh_from_db()
+        self.assertEqual((invite.token, invite.expires_at), (old_token, old_expiry))
+        self.assertEqual(mail.outbox, [])
+
+        res = self.client.post(f"/api/team/invites/{invite.id}/resend/", {"current_password": "x"}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        invite.refresh_from_db()
+        self.assertNotEqual(invite.token, old_token)
+
+    def test_non_owner_invite_resend_needs_no_password(self):
+        invite = Invite.objects.create(tenant=self.tenant_a, email="ed@example.com", invited_by=self.owner_a)
+        InviteWorkspaceRole.objects.create(invite=invite, workspace=self.workspace_a1, role="editor")
+        res = self.client.post(f"/api/team/invites/{invite.id}/resend/")
+        self.assertEqual(res.status_code, 200, res.content)
+
+    # -- Members --
+
+    def test_promote_to_owner(self):
+        url = f"/api/team/members/{self.editor_a1.id}/"
+        self._assert_required(self.client.patch(url, {"is_tenant_owner": True}, format="json"))
+        self.assertFalse(self._is_owner(self.editor_a1))
+        res = self.client.patch(url, {"is_tenant_owner": True, "current_password": "x"}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertTrue(self._is_owner(self.editor_a1))
+
+    def test_demote_owner(self):
+        TenantMembership.objects.filter(user=self.admin_a1, tenant=self.tenant_a).update(is_owner=True)
+        url = f"/api/team/members/{self.admin_a1.id}/"
+        self._assert_required(self.client.patch(url, {"is_tenant_owner": False}, format="json"))
+        self.assertTrue(self._is_owner(self.admin_a1))
+        res = self.client.patch(url, {"is_tenant_owner": False, "current_password": "x"}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertFalse(self._is_owner(self.admin_a1))
+
+    def test_unchanged_owner_flag_needs_no_password(self):
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/", {"is_tenant_owner": False}, format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+
+    def test_workspace_role_patch_needs_no_password(self):
+        res = self.client.patch(
+            f"/api/team/members/{self.editor_a1.id}/",
+            {"memberships": [{"workspace_id": str(self.workspace_a1.id), "role": "viewer"}]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(
+            WorkspaceMembership.objects.get(user=self.editor_a1, workspace=self.workspace_a1).role, "viewer",
+        )
+
+    def test_remove_owner(self):
+        TenantMembership.objects.filter(user=self.admin_a1, tenant=self.tenant_a).update(is_owner=True)
+        url = f"/api/team/members/{self.admin_a1.id}/delete/"
+        self._assert_required(self.client.delete(url))
+        self.assertTrue(TenantMembership.objects.filter(user=self.admin_a1, tenant=self.tenant_a).exists())
+        self.assertTrue(WorkspaceMembership.objects.filter(user=self.admin_a1).exists())
+        res = self.client.delete(url, {"current_password": "x"}, format="json")
+        self.assertEqual(res.status_code, 204)
+        self.assertFalse(TenantMembership.objects.filter(user=self.admin_a1, tenant=self.tenant_a).exists())
+
+    def test_remove_non_owner_needs_no_password(self):
+        res = self.client.delete(f"/api/team/members/{self.editor_a1.id}/delete/")
+        self.assertEqual(res.status_code, 204)

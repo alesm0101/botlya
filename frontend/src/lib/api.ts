@@ -219,9 +219,11 @@ function flattenDrfErrors(input: unknown): Record<string, unknown> {
   return out
 }
 
-/** The error's `detail` when the backend sent a known `code` (apiFetch has
- *  already translated it), else the caller's translated fallback — never
- *  raw, untranslated backend text. */
+/** True when an `apiFetch` error is the backend's `reauth_required`. */
+export function isReauthRequired(err: unknown): boolean {
+  return (err as { body?: { code?: unknown } } | null)?.body?.code === 'reauth_required'
+}
+
 /** i18n key of a coded API error (for messages translated at render time,
  *  so they follow a language switch), or null. */
 export function errorMessageKey(err: unknown): string | null {
@@ -229,6 +231,9 @@ export function errorMessageKey(err: unknown): string | null {
   return typeof code === 'string' && Object.hasOwn(CODE_MESSAGES, code) ? CODE_MESSAGES[code] : null
 }
 
+/** The error's `detail` when the backend sent a known `code` (apiFetch has
+ *  already translated it), else the caller's translated fallback — never
+ *  raw, untranslated backend text. */
 export function localizedErrorOr(err: unknown, fallback: string): string {
   const e = err as { detail?: unknown; body?: { code?: unknown } } | null
   if (e && typeof e.detail === 'string' && codeMessage(e.body?.code)) return e.detail

@@ -39,7 +39,7 @@ from core.hijack import hijacked_forbidden_response, is_hijacked
 from core.csrf import CsrfEnforced
 from core.request_data import request_body
 
-from .reauth import locked_response, record_failure, require_recent_login_if_passwordless, step_up
+from .reauth import locked_response, record_failure, step_up
 
 User = get_user_model()
 
@@ -268,8 +268,8 @@ def setup_view(request):
             {"detail": "Two-factor authentication is already enabled.", "code": "two_factor_already_enabled"},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    if not used_setup_token and (denied := require_recent_login_if_passwordless(request, user)) is not None:
-        return denied
+    # From a session, /setup/ only generates a pending secret (nothing is
+    # active yet); the re-authentication happens in /confirm/.
     if is_platform_account(user) and not _reserve_platform_setup(user):
         # Each setup replaces the pending device (and kills its emailed
         # activation link): cap it so a password holder can't keep doing it.
@@ -287,6 +287,7 @@ def setup_view(request):
     tags=["Auth"],
     request=inline_serializer("Confirm2FARequest", fields={
         "code": serializers.CharField(min_length=TOTP_CODE_LENGTH, max_length=TOTP_CODE_LENGTH),
+        "current_password": serializers.CharField(required=False),
     }),
     responses={
         200: inline_serializer("Confirm2FAResponse", fields={
@@ -306,7 +307,13 @@ def confirm_view(request):
     user, used_setup_token = _resolve_setup_user(request)
     if user is None:
         return _setup_unauthorized(request)
-    if not used_setup_token and (denied := require_recent_login_if_passwordless(request, user)) is not None:
+    # Activating an authenticator from a session follows the one
+    # re-authentication rule: otherwise a stolen session could enrol its
+    # own device and lock the owner out (their next login needs it). The
+    # forced-setup path already proved the password at login.
+    if not used_setup_token and (denied := step_up(
+        request, user, password=request_body(request).get("current_password"),
+    )) is not None:
         return denied
     code = (request_body(request).get("code") or "").strip()
     device = TOTPDevice.objects.filter(user=user, confirmed=False).order_by("-id").first()
@@ -470,7 +477,10 @@ def regenerate_codes_view(request):
         request, user, password=body.get("current_password"), otp_code=body.get("code"), otp="totp",
     )) is not None:
         return denied
-    codes = _replace_recovery_codes(user)
+    with transaction.atomic():
+        # Serialize concurrent regenerations: one batch of 10 survives.
+        StaticDevice.objects.select_for_update().filter(user=user).first()
+        codes = _replace_recovery_codes(user)
     return Response({"recovery_codes": codes})
 
 
@@ -734,6 +744,12 @@ def update_tenant_require_2fa_view(request):
             {"require_2fa": "Must be a boolean."},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    # Turning the requirement off weakens every member's login: same
+    # re-authentication as other ownership-level changes.
+    if tenant.require_2fa and not value and (denied := step_up(
+        request, user, password=request_body(request).get("current_password"),
+    )) is not None:
+        return denied
     tenant.require_2fa = value
     tenant.save(update_fields=["require_2fa"])
     return Response({"require_2fa": value})

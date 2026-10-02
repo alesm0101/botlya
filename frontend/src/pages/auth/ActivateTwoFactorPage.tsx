@@ -92,7 +92,7 @@ export function ActivateTwoFactorPage() {
       const res = await activateTwoFactor(token)
       setStatus({ kind: 'success', codes: res.recovery_codes })
     } catch (err: unknown) {
-      if (isRetry && isLinkError(err)) {
+      if (isRetry && errorMessageKey(err) === 'errors.tokenInvalid') {
         // The earlier attempt may have gone through without us getting the
         // answer: the link is spent but 2FA is on, codes never shown.
         setStatus({ kind: 'error', messageKey: 'activate2fa.maybeActive', retry: null })

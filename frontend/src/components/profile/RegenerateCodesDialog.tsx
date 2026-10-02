@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -11,7 +11,9 @@ import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { localizedErrorOr } from '@/lib/api'
+import { ReauthAlert } from '@/components/auth/ReauthAlert'
+import { useRetranslateErrors } from '@/hooks/useRetranslateErrors'
+import { isReauthRequired, localizedErrorOr } from '@/lib/api'
 import { regenerateRecoveryCodes } from '@/lib/twoFactor'
 import { useAuthStore } from '@/stores/auth'
 
@@ -41,13 +43,18 @@ export function RegenerateCodesDialog({ open, onClose, onRegenerated }: Props) {
     resolver: zodResolver(schema),
     defaultValues: { current_password: '', code: '' },
   })
+  useRetranslateErrors(form)
+  const [reauthRequired, setReauthRequired] = useState(false)
 
   useEffect(() => {
-    if (open) form.reset({ current_password: '', code: '' })
+    if (!open) return
+    form.reset({ current_password: '', code: '' })
+    setReauthRequired(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const onSubmit = async (values: FormValues) => {
+    setReauthRequired(false)
     try {
       const res = await regenerateRecoveryCodes({
         code: values.code,
@@ -56,6 +63,10 @@ export function RegenerateCodesDialog({ open, onClose, onRegenerated }: Props) {
       onRegenerated(res.recovery_codes)
       onClose()
     } catch (err: unknown) {
+      if (isReauthRequired(err)) {
+        setReauthRequired(true)
+        return
+      }
       const apiError = err as { current_password?: string; otp_code?: string }
       if (apiError.current_password) {
         form.setError('current_password', { type: 'server', message: apiError.current_password })
@@ -115,6 +126,7 @@ export function RegenerateCodesDialog({ open, onClose, onRegenerated }: Props) {
                 </FormItem>
               )}
             />
+            {reauthRequired && <ReauthAlert />}
             {form.formState.errors.root && (
               <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>
             )}

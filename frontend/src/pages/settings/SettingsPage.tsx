@@ -28,6 +28,7 @@ import { canManageWorkspace, isTenantOwner } from '@/lib/permissions'
 import { deleteWorkspace, updateWorkspace } from '@/lib/workspaces'
 import { fetchMe } from '@/lib/auth'
 import { updateTenantRequire2fa } from '@/lib/twoFactor'
+import { isStepUpCancelled, useStepUp } from '@/hooks/useStepUp'
 import { localizedErrorOr } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
@@ -630,18 +631,22 @@ function TenantRequire2FACard() {
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
   const [saving, setSaving] = useState(false)
+  const { requestStepUp, stepUpDialog } = useStepUp()
 
   if (!user || user.tenant_id === null) return null
 
   const handleToggle = async (next: boolean) => {
     setSaving(true)
     try {
-      await updateTenantRequire2fa(next)
+      // Turning the requirement off re-authenticates (see useStepUp).
+      if (next) await updateTenantRequire2fa(next)
+      else await requestStepUp((current_password) => updateTenantRequire2fa(next, current_password ?? ''))
       setUser({ ...user, tenant_require_2fa: next })
       toast.success(t("settings.tenant.require2fa.savedToast", {
         defaultValue: next ? "Enforcement enabled" : "Enforcement disabled",
       }))
     } catch (err: unknown) {
+      if (isStepUpCancelled(err)) return
       toast.error(localizedErrorOr(err, t("common.saveError", { defaultValue: "Could not save" })))
     } finally {
       setSaving(false)
@@ -650,6 +655,7 @@ function TenantRequire2FACard() {
 
   return (
     <Card className="cmp-tenant-require-2fa-card gap-4 p-6">
+      {stepUpDialog}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400">

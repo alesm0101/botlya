@@ -607,3 +607,24 @@ flow can't be exercised end to end here to validate a change.
      that links are single-use) and refreshes the session; the email modal
      re-validates only client errors on a language switch, keeps server
      errors, resets `needsOtp`, translates toasts.
+
+## Review 12 fixes (user: fix everything; "sign out other sessions" stays without re-auth)
+
+137. Activating 2FA from a session (`/confirm/`) follows the one rule: the
+     password every time (or a recent login when passwordless). Closes the
+     lock-out chain (stolen session enrols its own authenticator). `/setup/`
+     only generates a pending secret. SPA: `useStepUp` asks for it.
+138. Ownership-level changes re-authenticate too: owner invite create /
+     resend, promoting / demoting / removing an owner, turning a tenant's
+     2FA requirement off. SPA: `useStepUp` (password dialog, or the "log in
+     again" alert for passwordless accounts).
+139. Recovery-code regeneration runs in a transaction (one batch survives).
+     A self-service email change notifies the old address.
+140. SPA: `ReauthAlert` (message + "Log out") in every dialog that can get
+     `reauth_required`; `useRetranslateErrors` shared;
+     `Disable2FAModal` on react-hook-form + zod; regenerated codes shown with
+     `RecoveryCodesPanel` and only closable after "I saved them";
+     ConfirmEmailPage retries network errors, roles and contrast;
+     "probably active" only on `token_invalid`; JSDoc order.
+141. Decision: "sign out other sessions" keeps no re-authentication — it is
+     the victim's way to kick an attacker out and grants nothing.

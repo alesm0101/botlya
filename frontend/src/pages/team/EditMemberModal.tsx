@@ -13,6 +13,8 @@ import {
   Form, FormControl, FormField, FormItem,
 } from '@/components/ui/form'
 import { Label } from '@/components/ui/label'
+import { isStepUpCancelled, useStepUp } from '@/hooks/useStepUp'
+import { localizedErrorOr } from '@/lib/api'
 import { updateMember, type Member } from '@/lib/team'
 import type { Workspace } from '@/lib/workspaces'
 import { MembershipRow } from './MembershipRow'
@@ -32,6 +34,7 @@ interface Props {
 export function EditMemberModal(props: Props) {
   const { open, onClose, member, allWorkspaces, adminWorkspaceIds, canPromote, onSaved } = props
   const { t } = useTranslation()
+  const { requestStepUp, stepUpDialog } = useStepUp()
 
   const schema = useMemo(
     () => z.object({
@@ -82,11 +85,15 @@ export function EditMemberModal(props: Props) {
       if (canPromote && member.is_tenant_owner !== values.is_tenant_owner) {
         payload.is_tenant_owner = values.is_tenant_owner
       }
-      const updated = await updateMember(member.id, payload)
+      // Ownership changes re-authenticate (see useStepUp).
+      const updated = payload.is_tenant_owner === undefined
+        ? await updateMember(member.id, payload)
+        : await requestStepUp((current_password) => updateMember(member.id, { ...payload, current_password }))
       toast.success(t('team.editor.savedToast', { defaultValue: 'Saved' }))
       onSaved(updated)
       onClose()
     } catch (err: unknown) {
+      if (isStepUpCancelled(err)) return
       const apiError = err as {
         code?: string
         detail?: string
@@ -106,7 +113,7 @@ export function EditMemberModal(props: Props) {
         })
       } else {
         form.setError('root', {
-          message: apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }),
+          message: localizedErrorOr(err, t('common.saveError', { defaultValue: 'Could not save' })),
         })
       }
     }
@@ -119,6 +126,7 @@ export function EditMemberModal(props: Props) {
   const display = `${member.first_name} ${member.last_name}`.trim() || member.email
 
   return (
+    <>
     <Dialog open={open} onOpenChange={(v) => !v && !submitting && onClose()}>
       <DialogContent className="cmp-edit-member-modal sm:max-w-md">
         <DialogHeader>
@@ -183,5 +191,7 @@ export function EditMemberModal(props: Props) {
         </Form>
       </DialogContent>
     </Dialog>
+    {stepUpDialog}
+    </>
   )
 }

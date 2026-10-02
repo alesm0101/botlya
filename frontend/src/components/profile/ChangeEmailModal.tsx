@@ -3,7 +3,6 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { AlertTriangle } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -18,6 +17,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { requestEmailChange } from '@/lib/auth'
+import { ReauthAlert } from '@/components/auth/ReauthAlert'
+import { useRetranslateErrors } from '@/hooks/useRetranslateErrors'
 import { localizedErrorOr } from '@/lib/api'
 import { getTwoFactorStatus } from '@/lib/twoFactor'
 import { useAuthStore } from '@/stores/auth'
@@ -48,11 +49,9 @@ interface Props {
 }
 
 export function ChangeEmailModal({ onChangeRequested }: Props) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const modal = useUrlModal('change-email')
   const user = useAuthStore((s) => s.user)
-  const logout = useAuthStore((s) => s.logout)
-  const navigate = useNavigate()
   const [submitting, setSubmitting] = useState(false)
   const [needsOtp, setNeedsOtp] = useState(false)
   const [reauthRequired, setReauthRequired] = useState(false)
@@ -77,24 +76,10 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modal.open])
 
-  // Client-side errors already on screen follow a language switch (the
-  // resolver is rebuilt with the new `t`; react-hook-form reads the latest
-  // one). Only those fields: re-validating everything would flag untouched
-  // fields and wipe server errors (set with type "server").
-  useEffect(() => {
-    const fields = (Object.keys(form.formState.errors) as (keyof FormValues)[])
-      .filter((name) => form.formState.errors[name]?.type !== 'server')
-    if (fields.length > 0) void form.trigger(fields)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i18n.language])
+  useRetranslateErrors(form)
 
   const handleClose = () => {
     modal.closeModal()
-  }
-
-  const handleLogout = async () => {
-    await logout()
-    navigate('/login')
   }
 
   const onSubmit = async (values: FormValues) => {
@@ -220,17 +205,7 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
               )}
             />
 
-            {reauthRequired && (
-              <Alert variant="destructive">
-                <AlertTriangle className="h-4 w-4" />
-                <AlertDescription className="flex flex-col items-start gap-2">
-                  {t('errors.reauthRequired')}
-                  <Button type="button" variant="outline" size="sm" onClick={() => void handleLogout()}>
-                    {t('profile.emailChange.logoutToReauth')}
-                  </Button>
-                </AlertDescription>
-              </Alert>
-            )}
+            {reauthRequired && <ReauthAlert />}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={handleClose} disabled={submitting}>
                 {t('common.cancel')}

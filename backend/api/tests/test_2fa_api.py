@@ -44,16 +44,19 @@ class TwoFactorEnableTest(TestCase):
 
     def test_confirm_with_wrong_code_returns_400(self):
         self.client.post("/api/auth/me/2fa/setup/")
-        res = self.client.post("/api/auth/me/2fa/confirm/", {"code": "000000"}, format="json")
+        res = self.client.post(
+            "/api/auth/me/2fa/confirm/", {"code": "000000", "current_password": "testpass123"}, format="json",
+        )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("code", res.data)
+        self.assertNotEqual(res.data["code"], "required")
 
     def test_confirm_with_right_code_returns_recovery_codes(self):
         self.client.post("/api/auth/me/2fa/setup/")
         device = TOTPDevice.objects.get(user=self.user, confirmed=False)
         res = self.client.post(
             "/api/auth/me/2fa/confirm/",
-            {"code": _current_totp(device)}, format="json",
+            {"code": _current_totp(device), "current_password": "testpass123"}, format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
         self.assertEqual(len(res.data["recovery_codes"]), 10)
@@ -66,10 +69,11 @@ class TwoFactorEnableTest(TestCase):
         # After enabling…
         self.client.post("/api/auth/me/2fa/setup/")
         device = TOTPDevice.objects.get(user=self.user, confirmed=False)
-        self.client.post(
+        res = self.client.post(
             "/api/auth/me/2fa/confirm/",
-            {"code": _current_totp(device)}, format="json",
+            {"code": _current_totp(device), "current_password": "testpass123"}, format="json",
         )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
         res = self.client.get("/api/auth/me/2fa/status/")
         self.assertTrue(res.data["enabled"])
         self.assertEqual(res.data["recovery_codes_remaining"], 10)
@@ -275,7 +279,7 @@ class TwoFactorTenantEnforcementTest(TestCase):
         device = TOTPDevice.objects.get(user=self.user, confirmed=False)
         res = another_client.post(
             "/api/auth/me/2fa/confirm/",
-            {"code": _current_totp(device)}, format="json",
+            {"code": _current_totp(device), "current_password": "testpass123"}, format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
         self.assertEqual(len(res.data["recovery_codes"]), 10)
@@ -551,7 +555,11 @@ class StaffFirstDeviceEmailActivationTest(TestCase):
         res = client.post("/api/auth/me/2fa/setup/", **headers)
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
         device = TOTPDevice.objects.get(user=user, confirmed=False)
-        res = client.post("/api/auth/me/2fa/confirm/", {"code": _current_totp(device)}, format="json", **headers)
+        body = {"code": _current_totp(device)}
+        if not setup_token:
+            # From a session, activating 2FA re-authenticates (api.reauth).
+            body["current_password"] = "testpass123"
+        res = client.post("/api/auth/me/2fa/confirm/", body, format="json", **headers)
         return client, res, device
 
     def _last_token(self):
@@ -822,7 +830,9 @@ class TwoFactorErrorCodesTest(TestCase):
         user = User.objects.create_user(email="ada@example.com", password="testpass123")
         client = APIClient()
         client.force_login(user)
-        res = client.post("/api/auth/me/2fa/confirm/", {"code": "123456"}, format="json")
+        res = client.post(
+            "/api/auth/me/2fa/confirm/", {"code": "123456", "current_password": "testpass123"}, format="json",
+        )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(res.data["code"], "setup_not_started")
 
@@ -923,12 +933,12 @@ class ReauthRuleTest(TestCase):
         self.assertEqual(res.data["code"], "reauth_required")
 
     # Chain A: stale passwordless session can't enroll 2FA (and then use it).
-    def test_passwordless_stale_session_cannot_setup_or_confirm(self):
+    # /setup/ only creates a pending secret; the re-authentication is in /confirm/.
+    def test_passwordless_stale_session_can_setup_but_not_confirm(self):
         user, _ = self._passwordless()
+        _make_stale(self.client)
         self.assertEqual(self.client.post("/api/auth/me/2fa/setup/").status_code, status.HTTP_200_OK)
         device = TOTPDevice.objects.get(user=user, confirmed=False)
-        _make_stale(self.client)
-        self._assert_reauth(self.client.post("/api/auth/me/2fa/setup/"))
         self._assert_reauth(self.client.post("/api/auth/me/2fa/confirm/", {"code": _current_totp(device)}, format="json"))
         device.refresh_from_db()
         self.assertFalse(device.confirmed)
@@ -1075,3 +1085,112 @@ class TwoFactorSetupCodesTest(TestCase):
         client.force_login(user)
         for _ in range(PLATFORM_SETUPS_PER_HOUR + 1):
             self.assertEqual(client.post("/api/auth/me/2fa/setup/").status_code, status.HTTP_200_OK)
+
+
+class SessionConfirmReauthChainTest(TestCase):
+    """Attack chain: a stolen session of a password account enrols its own
+    authenticator (locking the owner out at the next login). /setup/ only
+    creates a pending secret; /confirm/ needs the current password."""
+
+    def setUp(self):
+        from axes.utils import reset as axes_reset
+        from django.core.cache import cache
+
+        axes_reset()
+        cache.clear()
+        self.user = User.objects.create_user(email="ada@example.com", password="testpass123")
+        self.client = APIClient()
+        self.client.force_login(self.user)
+
+    def _confirm(self, device, **extra):
+        return self.client.post(
+            "/api/auth/me/2fa/confirm/", {"code": _current_totp(device), **extra}, format="json",
+        )
+
+    def test_password_account_needs_password_to_confirm(self):
+        res = self.client.post("/api/auth/me/2fa/setup/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        device = TOTPDevice.objects.get(user=self.user, confirmed=False)
+
+        res = self._confirm(device)
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "required")
+        self.assertIn("current_password", res.data)
+        device.refresh_from_db()
+        self.assertFalse(device.confirmed)
+
+        _reset_device(device)
+        res = self._confirm(device, current_password="wrong")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "current_password_invalid")
+        device.refresh_from_db()
+        self.assertFalse(device.confirmed)
+        self.assertFalse(StaticDevice.objects.filter(user=self.user, confirmed=True).exists())
+
+        _reset_device(device)
+        res = self._confirm(device, current_password="testpass123")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(len(res.data["recovery_codes"]), 10)
+        device.refresh_from_db()
+        self.assertTrue(device.confirmed)
+
+    def test_passwordless_stale_session_cannot_confirm(self):
+        user = User.objects.create_user(email="google@example.com")
+        user.set_unusable_password()
+        user.save()
+        client = APIClient()
+        client.force_login(user)
+        _make_stale(client)
+        self.assertEqual(client.post("/api/auth/me/2fa/setup/").status_code, status.HTTP_200_OK)
+        device = TOTPDevice.objects.get(user=user, confirmed=False)
+        res = client.post("/api/auth/me/2fa/confirm/", {"code": _current_totp(device)}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN, res.content)
+        self.assertEqual(res.data["code"], "reauth_required")
+        device.refresh_from_db()
+        self.assertFalse(device.confirmed)
+
+
+class TenantRequire2FAReauthTest(TestCase):
+    """Turning a tenant's 2FA requirement off re-authenticates the owner;
+    turning it on doesn't."""
+
+    def setUp(self):
+        from axes.utils import reset as axes_reset
+
+        axes_reset()
+        self.tenant = Tenant.objects.create(name="Acme", require_2fa=True)
+        self.owner = create_user_with_tenant(
+            tenant=self.tenant, is_owner=True, email="owner@example.com", password="testpass123",
+        )
+        self.client = APIClient()
+        self.client.force_login(self.owner)
+
+    def _patch(self, **body):
+        return self.client.patch("/api/auth/me/tenant/require-2fa/", body, format="json")
+
+    def test_turning_off_without_password_is_refused(self):
+        res = self._patch(require_2fa=False)
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "required")
+        self.tenant.refresh_from_db()
+        self.assertTrue(self.tenant.require_2fa)
+
+    def test_turning_off_with_wrong_password_is_refused(self):
+        res = self._patch(require_2fa=False, current_password="wrong")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["code"], "current_password_invalid")
+        self.tenant.refresh_from_db()
+        self.assertTrue(self.tenant.require_2fa)
+
+    def test_turning_off_with_password_succeeds(self):
+        res = self._patch(require_2fa=False, current_password="testpass123")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.tenant.refresh_from_db()
+        self.assertFalse(self.tenant.require_2fa)
+
+    def test_turning_on_needs_no_password(self):
+        Tenant.objects.filter(pk=self.tenant.pk).update(require_2fa=False)
+        res = self._patch(require_2fa=True)
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.tenant.refresh_from_db()
+        self.assertTrue(self.tenant.require_2fa)

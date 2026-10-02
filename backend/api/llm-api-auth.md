@@ -29,19 +29,26 @@ requires the CSRF token: GET `/api/auth/csrf/` → send `X-CSRFToken`
   ui_locale, theme, has_password, purge_retention_days, is_hijacked, hijacker_*`.
 
 ## Re-authentication rule (every sensitive action in a session)
-Email change, 2FA setup/confirm from a session, 2FA disable, recovery-code
-regeneration and setting a first password (`api.reauth.step_up`):
+Email change, activating 2FA from a session (`/confirm/`), 2FA disable,
+recovery-code regeneration, setting a first password and ownership-level
+changes (team owner invites / promotion / removal, turning a tenant's 2FA
+requirement off) — `api.reauth.step_up`:
 - account **with** a password → `current_password` every time;
 - account **without** one → a login in the last 10 minutes every time
   (403 `reauth_required`) — a 2FA code never replaces it;
 - plus a code from the authenticator where noted (`otp_code` / `code`).
 Wrong passwords / codes count toward the axes lockout (429 `locked`).
+Errors: 400 `required` (`current_password` / `otp_code`), 400
+`current_password_invalid`, 400 `invalid_otp`, 403 `reauth_required`.
+Not covered on purpose: sign out other sessions (the victim's way to kick an
+attacker out).
 
 ## 2FA (`/api/auth/me/2fa/…`)
 - `setup/` POST → `{otpauth_uri}` (session, or `X-Setup-Token` header during forced setup).
-  400 `two_factor_already_enabled`; 403 `reauth_required` (session, no password, no recent
-  login); 429 `activation_limit` (staff/superuser: 5 setups per hour).
-- `confirm/` POST `{code}` (400 `setup_not_started` if `/setup/` wasn't called) → 200 `{recovery_codes, user?}` (`user` when the setup token
+  Only generates a pending secret: no re-authentication. 400 `two_factor_already_enabled`;
+  429 `activation_limit` (staff/superuser: 5 setups per hour).
+- `confirm/` POST `{code, current_password?}` — from a session the rule above applies
+  (not with `X-Setup-Token`); 400 `setup_not_started` if `/setup/` wasn't called → 200 `{recovery_codes, user?}` (`user` when the setup token
   completed the login). **Staff / superuser first device:** 202
   `{"code": "staff_2fa_email_sent"}` — the device stays pending and a link
   `/2fa/activate#token=…` (30 min) is emailed; no login. 400 `invalid_otp` / `token_invalid`.
@@ -68,7 +75,8 @@ Wrong passwords / codes count toward the axes lockout (429 `locked`).
 - Body `{new_email, current_password?, otp_code?}`. Re-authentication:
   the rule above, with `otp_code` (TOTP or a recovery code) when 2FA is on.
   The new address is validated first, so a typo doesn't spend a recovery
-  code. 202 `{pending_email}`.
+  code. 202 `{pending_email}`; 403 `reauth_required`. After confirmation the
+  old address gets a notice.
 - 400 `required`, `current_password_invalid`, `invalid_otp`, `email_invalid`,
   `email_non_ascii`, `email_unchanged`, `email_in_use`; 429 `locked`.
 ### GET/DELETE /api/auth/me/email/pending/ · POST …/resend/

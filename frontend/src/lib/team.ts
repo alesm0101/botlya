@@ -47,11 +47,15 @@ export interface CreateInvitePayload {
   email: string
   is_tenant_owner?: boolean
   memberships: { workspace_id: string; role: Role }[]
+  /** Re-authentication for owner invites (see `useStepUp`). */
+  current_password?: string
 }
 
 export interface UpdateMemberPayload {
   is_tenant_owner?: boolean
   memberships?: { workspace_id: string; role: Role }[]
+  /** Re-authentication when `is_tenant_owner` changes. */
+  current_password?: string
 }
 
 export type AcceptInviteResult =
@@ -70,9 +74,15 @@ export async function updateMember(userId: string, payload: UpdateMemberPayload)
   })
 }
 
-export async function removeMember(userId: string, scope?: { workspace?: string }): Promise<void> {
+/** `currentPassword`: re-authentication, needed when removing an owner. */
+export async function removeMember(
+  userId: string, scope?: { workspace?: string }, currentPassword?: string,
+): Promise<void> {
   const qs = scope?.workspace ? `?workspace=${encodeURIComponent(scope.workspace)}` : ''
-  await apiFetch<void>(`/team/members/${userId}/delete/${qs}`, { method: 'DELETE' })
+  await apiFetch<void>(`/team/members/${userId}/delete/${qs}`, {
+    method: 'DELETE',
+    ...(currentPassword !== undefined ? { body: JSON.stringify({ current_password: currentPassword }) } : {}),
+  })
 }
 
 export async function listInvites(scope?: { workspace?: string }): Promise<Invite[]> {
@@ -87,8 +97,12 @@ export async function createInvite(payload: CreateInvitePayload): Promise<Invite
   })
 }
 
-export async function resendInvite(inviteId: string): Promise<Invite> {
-  return apiFetch<Invite>(`/team/invites/${inviteId}/resend/`, { method: 'POST' })
+/** `currentPassword`: re-authentication, needed for owner invites. */
+export async function resendInvite(inviteId: string, currentPassword?: string): Promise<Invite> {
+  return apiFetch<Invite>(`/team/invites/${inviteId}/resend/`, {
+    method: 'POST',
+    ...(currentPassword !== undefined ? { body: JSON.stringify({ current_password: currentPassword }) } : {}),
+  })
 }
 
 export async function revokeInvite(inviteId: string): Promise<void> {

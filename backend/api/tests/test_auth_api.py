@@ -978,6 +978,25 @@ class EmailChangeAPITest(TestCase):
         })
         self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
 
+    def test_confirm_notifies_the_old_address(self):
+        key = self._request_and_get_key("moved@example.com")
+        mail.outbox = []
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post(f"/api/auth/email/confirm/{key}/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        to_old = [m for m in mail.outbox if m.to == ["alice@example.com"]]
+        self.assertEqual(len(to_old), 1, [m.to for m in mail.outbox])
+        notice = to_old[0]
+        self.assertNotIn("moved@example.com", notice.subject)
+        self.assertNotIn("moved@example.com", notice.body)
+
+    def test_failed_confirm_does_not_notify_the_old_address(self):
+        mail.outbox = []
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post("/api/auth/email/confirm/not-a-real-key/")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse([m for m in mail.outbox if "alice@example.com" in m.to])
+
 
 @override_settings(STAFF_REQUIRE_2FA=True)
 class Staff2FARequiredTest(TestCase):

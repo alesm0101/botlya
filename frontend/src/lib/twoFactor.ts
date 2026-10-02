@@ -37,10 +37,14 @@ export async function setupTwoFactor(setupToken?: string): Promise<SetupResponse
   })
 }
 
-export async function confirmTwoFactor(code: string, setupToken?: string): Promise<ConfirmResponse> {
+/** `currentPassword`: re-authentication when confirming from a session
+ *  (not needed with a setup token). */
+export async function confirmTwoFactor(
+  code: string, setupToken?: string, currentPassword?: string,
+): Promise<ConfirmResponse> {
   return apiFetch<ConfirmResponse>('/auth/me/2fa/confirm/', {
     method: 'POST',
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, ...(currentPassword !== undefined ? { current_password: currentPassword } : {}) }),
     headers: setupToken ? { 'X-Setup-Token': setupToken } : undefined,
   })
 }
@@ -101,9 +105,12 @@ export async function activateTwoFactor(token: string): Promise<{ recovery_codes
   })
 }
 
-export async function updateTenantRequire2fa(value: boolean): Promise<{ require_2fa: boolean }> {
+/** `currentPassword`: re-authentication, needed to turn the requirement off. */
+export async function updateTenantRequire2fa(
+  value: boolean, currentPassword?: string,
+): Promise<{ require_2fa: boolean }> {
   return apiFetch<{ require_2fa: boolean }>('/auth/me/tenant/require-2fa/', {
     method: 'PATCH',
-    body: JSON.stringify({ require_2fa: value }),
+    body: JSON.stringify({ require_2fa: value, ...(currentPassword !== undefined ? { current_password: currentPassword } : {}) }),
   })
 }

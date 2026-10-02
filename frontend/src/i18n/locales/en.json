@@ -1236,7 +1236,10 @@
     "goLogin": "Go to login",
     "goProfile": "Go to profile",
     "errorHijackedTitle": "Not available while impersonating",
-    "errorHijackedBody": "Email changes must be confirmed by the user from their own session."
+    "errorHijackedBody": "Email changes must be confirmed by the user from their own session.",
+    "errorNetworkTitle": "Couldn't reach the server",
+    "errorNetworkBody": "Your link is still valid. Check your connection and try again.",
+    "retry": "Try again"
   },
   "locale": {
     "all": "All languages",
@@ -1371,5 +1374,10 @@
     "goProfile": "Go to your profile",
     "retry": "Try again",
     "maybeActive": "We couldn't confirm the activation and the link is now used: two-factor authentication is probably on. Log in with your authenticator code and regenerate your recovery codes from your profile."
+  },
+  "stepUp": {
+    "title": "Confirm it's you",
+    "body": "For your security, enter your password to continue.",
+    "confirm": "Confirm"
   }
 }

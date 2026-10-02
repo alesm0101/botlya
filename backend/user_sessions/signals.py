@@ -80,7 +80,7 @@ def on_user_logged_out(sender, request, user, **kwargs):
 def stamp_auth_time(sender, request, user, **kwargs):
     """Remember when this session last proved the user's identity (password,
     OTP, Google). Sensitive changes for accounts without a password require a
-    recent one (`api.views_auth.request_email_change_view`)."""
+    recent one (`api.reauth.step_up`)."""
     # Hijack acquire/release log in through `login()` too, but nobody proved
     # anything: `core.hijack_urls` carries the hijacker's own auth_time.
     if getattr(request, "_hijack_flow", False):

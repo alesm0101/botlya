@@ -11,6 +11,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RecoveryCodesPanel } from '@/components/profile/RecoveryCodesPanel'
+import { isStepUpCancelled, useStepUp } from '@/hooks/useStepUp'
 import { localizedErrorOr } from '@/lib/api'
 import {
   confirmTwoFactor,
@@ -61,6 +62,7 @@ interface Props {
 
 export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DEFAULT_API, onTenantInactive }: Props) {
   const { t } = useTranslation()
+  const { requestStepUp, stepUpDialog } = useStepUp()
   const [step, setStep] = useState<Step>('qr')
   const [otpauthUri, setOtpauthUri] = useState<string | null>(null)
   const [code, setCode] = useState('')
@@ -94,7 +96,11 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
     setSubmitting(true)
     setError(null)
     try {
-      const res: ConfirmResponse = await api.confirm(code, setupToken)
+      // From a session (no setup token, default endpoints) activating an
+      // authenticator re-authenticates (see useStepUp).
+      const res: ConfirmResponse = !setupToken && api === DEFAULT_API
+        ? await requestStepUp((currentPassword) => confirmTwoFactor(code, undefined, currentPassword ?? ''))
+        : await api.confirm(code, setupToken)
       if (res.code === 'staff_2fa_email_sent') {
         // Staff/superuser first device: activated from an emailed link.
         setStep('emailSent')
@@ -104,6 +110,7 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
       setConfirmResponse(res)
       setStep('codes')
     } catch (err: unknown) {
+      if (isStepUpCancelled(err)) return
       const apiError = err as { status?: number; code?: string; detail?: string }
       // HTTP 410 from the pending-invite confirm endpoint signals the
       // tenant was suspended after the user started 2FA enrollment.
@@ -133,6 +140,7 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
   }
 
   return (
+    <>
     <Dialog open={open} onOpenChange={(v) => { if (!v && step !== 'codes') onClose() }}>
       <DialogContent className="cmp-setup-2fa-modal sm:max-w-md">
         <DialogHeader>
@@ -243,5 +251,7 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
         )}
       </DialogContent>
     </Dialog>
+    {stepUpDialog}
+    </>
   )
 }

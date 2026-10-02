@@ -1236,7 +1236,10 @@
     "goLogin": "Ir al login",
     "goProfile": "Ir al perfil",
     "errorHijackedTitle": "No disponible durante la impersonación",
-    "errorHijackedBody": "El cambio de email lo tiene que confirmar el usuario desde su propia sesión."
+    "errorHijackedBody": "El cambio de email lo tiene que confirmar el usuario desde su propia sesión.",
+    "errorNetworkTitle": "No pudimos conectar con el servidor",
+    "errorNetworkBody": "Tu enlace sigue siendo válido. Revisa tu conexión e inténtalo de nuevo.",
+    "retry": "Reintentar"
   },
   "locale": {
     "all": "Todos los idiomas",
@@ -1371,5 +1374,10 @@
     "goProfile": "Ir a tu perfil",
     "retry": "Reintentar",
     "maybeActive": "No pudimos confirmar la activación y el enlace ya se usó: probablemente la autenticación en dos pasos está activada. Inicia sesión con el código de tu autenticador y regenera tus códigos de recuperación desde tu perfil."
+  },
+  "stepUp": {
+    "title": "Confirma que eres tú",
+    "body": "Por seguridad, introduce tu contraseña para continuar.",
+    "confirm": "Confirmar"
   }
 }

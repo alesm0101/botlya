@@ -961,4 +961,19 @@ def _apply_confirmed_email(request, user, new_addr):
     )
     revoked = revoke_identity_links(user, keep_session_key=own_session)
     _audit_email_change(user, old_email, new_email, revoked=revoked)
+    # Tell the previous inbox (as the admin path does): a change made from
+    # a stolen session shouldn't go unnoticed until the next failed login.
+    if old_email and old_email != new_email:
+        transaction.on_commit(lambda: _notify_old_email(old_email))
     return revoked
+
+
+def _notify_old_email(old_email):
+    send_mail_quietly(
+        subject="Your Botlya account email was changed",
+        message=(
+            "The email address of your Botlya account was just changed from this one.\n\n"
+            "If it wasn't you, reply to this message or contact support right away."
+        ),
+        recipient_list=[old_email],
+    )

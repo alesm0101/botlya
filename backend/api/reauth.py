@@ -1,5 +1,5 @@
-"""Re-authentication checks inside an existing session (email change, 2FA
-disable / regenerate, password change).
+"""Re-authentication checks inside an existing session (see `step_up` for
+the actions that use them).
 
 Wrong passwords and codes here feed the same django-axes budget as the
 login form: otherwise a stolen session could guess the password (or a 2FA
@@ -35,8 +35,11 @@ def record_failure(request, user, sender=__name__):
 
 # ---------- One re-authentication rule for every sensitive action ----------
 #
-# Used by: email change, 2FA setup/confirm from a session, 2FA disable,
-# recovery-code regeneration, setting a first password.
+# Used by: email change, activating 2FA from a session (/confirm/), 2FA
+# disable, recovery-code regeneration, setting a first password, and
+# ownership grants (owner invites / promotion, turning off a tenant's 2FA
+# requirement). Not by "sign out other sessions": that is how a victim
+# kicks an attacker out, and it grants nothing.
 #
 # - Account with a password: the password, every time.
 # - Account without one (Google-only, never set): a login in the last
@@ -104,14 +107,4 @@ def step_up(request, user, *, password=None, otp_code=None, otp=None):
                 {"otp_code": "Invalid code.", "code": "invalid_otp"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-    return None
-
-
-def require_recent_login_if_passwordless(request, user):
-    """Lighter check for enrolling 2FA from a session: an account with a
-    password is still protected by it (email change asks for it); one
-    without needs a recent login, or a stolen session could enroll its own
-    authenticator and present codes from it."""
-    if not user.has_usable_password() and not recently_authenticated(request):
-        return _reauth_required()
     return None

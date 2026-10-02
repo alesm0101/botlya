@@ -43,6 +43,8 @@ from rest_framework.throttling import AnonRateThrottle
 
 from tenants.models import TenantMembership, Workspace, WorkspaceMembership
 
+from api.reauth import step_up
+
 from . import audit
 from .models import Invite, InviteWorkspaceRole, default_invite_expires_at, generate_invite_token
 from .permissions import (
@@ -608,6 +610,12 @@ def member_patch(request, user_id):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             new_value = bool(payload["is_tenant_owner"])
+            # Ownership changes re-authenticate the caller (api.reauth):
+            # a stolen owner session can't hand the tenant to someone else.
+            if new_value != target_membership.is_owner and (
+                denied := step_up(request, caller, password=request_body(request).get("current_password"))
+            ) is not None:
+                return denied
             # Last-owner guard: refuse demoting the sole owner. Inside the
             # atomic block, with select_for_update on the target's membership,
             # two parallel demotions of the two remaining owners serialize and
@@ -805,6 +813,10 @@ def member_delete(request, user_id):
                     },
                     status=status.HTTP_403_FORBIDDEN,
                 )
+            if (denied := step_up(
+                request, caller, password=request_body(request).get("current_password"),
+            )) is not None:
+                return denied
             other_owner_ids = list(
                 TenantMembership.objects.select_for_update(of=("self",))
                 .filter(tenant_id=tenant_id, is_owner=True)
@@ -966,6 +978,10 @@ def invites_list_create(request):
             {"is_tenant_owner": "You cannot promote to tenant owner.", "code": "owner_promote_forbidden"},
             status=status.HTTP_403_FORBIDDEN,
         )
+    if is_owner and (denied := step_up(
+        request, caller, password=request_body(request).get("current_password"),
+    )) is not None:
+        return denied
 
     if not is_owner and not memberships:
         return Response(
@@ -1109,6 +1125,10 @@ def invite_resend(request, invite_id):
             },
             status=status.HTTP_403_FORBIDDEN,
         )
+    if invite.is_tenant_owner and (denied := step_up(
+        request, caller, password=request_body(request).get("current_password"),
+    )) is not None:
+        return denied
 
     if invite.status != "pending":
         return Response(

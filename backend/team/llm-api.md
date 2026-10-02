@@ -10,6 +10,9 @@ stay available to staff.** Any ownership change attempted from an
 impersonated (django-hijack) session — and accepting any invite — returns
 `403 {"code": "hijacked_session"}`. Staff/superuser targets can only be
 changed by a superuser (or themselves): `403 {"code": "protected_account"}`.
+Ownership-level changes (owner invite create / resend, promoting, demoting or
+removing an owner) re-authenticate the caller: send `current_password`
+(see backend/api/llm-api-auth.md, "Re-authentication rule").
 
 ## Members
 

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Loader2, ShieldCheck, ShieldOff } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import {
   AlertDialog, AlertDialogAction, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -15,6 +17,7 @@ import { useAuthStore } from '@/stores/auth'
 import { Setup2FAModal } from './Setup2FAModal'
 import { Disable2FAModal } from './Disable2FAModal'
 import { RegenerateCodesDialog } from './RegenerateCodesDialog'
+import { RecoveryCodesPanel } from './RecoveryCodesPanel'
 
 /** Status fetch failed: assume the strictest policy the user can be under
  *  (the backend refuses a disable it doesn't allow anyway). */
@@ -36,6 +39,11 @@ export function TwoFactorSection() {
   const [disableOpen, setDisableOpen] = useState(false)
   const [regenOpen, setRegenOpen] = useState(false)
   const [newCodes, setNewCodes] = useState<string[] | null>(null)
+  const [codesSaved, setCodesSaved] = useState(false)
+  const closeNewCodes = () => {
+    setNewCodes(null)
+    setCodesSaved(false)
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -144,26 +152,27 @@ export function TwoFactorSection() {
         onRegenerated={(codes) => { setNewCodes(codes); void refresh() }}
       />
 
-      {/* Show new codes once after regeneration. */}
-      <AlertDialog open={newCodes !== null} onOpenChange={(v) => !v && setNewCodes(null)}>
+      {/* Show new codes once after regeneration: the old ones are already
+          dead, so the dialog only closes after "I saved them". */}
+      <AlertDialog open={newCodes !== null} onOpenChange={(v) => { if (!v && codesSaved) closeNewCodes() }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {t('profile.twoFactor.saveCodesTitle', { defaultValue: 'Save your recovery codes' })}
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('profile.twoFactor.codesAlertBody', {
-                defaultValue: 'These are your only way back in if you lose your phone. They will not be shown again.',
-              })}
+            <AlertDialogDescription className="sr-only">
+              {t('profile.twoFactor.saveCodesDescription')}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted p-4 font-mono text-sm">
-            {(newCodes ?? []).map((c) => (
-              <div key={c} className="text-foreground">{c}</div>
-            ))}
+          <RecoveryCodesPanel codes={newCodes ?? []} />
+          <div className="flex items-center gap-2">
+            <Checkbox id="regen-ack" checked={codesSaved} onCheckedChange={(v) => setCodesSaved(v === true)} />
+            <Label htmlFor="regen-ack" className="text-sm font-normal">
+              {t('profile.twoFactor.acknowledgement')}
+            </Label>
           </div>
           <AlertDialogFooter>
-            <AlertDialogAction onClick={() => setNewCodes(null)}>
+            <AlertDialogAction onClick={closeNewCodes} disabled={!codesSaved}>
               {t('profile.twoFactor.done', { defaultValue: 'Done' })}
             </AlertDialogAction>
           </AlertDialogFooter>
