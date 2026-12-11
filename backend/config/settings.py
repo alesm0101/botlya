@@ -334,9 +334,17 @@ HIJACK_PERMISSION_CHECK = "core.hijack.can_hijack"
 # so this setting is effectively hijack-only.
 LOGOUT_REDIRECT_URL = f"/{DJANGO_ADMIN_URL}accounts/user/"
 
-# Email (console backend for dev — emails print to Django logs)
-
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# Email. Dev defaults to the console backend (emails print to Django logs).
+# Production sends through a transactional provider over SMTP (Resend:
+# host smtp.resend.com, user "resend", password = API key, port 465 + SSL).
+EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = env("EMAIL_HOST", default="localhost")
+EMAIL_PORT = env.int("EMAIL_PORT", default=25)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+# Mutually exclusive: SSL for port 465 (implicit TLS), TLS for 587 (STARTTLS).
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@botlya.local")
 
 # Throttle window for the UserSessionActivityMiddleware. Bumped writes to
