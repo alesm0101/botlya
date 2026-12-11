@@ -84,11 +84,38 @@
     "optional": "optional",
     "chooseFile": "Choose file",
     "noFileSelected": "No file selected",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "close": "Close"
   },
   "errors": {
     "forbidden403": "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
-    "unauthorized": "Your session expired. Please log in again."
+    "unauthorized": "Your session expired. Please log in again.",
+    "hijackedSession": "This action isn't available while you're impersonating a user. Ask the user to do it from their own session.",
+    "ownerRemoveForbidden": "Only tenant owners or superusers can remove an owner.",
+    "protectedAccount": "Platform staff accounts can only be managed by a superuser.",
+    "emailNonAscii": "Email addresses may only contain plain (ASCII) characters.",
+    "emailTaken": "This email is already in use.",
+    "ownerPromoteForbidden": "Only tenant owners or superusers can change ownership.",
+    "invitePendingExists": "A pending invite for this email already exists.",
+    "emailInvalid": "Please enter a valid email address.",
+    "emailUnchanged": "The new email must be different from the current one.",
+    "staff2faRequired": "Platform staff accounts must keep two-factor authentication.",
+    "invalidOtp": "Invalid code. Please try again.",
+    "locked": "Too many failed attempts. Try again later.",
+    "invalidCredentials": "Invalid email or password.",
+    "currentPasswordInvalid": "Current password is incorrect.",
+    "required": "This field is required.",
+    "generic": "Something went wrong. Please try again.",
+    "tokenInvalid": "This link or step has expired or was already used. Start again.",
+    "reauthRequired": "For your security, log out and log in again to continue.",
+    "csrfFailed": "Your session token expired. Reload the page and try again.",
+    "setupNotStarted": "Start the two-factor setup again.",
+    "setupBurned": "Too many invalid codes. Open the invitation link again to start over.",
+    "activationLimit": "Too many two-factor setups for this account in the last hour. Try again later.",
+    "twoFactorAlreadyEnabled": "Two-factor authentication is already enabled.",
+    "twoFactorNotEnabled": "Two-factor authentication isn't enabled.",
+    "tenant2faRequired": "Your tenant requires two-factor authentication. Ask a tenant owner to turn the requirement off.",
+    "memberExists": "An account with this email already belongs to your tenant."
   },
   "auth": {
     "login": {
@@ -117,7 +144,13 @@
       },
       "forcedSetup": {
         "completed": "2FA configured. Please log in again to continue."
-      }
+      },
+      "socialCancelled": "Google sign-in was cancelled.",
+      "socialError": "Google sign-in failed. Please try again.",
+      "inactive": "This account is inactive. Contact your administrator.",
+      "firstTimeHint": "First time here, or was your account created for you? <link>Set your password</link>.",
+      "socialHijacked": "Google sign-in isn't available while impersonating a user.",
+      "socialUnverified": "Your Google account's email isn't verified. Verify it with Google, or sign in with your password."
     },
     "signup": {
       "title": "Create account",
@@ -184,7 +217,9 @@
       "passwordRequired": "Password is required",
       "passwordMinLength": "Password must be at least 8 characters",
       "passwordNotNumeric": "Password cannot be entirely numeric",
-      "confirmPasswordRequired": "Please confirm your password"
+      "confirmPasswordRequired": "Please confirm your password",
+      "required": "This field is required",
+      "emailTooLong": "Email addresses can be at most 254 characters."
     }
   },
   "nav": {
@@ -965,7 +1000,8 @@
       "require2fa": {
         "title": "Require two-factor authentication",
         "description": "When on, every user in this tenant is forced to set up 2FA at next login.",
-        "savedToast": "Saved"
+        "savedToast": "Saved",
+        "hijackedHint": "Not available while impersonating a user."
       }
     },
     "general": {
@@ -1096,7 +1132,13 @@
       "disableTitle": "Disable two-factor authentication",
       "disableBody": "Confirm your password and enter a current code to remove 2FA from your account.",
       "disableConfirm": "Disable 2FA",
-      "disabledToast": "2FA disabled"
+      "disabledToast": "2FA disabled",
+      "requiredForStaff": "Required for platform staff",
+      "emailSentTitle": "Check your email",
+      "emailSentBody": "Platform staff accounts activate their first authenticator from a link we just emailed you (valid for 30 minutes). Open it, press Activate and save your recovery codes. Then log in again using your authenticator code.",
+      "setupDescription": "Scan the QR code with an authenticator app and enter the 6-digit code to enable two-factor authentication.",
+      "saveCodesDescription": "Save your one-time recovery codes before closing.",
+      "codeInvalid": "Enter the 6-digit code from your authenticator app"
     },
     "sessions": {
       "title": "Active sessions",
@@ -1173,8 +1215,12 @@
       "resending": "Resending…",
       "resentToast": "Confirmation re-sent.",
       "cancelAction": "Cancel",
-      "cancelledToast": "Pending change cancelled."
-    }
+      "cancelledToast": "Pending change cancelled.",
+      "otpCode": "2FA code",
+      "otpInvalid": "Enter the 6-digit code from your app or a recovery code",
+      "logoutToReauth": "Log out"
+    },
+    "identityLockedHijack": "Email, password and two-factor settings are hidden while you impersonate this user. Only the user can change them."
   },
   "confirmEmail": {
     "loading": "Confirming your email…",
@@ -1188,7 +1234,12 @@
     "errorTakenBody": "Someone else now uses this email. Request a different one from your profile.",
     "goDashboard": "Go to dashboard",
     "goLogin": "Go to login",
-    "goProfile": "Go to profile"
+    "goProfile": "Go to profile",
+    "errorHijackedTitle": "Not available while impersonating",
+    "errorHijackedBody": "Email changes must be confirmed by the user from their own session.",
+    "errorNetworkTitle": "Couldn't reach the server",
+    "errorNetworkBody": "Your link is still valid. Check your connection and try again.",
+    "retry": "Try again"
   },
   "locale": {
     "all": "All languages",
@@ -1243,7 +1294,7 @@
     "inviteAction": "Invite member",
     "editAction": "Edit",
     "removeAction": "Remove",
-    "actionsLabel": "Actions",
+    "actionsFor": "Actions for {{name}}",
     "tenantOwnerLabel": "Tenant owner",
     "confirmRemoveWorkspace": {
       "title": "Remove from this workspace?",
@@ -1265,7 +1316,7 @@
       "empty": "No pending invites.",
       "pendingBadge": "pending",
       "ownerOnly": "tenant owner",
-      "ownerResendForbidden": "Only tenant owners can refresh owner invites.",
+      "ownerResendForbidden": "Only tenant owners or superusers can refresh owner invites.",
       "expired": "expired",
       "expiresInDays_one": "expires in {{count}}d",
       "expiresInDays_other": "expires in {{count}}d",
@@ -1303,5 +1354,30 @@
       "restoreAnyway": "Restore anyway",
       "refreshError": "Restored, but the editor could not refresh — reload the page."
     }
+  },
+  "activate2fa": {
+    "loading": "Checking the link…",
+    "successTitle": "Two-factor authentication is on",
+    "goLogin": "Log in",
+    "errorTitle": "Could not activate",
+    "invalid": "This activation link is invalid, expired or already used.",
+    "confirmTitle": "Activate this authenticator?",
+    "confirmBody": "An authenticator app was set up for {{email}} from:",
+    "when": "When",
+    "ip": "IP address",
+    "browser": "Browser",
+    "notYouTitle": "Wasn't you?",
+    "notYouBody": "Don't activate it: someone knows your password. Change it right away and tell a superuser.",
+    "activate": "Activate",
+    "activating": "Activating…",
+    "successBody": "Log in again using your authenticator code.",
+    "goProfile": "Go to your profile",
+    "retry": "Try again",
+    "maybeActive": "We couldn't confirm the activation and the link is now used: two-factor authentication is probably on. Log in with your authenticator code and regenerate your recovery codes from your profile."
+  },
+  "stepUp": {
+    "title": "Confirm it's you",
+    "body": "For your security, enter your password to continue.",
+    "confirm": "Confirm"
   }
 }

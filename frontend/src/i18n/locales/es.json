@@ -84,11 +84,38 @@
     "optional": "opcional",
     "chooseFile": "Elegir archivo",
     "noFileSelected": "Ningún archivo seleccionado",
-    "confirm": "Confirmar"
+    "confirm": "Confirmar",
+    "close": "Cerrar"
   },
   "errors": {
-    "forbidden403": "Tu rol no tiene acceso a este recurso en el workspace activo. Cambiá a un workspace donde seas miembro, o pedile a un admin que te asigne el rol correcto.",
-    "unauthorized": "Tu sesión expiró. Inicia sesión de nuevo."
+    "forbidden403": "Tu rol no tiene acceso a este recurso en el workspace activo. Cambia a un workspace donde seas miembro, o pídele a un admin que te asigne el rol correcto.",
+    "unauthorized": "Tu sesión expiró. Inicia sesión de nuevo.",
+    "hijackedSession": "Esta acción no está disponible mientras impersonas a un usuario. Pídele que la haga desde su propia sesión.",
+    "ownerRemoveForbidden": "Solo los propietarios del tenant o los superusuarios pueden quitar a un owner.",
+    "protectedAccount": "Las cuentas del staff de la plataforma solo las puede gestionar un superusuario.",
+    "emailNonAscii": "El email solo puede tener caracteres simples (ASCII).",
+    "emailTaken": "Este email ya está en uso.",
+    "ownerPromoteForbidden": "Solo los propietarios del tenant o los superusuarios pueden cambiar la propiedad.",
+    "invitePendingExists": "Ya existe una invitación pendiente para este email.",
+    "emailInvalid": "Introduce un email válido.",
+    "emailUnchanged": "El nuevo email tiene que ser distinto del actual.",
+    "staff2faRequired": "Las cuentas del staff de la plataforma tienen que mantener la verificación en dos pasos.",
+    "invalidOtp": "Código incorrecto. Inténtalo de nuevo.",
+    "locked": "Demasiados intentos fallidos. Inténtalo más tarde.",
+    "invalidCredentials": "Email o contraseña incorrectos.",
+    "currentPasswordInvalid": "La contraseña actual es incorrecta.",
+    "required": "Este campo es obligatorio.",
+    "generic": "Algo salió mal. Inténtalo de nuevo.",
+    "tokenInvalid": "Este enlace o paso ha caducado o ya se usó. Empieza de nuevo.",
+    "reauthRequired": "Por seguridad, cierra sesión y vuelve a entrar para continuar.",
+    "csrfFailed": "El token de seguridad caducó. Recarga la página e inténtalo de nuevo.",
+    "setupNotStarted": "Vuelve a empezar la configuración de la autenticación en dos pasos.",
+    "setupBurned": "Demasiados códigos incorrectos. Vuelve a abrir el enlace de la invitación para empezar de nuevo.",
+    "activationLimit": "Demasiadas configuraciones de autenticación en dos pasos para esta cuenta en la última hora. Inténtalo más tarde.",
+    "twoFactorAlreadyEnabled": "La autenticación en dos pasos ya está activada.",
+    "twoFactorNotEnabled": "La autenticación en dos pasos no está activada.",
+    "tenant2faRequired": "Tu tenant exige la autenticación en dos pasos. Pide a un owner del tenant que quite el requisito.",
+    "memberExists": "Una cuenta con este email ya pertenece a tu tenant."
   },
   "auth": {
     "login": {
@@ -103,21 +130,27 @@
       "submit": "Iniciar sesión",
       "submitting": "Iniciando sesión...",
       "googleSignIn": "Iniciar sesión con Google",
-      "notInvited": "Este email no está invitado. Contactá al administrador para pedir acceso.",
+      "notInvited": "Este email no está invitado. Contacta al administrador para pedir acceso.",
       "orEmail": "O inicia sesión con email",
       "noAccount": "¿No tienes una cuenta?",
       "signUp": "Regístrate",
       "error": "Email o contraseña inválidos. Por favor intenta de nuevo.",
       "otp": {
-        "body": "Ingresá el código de 6 dígitos de tu app autenticadora, o usá uno de tus códigos de recuperación.",
+        "body": "Introduce el código de 6 dígitos de tu app autenticadora, o usa uno de tus códigos de recuperación.",
         "label": "Código",
         "submit": "Verificar",
         "back": "Volver al login",
-        "invalidCode": "Código inválido, intentá de nuevo"
+        "invalidCode": "Código inválido, intenta de nuevo"
       },
       "forcedSetup": {
-        "completed": "2FA configurado. Iniciá sesión de nuevo para continuar."
-      }
+        "completed": "2FA configurado. Inicia sesión de nuevo para continuar."
+      },
+      "socialCancelled": "Se canceló el inicio de sesión con Google.",
+      "socialError": "No se pudo iniciar sesión con Google. Prueba de nuevo.",
+      "inactive": "Esta cuenta está inactiva. Contacta a tu administrador.",
+      "firstTimeHint": "¿Es tu primera vez o te crearon la cuenta? <link>Define tu contraseña</link>.",
+      "socialHijacked": "El inicio de sesión con Google no está disponible mientras impersonas a un usuario.",
+      "socialUnverified": "El email de tu cuenta de Google no está verificado. Verifícalo en Google o inicia sesión con tu contraseña."
     },
     "signup": {
       "title": "Crear cuenta",
@@ -126,7 +159,7 @@
     },
     "acceptInvite": {
       "title": "Aceptar invitación",
-      "subtitle": "Completá tu nombre y elegí una contraseña para activar la cuenta.",
+      "subtitle": "Completa tu nombre y elige una contraseña para activar la cuenta.",
       "firstName": "Nombre",
       "lastName": "Apellido",
       "passwordLabel": "Contraseña",
@@ -135,17 +168,17 @@
       "successToast": "¡Bienvenido!",
       "backToLogin": "Volver al inicio de sesión",
       "invalidTitle": "Invitación inválida",
-      "invalidBody": "Este enlace es inválido o ya fue usado. Pedí a quien te invitó que envíe uno nuevo.",
+      "invalidBody": "Este enlace es inválido o ya fue usado. Pide a quien te invitó que envíe uno nuevo.",
       "expiredTitle": "Invitación expirada",
-      "expiredBody": "Esta invitación ya expiró. Pedí a quien te invitó que la reenvíe.",
+      "expiredBody": "Esta invitación ya expiró. Pide a quien te invitó que la reenvíe.",
       "tenantInactiveTitle": "El tenant ya no está activo",
-      "tenantInactiveBody": "El tenant que emitió esta invitación ya no está activo. Contactá a soporte.",
+      "tenantInactiveBody": "El tenant que emitió esta invitación ya no está activo. Contacta a soporte.",
       "conflictTitle": "Email registrado recientemente en otro sitio",
       "conflictBody": "Acaba de crearse una cuenta con este email. Inicia sesión para aceptar la invitación.",
       "wrongUserTitle": "Cuenta incorrecta",
-      "wrongUserBody": "Estás logueado como {{currentEmail}}, pero esta invitación es para {{invitedEmail}}. Cerrá sesión e ingresá como el usuario invitado para aceptar.",
+      "wrongUserBody": "Has iniciado sesión como {{currentEmail}}, pero esta invitación es para {{invitedEmail}}. Cierra sesión y entra como el usuario invitado para aceptar.",
       "switchAccount": "Cerrar sesión y cambiar de cuenta",
-      "throttled": "Demasiados intentos. Esperá un minuto y volvé a intentar."
+      "throttled": "Demasiados intentos. Espera un minuto y vuelve a intentar."
     },
     "forgotPassword": {
       "title": "Restablecer contraseña",
@@ -184,7 +217,9 @@
       "passwordRequired": "La contraseña es requerida",
       "passwordMinLength": "La contraseña debe tener al menos 8 caracteres",
       "passwordNotNumeric": "La contraseña no puede ser solo números",
-      "confirmPasswordRequired": "Confirma tu contraseña"
+      "confirmPasswordRequired": "Confirma tu contraseña",
+      "required": "Este campo es obligatorio",
+      "emailTooLong": "El email puede tener como máximo 254 caracteres."
     }
   },
   "nav": {
@@ -202,13 +237,13 @@
     "team": "Equipo",
     "more": "Más",
     "addWorkspace": "Agregar workspace",
-    "noWorkspaces": "Todavía no tenés acceso a ningún workspace",
+    "noWorkspaces": "Todavía no tienes acceso a ningún workspace",
     "upgradePro": "Mejorar a Pro",
     "upgradeProSubtitle": "Desbloquea workspaces ilimitados y más funciones"
   },
   "staffBanner": {
     "title": "Sesión de staff de la plataforma",
-    "body": "Tenés acceso completo a todos los tenants. Cada cambio queda atribuido a tu cuenta. Usá Login as user desde /admin para impersonar a un miembro del tenant."
+    "body": "Tienes acceso completo a todos los tenants. Cada cambio queda atribuido a tu cuenta. Usa Login as user desde /admin para impersonar a un miembro del tenant."
   },
   "hijackBanner": {
     "title": "Estás impersonando a",
@@ -219,19 +254,19 @@
     "toasts": {
       "switched": "Cambiado a {{name}}",
       "switchError": "No se pudo cambiar de workspace",
-      "requires2faSetup": "Este tenant requiere 2FA. Configurá la autenticación primero para entrar al workspace.",
-      "stillRequires2fa": "Aún no terminaste la configuración de 2FA — completá el enrolamiento primero."
+      "requires2faSetup": "Este tenant requiere 2FA. Configura la autenticación primero para entrar al workspace.",
+      "stillRequires2fa": "Aún no terminaste la configuración de 2FA — completa el enrolamiento primero."
     },
     "create": "Crear workspace",
-    "createHint": "Elegí un nombre claro y corto. Lo podés cambiar después.",
+    "createHint": "Elige un nombre claro y corto. Lo puedes cambiar después.",
     "name": "Nombre",
     "namePlaceholder": "ej. Sitio de marketing",
     "tenantLabel": "Tenant",
-    "tenantPlaceholder": "Elegí un tenant",
-    "tenantRequired": "Elegí un tenant para crear el workspace.",
+    "tenantPlaceholder": "Elige un tenant",
+    "tenantRequired": "Elige un tenant para crear el workspace.",
     "createdToast": "Workspace {{name}} creado",
     "createError": "No se pudo crear el workspace",
-    "limitReached": "Tu plan no permite crear más workspaces. Mejorá tu plan para sumar otro."
+    "limitReached": "Tu plan no permite crear más workspaces. Mejora tu plan para sumar otro."
   },
   "header": {
     "notifications": "Notificaciones",
@@ -261,7 +296,7 @@
     "toasts": {
       "switched": "Cambiado a {{name}}",
       "switchError": "No se pudo cambiar de tenant",
-      "loading": "Los workspaces aún están cargando, volvé a intentarlo en un momento.",
+      "loading": "Los workspaces aún están cargando, vuelve a intentarlo en un momento.",
       "noWorkspace": "Todavía no hay un workspace accesible en este tenant."
     }
   },
@@ -332,7 +367,7 @@
     },
     "generalOptions": "Opciones generales",
     "defaultLocaleTitle": "Idioma predeterminado",
-    "defaultLocaleHint": "Idioma fuente del workspace: el contenido nuevo arranca acá, el sitio público lo usa como fallback y las traducciones se hacen a partir de este idioma.",
+    "defaultLocaleHint": "Idioma fuente del workspace: el contenido nuevo arranca aquí, el sitio público lo usa como fallback y las traducciones se hacen a partir de este idioma.",
     "newPageInLocale": "Nueva página ({{locale}})",
     "newChildOf": "Nueva página hija de \"{{parent}}\"",
     "search": "Buscar páginas por título o slug...",
@@ -389,7 +424,7 @@
     "unpublishTranslation": "Despublicar",
     "markUpToDate": "Marcar al día",
     "staleBannerTitle": "Desactualizada",
-    "staleBannerDescription": "La traducción fuente cambió después de que esta se publicó. Revisá el contenido y marcala como al día.",
+    "staleBannerDescription": "La traducción fuente cambió después de que esta se publicó. Revisa el contenido y márcala como al día.",
     "published": "Traducción publicada",
     "unpublished": "Traducción despublicada",
     "unpublishTranslationTitle": "¿Despublicar la traducción {{locale}}?",
@@ -455,7 +490,7 @@
       "updatedAt": "Actualizada",
       "type": "Tipo de página",
       "linkedService": "Servicio vinculado",
-      "selectService": "Seleccioná un servicio…"
+      "selectService": "Selecciona un servicio…"
     },
     "types": {
       "page": "Página",
@@ -472,7 +507,7 @@
       "drafts": "Borradores",
       "settingsTitle": "Opciones generales",
       "defaultLanguage": "Idioma predeterminado",
-      "defaultLanguageHint": "Idioma fuente del workspace: el contenido nuevo arranca acá, el sitio público lo usa como fallback y las traducciones se hacen a partir de este idioma.",
+      "defaultLanguageHint": "Idioma fuente del workspace: el contenido nuevo arranca aquí, el sitio público lo usa como fallback y las traducciones se hacen a partir de este idioma.",
       "deactivateAll": "Desactivar todas las páginas",
       "deactivateAllHint": "Ocultar todas las páginas activas en este idioma. No afecta a los otros idiomas.",
       "deactivateAllBtn": "Desactivar todas",
@@ -495,8 +530,8 @@
       "blocks": "Bloques de contenido",
       "newTitle": "Nueva página",
       "editTitle": "Editar página",
-      "selectPrompt": "Seleccioná una página del árbol para editarla, o creá una nueva.",
-      "editDescription": "Actualizá los datos generales y los campos SEO.",
+      "selectPrompt": "Selecciona una página del árbol para editarla, o crea una nueva.",
+      "editDescription": "Actualiza los datos generales y los campos SEO.",
       "back": "Volver a páginas",
       "save": "Guardar cambios",
       "saving": "Guardando...",
@@ -537,7 +572,7 @@
       "imageDeleted": "Imagen eliminada",
       "imageChoose": "Elegir imagen",
       "imageReplace": "Reemplazar imagen",
-      "itemsEmpty": "Aún no hay ítems. Hacé clic abajo para agregar uno.",
+      "itemsEmpty": "Aún no hay ítems. Haz clic abajo para agregar uno.",
       "addQuestion": "Agregar pregunta",
       "addHighlight": "Agregar destacado",
       "addTestimonial": "Agregar testimonio",
@@ -545,16 +580,16 @@
       "deleted": "Bloque eliminado",
       "deleteError": "No se pudo eliminar el bloque",
       "missingTranslation": "Sin contenido para {{locale}}",
-      "pickTypeTitle": "Elegí el tipo de bloque",
+      "pickTypeTitle": "Elige el tipo de bloque",
       "visibleInLocale": "Visible en {{locale}}",
       "confirmDisableTitle": "¿Ocultar este bloque en {{locale}}?",
-      "confirmDisableDescription": "El bloque se ocultará del sitio público en {{locale}}. Los demás idiomas no se ven afectados. Podés volver a activarlo cuando quieras.",
+      "confirmDisableDescription": "El bloque se ocultará del sitio público en {{locale}}. Los demás idiomas no se ven afectados. Puedes volver a activarlo cuando quieras.",
       "confirmEnableTitle": "¿Mostrar este bloque en {{locale}}?",
       "confirmEnableDescription": "El bloque será visible en las páginas públicas en {{locale}}. La visibilidad en otros idiomas no se ve afectada.",
       "confirmEnableAction": "Mostrar",
       "confirmDisableAction": "Ocultar",
       "confirmDeleteTitle": "¿Eliminar bloque?",
-      "confirmDeleteDescription": "El bloque y sus traducciones pasan a bloques eliminados. Podés restaurarlo más tarde.",
+      "confirmDeleteDescription": "El bloque y sus traducciones pasan a bloques eliminados. Puedes restaurarlo más tarde.",
       "confirmDiscardTitle": "Cambios sin guardar",
       "confirmDiscardDescription": "Tienes cambios sin guardar. ¿Seguro que quieres cerrar sin guardar?",
       "confirmDiscardKeep": "Seguir editando",
@@ -617,7 +652,7 @@
     },
     "gallery": {
       "label": "Imágenes de la galería",
-      "emptyState": "Aún no hay imágenes. Hacé clic abajo para agregar una.",
+      "emptyState": "Aún no hay imágenes. Haz clic abajo para agregar una.",
       "addImage": "Agregar imagen",
       "upload": "Subir",
       "uploading": "Subiendo…",
@@ -632,7 +667,7 @@
       "addExternalUrl": "Agregar URL externa",
       "externalUrlLabel": "URL de la imagen",
       "addUrl": "Agregar",
-      "createFirst": "Guardá este bloque primero y reabrilo para subir imágenes.",
+      "createFirst": "Guarda este bloque primero y reábrelo para subir imágenes.",
       "deleted": "Imagen eliminada",
       "confirmDeleteTitle": "¿Eliminar la imagen?",
       "confirmDeleteDescription": "La imagen y sus textos alt/caption se eliminarán de forma permanente. Esto no se puede deshacer."
@@ -640,7 +675,7 @@
   },
   "services": {
     "title": "Servicios",
-    "subtitle": "Gestioná los servicios de {{workspace}}",
+    "subtitle": "Gestiona los servicios de {{workspace}}",
     "trashLink": "Papelera",
     "moveUp": "Mover arriba",
     "moveDown": "Mover abajo",
@@ -679,7 +714,7 @@
     },
     "generalOptions": "Opciones generales",
     "defaultLocaleTitle": "Idioma predeterminado",
-    "defaultLocaleHint": "Idioma fuente del workspace: el contenido nuevo arranca acá, el sitio público lo usa como fallback y las traducciones se hacen a partir de este idioma.",
+    "defaultLocaleHint": "Idioma fuente del workspace: el contenido nuevo arranca aquí, el sitio público lo usa como fallback y las traducciones se hacen a partir de este idioma.",
     "newService": "Nuevo servicio",
     "editService": "Editar servicio",
     "newServiceInLocale": "Nuevo servicio ({{locale}})",
@@ -704,13 +739,13 @@
       "drafts": "Borradores"
     },
     "dialog": {
-      "createDescription": "Configurá lo básico. Después podés editar la traducción y agregar disponibilidades.",
-      "editDescription": "Editá los ajustes compartidos del servicio. Usá \"Editar traducción\" para cambiar el texto por idioma."
+      "createDescription": "Configura lo básico. Después puedes editar la traducción y agregar disponibilidades.",
+      "editDescription": "Edita los ajustes compartidos del servicio. Usa \"Editar traducción\" para cambiar el texto por idioma."
     },
     "addLanguageLocale": "Agregar {{locale}}",
     "addLanguageWithLocale": "Agregar traducción {{locale}}",
     "autoTranslateLabel": "Traducir con IA",
-    "autoTranslateHint": "Usa DeepL para traducir desde {{source}} automáticamente. Después podés revisar y editar.",
+    "autoTranslateHint": "Usa DeepL para traducir desde {{source}} automáticamente. Después puedes revisar y editar.",
     "translateAction": "Traducir",
     "translating": "Traduciendo…",
     "translated": "Traducción creada",
@@ -725,18 +760,18 @@
     "slugChangeConfirmDescription": "La URL pública de este servicio cambiará. Links compartidos, marcadores o integraciones con la URL vieja dejarán de funcionar.",
     "slugChangeConfirmAction": "Cambiar URL y guardar",
     "discardChangesTitle": "¿Descartar cambios sin guardar?",
-    "discardChangesDescription": "Tenés cambios sin guardar. Si cerrás ahora se perderán.",
+    "discardChangesDescription": "Tienes cambios sin guardar. Si cierras ahora se perderán.",
     "discardChangesKeep": "Seguir editando",
     "discardChangesLeave": "Descartar",
     "created": "Servicio creado",
     "deleted": "Servicio eliminado",
     "confirmDeleteTitle": "¿Mover este servicio a la papelera?",
-    "confirmDeleteDescription": "\"{{name}}\" se moverá a la papelera. Podés restaurarlo dentro de los próximos 30 días desde /services/trash; pasado ese tiempo se eliminará definitivamente.",
+    "confirmDeleteDescription": "\"{{name}}\" se moverá a la papelera. Puedes restaurarlo dentro de los próximos 30 días desde /services/trash; pasado ese tiempo se eliminará definitivamente.",
     "confirmArchiveTitle": "¿Archivar este servicio?",
-    "confirmArchiveDescription": "El servicio se ocultará del sitio público y pasará a archivado. Podés restaurarlo más tarde.",
+    "confirmArchiveDescription": "El servicio se ocultará del sitio público y pasará a archivado. Puedes restaurarlo más tarde.",
     "confirmArchiveAction": "Archivar",
     "confirmUnpublishTitle": "¿Despublicar este servicio?",
-    "confirmUnpublishDescription": "El servicio se ocultará del sitio público y pasará a borrador. Podés publicarlo de nuevo cuando quieras.",
+    "confirmUnpublishDescription": "El servicio se ocultará del sitio público y pasará a borrador. Puedes publicarlo de nuevo cuando quieras.",
     "confirmUnpublishAllLocalesDescription": "El servicio dejará de ser público en todos los idiomas. El estado de publicación por idioma se conserva — al reactivar el servicio, solo las traducciones marcadas como publicadas volverán a ser visibles.",
     "confirmUnpublishAction": "Despublicar",
     "confirmActivateTitle": "¿Publicar este servicio?",
@@ -762,7 +797,7 @@
     "unpublishTranslation": "Despublicar",
     "markUpToDate": "Marcar al día",
     "staleBannerTitle": "Desactualizada",
-    "staleBannerDescription": "La traducción fuente cambió después de que esta se publicó. Revisá el contenido y marcala como al día.",
+    "staleBannerDescription": "La traducción fuente cambió después de que esta se publicó. Revisa el contenido y márcala como al día.",
     "published": "Traducción publicada",
     "unpublished": "Traducción despublicada",
     "unpublishTranslationTitle": "¿Despublicar la traducción {{locale}}?",
@@ -797,7 +832,7 @@
       "metaDescription": "Descripción SEO",
       "advancedSettings": "Ajustes avanzados",
       "featuredLabel": "Destacado",
-      "featuredHint": "Mostrá este servicio primero dentro de su categoría, en el sitio público y en el listado del admin."
+      "featuredHint": "Muestra este servicio primero dentro de su categoría, en el sitio público y en el listado del admin."
     },
     "categories": {
       "title": "Categorías de servicios",
@@ -829,7 +864,7 @@
       "create": "Crear servicio",
       "save": "Guardar cambios",
       "landingPage": "Página de presentación",
-      "landingPageHelp": "La presentación vive en la página vinculada. Editá la página para cambiar los bloques (hero, texto, FAQ, reservas, etc.).",
+      "landingPageHelp": "La presentación vive en la página vinculada. Edita la página para cambiar los bloques (hero, texto, FAQ, reservas, etc.).",
       "editLanding": "Editar página de presentación",
       "createLanding": "Crear página de presentación",
       "noLanding": "No hay página de presentación vinculada.",
@@ -837,12 +872,6 @@
         "metadata": "Detalles",
         "blocks": "Bloques"
       }
-    },
-    "slugWarning": {
-      "title": "¿Cambiar slug de URL?",
-      "description": "Cambiar el slug romperá links existentes, URLs compartidas, y puede afectar el posicionamiento en buscadores. La URL anterior dejará de funcionar inmediatamente.",
-      "cancel": "Cancelar",
-      "confirm": "Cambiar slug"
     },
     "confirmDelete": {
       "title": "Eliminar servicio",
@@ -866,7 +895,7 @@
   },
   "serviceCategories": {
     "title": "Categorías de servicios",
-    "subtitle": "Agrupá servicios en categorías.",
+    "subtitle": "Agrupa servicios en categorías.",
     "newCategory": "Nueva categoría",
     "empty": "Aún no hay categorías.",
     "moveUp": "Mover arriba",
@@ -874,14 +903,14 @@
     "backToList": "Volver a categorías",
     "loadError": "No se pudo cargar la categoría",
     "editTranslationAction": "Editar traducción",
-    "createHint": "Creá una categoría en el idioma predeterminado del workspace. Las traducciones se pueden agregar después.",
-    "editHint": "Editá la traducción {{locale}}. Los demás idiomas se gestionan por separado.",
+    "createHint": "Crea una categoría en el idioma predeterminado del workspace. Las traducciones se pueden agregar después.",
+    "editHint": "Edita la traducción {{locale}}. Los demás idiomas se gestionan por separado.",
     "editTranslation": "Editar categoría — {{locale}}",
     "editTranslationAria": "Editar traducción {{locale}}",
     "addLanguageLocale": "Agregar {{locale}}",
     "addLanguageWithLocale": "Agregar traducción {{locale}}",
     "autoTranslateLabel": "Traducir con IA",
-    "autoTranslateHint": "Usa DeepL para traducir desde {{source}} automáticamente. Después podés revisar y editar.",
+    "autoTranslateHint": "Usa DeepL para traducir desde {{source}} automáticamente. Después puedes revisar y editar.",
     "translateAction": "Traducir",
     "translating": "Traduciendo…",
     "translated": "Traducción creada",
@@ -947,7 +976,7 @@
     },
     "confirmDiscard": {
       "title": "¿Descartar cambios?",
-      "description": "Tenés cambios sin guardar que se perderán.",
+      "description": "Tienes cambios sin guardar que se perderán.",
       "keep": "Seguir editando",
       "discard": "Descartar"
     }
@@ -958,8 +987,8 @@
     "tabs": {
       "workspace": "Workspace · {{name}}",
       "platform": "Plataforma",
-      "platformForbidden": "Acá van a vivir los ajustes a nivel tenant. Disponible solo para dueños del tenant.",
-      "platformStaffNoTenant": "Los workspaces archivados están scopeados a un tenant. Usá Hijack desde /admin para actuar como miembro del tenant y manejar su archivo."
+      "platformForbidden": "Aquí van a vivir los ajustes a nivel tenant. Disponible solo para dueños del tenant.",
+      "platformStaffNoTenant": "Los workspaces archivados están scopeados a un tenant. Usa Hijack desde /admin para actuar como miembro del tenant y manejar su archivo."
     },
     "save": "Guardar cambios",
     "saving": "Guardando...",
@@ -971,7 +1000,8 @@
       "require2fa": {
         "title": "Requerir autenticación en dos pasos",
         "description": "Cuando está activo, todos los users del tenant son forzados a configurar 2FA en el próximo login.",
-        "savedToast": "Guardado"
+        "savedToast": "Guardado",
+        "hijackedHint": "No disponible mientras impersonas a un usuario."
       }
     },
     "general": {
@@ -993,25 +1023,25 @@
       "activeLabel": "Activo",
       "activeHint": "Cuando está apagado, el workspace queda oculto del switcher y el sitio público devuelve 404. El contenido se preserva y el toggle es reversible.",
       "deactivateTitle": "¿Desactivar este workspace?",
-      "deactivateDescription": "El workspace queda oculto del switcher y sus URLs públicas (/p/...) devuelven 404. El contenido se preserva y lo podés reactivar después. Al desactivarlo te vamos a mover a \"{{next}}\".",
+      "deactivateDescription": "El workspace queda oculto del switcher y sus URLs públicas (/p/...) devuelven 404. El contenido se preserva y lo puedes reactivar después. Al desactivarlo te vamos a mover a \"{{next}}\".",
       "deactivateAction": "Desactivar",
       "deactivatedToast": "Workspace desactivado. Te movimos a {{next}}.",
       "activatedToast": "Workspace activado",
-      "lastActiveBlocked": "No podés desactivar tu único workspace activo."
+      "lastActiveBlocked": "No puedes desactivar tu único workspace activo."
     },
     "languages": {
       "title": "Idiomas",
-      "description": "Configurá qué idiomas están disponibles para el contenido en este workspace.",
+      "description": "Configura qué idiomas están disponibles para el contenido en este workspace.",
       "supported": "Idiomas soportados",
-      "none": "No hay idiomas configurados. Agregá al menos uno.",
+      "none": "No hay idiomas configurados. Añade al menos uno.",
       "add": "Agregar",
       "default": "Idioma por defecto",
       "defaultHint": "Los listados de contenido mostrarán este idioma por defecto.",
-      "minOne": "Necesitás al menos un idioma.",
-      "hasContent": "No podés eliminar un idioma que tiene contenido.",
+      "minOne": "Necesitas al menos un idioma.",
+      "hasContent": "No puedes eliminar un idioma que tiene contenido.",
       "defaultConfirmTitle": "¿Cambiar el idioma por defecto?",
       "defaultConfirmDescription": "Los listados de contenido mostrarán \"{{lang}}\" por defecto. El contenido existente no se ve afectado.",
-      "isDefault": "Cambiá el idioma por defecto antes de eliminar este.",
+      "isDefault": "Cambia el idioma por defecto antes de eliminar este.",
       "removeRejected": "No se pudieron actualizar los idiomas — uno está ahora en uso o es el predeterminado."
     },
     "toasts": {
@@ -1020,17 +1050,17 @@
     },
     "danger": {
       "title": "Zona de peligro",
-      "description": "Eliminar mueve el workspace a la papelera. Tenés 30 días para restaurarlo antes de que se borre todo su contenido permanentemente.",
+      "description": "Eliminar mueve el workspace a la papelera. Tienes 30 días para restaurarlo antes de que se borre todo su contenido permanentemente.",
       "viewTrash": "Ver workspaces archivados",
       "deleteAction": "Eliminar workspace",
       "deletedToast": "Workspace {{name}} movido a la papelera",
       "deleteError": "No se pudo eliminar el workspace",
       "confirmTitle": "¿Eliminar este workspace?",
-      "confirmDescription": "Esto moverá \"{{name}}\" a la papelera. Lo podés restaurar en los próximos 30 días; pasado ese plazo, todo su contenido (páginas, servicios, productos, posts, miembros) se borra permanentemente.",
-      "confirmTypePrompt": "Escribí \"{{name}}\" para confirmar"
+      "confirmDescription": "Esto moverá \"{{name}}\" a la papelera. Lo puedes restaurar en los próximos 30 días; pasado ese plazo, todo su contenido (páginas, servicios, productos, posts, miembros) se borra permanentemente.",
+      "confirmTypePrompt": "Escribe \"{{name}}\" para confirmar"
     },
     "workspacesTrash": {
-      "subtitle": "Gestioná workspaces pausados (inactivos) y eliminados. Los inactivos se pueden reactivar cuando quieras; los eliminados se purgan permanentemente a los {{days}} días.",
+      "subtitle": "Gestiona workspaces pausados (inactivos) y eliminados. Los inactivos se pueden reactivar cuando quieras; los eliminados se purgan permanentemente a los {{days}} días.",
       "loadError": "No se pudieron cargar los workspaces archivados",
       "inactiveSection": "Inactivos (pausados)",
       "inactiveEmpty": "No hay workspaces inactivos.",
@@ -1040,7 +1070,7 @@
       "trashSection": "Papelera",
       "empty": "La papelera está vacía.",
       "deletedAt": "Eliminado {{date}}",
-      "purgeImminent": "se purgará en la próxima corrida",
+      "purgeImminent": "se purgará en la próxima ejecución",
       "daysUntilPurge_one": "{{count}} día para eliminación permanente",
       "daysUntilPurge_other": "{{count}} días para eliminación permanente",
       "restore": "Restaurar",
@@ -1056,7 +1086,7 @@
       "uiLanguage": "Idioma de la interfaz",
       "uiLanguageHint": "Idioma para menús y botones.",
       "theme": "Tema",
-      "themeHint": "Elegí claro, oscuro o seguir el sistema.",
+      "themeHint": "Elige claro, oscuro o seguir el sistema.",
       "themeSystem": "Sistema",
       "themeLight": "Claro",
       "themeDark": "Oscuro"
@@ -1076,7 +1106,7 @@
       "loading": "Cargando…",
       "enabledHint_one": "Activado. Te queda {{count}} código de recuperación.",
       "enabledHint_other": "Activado. Te quedan {{count}} códigos de recuperación.",
-      "disabledHint": "Agregá un segundo paso al login con una app autenticadora.",
+      "disabledHint": "Añade un segundo paso al login con una app autenticadora.",
       "enable": "Activar",
       "disable": "Desactivar",
       "regenerateCodes": "Regenerar códigos de recuperación",
@@ -1085,28 +1115,34 @@
       "regenerateConfirm": "Regenerar",
       "requiredByTenant": "Requerido por el tenant",
       "setupTitle": "Configurar autenticación en dos pasos",
-      "setupBody": "Escaneá el QR con Google Authenticator, Authy, 1Password o cualquier app TOTP. Después ingresá el código de 6 dígitos para confirmar.",
+      "setupBody": "Escanea el QR con Google Authenticator, Authy, 1Password o cualquier app TOTP. Después introduce el código de 6 dígitos para confirmar.",
       "setupError": "No se pudo iniciar la configuración",
       "codeLabel": "Código de 6 dígitos",
       "confirm": "Confirmar",
       "confirming": "Confirmando…",
       "invalidCode": "Código inválido",
-      "saveCodesTitle": "Guardá tus códigos de recuperación",
-      "codesAlertTitle": "Guardá estos códigos ahora",
-      "codesAlertBody": "Estos códigos son tu única manera de volver si perdés el celular. No se mostrarán de nuevo.",
+      "saveCodesTitle": "Guarda tus códigos de recuperación",
+      "codesAlertTitle": "Guarda estos códigos ahora",
+      "codesAlertBody": "Estos códigos son tu única manera de volver si pierdes el móvil. No se mostrarán de nuevo.",
       "downloadCodes": "Descargar .txt",
       "copyCodes": "Copiar",
       "codesCopied": "Códigos copiados",
       "acknowledgement": "Guardé mis códigos de recuperación",
       "done": "Listo",
       "disableTitle": "Desactivar autenticación en dos pasos",
-      "disableBody": "Confirmá tu contraseña e ingresá un código actual para quitar 2FA de tu cuenta.",
+      "disableBody": "Confirma tu contraseña e introduce un código actual para quitar 2FA de tu cuenta.",
       "disableConfirm": "Desactivar 2FA",
-      "disabledToast": "2FA desactivado"
+      "disabledToast": "2FA desactivado",
+      "requiredForStaff": "Obligatorio para el staff de la plataforma",
+      "emailSentTitle": "Revisa tu email",
+      "emailSentBody": "Las cuentas de staff de la plataforma activan su primer autenticador desde un enlace que te acabamos de enviar por email (válido 30 minutos). Ábrelo, pulsa Activar y guarda tus códigos de recuperación. Después vuelve a iniciar sesión usando el código de tu autenticador.",
+      "setupDescription": "Escanea el código QR con una app de autenticación e introduce el código de 6 dígitos para activar la autenticación en dos pasos.",
+      "saveCodesDescription": "Guarda tus códigos de recuperación de un solo uso antes de cerrar.",
+      "codeInvalid": "Introduce el código de 6 dígitos de tu app de autenticación"
     },
     "sessions": {
       "title": "Sesiones activas",
-      "description": "Dispositivos donde esta cuenta está logueada. Revocá cualquier sesión para cerrar sesión en ese dispositivo.",
+      "description": "Dispositivos donde esta cuenta tiene la sesión iniciada. Revoca cualquier sesión para cerrar sesión en ese dispositivo.",
       "loading": "Cargando sesiones…",
       "empty": "No hay otras sesiones activas.",
       "currentBadge": "Este dispositivo",
@@ -1115,14 +1151,14 @@
       "revokeError": "No se pudo revocar la sesión",
       "revokeOthersAction": "Cerrar sesión en los demás",
       "revokeOthersConfirmTitle": "¿Cerrar sesión en otros dispositivos?",
-      "revokeOthersConfirmBody_one": "Esto cerrará {{count}} otra sesión. Vos seguís logueado en este dispositivo.",
-      "revokeOthersConfirmBody_other": "Esto cerrará {{count}} otras sesiones. Vos seguís logueado en este dispositivo.",
+      "revokeOthersConfirmBody_one": "Esto cerrará {{count}} otra sesión. Sigues con la sesión iniciada en este dispositivo.",
+      "revokeOthersConfirmBody_other": "Esto cerrará {{count}} otras sesiones. Sigues con la sesión iniciada en este dispositivo.",
       "revokeOthersSuccess_one": "Se revocó {{count}} otra sesión",
       "revokeOthersSuccess_other": "Se revocaron {{count}} otras sesiones",
       "lastActivity": "Vista por última vez {{when}}"
     },
     "accountInfo": "Información de la cuenta",
-    "accountInfoHint": "Editá tu nombre y apellido.",
+    "accountInfoHint": "Edita tu nombre y apellido.",
     "accountSaved": "Perfil guardado",
     "accountSaveError": "No se pudo guardar el perfil",
     "accountSaving": "Guardando…",
@@ -1136,10 +1172,10 @@
     "role": "Rol",
     "security": "Seguridad",
     "changePassword": "Contraseña",
-    "changePasswordHint": "Cambiá tu contraseña sin salir del dashboard.",
+    "changePasswordHint": "Cambia tu contraseña sin salir del dashboard.",
     "changePasswordBtn": "Cambiar contraseña",
     "setPassword": "Establecer contraseña",
-    "setPasswordHint": "Establecé una contraseña para poder iniciar sesión con email + contraseña (además de Google).",
+    "setPasswordHint": "Establece una contraseña para poder iniciar sesión con email + contraseña (además de Google).",
     "setPasswordBtn": "Establecer contraseña",
     "passwordSet": "Contraseña establecida",
     "currentPassword": "Contraseña actual",
@@ -1156,7 +1192,7 @@
     "uiLanguage": "Idioma de la interfaz",
     "uiLanguageHint": "Idioma para menús y botones.",
     "theme": "Tema",
-    "themeHint": "Elegí claro, oscuro o seguir el sistema.",
+    "themeHint": "Elige claro, oscuro o seguir el sistema.",
     "themeSystem": "Sistema",
     "themeLight": "Claro",
     "themeDark": "Oscuro",
@@ -1172,29 +1208,38 @@
       "newEmailPlaceholder": "tu@ejemplo.com",
       "submit": "Enviar confirmación",
       "submitting": "Enviando…",
-      "successToast": "Confirmación enviada — revisá tu casilla en {{email}}.",
+      "successToast": "Confirmación enviada — revisa tu casilla en {{email}}.",
       "pendingTitle": "Cambio de email pendiente",
-      "pendingBody": "Confirmá en {{email}} para terminar el cambio. El link expira en 3 días.",
+      "pendingBody": "Confirma en {{email}} para terminar el cambio. El link expira en 3 días.",
       "resendAction": "Reenviar",
       "resending": "Reenviando…",
       "resentToast": "Confirmación reenviada.",
       "cancelAction": "Cancelar",
-      "cancelledToast": "Cambio pendiente cancelado."
-    }
+      "cancelledToast": "Cambio pendiente cancelado.",
+      "otpCode": "Código 2FA",
+      "otpInvalid": "Introduce el código de 6 dígitos de tu app o un código de recuperación",
+      "logoutToReauth": "Cerrar sesión"
+    },
+    "identityLockedHijack": "El email, la contraseña y el 2FA están ocultos mientras impersonas a este usuario. Solo el usuario puede cambiarlos."
   },
   "confirmEmail": {
     "loading": "Confirmando tu email…",
     "successTitle": "Email actualizado",
     "successBody": "Tu email de inicio de sesión ahora es {{email}}.",
     "errorExpiredTitle": "Link expirado",
-    "errorExpiredBody": "Este link de confirmación expiró. Pedí uno nuevo desde tu perfil.",
+    "errorExpiredBody": "Este link de confirmación expiró. Pide uno nuevo desde tu perfil.",
     "errorInvalidTitle": "Link inválido",
     "errorInvalidBody": "No encontramos esta confirmación. Puede que el link ya haya sido usado.",
     "errorTakenTitle": "Email ya en uso",
-    "errorTakenBody": "Otra persona ya usa este email. Pedí uno diferente desde tu perfil.",
+    "errorTakenBody": "Otra persona ya usa este email. Pide uno diferente desde tu perfil.",
     "goDashboard": "Ir al panel",
     "goLogin": "Ir al login",
-    "goProfile": "Ir al perfil"
+    "goProfile": "Ir al perfil",
+    "errorHijackedTitle": "No disponible durante la impersonación",
+    "errorHijackedBody": "El cambio de email lo tiene que confirmar el usuario desde su propia sesión.",
+    "errorNetworkTitle": "No pudimos conectar con el servidor",
+    "errorNetworkBody": "Tu enlace sigue siendo válido. Revisa tu conexión e inténtalo de nuevo.",
+    "retry": "Reintentar"
   },
   "locale": {
     "all": "Todos los idiomas",
@@ -1206,7 +1251,7 @@
     "translationError": "No se pudo crear la traducción",
     "translateError": "No se pudo crear la traducción",
     "translateFailedTitle": "Servicio de traducción no disponible",
-    "translateFailedDescription": "No pudimos conectar con el servicio de traducción. No se guardó nada — podés clonar el contenido como copia y traducirlo manualmente, o cancelar.",
+    "translateFailedDescription": "No pudimos conectar con el servicio de traducción. No se guardó nada — puedes clonar el contenido como copia y traducirlo manualmente, o cancelar.",
     "cloneWithoutTranslating": "Clonar sin traducir",
     "cancel": "Cancelar"
   },
@@ -1239,9 +1284,9 @@
       "workspace": "Workspace · {{name}}",
       "platform": "Plataforma"
     },
-    "notAuthorized": "No tenés permiso para gestionar este equipo.",
+    "notAuthorized": "No tienes permiso para gestionar este equipo.",
     "errors": {
-      "noActiveTenant": "No hay tenant activo; activá un workspace primero."
+      "noActiveTenant": "No hay tenant activo; activa un workspace primero."
     },
     "membersTitle": "Miembros",
     "empty": "Aún no hay miembros.",
@@ -1249,7 +1294,7 @@
     "inviteAction": "Invitar miembro",
     "editAction": "Editar",
     "removeAction": "Quitar",
-    "actionsLabel": "Acciones",
+    "actionsFor": "Acciones para {{name}}",
     "tenantOwnerLabel": "Owner del tenant",
     "confirmRemoveWorkspace": {
       "title": "¿Quitar de este workspace?",
@@ -1263,7 +1308,7 @@
       "modalTitle": "Editar a {{name}}",
       "ownerLabel": "Owner del tenant (autoridad cross-workspace)",
       "workspacesLabel": "Workspaces y roles",
-      "readOnlyTooltip": "No sos admin de este workspace.",
+      "readOnlyTooltip": "No eres admin de este workspace.",
       "savedToast": "Guardado"
     },
     "invites": {
@@ -1271,7 +1316,7 @@
       "empty": "No hay invitaciones pendientes.",
       "pendingBadge": "pendiente",
       "ownerOnly": "owner del tenant",
-      "ownerResendForbidden": "Solo los propietarios del tenant pueden refrescar invitaciones de owner.",
+      "ownerResendForbidden": "Solo los propietarios del tenant o los superusuarios pueden refrescar invitaciones de owner.",
       "expired": "expirada",
       "expiresInDays_one": "expira en {{count}}d",
       "expiresInDays_other": "expira en {{count}}d",
@@ -1282,7 +1327,7 @@
       "ownerLabel": "Invitar como owner del tenant (autoridad cross-workspace)",
       "workspacesLabel": "Workspaces y roles",
       "noWorkspacesAvailable": "No hay workspaces disponibles para invitar.",
-      "atLeastOneRequired": "Elegí al menos un workspace o marcá como owner del tenant.",
+      "atLeastOneRequired": "Elige al menos un workspace o marca como owner del tenant.",
       "submit": "Enviar invitación",
       "submitting": "Enviando…",
       "createdToast": "Invitación enviada a {{email}}",
@@ -1297,17 +1342,42 @@
     "deleted": "Traducción {{locale}} movida a traducciones eliminadas",
     "deleteError": "No se pudo eliminar la traducción",
     "confirmDeleteTitle": "¿Eliminar la traducción {{locale}}?",
-    "confirmDeleteDescription": "La traducción pasa a traducciones eliminadas y desaparece del sitio público. Podés restaurarla más tarde.",
+    "confirmDeleteDescription": "La traducción pasa a traducciones eliminadas y desaparece del sitio público. Puedes restaurarla más tarde.",
     "trash": {
       "title": "Traducciones eliminadas",
       "restore": "Restaurar",
       "restored": "Traducción {{locale}} restaurada",
       "restoreError": "No se pudo restaurar la traducción",
-      "localeConflict": "Ya existe una traducción {{locale}} activa. Eliminala primero para restaurar esta.",
+      "localeConflict": "Ya existe una traducción {{locale}} activa. Elimínala primero para restaurar esta.",
       "conflictTitle": "Slug ya en uso",
-      "conflictDescription": "La URL {{slugs}} ahora la usa otro contenido. Si restaurás igualmente, se renombran los slugs en conflicto del contenido restaurado (p. ej. \"home\" → \"home-2\"); el contenido existente conserva su URL.",
+      "conflictDescription": "La URL {{slugs}} ahora la usa otro contenido. Si restauras igualmente, se renombran los slugs en conflicto del contenido restaurado (p. ej. \"home\" → \"home-2\"); el contenido existente conserva su URL.",
       "restoreAnyway": "Restaurar igualmente",
-      "refreshError": "Restaurada, pero el editor no pudo refrescar — recargá la página."
+      "refreshError": "Restaurada, pero el editor no pudo refrescar — recarga la página."
     }
+  },
+  "activate2fa": {
+    "loading": "Comprobando el enlace…",
+    "successTitle": "La autenticación en dos pasos está activada",
+    "goLogin": "Iniciar sesión",
+    "errorTitle": "No se pudo activar",
+    "invalid": "Este enlace de activación no es válido, ha caducado o ya se usó.",
+    "confirmTitle": "¿Activar este autenticador?",
+    "confirmBody": "Se configuró una app de autenticación para {{email}} desde:",
+    "when": "Cuándo",
+    "ip": "Dirección IP",
+    "browser": "Navegador",
+    "notYouTitle": "¿No fuiste tú?",
+    "notYouBody": "No lo actives: alguien conoce tu contraseña. Cámbiala ya y avisa a un superusuario.",
+    "activate": "Activar",
+    "activating": "Activando…",
+    "successBody": "Vuelve a iniciar sesión usando el código de tu autenticador.",
+    "goProfile": "Ir a tu perfil",
+    "retry": "Reintentar",
+    "maybeActive": "No pudimos confirmar la activación y el enlace ya se usó: probablemente la autenticación en dos pasos está activada. Inicia sesión con el código de tu autenticador y regenera tus códigos de recuperación desde tu perfil."
+  },
+  "stepUp": {
+    "title": "Confirma que eres tú",
+    "body": "Por seguridad, introduce tu contraseña para continuar.",
+    "confirm": "Confirmar"
   }
 }

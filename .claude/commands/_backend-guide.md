@@ -21,9 +21,23 @@ description: Guía de desarrollo backend para Django
 - Si un model necesita un identificador humano legible, agregar un `slug = models.SlugField(...)` aparte. El slug es el identificador navegable en la API pública; el UUID solo aparece en admin.
 - Registrar todos los modelos en `admin.py`.
 
+## Staff vs superuser
+
+- Criterio: **la identidad (email, contraseña) y la propiedad (quién es owner de un tenant) quedan reservadas a los superusuarios; todo lo operativo sigue disponible para el staff.**
+- Toda acción nueva que cambie el email o la contraseña de OTRO usuario, o que cree/quite ownership (`TenantMembership.is_owner`, invitaciones como owner), DEBE exigir `is_superuser` (o ser el owner legítimo del tenant en los flujos del SPA). No alcanza con `is_staff`.
+- Lo operativo (contenido de cualquier tenant, hijack de no-staff, roles por workspace, crear usuarios sin ownership) puede usar `is_staff`.
+- En el admin: `core.admin_mixins.SuperuserOnlyWriteMixin` para modelos de propiedad/permisos y para registros de identidad por usuario (solo superusuarios agregan, editan o borran — revocar identidad también es identidad). Si el modelo de identidad cuelga del usuario (cascade), sumarlo a `accounts.admin._identity_models()` para que staff pueda seguir borrando usuarios regulares. Si se suma una app de terceros que vincula identidad a un usuario (emails, cuentas sociales, 2FA, API keys personales), registrarla con este mixin.
+- Hijack es solo soporte: todo endpoint nuevo que cambie identidad o propiedad DEBE rechazar sesiones impersonadas con `core.hijack.is_hijacked(request)` → `hijacked_forbidden_response()`.
+- Endpoints anónimos que hacen POST (login, tokens, invitaciones, reset…) usan `permission_classes([CsrfEnforced])` (`core.csrf`), nunca `AllowAny` a secas: DRF no exige CSRF sin sesión autenticada (login CSRF).
+- Tokens de un solo uso en links (2FA, activaciones) van en el fragmento de la URL (`#token=…`), nunca en el query string, y se consumen al usarse.
+- Los admins con `SuperuserOnlyWriteMixin` no ofrecen acciones custom a staff (las acciones del admin no pasan por `has_change_permission`) y ocultan campos secretos (`secret_fields`).
+- Antes de implementar un cambio de permisos, listar TODAS las vías que tocan el mismo dato (admin propio, admins de terceros, API, SPA, hijack, señales) y cubrirlas con tests por rol (superuser / staff / owner / miembro).
+- Detalle y racional: `docs/ARCHITECTURE.md` → "Staff vs superuser".
+
 ## Public API (unauthenticated endpoints)
 
 - **Nunca exponer ids internos** en respuestas públicas. Stripear `id` a nivel de recurso y de bloques/nested.
+- **Nunca exponer datos personales de usuarios** (nombre, apellido, email, username) en respuestas públicas o de API key. Si un endpoint público necesita firma de autor, agregar un campo explícito y opt-in (p. ej. `byline` que el autor define) en el serializer público; no reutilizar `author_name` (que devuelve `null` sin sesión autenticada).
 - FKs navegables se emiten como `*_slug` (y opcionalmente `*_name` para display): e.g. `category_slug`, `linked_service_slug`, `parent_slug`, `landing_page_slug`.
 - Campos tenant/workspace internos (`workspace`, `tenant_id`, `translation_group`) NO van en payloads públicos.
 - Para contenido JSON que referencia otras entidades por id (dynamic blocks: `service_list.category_id`, `booking.service_id`, etc.), reescribir id→slug en `SerializerMethodField.get_content()` al momento de serializar. La DB guarda ids (fuente de verdad); solo la respuesta pública se traduce.

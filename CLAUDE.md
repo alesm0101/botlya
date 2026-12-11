@@ -31,7 +31,7 @@
 - React Testing Library
 - Playwright
 - Lucide React (only icon library — never use other icon packages)
-- react-i18next + i18next (all user-facing text MUST use translation keys, never hardcode strings)
+- react-i18next + i18next (all user-facing text MUST use translation keys, never hardcode strings). Spanish copy is Castilian Spanish with **tú** (never voseo: "Introduce", "Puedes" — not "Ingresá", "Podés").
 
 ## Development Guides
 - When working with backend files (.py), follow the instructions from `/_backend-guide`.

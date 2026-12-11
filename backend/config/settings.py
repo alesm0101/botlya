@@ -1,4 +1,5 @@
 import os
+from urllib.parse import urlsplit
 
 import environ
 from pathlib import Path
@@ -76,6 +77,9 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Adds request.user.is_verified() (2FA verified in this session); used by
+    # the OTP-protected Django admin (ADMIN_REQUIRE_2FA).
+    "django_otp.middleware.OTPMiddleware",
     # django-hijack must come AFTER AuthenticationMiddleware so request.user is
     # already resolved to the hijacked target by the time TenantMiddleware
     # below derives `request.tenant` from `active_workspace` / TenantMembership.
@@ -169,7 +173,12 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Django REST Framework
 
+# Number of trusted reverse proxies in front of Django (DRF throttles and
+# django-axes). 0 = use REMOTE_ADDR and ignore X-Forwarded-For.
+DRF_NUM_PROXIES = env.int("DRF_NUM_PROXIES", default=0)
+
 REST_FRAMEWORK = {
+    "EXCEPTION_HANDLER": "core.exceptions.exception_handler",
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -193,6 +202,10 @@ REST_FRAMEWORK = {
         "pending_invite_confirm": "5/min",
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Number of trusted reverse proxies in front of Django. 0 = use
+    # REMOTE_ADDR and ignore X-Forwarded-For (which clients can forge to dodge
+    # per-IP throttles). Set to the real proxy count in production.
+    "NUM_PROXIES": DRF_NUM_PROXIES,
 }
 
 # drf-spectacular
@@ -202,6 +215,10 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Multi-tenant Backend as a Service API",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # The schema lists the whole internal API surface: public only in dev.
+    "SERVE_PERMISSIONS": (
+        ["rest_framework.permissions.AllowAny"] if DEBUG else ["rest_framework.permissions.IsAdminUser"]
+    ),
 }
 
 # Security headers
@@ -210,6 +227,15 @@ SPECTACULAR_SETTINGS = {
 # Django version changes the default. Stops cross-origin Referer leakage
 # of secrets carried in URLs (e.g. invite tokens, password-reset keys).
 SECURE_REFERRER_POLICY = "same-origin"
+
+# Cookies only over HTTPS outside DEBUG (session + CSRF carry auth).
+SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=not DEBUG)
+CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=not DEBUG)
+# HSTS is opt-in per deploy (it is sticky in browsers: enable once HTTPS is
+# confirmed end to end). `manage.py check --deploy` warns while it's 0.
+SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False)
+SECURE_HSTS_PRELOAD = env.bool("SECURE_HSTS_PRELOAD", default=False)
 
 # django-axes (brute force protection)
 
@@ -221,9 +247,18 @@ AXES_LOCKOUT_CALLABLE = "api.views_auth.axes_lockout_response"
 
 # Django Allauth
 
-ACCOUNT_LOGIN_METHODS = {"email"}
-ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 ACCOUNT_EMAIL_VERIFICATION = "none"
+
+# django-otp admin: never render TOTP keys / QR codes / static backup tokens.
+OTP_ADMIN_HIDE_SENSITIVE_DATA = True
+
+# Require a verified 2FA (TOTP) device to use the Django admin. Off by default
+# in DEBUG so local development isn't blocked; on in production. Superusers
+# enroll from the SPA profile (Security → Two-factor authentication).
+ADMIN_REQUIRE_2FA = env.bool("ADMIN_REQUIRE_2FA", default=not DEBUG)
+# Platform staff must enroll 2FA at SPA login, and only staff with a
+# confirmed device may impersonate users (core.hijack.can_hijack).
+STAFF_REQUIRE_2FA = env.bool("STAFF_REQUIRE_2FA", default=ADMIN_REQUIRE_2FA)
 # allauth login resolves users by email so the SPA's email-only form works
 # without us having to write a custom backend or rely on a coincidence
 # between username and email values.
@@ -259,8 +294,24 @@ SOCIALACCOUNT_PROVIDERS = {
 # unknown-email Google logins back to /login with an error param. Override
 # via env var in non-dev environments.
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
-LOGIN_REDIRECT_URL = f"{FRONTEND_URL}/"
-ACCOUNT_LOGOUT_REDIRECT_URL = f"{FRONTEND_URL}/login"
+# Send transactional emails from a background thread (core.mail) so SMTP
+# latency/failures never shape a response. Tests set it to False.
+EMAIL_SEND_ASYNC = env.bool("EMAIL_SEND_ASYNC", default=True)
+# Upper bound (seconds) for one SMTP conversation, so a stalled server can't
+# pin the mail pool.
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=10)
+
+# Throttles and the per-inbox password-reset cap count in the cache. LocMem
+# is per process, so with several workers every limit is multiplied — use a
+# shared cache in production (e.g. CACHE_URL=redis://redis:6379/1 or
+# dbcache://django_cache after `manage.py createcachetable`).
+CACHES = {"default": env.cache("CACHE_URL", default="locmemcache://")}
+# FRONTEND_URL may carry a path prefix (e.g. https://example.com/app); keep it
+# and avoid "//" when it ends with a slash. Runtime code uses
+# core.frontend.frontend_url(), which can't be imported from settings.
+_FRONTEND_BASE = FRONTEND_URL.rstrip("/")
+LOGIN_REDIRECT_URL = f"{_FRONTEND_BASE}/"
+ACCOUNT_LOGOUT_REDIRECT_URL = f"{_FRONTEND_BASE}/login"
 
 # Path prefix for the Django admin. Defense-in-depth on top of django-axes:
 # moving the admin off the default `/admin/` slug cuts the noise from
@@ -270,7 +321,7 @@ ACCOUNT_LOGOUT_REDIRECT_URL = f"{FRONTEND_URL}/login"
 DJANGO_ADMIN_URL = env("DJANGO_ADMIN_URL", default="admin/")
 
 # django-hijack: who can impersonate, and where to land on hijack/release.
-HIJACK_PERMISSION_CHECK = "hijack.permissions.superusers_and_staff"
+HIJACK_PERMISSION_CHECK = "core.hijack.can_hijack"
 # django-hijack v3.x reads `LOGIN_REDIRECT_URL` for acquire and
 # `LOGOUT_REDIRECT_URL` for release (NOT `HIJACK_LOGIN/LOGOUT_REDIRECT_URL`
 # — those don't exist in the package, despite what older docs suggest).
@@ -300,9 +351,29 @@ USER_SESSION_ACTIVITY_THROTTLE_SECONDS = env.int("USER_SESSION_ACTIVITY_THROTTLE
 # which is the immediate-peer IP — accurate when there's no proxy chain.
 TRUST_X_FORWARDED_FOR = env.bool("TRUST_X_FORWARDED_FOR", default=False)
 
+# Behind a TLS-terminating proxy, trust its scheme header so request.is_secure()
+# (and the secure cookies) work. The proxy MUST overwrite X-Forwarded-Proto
+# (never pass a client-sent one through), or a client could claim https.
+if TRUST_X_FORWARDED_FOR:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Redirect plain-HTTP requests to HTTPS. Only meaningful behind the TLS proxy
+# above (otherwise every request would look insecure and loop).
+SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=not DEBUG and TRUST_X_FORWARDED_FOR)
+
+# django-axes uses the project's client-IP helper (same proxy rules as DRF
+# throttles and the session list). Without it, behind a proxy every client
+# would share the proxy IP and anyone could lock out any account (lockout is
+# username + IP). django-ipware is not installed, so AXES_IPWARE_* would be
+# silently ignored.
+AXES_CLIENT_IP_CALLABLE = "core.client_ip.axes_client_ip"
+
 # CSRF
 
-CSRF_TRUSTED_ORIGINS = ["http://localhost:5173"]
+# Origin (scheme + host, no path) of the SPA, derived from FRONTEND_URL.
+CSRF_TRUSTED_ORIGINS = env.list(
+    "CSRF_TRUSTED_ORIGINS",
+    default=["{0.scheme}://{0.netloc}".format(urlsplit(FRONTEND_URL))],
+)
 
 # Translation (DeepL)
 

@@ -16,6 +16,7 @@ from bookings.slots import get_available_slots
 from services.models import (
     Service, ServiceCategory, ServiceCategoryTranslation, ServiceTranslation,
 )
+from core.request_data import request_body
 from core.audit import diff_changed_fields, log_action
 from core.models import AuditLog
 from core.permissions import (
@@ -241,7 +242,7 @@ class WorkspaceViewSet(ModelViewSet):
             # any tenant by passing the target tenant id in the body — that's
             # how cross-tenant god-mode reaches the create flow.
             if self.request.user and self.request.user.is_staff:
-                target_tenant_id = self.request.data.get("tenant")
+                target_tenant_id = request_body(self.request).get("tenant")
                 if not target_tenant_id:
                     raise ValidationError({
                         "tenant": "Pick a tenant to create the workspace in.",
@@ -624,7 +625,7 @@ class NestedTranslationViewSet(ModelViewSet):
 
 def _override_requested(request):
     """Strictly-typed `override` body flag — `\"false\"` must NOT be truthy."""
-    return request.data.get("override") in (True, "true", "True", 1, "1")
+    return request_body(request).get("override") in (True, "true", "True", 1, "1")
 
 
 def _restore_entity_with_slug_conflicts(request, entity, translation_model, parent_fk):
@@ -927,9 +928,9 @@ class PageViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             log_action(
                 user=request.user, action="translate", instance=page,
                 metadata={
-                    "target_locale": request.data.get("locale"),
+                    "target_locale": request_body(request).get("locale"),
                     "source_locale": page.workspace.default_locale,
-                    "via": "skip" if request.data.get("skip_translation") else "deepl",
+                    "via": "skip" if request_body(request).get("skip_translation") else "deepl",
                     "blocks_translated": page.blocks.count(),
                 },
             )
@@ -1080,9 +1081,9 @@ class PageBlockViewSet(TenantPermissionMixin, ModelViewSet):
                 user=request.user, action="translate", instance=block,
                 workspace=block_workspace,
                 metadata={
-                    "target_locale": request.data.get("locale"),
+                    "target_locale": request_body(request).get("locale"),
                     "source_locale": block_workspace.default_locale,
-                    "via": "skip" if request.data.get("skip_translation") else "deepl",
+                    "via": "skip" if request_body(request).get("skip_translation") else "deepl",
                 },
             )
         return result
@@ -1492,7 +1493,7 @@ class PostCategoryTranslationViewSet(AuditedTranslationViewSetMixin, NestedTrans
 
 
 class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
-    queryset = Post.objects.prefetch_related("translations").all()
+    queryset = Post.objects.select_related("author").prefetch_related("translations").all()
     serializer_class = PostSerializer
 
     def perform_create(self, serializer):
@@ -1536,6 +1537,7 @@ class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             raise PermissionDenied("You must belong to a workspace.")
         qs = (
             Post.all_objects.filter(deleted_at__isnull=False)
+            .select_related("author")
             .prefetch_related(
                 Prefetch("translations", queryset=PostTranslation.all_objects.all()),
             )
@@ -1586,9 +1588,9 @@ class PostViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet):
             log_action(
                 user=request.user, action="translate", instance=post,
                 metadata={
-                    "target_locale": request.data.get("locale"),
+                    "target_locale": request_body(request).get("locale"),
                     "source_locale": post.workspace.default_locale,
-                    "via": "skip" if request.data.get("skip_translation") else "deepl",
+                    "via": "skip" if request_body(request).get("skip_translation") else "deepl",
                 },
             )
         return result
@@ -1772,9 +1774,9 @@ class ServiceViewSet(TenantPermissionMixin, WorkspaceViewSetMixin, ModelViewSet)
             log_action(
                 user=request.user, action="translate", instance=service,
                 metadata={
-                    "target_locale": request.data.get("locale"),
+                    "target_locale": request_body(request).get("locale"),
                     "source_locale": service.workspace.default_locale,
-                    "via": "skip" if request.data.get("skip_translation") else "deepl",
+                    "via": "skip" if request_body(request).get("skip_translation") else "deepl",
                 },
             )
         return result

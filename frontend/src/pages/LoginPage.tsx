@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -23,6 +23,7 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import { isForcedSetup, isOtpChallenge } from '@/lib/auth'
 import { loginWithOtp, type ConfirmResponse } from '@/lib/twoFactor'
+import { stripSpaBase } from '@/lib/spaUrl'
 import { Setup2FAModal } from '@/components/profile/Setup2FAModal'
 
 type Step =
@@ -30,10 +31,19 @@ type Step =
   | { kind: 'otp'; otpToken: string }
   | { kind: 'forcedSetup'; setupToken: string }
 
+/** `?error=` codes from the backend's Google OAuth redirects. */
+const SOCIAL_ERROR_KEYS: Record<string, string> = {
+  social_cancelled: 'auth.login.socialCancelled',
+  social_error: 'auth.login.socialError',
+  inactive: 'auth.login.inactive',
+  social_hijacked: 'auth.login.socialHijacked',
+  social_unverified: 'auth.login.socialUnverified',
+}
+
 export function LoginPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { user, login, finalizeLogin, error, loading, clearError, fetchUser, initializing } = useAuthStore()
+  const { user, login, finalizeLogin, error, errorCode, loading, clearError, fetchUser, initializing } = useAuthStore()
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -44,9 +54,15 @@ export function LoginPage() {
   // Step is normally 'password'. Two ways to land in OTP / forced-setup:
   //   1. Password login returned a 2FA challenge (set in onSubmit below).
   //   2. Social adapter redirected back with ?otp_token / ?setup_token.
+  // The tokens come in the URL fragment (never sent to the server, so they
+  // don't land in access logs); read once and drop them from the address bar.
   const [step, setStep] = useState<Step>(() => {
-    const otpToken = searchParams.get('otp_token')
-    const setupToken = searchParams.get('setup_token')
+    const fragment = new URLSearchParams(window.location.hash.slice(1))
+    const otpToken = fragment.get('otp_token')
+    const setupToken = fragment.get('setup_token')
+    if (otpToken || setupToken) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    }
     if (otpToken) return { kind: 'otp', otpToken }
     if (setupToken) return { kind: 'forcedSetup', setupToken }
     return { kind: 'password' }
@@ -55,18 +71,6 @@ export function LoginPage() {
   const [otpCode, setOtpCode] = useState('')
   const [otpSubmitting, setOtpSubmitting] = useState(false)
   const [otpError, setOtpError] = useState<string | null>(null)
-
-  // Strip the 2fa query params after first read so a refresh doesn't
-  // re-trigger the step (the tokens have a 15-min TTL anyway).
-  useEffect(() => {
-    if (searchParams.get('otp_token') || searchParams.get('setup_token')) {
-      const next = new URLSearchParams(searchParams)
-      next.delete('otp_token')
-      next.delete('setup_token')
-      setSearchParams(next, { replace: true })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   const schema = z.object({
     email: z.string().email(t('auth.validation.emailInvalid')),
@@ -105,11 +109,29 @@ export function LoginPage() {
     try {
       const url = new URL(raw, window.location.origin)
       if (url.origin !== window.location.origin) return '/'
-      return url.pathname + url.search + url.hash
+      // `next` is router-relative; tolerate a full path that already
+      // includes the SPA base (e.g. "/app/pages") so it isn't doubled.
+      return stripSpaBase(url.pathname) + url.search + url.hash
     } catch {
       return '/'
     }
   })()
+
+  // A Google redirect can land here while a session already exists (e.g.
+  // `social_hijacked` during impersonation): the page immediately navigates
+  // away, so surface the error as a toast instead of the inline alert.
+  const loggedInSocialError =
+    user && signupErrorCode && Object.hasOwn(SOCIAL_ERROR_KEYS, signupErrorCode)
+      ? SOCIAL_ERROR_KEYS[signupErrorCode]
+      : null
+  // Once per page load (StrictMode re-runs effects; `t` changes on a
+  // language switch).
+  const socialToastShown = useRef(false)
+  useEffect(() => {
+    if (!loggedInSocialError || socialToastShown.current) return
+    socialToastShown.current = true
+    toast.error(t(loggedInSocialError))
+  }, [loggedInSocialError, t])
 
   if (initializing) return null
   if (user) return <Navigate to={safeNext} replace />
@@ -127,9 +149,9 @@ export function LoginPage() {
       }
       toast.success(t('auth.toasts.loggedIn'))
       navigate(safeNext, { replace: true })
-    } catch (err: unknown) {
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('auth.login.error'))
+    } catch {
+      // The auth store keeps the (translated) error and the alert above the
+      // form shows it — no toast, so the message isn't duplicated.
     }
   }
 
@@ -144,7 +166,7 @@ export function LoginPage() {
       navigate(safeNext, { replace: true })
     } catch (err: unknown) {
       const apiError = err as { detail?: string; code?: string }
-      setOtpError(apiError.code ?? apiError.detail ?? t('auth.login.otp.invalidCode', {
+      setOtpError(apiError.detail ?? t('auth.login.otp.invalidCode', {
         defaultValue: 'Invalid code, please try again',
       }))
     } finally {
@@ -185,13 +207,33 @@ export function LoginPage() {
                 defaultValue: 'This email is not invited. Contact your administrator to request access.',
               })}
             </span>
-            <button
+            <Button
               type="button"
+              variant="link"
+              size="sm"
               onClick={() => setSignupErrorCode(null)}
-              className="shrink-0 text-xs underline hover:no-underline"
+              className="h-auto shrink-0 p-0 text-xs"
             >
               {t('common.dismiss', { defaultValue: 'Dismiss' })}
-            </button>
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {signupErrorCode && Object.hasOwn(SOCIAL_ERROR_KEYS, signupErrorCode) && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertCircle />
+          <AlertDescription className="flex items-center justify-between gap-2">
+            <span>{t(SOCIAL_ERROR_KEYS[signupErrorCode])}</span>
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              onClick={() => setSignupErrorCode(null)}
+              className="h-auto shrink-0 p-0 text-xs"
+            >
+              {t('common.dismiss', { defaultValue: 'Dismiss' })}
+            </Button>
           </AlertDescription>
         </Alert>
       )}
@@ -199,7 +241,21 @@ export function LoginPage() {
       {error && (
         <Alert variant="destructive" className="mb-4">
           <AlertCircle />
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription className="flex flex-col gap-1">
+            {/* Already translated by apiFetch for coded errors. */}
+            <span>{error}</span>
+            {/* Invalid credentials only: accounts created for someone (by
+                staff) have no password yet — point them to the reset flow.
+                Lockouts, throttling and network errors don't get the hint. */}
+            {errorCode === 'invalid_credentials' && (
+              <span className="text-xs">
+                <Trans
+                  i18nKey="auth.login.firstTimeHint"
+                  components={{ link: <Link to="/forgot-password" className="font-medium underline" /> }}
+                />
+              </span>
+            )}
+          </AlertDescription>
         </Alert>
       )}
 

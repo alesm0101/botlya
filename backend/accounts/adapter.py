@@ -1,10 +1,11 @@
-from urllib.parse import urljoin
 
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
-from django.conf import settings
 from django.shortcuts import redirect
+
+from core.frontend import frontend_url
+from core.hijack import is_hijacked
 
 
 class BotlyaAccountAdapter(DefaultAccountAdapter):
@@ -16,8 +17,13 @@ class BotlyaAccountAdapter(DefaultAccountAdapter):
       docs/ARCHITECTURE.md "Email verification".
     """
 
+    def is_open_for_signup(self, request):
+        # Invite-only product: accounts are created by accepting an invite
+        # (team.views.accept_invite) or by an admin — never by self-signup.
+        return False
+
     def get_email_confirmation_url(self, request, emailconfirmation):
-        return urljoin(settings.FRONTEND_URL, f"/confirm-email/{emailconfirmation.key}")
+        return frontend_url(f"/confirm-email/{emailconfirmation.key}")
 
 
 class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
@@ -75,39 +81,78 @@ class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):
         return False
 
     def pre_social_login(self, request, sociallogin):
-        """Two responsibilities:
+        """Gatekeeper for every Google OAuth completion.
 
-        1. If the visitor's Google email isn't registered, redirect to
-           SPA `/login?error=not_invited`. Replaces allauth's plain-HTML
-           "Signup closed" page.
-        2. 2FA gate: if the resolved user has 2FA enabled, OR their
-           tenant forces 2FA and they haven't enrolled yet, intercept
-           and redirect to the SPA's OTP step / forced-setup step.
-           Otherwise the social login would silently bypass our 2FA
+        1. Login only: allauth also supports `?process=connect` (attach a
+           Google account to the *current* session's user). That is an
+           identity change — from an impersonated session it would give the
+           impersonator a permanent login — so it is never allowed, and no
+           social flow runs from a hijacked session.
+        2. Target user: an existing SocialAccount link wins (that's the user
+           allauth will log in), else the user owning the Google email. No
+           email / unknown email → SPA `/login?error=not_invited` (instead of
+           allauth's plain-HTML "Signup closed" page).
+        3. 2FA gate on that target user: if they have 2FA, OR their tenant
+           forces it and they haven't enrolled, redirect to the SPA's OTP /
+           forced-setup step. Otherwise the social login would bypass the
            gate that lives in views_auth.login_view.
         """
         from accounts.models import User
         from api import views_2fa
 
-        email = (getattr(sociallogin.user, "email", "") or "").lower()
-        if not email:
-            return
+        if is_hijacked(request):
+            raise ImmediateHttpResponse(redirect(frontend_url("/login?error=social_hijacked")))
+        process = (getattr(sociallogin, "state", None) or {}).get("process", "login")
+        if process != "login":
+            raise ImmediateHttpResponse(redirect(frontend_url("/login?error=social_error")))
 
-        user = User.objects.filter(email__iexact=email).first()
-        if user is None:
-            # Future (team-management ticket 86c9dh1wt):
-            # from accounts.models import Invite
-            # if Invite.objects.filter(email__iexact=email, status="pending").exists():
-            #     return
-            login_url = urljoin(settings.FRONTEND_URL, "/login?error=not_invited")
-            raise ImmediateHttpResponse(redirect(login_url))
+        email = (getattr(sociallogin.user, "email", "") or "").lower()
+        if sociallogin.is_existing:
+            user = sociallogin.user
+            matched_email = getattr(sociallogin, "_did_authenticate_by_email", None)
+            # allauth resolved the account by email: accept it only if that is
+            # the user's primary login email. Otherwise an attacker could park
+            # an unverified/secondary EmailAddress with the victim's email on
+            # their own account and have the victim's Google auto-connect to it.
+            if matched_email and matched_email.lower() != (user.email or "").lower():
+                raise ImmediateHttpResponse(redirect(frontend_url("/login?error=not_invited")))
+        else:
+            known = User.objects.filter(email__iexact=email).exists() if email else False
+            # A known email that allauth did NOT match means Google didn't
+            # verify it (allauth only authenticates by verified emails); it
+            # would otherwise end on allauth's HTML "signup closed" page.
+            code = "social_unverified" if known else "not_invited"
+            raise ImmediateHttpResponse(redirect(frontend_url(f"/login?error={code}")))
+
+        if not user.is_active:
+            raise ImmediateHttpResponse(redirect(frontend_url("/login?error=inactive")))
 
         # 2FA gate: prevent allauth from completing the login.
         if views_2fa._user_has_confirmed_2fa(user):
             token = views_2fa.generate_otp_token(user)
-            url = urljoin(settings.FRONTEND_URL, f"/login?otp_token={token}")
+            url = frontend_url(f"/login#otp_token={token}")
             raise ImmediateHttpResponse(redirect(url))
         if views_2fa._user_must_setup_2fa(user):
             token = views_2fa.generate_setup_token(user)
-            url = urljoin(settings.FRONTEND_URL, f"/login?setup_token={token}")
+            url = frontend_url(f"/login#setup_token={token}")
             raise ImmediateHttpResponse(redirect(url))
+
+    def can_authenticate_by_email(self, login, email):
+        """Only authenticate by an email that is some user's primary login
+        email — never by a secondary / pending EmailAddress row."""
+        from accounts.models import User
+
+        return User.objects.filter(email__iexact=email).exists()
+
+    def on_authentication_error(self, request, provider, error=None, exception=None, extra_context=None):
+        """Any OAuth failure (cancel, state mismatch, token exchange, provider
+        error) returns to the SPA login instead of allauth's HTML error page."""
+        from allauth.socialaccount.providers.base.constants import AuthError
+
+        code = "social_cancelled" if error == AuthError.CANCELLED else "social_error"
+        raise ImmediateHttpResponse(redirect(frontend_url(f"/login?error={code}")))
+
+    def get_connect_redirect_url(self, request, socialaccount):
+        # Connecting is refused in pre_social_login; never point at the
+        # (unmounted) allauth connections page.
+        return frontend_url("/profile")

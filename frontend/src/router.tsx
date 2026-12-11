@@ -8,6 +8,7 @@ import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { ConfirmEmailPage } from '@/pages/auth/ConfirmEmailPage'
 import { AcceptInvitePage } from '@/pages/auth/AcceptInvitePage'
+import { ActivateTwoFactorPage } from '@/pages/auth/ActivateTwoFactorPage'
 import { TeamPage } from '@/pages/team/TeamPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
@@ -24,10 +25,15 @@ import { PagesEmptyState } from '@/pages/pages/PagesEmptyState'
 import { PageEditorPage } from '@/pages/pages/PageEditorPage'
 import { PublicServicesListPage } from '@/pages/public/PublicServicesListPage'
 import { PublicServiceDetailPage } from '@/pages/public/PublicServiceDetailPage'
+import { SPA_BASE } from '@/lib/spaUrl'
+
+// The router wants the base without trailing slash so a bare "/app" URL
+// matches too.
+const ROUTER_BASENAME = SPA_BASE || '/'
 
 export function AppRouter() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={ROUTER_BASENAME}>
       <Routes>
         <Route element={<AuthLayout />}>
           <Route path="/login" element={<LoginPage />} />
@@ -38,6 +44,8 @@ export function AppRouter() {
         {/* Email confirmation landing — public so the link in the
             verification email works for both logged-in and logged-out users. */}
         <Route path="/confirm-email/:key" element={<ConfirmEmailPage />} />
+        {/* Staff first-2FA activation link (token in the URL fragment). */}
+        <Route path="/2fa/activate" element={<ActivateTwoFactorPage />} />
         {/* Public accept-invite landing — token in query string. The page
             handles both new-user signup (collects password) and existing-user
             link-up (just clicks Accept), then logs the user in directly. */}

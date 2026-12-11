@@ -3,6 +3,7 @@ import uuid
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+from django.db.models.functions import Lower
 
 
 # Public-facing identifier alphabet — confusable-free uppercase + digits.
@@ -33,6 +34,10 @@ class UserManager(BaseUserManager):
     def create_user(self, email=None, password=None, **extra_fields):
         extra_fields.setdefault("is_staff", False)
         extra_fields.setdefault("is_superuser", False)
+        if email:
+            from .emails import normalize_email
+
+            email = normalize_email(email)
         return self._create_user(email, password, **extra_fields)
 
     def create_superuser(self, email=None, password=None, **extra_fields):
@@ -42,7 +47,33 @@ class UserManager(BaseUserManager):
             raise ValueError("Superuser must have is_staff=True.")
         if extra_fields.get("is_superuser") is not True:
             raise ValueError("Superuser must have is_superuser=True.")
-        return self._create_user(email, password, **extra_fields)
+        from django.core.exceptions import ValidationError
+
+        from .emails import email_in_use, normalize_email, sync_primary_email_address
+
+        if email:
+            # Same rules as the admin forms. A ValidationError (not
+            # ValueError) is what `createsuperuser` turns into a clean
+            # CommandError instead of a traceback. The duplicate check also
+            # covers another user's verified allauth EmailAddress, which
+            # would otherwise fail allauth's unique-verified-email constraint
+            # (IntegrityError) in the sync below.
+            email = normalize_email(email)
+            if email_in_use(email):
+                raise ValidationError(f"The email {email!r} is already in use.")
+        from django.db import transaction
+
+        # One unit: a failing EmailAddress sync must not leave a superuser
+        # without its verified address behind.
+        with transaction.atomic():
+            user = self._create_user(email, password, **extra_fields)
+            if email:
+                # `createsuperuser` bypasses the admin form, so give the
+                # account the same verified primary allauth `EmailAddress`
+                # (otherwise allauth wipes the password on the first Google
+                # login).
+                sync_primary_email_address(user)
+        return user
 
     def _create_user(self, email, password, **extra_fields):
         # `User` no longer carries `tenant` / `is_tenant_owner` /
@@ -128,6 +159,15 @@ class User(AbstractUser):
 
     objects = UserManager()
 
+    class Meta(AbstractUser.Meta):
+        constraints = [
+            # `unique=True` on `email` is case-sensitive in Postgres; `save()`
+            # lowercases, but writes that bypass it (`QuerySet.update`, raw
+            # SQL) or race the admin's pre-save check could still create two
+            # accounts whose emails differ only in case.
+            models.UniqueConstraint(Lower("email"), name="accounts_user_email_ci_unique"),
+        ]
+
     def save(self, *args, **kwargs):
         # Normalize the email to lowercase so the field-level unique
         # constraint catches case-only duplicates (`Alex@x.com` vs
@@ -169,6 +209,38 @@ class User(AbstractUser):
             return None
         membership = self.memberships.filter(workspace=workspace).first()
         return membership.role if membership else None
+
+    def default_workspace(self):
+        """First active workspace this user can reach, or None: via an
+        explicit `WorkspaceMembership`, else any workspace of a tenant they
+        own (owners reach every workspace of their tenant without a
+        membership). Oldest first, so the choice is stable."""
+        from tenants.models import Workspace
+
+        membership = (
+            # Same filters as the owner branch below: `self.memberships` does
+            # not go through Workspace's soft-delete manager.
+            self.memberships.filter(
+                workspace__active=True,
+                workspace__deleted_at__isnull=True,
+                workspace__tenant__active=True,
+            )
+            .select_related("workspace")
+            .order_by("workspace__created_at")
+            .first()
+        )
+        if membership is not None:
+            return membership.workspace
+        return (
+            Workspace.objects.filter(
+                active=True,
+                tenant__active=True,
+                tenant__tenant_memberships__user=self,
+                tenant__tenant_memberships__is_owner=True,
+            )
+            .order_by("created_at")
+            .first()
+        )
 
     def is_owner_of(self, tenant):
         """Return True if the user holds a `TenantMembership(is_owner=True)`

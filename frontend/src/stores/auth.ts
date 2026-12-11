@@ -10,6 +10,8 @@ interface AuthState {
   loading: boolean
   initializing: boolean
   error: string | null
+  /** Backend `code` of the last login error (e.g. `invalid_credentials`). */
+  errorCode: string | null
   login: (email: string, password: string, remember?: boolean) => Promise<LoginResult>
   finalizeLogin: (user: AuthUser) => Promise<void>
   logout: () => Promise<void>
@@ -42,9 +44,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   loading: false,
   initializing: true,
   error: null,
+  errorCode: null,
 
   login: async (email, password, remember = false) => {
-    set({ error: null, loading: true })
+    set({ error: null, errorCode: null, loading: true })
     try {
       const result = await authApi.login({ email, password, remember })
       // 2FA branches return a partial response — the caller decides what to
@@ -60,8 +63,9 @@ export const useAuthStore = create<AuthState>((set) => ({
       await bootstrapWorkspaces(result)
       return result
     } catch (err: unknown) {
-      const error = err as { detail?: string }
-      set({ error: error.detail || 'Login failed', loading: false })
+      const error = err as { detail?: string; body?: { code?: unknown } }
+      const code = typeof error.body?.code === 'string' ? error.body.code : null
+      set({ error: error.detail || i18n.t('auth.login.error'), errorCode: code, loading: false })
       throw err
     }
   },
@@ -98,5 +102,5 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   setUser: (user) => set({ user }),
 
-  clearError: () => set({ error: null }),
+  clearError: () => set({ error: null, errorCode: null }),
 }))

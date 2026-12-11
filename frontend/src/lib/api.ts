@@ -34,12 +34,57 @@ export interface ApiError {
 // component-level toast/alert handlers.
 const DRF_GENERIC_FORBIDDEN = 'You do not have permission to perform this action.'
 
-function localizeError(status: number, detail: string | undefined): string | undefined {
+/** Field names whose value is an error message when sent as a plain string
+ *  (our function views; DRF serializers always send lists). */
+const FIELD_ERROR_KEYS = new Set(['current_password', 'new_password', 'confirm_password', 'new_email', 'otp_code', 'email'])
+
+/** Backend error codes with a dedicated translated message (keys in
+ *  `errors.*`). A coded error replaces `detail` and the field message it
+ *  is about (e.g. `new_email`), so callers never show untranslated text. */
+const CODE_MESSAGES: Record<string, string> = {
+  invalid_otp: 'errors.invalidOtp',
+  locked: 'errors.locked',
+  invalid_credentials: 'errors.invalidCredentials',
+  current_password_invalid: 'errors.currentPasswordInvalid',
+  required: 'errors.required',
+  token_invalid: 'errors.tokenInvalid',
+  setup_not_started: 'errors.setupNotStarted',
+  setup_burned: 'errors.setupBurned',
+  activation_limit: 'errors.activationLimit',
+  two_factor_already_enabled: 'errors.twoFactorAlreadyEnabled',
+  two_factor_not_enabled: 'errors.twoFactorNotEnabled',
+  tenant_2fa_required: 'errors.tenant2faRequired',
+  member_exists: 'errors.memberExists',
+  reauth_required: 'errors.reauthRequired',
+  csrf_failed: 'errors.csrfFailed',
+  hijacked_session: 'errors.hijackedSession',
+  owner_remove_forbidden: 'errors.ownerRemoveForbidden',
+  protected_account: 'errors.protectedAccount',
+  owner_promote_forbidden: 'errors.ownerPromoteForbidden',
+  invite_pending_exists: 'errors.invitePendingExists',
+  email_in_use: 'errors.emailTaken',
+  email_non_ascii: 'errors.emailNonAscii',
+  email_invalid: 'errors.emailInvalid',
+  email_unchanged: 'errors.emailUnchanged',
+  staff_2fa_required: 'errors.staff2faRequired',
+}
+
+function codeMessage(code: unknown): string | undefined {
+  if (typeof code !== 'string' || !Object.hasOwn(CODE_MESSAGES, code)) return undefined
+  return i18n.t(CODE_MESSAGES[code])
+}
+
+function localizeError(status: number, detail: string | undefined, code?: unknown): string | undefined {
+  const coded = codeMessage(code)
+  if (coded) return coded
   if (status === 403 && detail === DRF_GENERIC_FORBIDDEN) {
     return i18n.t('errors.forbidden403', {
-      defaultValue: 'Your role does not allow this action in the active workspace.',
+      defaultValue: "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
     })
   }
+  // Any other (uncoded) 401 means the session/credentials are no longer
+  // valid. Login's wrong-password 401 carries `invalid_credentials` and was
+  // handled above.
   if (status === 401) {
     return i18n.t('errors.unauthorized', {
       defaultValue: 'Your session expired. Please log in again.',
@@ -79,11 +124,26 @@ export async function apiFetch<T = unknown>(
   })
 
   if (!res.ok) {
-    const error = await res.json().catch(() => ({ detail: 'An error occurred' }))
-    const localizedDetail = localizeError(res.status, error.detail)
+    const error = await res.json().catch(() => ({ detail: i18n.t('errors.generic') }))
+    const localizedDetail = localizeError(res.status, error.detail, error.code)
+    const flattened = flattenDrfErrors(error)
+    const coded = codeMessage(error.code)
+    // The code describes the field error when there is exactly one (or
+    // every field shares it: `required`). Otherwise leave the server's
+    // per-field messages alone instead of stamping one text on all.
+    // Only real field errors: DRF lists or plain field messages — never
+    // `detail`, `code` or other payload values (e.g. `pending_email`).
+    const fieldNames = Object.keys(flattened).filter(
+      (field) => !['code', 'detail', 'status', 'body'].includes(field)
+        && typeof flattened[field] === 'string'
+        && (Array.isArray(error[field]) || FIELD_ERROR_KEYS.has(field)),
+    )
+    if (coded && (fieldNames.length === 1 || error.code === 'required')) {
+      for (const field of fieldNames) flattened[field] = coded
+    }
     throw {
       status: res.status,
-      ...flattenDrfErrors(error),
+      ...flattened,
       detail: localizedDetail ?? error.detail,
       // Preserve the structured payload — flattening is lossy for arrays
       // of objects (e.g. 409 restore conflicts). Spread order keeps `body`
@@ -124,7 +184,6 @@ export function readApiError(err: unknown): string | undefined {
   return undefined
 }
 
-
 /** DRF returns serializer errors as `{ field: [msg, ...] }` and nested
  *  ones as `{ field: [{ subfield: [msg] }] }`. The form-level toasts in
  *  the SPA expect a flat string per field. Recursively flatten anything
@@ -158,4 +217,25 @@ function flattenDrfErrors(input: unknown): Record<string, unknown> {
     }
   }
   return out
+}
+
+/** True when an `apiFetch` error is the backend's `reauth_required`. */
+export function isReauthRequired(err: unknown): boolean {
+  return (err as { body?: { code?: unknown } } | null)?.body?.code === 'reauth_required'
+}
+
+/** i18n key of a coded API error (for messages translated at render time,
+ *  so they follow a language switch), or null. */
+export function errorMessageKey(err: unknown): string | null {
+  const code = (err as { body?: { code?: unknown } } | null)?.body?.code
+  return typeof code === 'string' && Object.hasOwn(CODE_MESSAGES, code) ? CODE_MESSAGES[code] : null
+}
+
+/** The error's `detail` when the backend sent a known `code` (apiFetch has
+ *  already translated it), else the caller's translated fallback — never
+ *  raw, untranslated backend text. */
+export function localizedErrorOr(err: unknown, fallback: string): string {
+  const e = err as { detail?: unknown; body?: { code?: unknown } } | null
+  if (e && typeof e.detail === 'string' && codeMessage(e.body?.code)) return e.detail
+  return fallback
 }

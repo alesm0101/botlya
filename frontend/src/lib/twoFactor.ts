@@ -6,7 +6,10 @@ export interface SetupResponse {
 }
 
 export interface ConfirmResponse {
-  recovery_codes: string[]
+  /** Absent when `code` is `staff_2fa_email_sent` (HTTP 202): a staff /
+   *  superuser's first device is activated from an emailed link. */
+  recovery_codes?: string[]
+  code?: 'staff_2fa_email_sent'
   /** Present ONLY when the user enrolled via the forced-setup flow
    *  (`X-Setup-Token` header). The backend completes the login in the
    *  same response, so the SPA can call `finalizeLogin(user)` directly
@@ -19,6 +22,8 @@ export interface StatusResponse {
   enabled: boolean
   recovery_codes_remaining: number
   tenant_required: boolean
+  /** Platform staff must keep 2FA (STAFF_REQUIRE_2FA). */
+  staff_required: boolean
 }
 
 export async function getTwoFactorStatus(): Promise<StatusResponse> {
@@ -32,10 +37,14 @@ export async function setupTwoFactor(setupToken?: string): Promise<SetupResponse
   })
 }
 
-export async function confirmTwoFactor(code: string, setupToken?: string): Promise<ConfirmResponse> {
+/** `currentPassword`: re-authentication when confirming from a session
+ *  (not needed with a setup token). */
+export async function confirmTwoFactor(
+  code: string, setupToken?: string, currentPassword?: string,
+): Promise<ConfirmResponse> {
   return apiFetch<ConfirmResponse>('/auth/me/2fa/confirm/', {
     method: 'POST',
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, ...(currentPassword !== undefined ? { current_password: currentPassword } : {}) }),
     headers: setupToken ? { 'X-Setup-Token': setupToken } : undefined,
   })
 }
@@ -50,10 +59,15 @@ export async function disableTwoFactor(payload: {
   })
 }
 
-export async function regenerateRecoveryCodes(currentPassword: string): Promise<ConfirmResponse> {
-  return apiFetch<ConfirmResponse>('/auth/me/2fa/regenerate-codes/', {
+/** Needs a code from the authenticator app, plus the password when the
+ *  account has one. */
+export async function regenerateRecoveryCodes(payload: {
+  code: string
+  current_password?: string
+}): Promise<{ recovery_codes: string[] }> {
+  return apiFetch<{ recovery_codes: string[] }>('/auth/me/2fa/regenerate-codes/', {
     method: 'POST',
-    body: JSON.stringify({ current_password: currentPassword }),
+    body: JSON.stringify(payload),
   })
 }
 
@@ -67,9 +81,36 @@ export async function loginWithOtp(payload: {
   })
 }
 
-export async function updateTenantRequire2fa(value: boolean): Promise<{ require_2fa: boolean }> {
+export interface ActivationPreview {
+  email: string
+  /** Unix seconds when the setup was made. */
+  requested_at: number | null
+  ip: string
+  user_agent: string
+}
+
+/** Validate an activation link without activating (shows where the setup
+ *  came from). */
+export async function previewTwoFactorActivation(token: string): Promise<ActivationPreview> {
+  return apiFetch<ActivationPreview>('/auth/2fa/activate/', {
+    method: 'POST',
+    body: JSON.stringify({ token, preview: true }),
+  })
+}
+
+export async function activateTwoFactor(token: string): Promise<{ recovery_codes: string[] }> {
+  return apiFetch<{ recovery_codes: string[] }>('/auth/2fa/activate/', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  })
+}
+
+/** `currentPassword`: re-authentication, needed to turn the requirement off. */
+export async function updateTenantRequire2fa(
+  value: boolean, currentPassword?: string,
+): Promise<{ require_2fa: boolean }> {
   return apiFetch<{ require_2fa: boolean }>('/auth/me/tenant/require-2fa/', {
     method: 'PATCH',
-    body: JSON.stringify({ require_2fa: value }),
+    body: JSON.stringify({ require_2fa: value, ...(currentPassword !== undefined ? { current_password: currentPassword } : {}) }),
   })
 }

@@ -1,17 +1,25 @@
+import hashlib
 import logging
-from urllib.parse import urljoin
 
 from allauth.account.models import EmailAddress, EmailConfirmation, EmailConfirmationHMAC
 from axes.handlers.proxy import AxesProxyHandler
+from accounts.emails import (
+    email_in_use, mark_primary_email_verified, normalize_email, release_pending_claims, revoke_identity_links,
+)
+from core.csrf import CsrfEnforced
+from core.frontend import frontend_url
+from core.hijack import hijacked_forbidden_response, is_hijacked
+from core.request_data import request_body
+from core.mail import send_mail_quietly
 from core.models import AuditLog
 from django.conf import settings
+from django.core.cache import cache
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.mail import send_mail
 from django.core.validators import EmailValidator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.utils.encoding import force_bytes, force_str
@@ -22,6 +30,8 @@ from rest_framework.decorators import api_view, permission_classes, throttle_cla
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+
+from .reauth import step_up
 
 from accounts.models import User
 
@@ -44,23 +54,28 @@ def _user_payload(user, request=None):
     user PKs.
     """
     from django.conf import settings as django_settings
-    from tenants.models import TenantMembership, Workspace, WorkspaceMembership
+    from tenants.models import TenantMembership, Workspace
 
-    workspace = user.active_workspace
-    # If the active workspace was deactivated (by the user via /settings or
-    # by an admin), drop it so we re-assign to a still-active one below.
-    if workspace is not None and not workspace.active:
+    workspace = (
+        Workspace.objects.select_related("tenant").filter(pk=user.active_workspace_id).first()
+        if user.active_workspace_id else None
+    )
+    # If the active workspace is no longer usable (deactivated, soft-deleted,
+    # its tenant deactivated, or no longer reachable by this user), drop it
+    # so we re-assign to a reachable one below.
+    if workspace is not None and not (
+        workspace.active
+        and workspace.deleted_at is None
+        and workspace.tenant.active
+        and (user.is_staff or user.role_for(workspace) is not None or user.is_owner_of(workspace.tenant_id))
+    ):
         workspace = None
-    # Auto-assign first workspace where the user has a membership, if none active yet.
+    # Auto-assign a reachable workspace if none is active yet: first one with
+    # a WorkspaceMembership, else one of a tenant the user owns (owners reach
+    # every workspace of their tenant without a membership).
     if workspace is None:
-        membership = (
-            WorkspaceMembership.objects.filter(user=user, workspace__active=True)
-            .select_related("workspace")
-            .order_by("workspace__created_at")
-            .first()
-        )
-        if membership is not None:
-            workspace = membership.workspace
+        workspace = user.default_workspace()
+        if workspace is not None:
             user.active_workspace = workspace
             user.save(update_fields=["active_workspace"])
     # Staff fallback: a staff user without a workspace membership but with a
@@ -117,6 +132,7 @@ def _user_payload(user, request=None):
         "role": role,
         "is_tenant_owner": bool(tenant_membership and tenant_membership.is_owner),
         "is_staff": user.is_staff,
+        "is_superuser": user.is_superuser,
         "tenant_id": tenant.pk if tenant else None,
         "tenant_name": tenant.name if tenant else None,
         "tenant_slug": tenant.slug if tenant else None,
@@ -148,7 +164,7 @@ def _user_payload(user, request=None):
 def axes_lockout_response(request, credentials, *args, **kwargs):
     """Custom lockout response for django-axes."""
     return JsonResponse(
-        {"detail": "Too many failed login attempts. Please try again in 30 minutes."},
+        {"detail": "Too many failed login attempts. Please try again in 30 minutes.", "code": "locked"},
         status=429,
     )
 
@@ -175,6 +191,7 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
             "role": serializers.CharField(allow_null=True),
             "is_tenant_owner": serializers.BooleanField(),
             "is_staff": serializers.BooleanField(),
+            "is_superuser": serializers.BooleanField(),
             "is_hijacked": serializers.BooleanField(),
             "hijacker_id": serializers.CharField(allow_null=True),
             "hijacker_email": serializers.CharField(allow_null=True),
@@ -204,30 +221,44 @@ def axes_lockout_response(request, credentials, *args, **kwargs):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 def login_view(request):
+    # Never authenticate / issue 2FA tokens from an impersonated session
+    # (the tokens are bearer credentials usable from any client).
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     # USERNAME_FIELD is "email" on User, so we pass `email=...` as the
     # credentials key throughout (axes' AXES_USERNAME_FORM_FIELD also
     # defaults to USERNAME_FIELD, so it reads credentials["email"]).
-    email = request.data.get("email", "").strip().lower()
-    password = request.data.get("password", "")
+    # Same normalization as every write path (NFKC fold + lowercase), so
+    # `ｅｘａｍｐｌｅ.com` logs into `example.com`. A still non-ASCII address
+    # can't belong to anyone: it falls through to "invalid credentials".
+    raw_email = str(request_body(request).get("email") or "")
+    try:
+        email = normalize_email(raw_email)
+    except DjangoValidationError:
+        email = raw_email.strip().lower()
+    password = str(request_body(request).get("password") or "")
 
     if not email or not password:
         return Response(
-            {"detail": "Email and password are required."},
+            {"detail": "Email and password are required.", "code": "required"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if AxesProxyHandler.is_locked(request, credentials={"email": email}):
+    if AxesProxyHandler.is_locked(request._request, credentials={"email": email}):
         return Response(
-            {"detail": "Too many failed login attempts. Please try again in 30 minutes."},
+            {"detail": "Too many failed login attempts. Please try again in 30 minutes.", "code": "locked"},
             status=429,
         )
 
-    user = authenticate(request, email=email, password=password)
+    # Django's request, not DRF's wrapper: axes flags the lockout on the
+    # object it receives, and AxesMiddleware reads it from Django's request
+    # to answer the 5th failure with the lockout response.
+    user = authenticate(request._request, email=email, password=password)
     if user is None:
         return Response(
-            {"detail": "Invalid email or password."},
+            {"detail": "Invalid email or password.", "code": "invalid_credentials"},
             status=status.HTTP_401_UNAUTHORIZED,
         )
 
@@ -254,7 +285,7 @@ def login_view(request):
         )
 
     login(request, user)
-    remember = request.data.get("remember", False)
+    remember = request_body(request).get("remember", False)
     if not remember:
         request.session.set_expiry(0)
     else:
@@ -297,6 +328,7 @@ def logout_view(request):
             "role": serializers.CharField(allow_null=True),
             "is_tenant_owner": serializers.BooleanField(),
             "is_staff": serializers.BooleanField(),
+            "is_superuser": serializers.BooleanField(),
             "is_hijacked": serializers.BooleanField(),
             "hijacker_id": serializers.CharField(allow_null=True),
             "hijacker_email": serializers.CharField(allow_null=True),
@@ -331,9 +363,9 @@ def me_view(request):
         errors = {}
         updates = {}
         for field in ME_EDITABLE_FIELDS:
-            if field not in request.data:
+            if field not in request_body(request):
                 continue
-            value = request.data.get(field)
+            value = request_body(request).get(field)
             if value is None:
                 value = ""
             if not isinstance(value, str):
@@ -365,7 +397,7 @@ def me_view(request):
 @api_view(["PATCH"])
 @permission_classes([IsAuthenticated])
 def update_locale_view(request):
-    ui_locale = request.data.get("ui_locale", "")
+    ui_locale = request_body(request).get("ui_locale", "")
     request.user.ui_locale = ui_locale
     request.user.save(update_fields=["ui_locale"])
     return Response({"ui_locale": ui_locale})
@@ -386,7 +418,7 @@ def update_locale_view(request):
 @api_view(["PATCH"])
 @permission_classes([IsAuthenticated])
 def update_theme_view(request):
-    theme = request.data.get("theme", "")
+    theme = request_body(request).get("theme", "")
     valid = {choice[0] for choice in User._meta.get_field("theme").choices}
     if theme not in valid:
         return Response(
@@ -422,6 +454,22 @@ class ForgotPasswordThrottle(AnonRateThrottle):
         return f"forgot_password_{self.get_ident(request)}"
 
 
+RESET_MAILS_PER_INBOX = 3
+RESET_MAIL_WINDOW_SECONDS = 300
+
+
+def _reserve_reset_mail_slot(email: str) -> bool:
+    """True if another reset mail may go to `email` in the current window."""
+    key = "forgot_password_inbox_" + hashlib.sha256(email.encode()).hexdigest()
+    cache.add(key, 0, RESET_MAIL_WINDOW_SECONDS)
+    try:
+        sent = cache.incr(key)
+    except ValueError:  # expired between add and incr
+        cache.set(key, 1, RESET_MAIL_WINDOW_SECONDS)
+        sent = 1
+    return sent <= RESET_MAILS_PER_INBOX
+
+
 @extend_schema(
     tags=["Auth"],
     request=inline_serializer("ForgotPasswordRequest", fields={
@@ -436,10 +484,16 @@ class ForgotPasswordThrottle(AnonRateThrottle):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 @throttle_classes([ForgotPasswordThrottle])
 def forgot_password_view(request):
-    email = request.data.get("email", "").strip().lower()
+    data = request_body(request)
+    email = data.get("email", "")
+    try:
+        # Same normalization as every other flow (NFKC, lowercase, ASCII).
+        email = normalize_email(email) if isinstance(email, str) else ""
+    except DjangoValidationError:
+        email = "invalid"  # can't match any account; same 200 response
     if not email:
         return Response(
             {"detail": "Email is required."},
@@ -447,17 +501,25 @@ def forgot_password_view(request):
         )
 
     try:
-        user = User.objects.get(email=email)
+        # Inactive accounts can't log in: don't send them a reset that would
+        # "succeed" and still leave them locked out.
+        user = User.objects.get(email=email, is_active=True)
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = default_token_generator.make_token(user)
-        reset_url = f"http://localhost:5173/reset-password?uid={uid}&token={token}"
-        send_mail(
-            subject="Reset your Botlya password",
-            message=f"Click the link to reset your password:\n\n{reset_url}",
-            from_email=None,
-            recipient_list=[email],
-        )
-        logger.info(f"Password reset URL: {reset_url}")
+        reset_url = frontend_url(f"/reset-password?uid={uid}&token={token}")
+        # Background send: the response must look the same (timing, status)
+        # whether or not the account exists, even if SMTP is slow or down.
+        # Per-inbox cap: past it we silently skip sending (no 429), so nobody
+        # can lock a victim out of resetting — the mails that did go out
+        # carry working links.
+        if _reserve_reset_mail_slot(email):
+            send_mail_quietly(
+                subject="Reset your Botlya password",
+                message=f"Click the link to reset your password:\n\n{reset_url}",
+                recipient_list=[email],
+            )
+            # Never log the URL: it carries a valid reset token.
+            logger.info("Password reset email sent to user %s", user.pk)
     except User.DoesNotExist:
         pass
 
@@ -482,10 +544,12 @@ def forgot_password_view(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def change_password_view(request):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     has_password = request.user.has_usable_password()
-    current = request.data.get("current_password", "")
-    new = request.data.get("new_password", "")
-    confirm = request.data.get("confirm_password", "")
+    current = request_body(request).get("current_password", "")
+    new = request_body(request).get("new_password", "")
+    confirm = request_body(request).get("confirm_password", "")
 
     errors = {}
     if has_password and not current:
@@ -503,12 +567,11 @@ def change_password_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    # The current password, or — setting a *first* password, a credential
+    # grant — a recent login (a stolen session alone can't add one).
+    if (denied := step_up(request, request.user, password=current)) is not None:
+        return denied
     if has_password:
-        if not request.user.check_password(current):
-            return Response(
-                {"current_password": "Current password is incorrect."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
         if new == current:
             return Response(
                 {"new_password": "New password must differ from current password."},
@@ -544,11 +607,11 @@ def change_password_view(request):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 def reset_password_view(request):
-    uid = request.data.get("uid", "")
-    token = request.data.get("token", "")
-    new_password = request.data.get("new_password", "")
+    uid = request_body(request).get("uid", "")
+    token = request_body(request).get("token", "")
+    new_password = request_body(request).get("new_password", "")
 
     if not uid or not token or not new_password:
         return Response(
@@ -579,8 +642,14 @@ def reset_password_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    user.set_password(new_password)
-    user.save()
+    with transaction.atomic():
+        user.set_password(new_password)
+        user.save()
+        # Following an emailed reset link proves control of the inbox: verify
+        # the address (activates accounts created by plain staff, and keeps
+        # allauth's Google auto-connect from wiping the new password). Other
+        # addresses (e.g. a pending email change) are left alone.
+        mark_primary_email_verified(user)
     return Response({"detail": "Password has been reset successfully."})
 
 
@@ -595,13 +664,16 @@ def reset_password_view(request):
 EMAIL_VALIDATOR = EmailValidator()
 
 
-def _audit_email_change(user, old_email, new_email):
+def _audit_email_change(user, old_email, new_email, revoked=None):
+    metadata = {"changed_fields": {"email": {"from": old_email, "to": new_email}}}
+    if revoked is not None:
+        metadata["revoked"] = revoked
     AuditLog.objects.create(
         user=user, workspace=None,
         action="update", model_name="User",
         object_id=str(user.pk),
         object_repr=new_email,
-        metadata={"changed_fields": {"email": {"from": old_email, "to": new_email}}},
+        metadata=metadata,
     )
 
 
@@ -617,6 +689,9 @@ def _log_confirmation_url_for_dev(addr):
     column 76, splitting the URL across lines in the raw MIME output).
     Surrounding markers make the line easy to spot/grep.
     """
+    # The URL carries a working confirmation key: dev convenience only.
+    if not settings.DEBUG:
+        return
     last = (
         EmailConfirmation.objects
         .filter(email_address=addr)
@@ -625,7 +700,7 @@ def _log_confirmation_url_for_dev(addr):
     )
     if last is None:
         return
-    url = urljoin(settings.FRONTEND_URL, f"/confirm-email/{last.key}")
+    url = frontend_url(f"/confirm-email/{last.key}")
     logger.info(
         "\n>>> EMAIL CONFIRMATION URL <<<\n%s\n>>> END URL <<<", url,
     )
@@ -648,7 +723,8 @@ class ResendEmailConfirmationThrottle(UserRateThrottle):
 @extend_schema(
     tags=["Auth"],
     request=inline_serializer("RequestEmailChangeRequest", fields={
-        "current_password": serializers.CharField(),
+        "current_password": serializers.CharField(required=False),
+        "otp_code": serializers.CharField(required=False),
         "new_email": serializers.EmailField(),
     }),
     responses={
@@ -663,50 +739,50 @@ class ResendEmailConfirmationThrottle(UserRateThrottle):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def request_email_change_view(request):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     user = request.user
-    current = request.data.get("current_password", "")
-    new_email = (request.data.get("new_email", "") or "").strip().lower()
+    current = request_body(request).get("current_password", "")
+    raw_email = request_body(request).get("new_email", "") or ""
+    if not isinstance(raw_email, str):
+        return Response({"new_email": "Enter a valid email address.", "code": "email_invalid"}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        new_email = normalize_email(raw_email)
+    except DjangoValidationError as exc:
+        return Response({"new_email": exc.messages[0], "code": "email_non_ascii"}, status=status.HTTP_400_BAD_REQUEST)
 
-    errors = {}
-    if user.has_usable_password() and not current:
-        errors["current_password"] = "This field is required."
     if not new_email:
-        errors["new_email"] = "This field is required."
-    if errors:
-        return Response(errors, status=status.HTTP_400_BAD_REQUEST)
-
-    if user.has_usable_password() and not user.check_password(current):
         return Response(
-            {"current_password": "Current password is incorrect."},
-            status=status.HTTP_400_BAD_REQUEST,
+            {"new_email": "This field is required.", "code": "required"}, status=status.HTTP_400_BAD_REQUEST,
         )
-
     try:
         EMAIL_VALIDATOR(new_email)
     except DjangoValidationError:
         return Response(
-            {"new_email": "Enter a valid email address."},
+            {"new_email": "Enter a valid email address.", "code": "email_invalid"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
     if new_email == user.email:
         return Response(
-            {"new_email": "New email must differ from the current one."},
+            {"new_email": "New email must differ from the current one.", "code": "email_unchanged"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    # Uniqueness: check both User.email (primary identifier) and verified
-    # EmailAddress rows of other users.
-    if User.objects.exclude(pk=user.pk).filter(email=new_email).exists():
+    # Uniqueness: same rule as the Django admin — User.email and other
+    # users' verified EmailAddress rows, case-insensitive.
+    if email_in_use(new_email, exclude_user=user):
         return Response(
-            {"new_email": "This email is already in use."},
+            {"new_email": "This email is already in use.", "code": "email_in_use"},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    if EmailAddress.objects.exclude(user=user).filter(email=new_email, verified=True).exists():
-        return Response(
-            {"new_email": "This email is already in use."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+
+    # Re-authentication last, so a typo in the address doesn't spend a
+    # single-use recovery code (see `api.reauth.step_up` for the rule).
+    if (denied := step_up(
+        request, user, password=current, otp_code=request_body(request).get("otp_code"), otp="totp_or_recovery",
+    )) is not None:
+        return denied
 
     with transaction.atomic():
         # A new request supersedes any prior pending row for this user.
@@ -735,6 +811,9 @@ def request_email_change_view(request):
 def pending_email_view(request):
     pending = _pending_email_address(request.user)
     if request.method == "DELETE":
+        # Cancelling the user's own email change is theirs to do.
+        if is_hijacked(request):
+            return hijacked_forbidden_response()
         if pending:
             EmailConfirmation.objects.filter(email_address=pending).delete()
             pending.delete()
@@ -768,6 +847,8 @@ def pending_email_view(request):
 @permission_classes([IsAuthenticated])
 @throttle_classes([ResendEmailConfirmationThrottle])
 def resend_email_confirmation_view(request):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     pending = _pending_email_address(request.user)
     if pending is None:
         return Response(
@@ -792,8 +873,10 @@ def resend_email_confirmation_view(request):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 def confirm_email_view(request, key):
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     # Strip quoted-printable soft-break artifacts (`=` mid-key) that may
     # leak in when the user copies the URL from a raw mail body. Allauth
     # keys are lowercase letters + digits (HMAC=False) or url-safe base64
@@ -816,30 +899,81 @@ def confirm_email_view(request, key):
     new_addr = confirmation.email_address
     user = new_addr.user
     new_email = new_addr.email
+    # A confirmed link is spent (replaying it would re-run the identity
+    # cleanup: end every session, drop Google links…). Inactive accounts
+    # can't change their email either.
+    if new_addr.verified or not user.is_active:
+        return Response(
+            {"detail": "Invalid confirmation link.", "code": "invalid"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     # Race condition guard: another user could have grabbed this email between
     # the request and the confirm.
-    if User.objects.exclude(pk=user.pk).filter(email=new_email).exists():
+    if email_in_use(new_email, exclude_user=user):
         return Response(
-            {"detail": "This email is already in use."},
-            status=status.HTTP_409_CONFLICT,
-        )
-    if EmailAddress.objects.exclude(user=user).filter(email=new_email, verified=True).exists():
-        return Response(
-            {"detail": "This email is already in use."},
+            {"detail": "This email is already in use.", "code": "email_in_use"},
             status=status.HTTP_409_CONFLICT,
         )
 
-    with transaction.atomic():
-        old_email = user.email
-        # Drop every prior EmailAddress for this user (we don't expose
-        # multi-email; clean state).
-        EmailAddress.objects.filter(user=user).exclude(pk=new_addr.pk).delete()
-        new_addr.verified = True
-        new_addr.primary = True
-        new_addr.save(update_fields=["verified", "primary"])
-        user.email = new_email
-        user.save(update_fields=["email"])
-        _audit_email_change(user, old_email, new_email)
-
+    try:
+        with transaction.atomic():
+            revoked = _apply_confirmed_email(request, user, new_addr)
+    except IntegrityError:
+        # Lost a race with another account confirming the same address
+        # (case-insensitive unique constraint).
+        return Response(
+            {"detail": "This email is already in use.", "code": "email_in_use"},
+            status=status.HTTP_409_CONFLICT,
+        )
+    if revoked is None:
+        return Response(
+            {"detail": "Invalid confirmation link.", "code": "invalid"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     return Response({"detail": "Email updated.", "email": new_email})
+
+
+def _apply_confirmed_email(request, user, new_addr):
+    """Body of `confirm_email_view`, run inside its transaction. Returns the
+    revocation counts, or None when a concurrent request confirmed first."""
+    new_addr = EmailAddress.objects.select_for_update().filter(pk=new_addr.pk, verified=False).first()
+    if new_addr is None:
+        return None
+    new_email = new_addr.email
+    old_email = user.email
+    # Drop every prior EmailAddress for this user (we don't expose
+    # multi-email; clean state) and spend the confirmation.
+    EmailAddress.objects.filter(user=user).exclude(pk=new_addr.pk).delete()
+    EmailConfirmation.objects.filter(email_address=new_addr).delete()
+    new_addr.verified = True
+    new_addr.primary = True
+    new_addr.save(update_fields=["verified", "primary"])
+    user.email = new_email
+    user.save(update_fields=["email"])
+    # Same cleanup as an admin email change: other users' pending claims on
+    # the address go, and the old identity stops working (Google links,
+    # other sessions — the confirming session stays if it is this user's).
+    release_pending_claims(new_email, owner=user)
+    own_session = (
+        request.session.session_key
+        if request.user.is_authenticated and request.user.pk == user.pk else None
+    )
+    revoked = revoke_identity_links(user, keep_session_key=own_session)
+    _audit_email_change(user, old_email, new_email, revoked=revoked)
+    # Tell the previous inbox (as the admin path does): a change made from
+    # a stolen session shouldn't go unnoticed until the next failed login.
+    if old_email and old_email != new_email:
+        transaction.on_commit(lambda: _notify_old_email(old_email))
+    return revoked
+
+
+def _notify_old_email(old_email):
+    send_mail_quietly(
+        subject="Your Botlya account email was changed",
+        message=(
+            "The email address of your Botlya account was just changed from this one.\n\n"
+            "If it wasn't you, reply to this message or contact support right away."
+        ),
+        recipient_list=[old_email],
+    )

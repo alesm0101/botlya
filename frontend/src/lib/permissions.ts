@@ -23,6 +23,9 @@ export interface PermissionUser {
   role?: WorkspaceRole | null
   is_tenant_owner?: boolean
   is_staff?: boolean
+  is_superuser?: boolean
+  /** True during a django-hijack impersonation (support-only session). */
+  is_hijacked?: boolean
   tenant_id?: string | null
 }
 
@@ -112,10 +115,15 @@ export function canViewPlatformTeam(user: PermissionUser | null | undefined): bo
   return Boolean(user.is_tenant_owner) && Boolean(user.tenant_id)
 }
 
-/** True when the user can promote / demote a tenant owner. */
+/**
+ * Whether the user may promote/demote/invite/remove tenant owners.
+ * Ownership is reserved for owners and superusers (plain staff can't), and
+ * never from an impersonated session (mirrors team.permissions + the
+ * backend `hijacked_session` guard).
+ */
 export function canPromoteToOwner(user: PermissionUser | null | undefined): boolean {
-  if (!user) return false
-  return user.is_staff || Boolean(user.is_tenant_owner)
+  if (!user || user.is_hijacked) return false
+  return Boolean(user.is_superuser) || Boolean(user.is_tenant_owner)
 }
 
 /** True when the user can see the /team page in any tab. Used by sidebar nav. */

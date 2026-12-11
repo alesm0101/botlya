@@ -531,13 +531,14 @@ class PendingInvite2FAFlowTest(_Base):
                     "setup_token": setup_token, "code": "000000",
                 }, format="json")
                 self.assertEqual(res.status_code, 400)
-                self.assertEqual(res.data.get("code"), "Invalid code. Try again.")
+                self.assertEqual(res.data.get("code"), "invalid_otp")
             # The cap-th attempt drops the slot.
             res = self.client.post("/api/team/pending-invite/2fa-confirm/", {
                 "setup_token": setup_token, "code": "000000",
             }, format="json")
             self.assertEqual(res.status_code, 400)
             self.assertIn("Too many", res.data["detail"])
+            self.assertEqual(res.data["code"], "setup_burned")
             # Subsequent attempts (even with the right code) see no
             # cache slot and 400 with "invalid setup token".
             res = self.client.post("/api/team/pending-invite/2fa-confirm/", {
@@ -696,3 +697,18 @@ class AcceptInviteThrottleWiredTest(_Base):
         self.assertIn(AcceptInviteThrottle, cls.throttle_classes)
         # And our subclass advertises the right scope.
         self.assertEqual(AcceptInviteThrottle.scope, "accept_invite")
+
+
+class AcceptHijackedSessionTest(_Base):
+    def test_any_invite_is_refused_while_impersonating(self):
+        invite = self.make_invite(email="loner@example.com")
+        loner = User.objects.create_user(email="loner@example.com", password="x")
+        self.client.force_login(loner)
+        session = self.client.session
+        session["hijack_history"] = ["staff-id"]
+        session.save()
+        res = self.client.post("/api/team/accept-invite/", {"token": invite.token}, format="json")
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.data["code"], "hijacked_session")
+        invite.refresh_from_db()
+        self.assertEqual(invite.status, "pending")

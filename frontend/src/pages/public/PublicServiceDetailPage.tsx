@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { ArrowLeft, Clock } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getPublicService, getPublicServiceTranslations, type PublicServiceDetail } from '@/lib/public-services'
+import { spaAbsoluteUrl } from '@/lib/spaUrl'
 
 interface TranslationLink {
   locale: string
@@ -62,7 +63,7 @@ function ServiceSeo({ service, translations, tenantSlug, workspaceSlug }: {
           key={tr.locale}
           rel="alternate"
           hrefLang={tr.locale}
-          href={`/p/${tenantSlug}/${workspaceSlug}/${tr.locale}/services/${tr.slug}`}
+          href={spaAbsoluteUrl(`/p/${tenantSlug}/${workspaceSlug}/${tr.locale}/services/${tr.slug}`)}
         />
       ))}
     </>

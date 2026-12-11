@@ -10,6 +10,8 @@ export type AuditAction =
 
 interface AuditUser {
   id: string
+  first_name: string | null
+  last_name: string | null
   username: string | null
   email: string | null
 }

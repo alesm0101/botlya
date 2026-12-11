@@ -1,14 +1,34 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
+} from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { ReauthAlert } from '@/components/auth/ReauthAlert'
+import { useRetranslateErrors } from '@/hooks/useRetranslateErrors'
+import { isReauthRequired, localizedErrorOr } from '@/lib/api'
 import { disableTwoFactor } from '@/lib/twoFactor'
 import { useAuthStore } from '@/stores/auth'
+
+type TFn = ReturnType<typeof useTranslation>['t']
+
+/** Re-authentication for turning 2FA off: the password when the account has
+ *  one (a passwordless account needs a recent login — `reauth_required`),
+ *  and a code from the authenticator. */
+const buildSchema = (t: TFn, needsPassword: boolean) =>
+  z.object({
+    current_password: needsPassword ? z.string().min(1, t('auth.validation.required')) : z.string(),
+    code: z.string().regex(/^\d{6}$/, t('profile.twoFactor.codeInvalid')),
+  })
+type FormValues = z.infer<ReturnType<typeof buildSchema>>
 
 interface Props {
   open: boolean
@@ -18,103 +38,118 @@ interface Props {
 
 export function Disable2FAModal({ open, onClose, onDisabled }: Props) {
   const { t } = useTranslation()
-  const user = useAuthStore((s) => s.user)
-  const hasPassword = user?.has_password !== false
+  const needsPassword = useAuthStore((s) => s.user?.has_password !== false)
+  const [reauthRequired, setReauthRequired] = useState(false)
+  const schema = useMemo(() => buildSchema(t, needsPassword), [t, needsPassword])
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { current_password: '', code: '' },
+  })
+  useRetranslateErrors(form)
 
-  const [password, setPassword] = useState('')
-  const [code, setCode] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!open) return
+    form.reset({ current_password: '', code: '' })
+    setReauthRequired(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
-  const handleClose = () => {
-    setPassword('')
-    setCode('')
-    setError(null)
-    onClose()
-  }
-
-  const handleSubmit = async () => {
-    setSubmitting(true)
-    setError(null)
+  const onSubmit = async (values: FormValues) => {
+    setReauthRequired(false)
     try {
       await disableTwoFactor({
-        current_password: hasPassword ? password : '',
-        code,
+        current_password: needsPassword ? values.current_password : '',
+        code: values.code,
       })
       toast.success(t('profile.twoFactor.disabledToast', { defaultValue: '2FA disabled' }))
       onDisabled?.()
-      handleClose()
+      onClose()
     } catch (err: unknown) {
-      const apiError = err as { current_password?: string; code?: string; detail?: string }
-      setError(
-        apiError.current_password
-          ?? apiError.code
-          ?? apiError.detail
-          ?? t('common.saveError', { defaultValue: 'Could not save' }),
-      )
-    } finally {
-      setSubmitting(false)
+      if (isReauthRequired(err)) {
+        setReauthRequired(true)
+        return
+      }
+      const apiError = err as { current_password?: string; otp_code?: string }
+      if (apiError.current_password) {
+        form.setError('current_password', { type: 'server', message: apiError.current_password })
+      } else if (apiError.otp_code) {
+        form.setError('code', { type: 'server', message: apiError.otp_code })
+      } else {
+        // Coded errors (invalid_otp, staff_2fa_required, tenant_2fa_required,
+        // hijacked_session…) come translated; anything else is generic.
+        form.setError('root', { type: 'server', message: localizedErrorOr(err, t('common.saveError')) })
+      }
     }
   }
 
+  const submitting = form.formState.isSubmitting
+
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
+    <Dialog open={open} onOpenChange={(v) => !v && !submitting && onClose()}>
       <DialogContent className="cmp-disable-2fa-modal sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {t('profile.twoFactor.disableTitle', { defaultValue: 'Disable two-factor authentication' })}
           </DialogTitle>
-        </DialogHeader>
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-muted-foreground">
+          <DialogDescription>
             {t('profile.twoFactor.disableBody', {
               defaultValue: 'Confirm your password and enter a current code to remove 2FA from your account.',
             })}
-          </p>
-          {hasPassword && (
-            <div>
-              <Label htmlFor="disable-pw">
-                {t('profile.currentPassword', { defaultValue: 'Current password' })}
-              </Label>
-              <Input
-                id="disable-pw"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+          </DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+            {needsPassword && (
+              <FormField
+                control={form.control}
+                name="current_password"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('profile.currentPassword', { defaultValue: 'Current password' })}</FormLabel>
+                    <FormControl>
+                      <Input type="password" autoComplete="current-password" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
               />
-            </div>
-          )}
-          <div>
-            <Label htmlFor="disable-code">
-              {t('profile.twoFactor.codeLabel', { defaultValue: '6-digit code' })}
-            </Label>
-            <Input
-              id="disable-code"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-              placeholder="123456"
+            )}
+            <FormField
+              control={form.control}
+              name="code"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('profile.twoFactor.codeLabel', { defaultValue: '6-digit code' })}</FormLabel>
+                  <FormControl>
+                    <Input
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      placeholder="123456"
+                      {...field}
+                      onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-          </div>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={handleClose} disabled={submitting}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={handleSubmit}
-            disabled={submitting || code.length !== 6 || (hasPassword && !password)}
-          >
-            {submitting
-              ? t('common.saving', { defaultValue: 'Saving…' })
-              : t('profile.twoFactor.disableConfirm', { defaultValue: 'Disable 2FA' })}
-          </Button>
-        </DialogFooter>
+            {reauthRequired && <ReauthAlert />}
+            {form.formState.errors.root && (
+              <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
+                {t('common.cancel', { defaultValue: 'Cancel' })}
+              </Button>
+              <Button type="submit" variant="destructive" disabled={submitting}>
+                {submitting
+                  ? t('common.saving', { defaultValue: 'Saving…' })
+                  : t('profile.twoFactor.disableConfirm', { defaultValue: 'Disable 2FA' })}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
       </DialogContent>
     </Dialog>
   )

@@ -237,6 +237,7 @@ urlpatterns = [
     path("auth/me/2fa/status/", twofa_views.status_view, name="auth-2fa-status"),
     path("auth/me/2fa/disable/", twofa_views.disable_view, name="auth-2fa-disable"),
     path("auth/me/2fa/regenerate-codes/", twofa_views.regenerate_codes_view, name="auth-2fa-regenerate-codes"),
+    path("auth/2fa/activate/", twofa_views.activate_view, name="auth-2fa-activate"),
     path("auth/login/otp/", twofa_views.login_otp_view, name="auth-login-otp"),
     path("auth/me/tenant/require-2fa/", twofa_views.update_tenant_require_2fa_view, name="auth-tenant-require-2fa"),
     # Team management

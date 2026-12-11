@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { listAuditLog, type AuditAction, type AuditLogEntry } from '@/lib/audit'
 import { cn } from '@/lib/utils'
+import { userDisplayName } from '@/lib/user'
 
 interface Props {
   open: boolean
@@ -89,6 +90,14 @@ function formatAbsolute(iso: string, locale: string): string {
   })
 }
 
+/** Display name of a real audit actor; never "System" — that label is only
+ *  for entries without a user. */
+function auditActorName(user: NonNullable<AuditLogEntry['user']>): string {
+  return userDisplayName(user) || `#${user.id.slice(0, 8)}`
+}
+
+type Actor = NonNullable<AuditLogEntry['user']>
+
 export function AuditLogSheet({
   open, onOpenChange, modelName, objectId, title, createdAt, updatedAt,
 }: Props) {
@@ -155,15 +164,53 @@ export function AuditLogSheet({
     return Array.from(byDay.entries())
   }, [entries])
 
-  const usersInResults = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const e of entries) {
-      if (e.user && !map.has(e.user.id)) {
-        map.set(e.user.id, e.user.username || e.user.email || `#${e.user.id.slice(0, 8)}`)
-      }
+  // Every actor seen for this object, accumulated across fetches (filters
+  // re-query the server, so `entries` alone would make labels — and the
+  // filter options — change as you filter). Reset when the object changes.
+  // "Adjust state during render" pattern instead of an effect.
+  const objectKey = `${modelName}:${objectId}`
+  const [actors, setActors] = useState<Map<string, Actor>>(() => new Map())
+  const [actorsFor, setActorsFor] = useState(objectKey)
+  const [actorsSeen, setActorsSeen] = useState<AuditLogEntry[] | null>(null)
+  if (actorsFor !== objectKey) {
+    setActorsFor(objectKey)
+    setActors(new Map())
+    // `entries` still holds the previous object's results until the new
+    // fetch lands: mark them seen so they don't leak into the new map.
+    setActorsSeen(entries)
+  } else if (actorsSeen !== entries) {
+    setActorsSeen(entries)
+    const fresh = entries.filter((e) => e.user && !actors.has(e.user.id))
+    if (fresh.length > 0) {
+      const next = new Map(actors)
+      for (const e of fresh) if (e.user) next.set(e.user.id, e.user)
+      setActors(next)
     }
-    return Array.from(map.entries())
-  }, [entries])
+  }
+
+  // Display label per actor id, with the email (or #id) appended when two
+  // actors share a name — used by the filter AND the rows.
+  const actorLabels = useMemo(() => {
+    const names = new Map<string, string>()
+    const counts = new Map<string, number>()
+    for (const u of actors.values()) {
+      const name = auditActorName(u)
+      names.set(u.id, name)
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+    const labels = new Map<string, string>()
+    for (const [id, name] of names) {
+      const u = actors.get(id)
+      const suffix = u?.email && name !== u.email ? u.email : `#${id.slice(0, 8)}`
+      labels.set(id, (counts.get(name) ?? 0) > 1 ? `${name} (${suffix})` : name)
+    }
+    return labels
+  }, [actors])
+
+  const usersInResults = useMemo(
+    () => Array.from(actorLabels.entries()),
+    [actorLabels],
+  )
 
   const toggleSet = <T,>(setter: (fn: (prev: Set<T>) => Set<T>) => void, value: T) => {
     setter((prev) => {
@@ -396,7 +443,7 @@ export function AuditLogSheet({
                             <p className="text-sm">
                               <span className="font-medium text-foreground">
                                 {e.user
-                                  ? (e.user.username || e.user.email || t('audit.systemUser', { defaultValue: 'System' }))
+                                  ? (actorLabels.get(e.user.id) ?? auditActorName(e.user))
                                   : t('audit.systemUser', { defaultValue: 'System' })}
                               </span>{' '}
                               <span className="text-muted-foreground">

@@ -36,4 +36,6 @@ The login (`POST /api/auth/login/`) and me (`GET /api/auth/me/`) endpoints retur
 
 `tenant_slug` is used by the frontend to build public URLs (e.g., `/p/<tenant_slug>/<active_workspace_slug>/services/<slug>`).
 
-If the authenticated user has no `active_workspace` set but belongs to a tenant, the first active workspace of that tenant is auto-assigned and persisted. The renamed `User.active_workspace` field is the user's currently selected workspace (UI session state); per-workspace permissions live in `WorkspaceMembership`.
+The payload also carries `is_staff` and `is_superuser` (booleans). Superusers alone manage identity (email, password) and tenant ownership; plain staff keep operational access (see ARCHITECTURE.md, "Staff vs superuser").
+
+If the authenticated user has no `active_workspace` set, one is auto-assigned and persisted via `User.default_workspace()`: the oldest active workspace with a `WorkspaceMembership`, else one of a tenant the user owns (soft-deleted workspaces and inactive tenants are skipped). The renamed `User.active_workspace` field is the user's currently selected workspace (UI session state); per-workspace permissions live in `WorkspaceMembership`.

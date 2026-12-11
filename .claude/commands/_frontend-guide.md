@@ -124,6 +124,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 - Archivos de traducción en `src/i18n/locales/{lang}.json` (en, es).
 - Estructura de claves: `{module}.{section}.{key}` (e.g., `auth.login.title`).
 - Al crear una nueva página o componente con texto, agregar las claves en todos los archivos de idioma.
+- **Español = castellano de España, tuteo (tú)**. Nunca voseo: "Introduce tu email", "Puedes cambiarlo", "Pídele a un admin" — no "Ingresá", "Podés", "Pedile". Vocabulario de España ("aquí", "móvil", "sesión iniciada"; no "acá", "celular", "logueado").
 
 ## Identificador raíz de componentes (`cmp-`)
 - TODO componente (exportado o local) DEBE llevar la clase `cmp-<nombre-en-kebab-case>` en el primer elemento del DOM que renderiza, para identificarlo rápido en Inspect Element. Ej: `WorkspaceRail` → `cmp-workspace-rail`, `Setup2FAModal` → `cmp-setup-2fa-modal`.
@@ -140,6 +141,12 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
   | Varios `return` (loading / error / empty / main) | Todos los que renderizan DOM llevan la MISMA clase |
 - NO aplica a `src/components/ui/` (componentes generados por shadcn).
 - Tip: en el panel Elements, `Cmd+F` → `cmp-` resalta todos los componentes; `cmp-workspace` filtra por nombre.
+
+## Links y el path del SPA (`VITE_BASE_PATH`)
+- El SPA puede servirse bajo un path (`/app`). `<Link to>` y `navigate()` ya lo resuelven con el `basename` del router: usar paths absolutos normales (`/pages`).
+- Paths GUARDADOS en contenido (p. ej. links `/p/...` de bloques) se guardan SIN el prefijo del SPA (portables; los usa también el sitio del cliente).
+- Cuando el SPA renderiza un link crudo (`<a href>`, `<link href>`, `window.location`), usar `spaHref(path)` / `spaAbsoluteUrl(path)` de `@/lib/spaUrl`. Nunca concatenar `import.meta.env.BASE_URL` a mano.
+- Rutas del backend (`/api`, `/media`, `/accounts/...`, `/hijack/...`) quedan en la raíz del origen: no usar `spaHref` para ellas.
 
 ## Anti-patterns (NO HACER)
 

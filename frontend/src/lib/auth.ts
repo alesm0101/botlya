@@ -10,6 +10,8 @@ export interface AuthUser {
    *  System-generated, immutable, safe to display in /profile, share with
    *  support, or use as a key in external integrations. */
   public_id: string
+  /** Optional display handle; `""` when unset. Never an auth identifier
+   *  (login is by `email`), so always read it with a fallback. */
   username: string
   email: string
   first_name: string
@@ -24,6 +26,8 @@ export interface AuthUser {
   is_tenant_owner: boolean
   /** Django platform staff. Surfaces here so the SPA can grant god-mode + show the StaffBanner. */
   is_staff: boolean
+  /** Superusers alone manage identity (email, password) and ownership. */
+  is_superuser: boolean
   /** True when the active session is impersonating this user via django-hijack. */
   is_hijacked: boolean
   /** Original (staff) user that initiated the impersonation. Null outside hijack sessions. */
@@ -179,7 +183,10 @@ export async function changePassword(payload: ChangePasswordPayload): Promise<De
 // ----- Email change (verification flow) -----
 
 export interface RequestEmailChangePayload {
-  current_password: string
+  /** Required when the account has a password. */
+  current_password?: string
+  /** Required when 2FA is on. */
+  otp_code?: string
   new_email: string
 }
 

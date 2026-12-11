@@ -9,7 +9,9 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import type { ApiError } from '@/lib/api'
+import { isStepUpCancelled, useStepUp } from '@/hooks/useStepUp'
+import { localizedErrorOr, type ApiError } from '@/lib/api'
+import { memberLabel } from '@/lib/user'
 import { useAuthStore } from '@/stores/auth'
 import { useActiveWorkspace, useWorkspaceStore } from '@/stores/workspace'
 import {
@@ -28,6 +30,7 @@ type TabValue = 'workspace' | 'platform'
 
 export function TeamPage() {
   const { t } = useTranslation()
+  const { requestStepUp, stepUpDialog } = useStepUp()
   const user = useAuthStore((s) => s.user)
   const workspace = useActiveWorkspace()
   const allWorkspaces = useWorkspaceStore((s) => s.workspaces)
@@ -103,14 +106,18 @@ export function TeamPage() {
   const handleRemoveConfirmed = async () => {
     if (!pendingRemove) return
     try {
-      await removeMember(
-        pendingRemove.member.id,
-        pendingRemove.scope === 'workspace' ? { workspace: workspace.id } : undefined,
-      )
+      const scope = pendingRemove.scope === 'workspace' ? { workspace: workspace.id } : undefined
+      // Removing an owner from the tenant re-authenticates (see useStepUp).
+      if (!scope && pendingRemove.member.is_tenant_owner) {
+        await requestStepUp((current_password) => removeMember(pendingRemove.member.id, scope, current_password ?? ''))
+      } else {
+        await removeMember(pendingRemove.member.id, scope)
+      }
       toast.success(t('team.removed', { defaultValue: 'Removed' }))
       setPendingRemove(null)
       void refresh()
     } catch (err: unknown) {
+      if (isStepUpCancelled(err)) return
       const apiError = err as ApiError
       // Backend emits a stable `code` for the no-active-tenant 400 so
       // the SPA can localize without parsing the English detail.
@@ -120,24 +127,29 @@ export function TeamPage() {
         }))
         return
       }
-      toast.error(apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }))
+      toast.error(localizedErrorOr(err, t('common.saveError')))
     }
   }
 
   const handleResend = async (inv: Invite) => {
     try {
-      await resendInvite(inv.id)
+      if (inv.is_tenant_owner) {
+        await requestStepUp((current_password) => resendInvite(inv.id, current_password ?? ''))
+      } else {
+        await resendInvite(inv.id)
+      }
       toast.success(t('team.invites.resentToast', { defaultValue: 'Invite re-sent' }))
       void refresh()
     } catch (err: unknown) {
+      if (isStepUpCancelled(err)) return
       const apiError = err as ApiError
       if (apiError.code === 'owner_invite_admin_forbidden') {
         toast.error(t('team.invites.ownerResendForbidden', {
-          defaultValue: 'Only tenant owners can refresh owner invites.',
+          defaultValue: 'Only tenant owners or superusers can refresh owner invites.',
         }))
         return
       }
-      toast.error(apiError.detail ?? t('common.saveError', { defaultValue: 'Could not resend' }))
+      toast.error(localizedErrorOr(err, t('common.saveError')))
     }
   }
 
@@ -146,8 +158,8 @@ export function TeamPage() {
       await revokeInvite(inv.id)
       toast.success(t('team.invites.revokedToast', { defaultValue: 'Invite revoked' }))
       void refresh()
-    } catch {
-      toast.error(t('common.saveError', { defaultValue: 'Could not revoke' }))
+    } catch (err: unknown) {
+      toast.error(localizedErrorOr(err, t('common.saveError')))
     }
   }
 
@@ -161,6 +173,7 @@ export function TeamPage() {
     userId: user?.id,
     adminWorkspaceIds,
     canPromote: canPromoteToOwner(user),
+    isSuperuser: Boolean(user?.is_superuser),
     canSeePlatform: canViewPlatformTeam(user),
     onInviteOpen: () => setInviteOpen(true),
     onEdit: setEditing,
@@ -232,12 +245,12 @@ export function TeamPage() {
             <AlertDialogDescription>
               {pendingRemove?.scope === 'workspace'
                 ? t('team.confirmRemoveWorkspace.body', {
-                    name: pendingRemove?.member.email,
+                    name: memberLabel(pendingRemove?.member),
                     workspace: workspace.name,
                     defaultValue: '{{name}} will lose access to "{{workspace}}". Other workspaces are unaffected.',
                   })
                 : t('team.confirmRemoveTenant.body', {
-                    name: pendingRemove?.member.email,
+                    name: memberLabel(pendingRemove?.member),
                     defaultValue: '{{name}} will lose access to ALL workspaces in this tenant. This is irreversible from this UI.',
                   })}
             </AlertDialogDescription>
@@ -250,6 +263,7 @@ export function TeamPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {stepUpDialog}
     </div>
   )
 }
@@ -263,6 +277,8 @@ interface TeamTabContentProps {
   userId: string | undefined
   adminWorkspaceIds: Set<string>
   canPromote: boolean
+  /** Superusers alone may edit/remove protected (platform staff) members. */
+  isSuperuser: boolean
   canSeePlatform: boolean
   onInviteOpen: () => void
   onEdit: (m: Member) => void
@@ -273,7 +289,7 @@ interface TeamTabContentProps {
 
 function TeamTabContent({
   scope, loading, members, invites, workspaceId, userId, adminWorkspaceIds,
-  canPromote, canSeePlatform, onInviteOpen, onEdit, onRemove, onResend, onRevoke,
+  canPromote, isSuperuser, canSeePlatform, onInviteOpen, onEdit, onRemove, onResend, onRevoke,
 }: TeamTabContentProps) {
   const { t } = useTranslation()
   return (
@@ -298,6 +314,7 @@ function TeamTabContent({
             // never render Edit/Remove for rows the server will 403.
             canEdit={(m) => {
               if (m.id === userId) return false
+              if (m.is_protected && !isSuperuser) return false
               if (m.is_tenant_owner && !canPromote) return false
               if (scope === 'platform') return canSeePlatform
               // Workspace tab: caller must admin THIS workspace, AND target
@@ -309,6 +326,7 @@ function TeamTabContent({
             }}
             canRemove={(m) => {
               if (m.id === userId) return false
+              if (m.is_protected && !isSuperuser) return false
               if (m.is_tenant_owner && !canPromote) return false
               if (scope === 'platform') return canSeePlatform
               // Workspace tab: removal drops THIS workspace's membership.
@@ -324,7 +342,7 @@ function TeamTabContent({
         <h3 className="mb-3 text-sm font-semibold text-foreground">
           {t('team.invites.title', { defaultValue: 'Pending invites' })}
         </h3>
-        <PendingInvitesList invites={invites} onResend={onResend} onRevoke={onRevoke} />
+        <PendingInvitesList invites={invites} canPromote={canPromote} onResend={onResend} onRevoke={onRevoke} />
       </Card>
     </div>
   )

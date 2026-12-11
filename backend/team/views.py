@@ -15,6 +15,12 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from allauth.account.models import EmailAddress
 from django.conf import settings as django_settings
+
+from accounts.emails import release_pending_claims
+from core.csrf import CsrfEnforced
+from core.request_data import request_body
+from core.frontend import frontend_url
+from core.hijack import hijacked_forbidden_response, is_hijacked
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
@@ -31,11 +37,13 @@ from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_sche
 from rest_framework import serializers as drf_serializers
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from tenants.models import TenantMembership, Workspace, WorkspaceMembership
+
+from api.reauth import step_up
 
 from . import audit
 from .models import Invite, InviteWorkspaceRole, default_invite_expires_at, generate_invite_token
@@ -285,9 +293,13 @@ def _serialize_member(
         "id": user.id,
         "public_id": user.public_id,
         "email": user.email,
+        "username": user.username,
         "first_name": user.first_name,
         "last_name": user.last_name,
         "is_tenant_owner": is_owner,
+        # Platform staff/superuser accounts: only superusers may change them
+        # (`protected_account`). Lets the SPA hide Edit/Remove on those rows.
+        "is_protected": user.is_staff or user.is_superuser,
         "is_active": user.is_active,
         "last_login": user.last_login,
         "memberships": [
@@ -338,6 +350,23 @@ def _has_team_authority(caller) -> bool:
     actual mutation scope.
     """
     return has_any_team_authority(caller)
+
+
+def _protected_account_response(caller, target):
+    """Staff/superuser accounts are managed by superusers only (same rule as
+    the Django admin): plain staff and tenant admins can't change their
+    roles or memberships. Editing your own account isn't covered here."""
+    if caller.is_superuser or caller.pk == target.pk:
+        return None
+    if target.is_staff or target.is_superuser:
+        return Response(
+            {
+                "detail": "Platform staff accounts can only be managed by a superuser.",
+                "code": "protected_account",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    return None
 
 
 def _caller_tenant_id(request) -> "str | None":
@@ -546,6 +575,11 @@ def member_patch(request, user_id):
                 user=target, tenant_id=tenant_id,
             ).exists():
                 return Response(status=status.HTTP_404_NOT_FOUND)
+        # After the same-tenant 404, so the 403 doesn't reveal which ids in
+        # other tenants are platform accounts.
+        protected = _protected_account_response(caller, target)
+        if protected is not None:
+            return protected
 
         changed: dict = {}
         # `order_by()` strips the default Meta.ordering, which joins to
@@ -560,14 +594,28 @@ def member_patch(request, user_id):
         )
 
         if "is_tenant_owner" in payload:
+            if is_hijacked(request):
+                return hijacked_forbidden_response()
             if not can_promote_to_tenant_owner(caller, tenant=tenant_id):
-                return Response(status=status.HTTP_403_FORBIDDEN)
+                return Response(
+                    {
+                        "detail": "Only tenant owners or superusers can change ownership.",
+                        "code": "owner_promote_forbidden",
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             if target_membership is None:
                 return Response(
                     {"detail": "Target user has no membership in this tenant."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             new_value = bool(payload["is_tenant_owner"])
+            # Ownership changes re-authenticate the caller (api.reauth):
+            # a stolen owner session can't hand the tenant to someone else.
+            if new_value != target_membership.is_owner and (
+                denied := step_up(request, caller, password=request_body(request).get("current_password"))
+            ) is not None:
+                return denied
             # Last-owner guard: refuse demoting the sole owner. Inside the
             # atomic block, with select_for_update on the target's membership,
             # two parallel demotions of the two remaining owners serialize and
@@ -714,6 +762,11 @@ def member_delete(request, user_id):
                 user=target, tenant_id=tenant_id,
             ).exists():
                 return Response(status=status.HTTP_404_NOT_FOUND)
+        # After the same-tenant 404, so the 403 doesn't reveal which ids in
+        # other tenants are platform accounts.
+        protected = _protected_account_response(caller, target)
+        if protected is not None:
+            return protected
         if target.pk == caller.pk:
             return Response(
                 {"detail": "Use the delete-account flow to remove yourself."},
@@ -747,6 +800,23 @@ def member_delete(request, user_id):
             return Response(status=status.HTTP_204_NO_CONTENT)
 
         if target_tm.is_owner:
+            # Removing an owner is an ownership change: same authority as
+            # promoting/demoting (superusers or owners of this tenant), and
+            # never from an impersonated session.
+            if is_hijacked(request):
+                return hijacked_forbidden_response()
+            if not can_promote_to_tenant_owner(caller, tenant=tenant_id):
+                return Response(
+                    {
+                        "detail": "Only tenant owners or superusers can remove an owner.",
+                        "code": "owner_remove_forbidden",
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            if (denied := step_up(
+                request, caller, password=request_body(request).get("current_password"),
+            )) is not None:
+                return denied
             other_owner_ids = list(
                 TenantMembership.objects.select_for_update(of=("self",))
                 .filter(tenant_id=tenant_id, is_owner=True)
@@ -825,7 +895,7 @@ def _send_invite_email(invite: Invite, request) -> None:
     intact — see the class docstring.
     """
     try:
-        accept_url = f"{django_settings.FRONTEND_URL}/accept-invite?token={invite.token}"
+        accept_url = frontend_url(f"/accept-invite?token={invite.token}")
         ctx = {
             "tenant_name": invite.tenant.name,
             "inviter_name": (invite.invited_by.email if invite.invited_by else "An admin"),
@@ -883,19 +953,35 @@ def invites_list_create(request):
         return Response(status=status.HTTP_403_FORBIDDEN)
 
     serializer = InviteCreateSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
+    if not serializer.is_valid():
+        # Top-level `code` for the email rules the SPA translates (same
+        # codes as the email-change flow).
+        email_codes = [e.code for e in serializer.errors.get("email", []) if hasattr(e, "code")]
+        code = {"email_non_ascii": "email_non_ascii", "invalid": "email_invalid"}.get(
+            email_codes[0] if email_codes else "", None,
+        )
+        return Response(
+            {**serializer.errors, **({"code": code} if code else {})},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     payload = serializer.validated_data
 
-    email = payload["email"].strip().lower()
+    email = payload["email"]  # normalized by InviteCreateSerializer
     is_owner = bool(payload.get("is_tenant_owner", False))
     memberships = payload.get("memberships", [])
 
     # Permission checks.
+    if is_owner and is_hijacked(request):
+        return hijacked_forbidden_response()
     if is_owner and not can_promote_to_tenant_owner(caller, tenant=target_tenant_id):
         return Response(
-            {"is_tenant_owner": "You cannot promote to tenant owner."},
+            {"is_tenant_owner": "You cannot promote to tenant owner.", "code": "owner_promote_forbidden"},
             status=status.HTTP_403_FORBIDDEN,
         )
+    if is_owner and (denied := step_up(
+        request, caller, password=request_body(request).get("current_password"),
+    )) is not None:
+        return denied
 
     if not is_owner and not memberships:
         return Response(
@@ -929,7 +1015,7 @@ def invites_list_create(request):
         email__iexact=email, tenant_memberships__tenant_id=target_tenant_id,
     ).exists():
         return Response(
-            {"email": "An account with this email already belongs to your tenant."},
+            {"email": "An account with this email already belongs to your tenant.", "code": "member_exists"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -938,7 +1024,7 @@ def invites_list_create(request):
         tenant_id=target_tenant_id, email=email, status="pending",
     ).exists():
         return Response(
-            {"email": "A pending invite for this email already exists."},
+            {"email": "A pending invite for this email already exists.", "code": "invite_pending_exists"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -1027,16 +1113,22 @@ def invite_resend(request, invite_id):
     # the lifetime of an owner-grant indefinitely (phishing surface
     # widening flagged by the adversarial review). `code` lets the SPA
     # distinguish this 403 from the generic scope-mismatch 403 above.
+    if invite.is_tenant_owner and is_hijacked(request):
+        return hijacked_forbidden_response()
     if invite.is_tenant_owner and not can_promote_to_tenant_owner(
         caller, tenant=invite.tenant_id,
     ):
         return Response(
             {
-                "detail": "Only tenant owners can refresh owner invites.",
+                "detail": "Only tenant owners or superusers can refresh owner invites.",
                 "code": "owner_invite_admin_forbidden",
             },
             status=status.HTTP_403_FORBIDDEN,
         )
+    if invite.is_tenant_owner and (denied := step_up(
+        request, caller, password=request_body(request).get("current_password"),
+    )) is not None:
+        return denied
 
     if invite.status != "pending":
         return Response(
@@ -1066,7 +1158,7 @@ def invite_resend(request, invite_id):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 @throttle_classes([InviteContinuationThrottle])
 def invite_continuation(request):
     """Exchange a raw invite token for a one-shot continuation id.
@@ -1116,7 +1208,7 @@ def invite_continuation(request):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 @throttle_classes([AcceptInviteThrottle])
 def accept_invite(request):
     """Public accept-invite handler.
@@ -1141,6 +1233,13 @@ def accept_invite(request):
     """
     from api.views_2fa import _user_must_setup_2fa, generate_setup_token  # local: avoid circular
     from api.views_auth import _user_payload
+
+    # Accepting an invite logs the user in or issues a 2FA setup token —
+    # a bearer credential usable from any client. From an impersonated
+    # session that would turn a support hijack into a permanent login (and
+    # let the impersonator enroll their own TOTP). Refuse outright.
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
 
     serializer = AcceptInviteSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -1334,7 +1433,7 @@ def accept_invite(request):
                     invite.pk,
                 )
                 return Response(
-                    {"detail": "An account with this email was just created. Please sign in to accept the invite."},
+                    {"detail": "An account with this email was just created. Please sign in to accept the invite.", "code": "email_in_use"},
                     status=status.HTTP_409_CONFLICT,
                 )
             TenantMembership.objects.create(
@@ -1347,6 +1446,8 @@ def accept_invite(request):
             user=user, email=invite.email,
             defaults={"verified": True, "primary": True},
         )
+        # Drop other accounts' pending (unverified) claims on this address.
+        release_pending_claims(invite.email, owner=user)
 
         # Apply per-workspace memberships, idempotently. Order is
         # deterministic so the active_workspace anchor below picks the
@@ -1435,18 +1536,18 @@ def accept_invite(request):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 @throttle_classes([PendingInviteSetupThrottle])
 def pending_invite_2fa_setup(request):
     """Step 1 of the deferred-creation 2FA flow. Generates a fresh TOTP
     secret, stores it in the cache slot tied to the setup_token, and
     returns the otpauth URI for the SPA to render as a QR. The User
     still doesn't exist at this point."""
-    setup_token = (request.data.get("setup_token") or "").strip()
+    setup_token = (request_body(request).get("setup_token") or "").strip()
     data = _read_pending_invite(setup_token)
     if data is None:
         return Response(
-            {"detail": "Invalid or expired setup token."},
+            {"detail": "Invalid or expired setup token.", "code": "token_invalid"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     secret_hex = _make_otp_secret_hex()
@@ -1467,7 +1568,7 @@ def pending_invite_2fa_setup(request):
     },
 )
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CsrfEnforced])
 @throttle_classes([PendingInviteConfirmThrottle])
 def pending_invite_2fa_confirm(request):
     """Step 2: verify the TOTP code, then atomically create the User +
@@ -1476,17 +1577,17 @@ def pending_invite_2fa_confirm(request):
     from api.views_2fa import _replace_recovery_codes  # local: avoid circular
     from api.views_auth import _user_payload
 
-    setup_token = (request.data.get("setup_token") or "").strip()
-    code = (request.data.get("code") or "").strip()
+    setup_token = (request_body(request).get("setup_token") or "").strip()
+    code = (request_body(request).get("code") or "").strip()
     data = _read_pending_invite(setup_token)
     if data is None:
         return Response(
-            {"detail": "Invalid or expired setup token."},
+            {"detail": "Invalid or expired setup token.", "code": "token_invalid"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     if not data.get("totp_secret"):
         return Response(
-            {"detail": "Call /pending-invite/2fa-setup/ first."},
+            {"detail": "Call /pending-invite/2fa-setup/ first.", "code": "setup_not_started"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     if not _verify_totp_code(data["totp_secret"], code):
@@ -1500,13 +1601,13 @@ def pending_invite_2fa_confirm(request):
         if fails >= PENDING_INVITE_MAX_TOTP_FAILS:
             _delete_pending_invite(setup_token)
             return Response(
-                {"detail": "Too many invalid codes. Open the invitation link again to retry."},
+                {"detail": "Too many invalid codes. Open the invitation link again to retry.", "code": "setup_burned"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         data = {**data, "totp_fails": fails}
         _write_pending_invite(setup_token, data)
         return Response(
-            {"code": "Invalid code. Try again."},
+            {"detail": "Invalid code. Try again.", "code": "invalid_otp"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -1519,7 +1620,7 @@ def pending_invite_2fa_confirm(request):
         if invite is None or invite.status != "pending" or invite.is_expired():
             _delete_pending_invite(setup_token)
             return Response(
-                {"detail": "Invitation no longer valid."},
+                {"detail": "Invitation no longer valid.", "code": "token_invalid"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         # Mirror the `accept_invite` 410 guard: if the tenant was
@@ -1539,7 +1640,7 @@ def pending_invite_2fa_confirm(request):
         if User.objects.filter(email__iexact=invite.email).exists():
             _delete_pending_invite(setup_token)
             return Response(
-                {"detail": "An account with this email was just created. Please sign in to accept the invite."},
+                {"detail": "An account with this email was just created. Please sign in to accept the invite.", "code": "email_in_use"},
                 status=status.HTTP_409_CONFLICT,
             )
         password = _unwrap_password(data.get("password_enc", ""))
@@ -1550,7 +1651,7 @@ def pending_invite_2fa_confirm(request):
                 invite.pk,
             )
             return Response(
-                {"detail": "Invitation no longer valid."},
+                {"detail": "Invitation no longer valid.", "code": "token_invalid"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         try:
@@ -1567,7 +1668,7 @@ def pending_invite_2fa_confirm(request):
                 invite.pk,
             )
             return Response(
-                {"detail": "An account with this email was just created. Please sign in to accept the invite."},
+                {"detail": "An account with this email was just created. Please sign in to accept the invite.", "code": "email_in_use"},
                 status=status.HTTP_409_CONFLICT,
             )
         TenantMembership.objects.create(
@@ -1587,6 +1688,8 @@ def pending_invite_2fa_confirm(request):
             user=user, email=invite.email,
             defaults={"verified": True, "primary": True},
         )
+        # Drop other accounts' pending (unverified) claims on this address.
+        release_pending_claims(invite.email, owner=user)
         # Match `accept_invite`: create the membership for every role
         # row (active or not — the invite is the historical truth) but
         # only consider active, non-deleted workspaces for any future

@@ -1,11 +1,96 @@
 import re
 
 from django.contrib.auth import authenticate
+from django.db import IntegrityError, transaction
 from django.test import RequestFactory, TestCase
 
 from accounts.models import User
 from core.tests.factories import create_user_with_tenant
 from tenants.models import Tenant, TenantBranch, TenantMembership, WorkspaceMembership
+
+
+class UserEmailCaseInsensitiveUniqueTest(TestCase):
+    """`User.save()` lowercases emails, but writes that bypass it
+    (`QuerySet.update`, raw SQL) must still not produce two accounts whose
+    emails differ only in case: the DB enforces unique `Lower(email)`."""
+
+    def test_db_rejects_case_only_duplicate(self):
+        User.objects.create_user(email="ada@example.com", password="x")
+        other = User.objects.create_user(email="bob@example.com", password="x")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.filter(pk=other.pk).update(email="ADA@example.com")
+
+
+class CreateSuperuserEmailAddressTest(TestCase):
+    """`createsuperuser` goes through `UserManager.create_superuser`, not the
+    admin form, so it must also leave a verified primary allauth
+    `EmailAddress` (otherwise allauth wipes the password on the first
+    Google login)."""
+
+    def test_create_superuser_creates_verified_primary_email_address(self):
+        from allauth.account.models import EmailAddress
+
+        user = User.objects.create_superuser(email="Root@Example.com", password="x")
+        address = EmailAddress.objects.get(user=user)
+        self.assertEqual(address.email, "root@example.com")
+        self.assertTrue(address.verified)
+        self.assertTrue(address.primary)
+
+
+class CreateSuperuserEmailClashTest(TestCase):
+    def test_rejects_email_held_by_another_users_verified_email_address(self):
+        from allauth.account.models import EmailAddress
+
+        other = User.objects.create_user(email="other@example.com", password="x")
+        EmailAddress.objects.create(user=other, email="root@example.com", verified=True, primary=False)
+        from django.core.exceptions import ValidationError
+
+        with self.assertRaises(ValidationError):
+            User.objects.create_superuser(email="root@example.com", password="x")
+        self.assertFalse(User.objects.filter(email="root@example.com").exists())
+
+
+class CreateSuperuserCommandTest(TestCase):
+    def test_email_clash_is_a_clean_command_error(self):
+        from allauth.account.models import EmailAddress
+        from django.core.management import CommandError, call_command
+
+        other = User.objects.create_user(email="other@example.com", password="x")
+        EmailAddress.objects.create(user=other, email="root@example.com", verified=True, primary=False)
+        with self.assertRaises(CommandError):
+            call_command("createsuperuser", "--noinput", email="root@example.com", verbosity=0)
+
+
+class DefaultWorkspaceTest(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Acme")
+        self.workspace = self.tenant.tenants_workspace_set.first()
+        self.user = User.objects.create_user(email="u@example.com", password="x")
+
+    def test_none_without_any_membership(self):
+        self.assertIsNone(self.user.default_workspace())
+
+    def test_workspace_membership(self):
+        WorkspaceMembership.objects.create(user=self.user, workspace=self.workspace, role="viewer")
+        self.assertEqual(self.user.default_workspace(), self.workspace)
+
+    def test_tenant_owner_without_workspace_membership(self):
+        TenantMembership.objects.create(user=self.user, tenant=self.tenant, is_owner=True)
+        self.assertEqual(self.user.default_workspace(), self.workspace)
+
+    def test_skips_soft_deleted_and_inactive_tenant_workspaces(self):
+        WorkspaceMembership.objects.create(user=self.user, workspace=self.workspace, role="viewer")
+        # The WorkspaceMembership signal already created the TenantMembership.
+        TenantMembership.objects.filter(user=self.user, tenant=self.tenant).update(is_owner=True)
+        self.workspace.soft_delete()
+        self.assertIsNone(self.user.default_workspace())
+        other = Tenant.objects.create(name="Inactive", active=False)
+        TenantMembership.objects.create(user=self.user, tenant=other, is_owner=True)
+        self.assertIsNone(self.user.default_workspace())
+
+    def test_non_owner_tenant_member_gets_none(self):
+        TenantMembership.objects.create(user=self.user, tenant=self.tenant, is_owner=False)
+        self.assertIsNone(self.user.default_workspace())
 
 
 class UserAuthIdentifierTest(TestCase):

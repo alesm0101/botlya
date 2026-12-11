@@ -394,17 +394,32 @@ class PostCategorySerializer(serializers.ModelSerializer):
 
 class PostSerializer(serializers.ModelSerializer):
     translations = PostTranslationSerializer(many=True, read_only=True)
-    author_username = serializers.CharField(source="author.username", read_only=True, default=None)
+    author_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
         fields = [
-            "id", "workspace", "category", "author", "author_username",
+            "id", "workspace", "category", "author", "author_name",
             "featured", "status", "published_at",
             "translations",
             "created_at", "updated_at",
         ]
         read_only_fields = ["workspace", "author", "created_at", "updated_at"]
+
+    def get_author_name(self, obj) -> str | None:
+        """Author display name: full name, else username (an optional display
+        handle). Never the email. Only for authenticated users: if this
+        serializer is ever reused by a public or API-key endpoint, real names
+        must not leak — those callers get None (expose an explicit public
+        byline field instead). None when empty."""
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return None
+        author = obj.author
+        if author is None:
+            return None
+        full_name = f"{author.first_name} {author.last_name}".strip()
+        return full_name or author.username.strip() or None
 
 
 # -------------------- Billing --------------------
@@ -610,7 +625,10 @@ class PublicPageSerializer(serializers.Serializer):
 # -------------------- Audit log --------------------
 
 class AuditLogUserSerializer(serializers.Serializer):
-    id = serializers.UUIDField(allow_null=True)
+    # The whole `user` is null when the actor is gone; a present user always has an id.
+    id = serializers.UUIDField()
+    first_name = serializers.CharField(allow_null=True)
+    last_name = serializers.CharField(allow_null=True)
     username = serializers.CharField(allow_null=True)
     email = serializers.CharField(allow_null=True)
 
@@ -635,9 +653,17 @@ class AuditLogSerializer(serializers.Serializer):
         if obj.user_id is None:
             return None
         u = obj.user
-        username = (u.username if u else None) or None
-        email = (u.email if u else None) or None
-        return {"id": str(obj.user_id), "username": username, "email": email}
+
+        def _clean(value):
+            return (value or "").strip() or None
+
+        return {
+            "id": str(obj.user_id),
+            "first_name": _clean(u.first_name if u else None),
+            "last_name": _clean(u.last_name if u else None),
+            "username": _clean(u.username if u else None),
+            "email": _clean(u.email if u else None),
+        }
 
     def get_workspace(self, obj):
         if obj.workspace_id is None:

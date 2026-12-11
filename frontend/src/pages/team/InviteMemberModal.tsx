@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { isStepUpCancelled, useStepUp } from '@/hooks/useStepUp'
+import { localizedErrorOr } from '@/lib/api'
 import { createInvite, type Invite } from '@/lib/team'
 import type { Workspace } from '@/lib/workspaces'
 import { MembershipRow } from './MembershipRow'
@@ -33,6 +35,7 @@ interface Props {
 export function InviteMemberModal(props: Props) {
   const { open, onClose, availableWorkspaces, presetWorkspaceId, canPromote, onCreated } = props
   const { t } = useTranslation()
+  const { requestStepUp, stepUpDialog } = useStepUp()
 
   const schema = useMemo(
     () => z
@@ -81,21 +84,26 @@ export function InviteMemberModal(props: Props) {
 
   const onSubmit = async (values: FormValues) => {
     try {
-      const invite = await createInvite({
+      const payload = {
         email: values.email.trim(),
         is_tenant_owner: values.is_tenant_owner,
         memberships: values.memberships.flatMap((m) =>
           m.selected ? [{ workspace_id: m.workspace_id, role: m.role }] : [],
         ),
-      })
+      }
+      // Owner invites re-authenticate (see useStepUp).
+      const invite = values.is_tenant_owner
+        ? await requestStepUp((current_password) => createInvite({ ...payload, current_password }))
+        : await createInvite(payload)
       toast.success(t('team.invites.createdToast', { email: invite.email, defaultValue: 'Invite sent to {{email}}' }))
       onCreated(invite)
       onClose()
     } catch (err: unknown) {
+      if (isStepUpCancelled(err)) return
       const apiError = err as { email?: string; detail?: string; memberships?: string }
       if (apiError.email) form.setError('email', { message: apiError.email })
       else if (apiError.memberships) form.setError('memberships', { message: apiError.memberships })
-      else form.setError('root', { message: apiError.detail ?? t('common.saveError', { defaultValue: 'Could not save' }) })
+      else form.setError('root', { message: localizedErrorOr(err, t('common.saveError', { defaultValue: 'Could not save' })) })
     }
   }
 
@@ -103,6 +111,7 @@ export function InviteMemberModal(props: Props) {
   const rootError = form.formState.errors.root?.message
 
   return (
+    <>
     <Dialog open={open} onOpenChange={(v) => !v && !submitting && onClose()}>
       <DialogContent className="cmp-invite-member-modal sm:max-w-md">
         <DialogHeader>
@@ -186,5 +195,7 @@ export function InviteMemberModal(props: Props) {
         </Form>
       </DialogContent>
     </Dialog>
+    {stepUpDialog}
+    </>
   )
 }

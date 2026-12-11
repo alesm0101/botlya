@@ -34,7 +34,7 @@ import {
 } from '@/components/ui/popover'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
-import { userDisplayName, userInitials } from '@/lib/user'
+import { shouldShowEmail, userDisplayName, userInitials } from '@/lib/user'
 
 type TenantEntry = AuthUser['tenants'][number]
 
@@ -314,7 +314,9 @@ function UserMenu() {
         <DropdownMenuGroup>
           <DropdownMenuLabel className="border-b border-border px-4 py-3">
             <p className="truncate text-sm font-medium text-foreground">{displayName}</p>
-            <p className="truncate text-xs font-normal text-muted-foreground">{user?.email}</p>
+            {shouldShowEmail(user) && (
+              <p className="truncate text-xs font-normal text-muted-foreground">{user?.email}</p>
+            )}
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuGroup className="p-1">

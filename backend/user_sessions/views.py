@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import UserSession
+from core.hijack import hijacked_forbidden_response, is_hijacked
 
 
 def _live_session_keys() -> set[str]:
@@ -79,6 +80,8 @@ def revoke_session_view(request, session_id):
     current session — use logout instead. Deletes both the UserSession
     row and the matching django_session row, so the other device gets
     401 on its next request."""
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     current_key = request.session.session_key
     if not current_key:
         # Authenticated requests should always have a session_key; bail
@@ -119,6 +122,8 @@ def revoke_session_view(request, session_id):
 @permission_classes([IsAuthenticated])
 def revoke_other_sessions_view(request):
     """Revoke every active session for the user EXCEPT the current one."""
+    if is_hijacked(request):
+        return hijacked_forbidden_response()
     current_key = request.session.session_key
     if not current_key:
         # Without a current key, .exclude(session_key=None) would not
