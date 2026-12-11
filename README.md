@@ -73,28 +73,21 @@ worktree through another folder's stack — the backend container mounts the cod
 of the folder it was started from.
 
 ```bash
-git worktree add ../botlya-feature -b <task_id>/<short-description>
-cd ../botlya-feature
-cp ../botlya/.env .env
-cp ../botlya/frontend/.env frontend/.env
+scripts/worktree.sh up 123abc/my-feature      # branch created from origin/main if new
+cd ../botlya-123abc-my-feature && claude      # work there
+scripts/worktree.sh down 123abc/my-feature    # stop stack, drop its volumes, remove worktree
 ```
 
-Pick free host ports in the worktree's `.env` and point the URLs at them:
+`up` creates the worktree, copies `.env` / `frontend/.env`, picks free host
+ports (from 5433 / 8001 / 5174), sets `COMPOSE_PROJECT_NAME`, `FRONTEND_URL`
+and `VITE_BACKEND_URL` to them, starts the stack and runs migrations. It prints
+the URLs. The new stack has an **empty database** — create a user with
+`docker compose exec backend python manage.py createsuperuser`.
 
-```bash
-POSTGRES_PORT=5433
-BACKEND_PORT=8001
-FRONTEND_PORT=5174
-FRONTEND_URL=http://127.0.0.1:5174
-```
-
-and in `frontend/.env`: `VITE_BACKEND_URL=http://127.0.0.1:8001`.
-
-```bash
-docker compose up -d --build
-docker compose exec backend python manage.py migrate
-docker compose exec -T backend python manage.py test --noinput
-```
+Manual equivalent: `git worktree add`, copy both `.env` files, set
+`POSTGRES_PORT` / `BACKEND_PORT` / `FRONTEND_PORT` / `FRONTEND_URL=http://127.0.0.1:<frontend port>`
+in `.env` and `VITE_BACKEND_URL=http://127.0.0.1:<backend port>` in
+`frontend/.env`, then `docker compose up -d --build` and `migrate`.
 
 Notes:
 
@@ -113,8 +106,6 @@ Notes:
   docker compose exec db dropdb -U botlya <name>
   ```
 
-- Remove a worktree when done: `docker compose down -v` inside it, then
-  `git worktree remove ../botlya-feature`.
 
 ## Common Commands
 

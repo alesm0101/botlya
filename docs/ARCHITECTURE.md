@@ -261,7 +261,7 @@ Custom @action methods that operate on a single instance (e.g. `restore`, `perma
 
 All sensitive and environment-specific values are read via `django-environ` from `.env`. See `.env.example` for available variables.
 
-Parallel dev stacks: `docker-compose.yml` publishes host ports from `POSTGRES_PORT` / `BACKEND_PORT` / `FRONTEND_PORT` (defaults 5432 / 8000 / 5173; container ports are fixed, so the Vite proxy and `DATABASE_URL` never change), letting each git worktree run its own compose project. The test DB name is `TEST_DB_NAME` or, by default, `test_<db>_<pid>` — unique per run so concurrent test runs against one Postgres never share a database. Workflow in README "Parallel worktrees".
+Parallel dev stacks: `docker-compose.yml` publishes host ports from `POSTGRES_PORT` / `BACKEND_PORT` / `FRONTEND_PORT` (defaults 5432 / 8000 / 5173; container ports are fixed, so the Vite proxy and `DATABASE_URL` never change), letting each git worktree run its own compose project. The test DB name is `TEST_DB_NAME` or, by default, `test_<db>_<pid>` — unique per run so concurrent test runs against one Postgres never share a database. `scripts/worktree.sh up/down <branch>` automates it (README "Parallel worktrees").
 
 ## Apps
 
