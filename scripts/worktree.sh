@@ -90,14 +90,20 @@ Done:  scripts/worktree.sh down $branch
 EOF
   ;;
 down)
-  [[ -d $wt ]] || die "$wt not found"
   [[ $wt != "$main_root" ]] || die "refusing to remove the main checkout"
-  (cd "$wt" && docker compose down -v --remove-orphans)
-  # .env files are untracked, so a plain remove would refuse; any tracked
-  # changes still block it (commit or stash them first).
-  rm -f "$wt/.env" "$wt/frontend/.env"
-  git -C "$main_root" worktree remove "$wt"
-  echo "Removed $wt (branch $branch kept)."
+  if [[ -d $wt ]]; then
+    # Check BEFORE tearing anything down, so a dirty worktree is left intact.
+    [[ -z $(git -C "$wt" status --porcelain) ]] ||
+      die "$wt has uncommitted changes — commit/stash them first (nothing was stopped)"
+  fi
+  # By project name: also cleans up a stack whose folder was already deleted.
+  docker compose -p "$project" down -v --remove-orphans
+  if [[ -d $wt ]]; then
+    git -C "$main_root" worktree remove "$wt"
+  else
+    git -C "$main_root" worktree prune
+  fi
+  echo "Removed stack $project and worktree $wt (branch $branch kept)."
   ;;
 *)
   die "unknown command: $cmd (expected up|down)"

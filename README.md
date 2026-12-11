@@ -78,6 +78,11 @@ cd ../botlya-123abc-my-feature && claude      # work there
 scripts/worktree.sh down 123abc/my-feature    # stop stack, drop its volumes, remove worktree
 ```
 
+Always remove worktrees with `down`: deleting the folder by hand (`rm -rf`,
+`git worktree remove`) leaves its containers running and holding their ports.
+`down` refuses (and stops nothing) if the worktree has uncommitted changes, and
+still cleans up the stack by project name if the folder is already gone.
+
 `up` creates the worktree, copies `.env` / `frontend/.env`, picks free host
 ports (from 5433 / 8001 / 5174), sets `COMPOSE_PROJECT_NAME`, `FRONTEND_URL`
 and `VITE_BACKEND_URL` to them, starts the stack and runs migrations. It prints
