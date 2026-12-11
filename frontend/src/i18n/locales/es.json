@@ -85,7 +85,8 @@
     "chooseFile": "Elegir archivo",
     "noFileSelected": "Ningún archivo seleccionado",
     "confirm": "Confirmar",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "retry": "Reintentar"
   },
   "errors": {
     "forbidden403": "Tu rol no tiene acceso a este recurso en el workspace activo. Cambia a un workspace donde seas miembro, o pídele a un admin que te asigne el rol correcto.",
@@ -115,7 +116,9 @@
     "twoFactorAlreadyEnabled": "La autenticación en dos pasos ya está activada.",
     "twoFactorNotEnabled": "La autenticación en dos pasos no está activada.",
     "tenant2faRequired": "Tu tenant exige la autenticación en dos pasos. Pide a un owner del tenant que quite el requisito.",
-    "memberExists": "Una cuenta con este email ya pertenece a tu tenant."
+    "memberExists": "Una cuenta con este email ya pertenece a tu tenant.",
+    "workspaceInactive": "Este workspace no está activo.",
+    "tenantInactive": "Este tenant está desactivado. Reactívalo primero."
   },
   "auth": {
     "login": {
@@ -255,7 +258,10 @@
       "switched": "Cambiado a {{name}}",
       "switchError": "No se pudo cambiar de workspace",
       "requires2faSetup": "Este tenant requiere 2FA. Configura la autenticación primero para entrar al workspace.",
-      "stillRequires2fa": "Aún no terminaste la configuración de 2FA — completa el enrolamiento primero."
+      "stillRequires2fa": "Aún no terminaste la configuración de 2FA — completa el enrolamiento primero.",
+      "createdNotActivated": "El workspace {{name}} se creó, pero no se pudo abrir. Elígelo desde el selector.",
+      "landingFailed": "Hecho, pero no pudimos cambiarte a otro workspace. Elige uno desde el selector.",
+      "landingNeeds2fa": "Hecho. Configura la autenticación en dos pasos para abrir {{name}}."
     },
     "create": "Crear workspace",
     "createHint": "Elige un nombre claro y corto. Lo puedes cambiar después.",
@@ -266,7 +272,8 @@
     "tenantRequired": "Elige un tenant para crear el workspace.",
     "createdToast": "Workspace {{name}} creado",
     "createError": "No se pudo crear el workspace",
-    "limitReached": "Tu plan no permite crear más workspaces. Mejora tu plan para sumar otro."
+    "limitReached": "Tu plan no permite crear más workspaces. Mejora tu plan para sumar otro.",
+    "activationFailed": "No pudimos abrir tu workspace."
   },
   "header": {
     "notifications": "Notificaciones",
@@ -291,14 +298,16 @@
         "admin": "Admin de workspace",
         "editor": "Editor",
         "viewer": "Visualizador"
-      }
+      },
+      "platformStaff": "Staff de plataforma"
     },
     "toasts": {
       "switched": "Cambiado a {{name}}",
       "switchError": "No se pudo cambiar de tenant",
       "loading": "Los workspaces aún están cargando, vuelve a intentarlo en un momento.",
       "noWorkspace": "Todavía no hay un workspace accesible en este tenant."
-    }
+    },
+    "pick": "Elige un tenant"
   },
   "dashboard": {
     "welcome": "Bienvenido",
@@ -1027,7 +1036,8 @@
       "deactivateAction": "Desactivar",
       "deactivatedToast": "Workspace desactivado. Te movimos a {{next}}.",
       "activatedToast": "Workspace activado",
-      "lastActiveBlocked": "No puedes desactivar tu único workspace activo."
+      "lastActiveBlocked": "No puedes desactivar el único workspace activo de este tenant.",
+      "deactivatedOnlyToast": "Workspace desactivado."
     },
     "languages": {
       "title": "Idiomas",
@@ -1379,5 +1389,13 @@
     "title": "Confirma que eres tú",
     "body": "Por seguridad, introduce tu contraseña para continuar.",
     "confirm": "Confirmar"
+  },
+  "staffPickTenant": {
+    "title": "Elige un tenant",
+    "body": "Como staff de la plataforma ves todos los tenants. Elige en cuál trabajar; puedes cambiar cuando quieras.",
+    "empty": "Todavía no hay tenants con workspaces.",
+    "workspaceCount_one": "{{count}} workspace",
+    "workspaceCount_other": "{{count}} workspaces",
+    "loadError": "No se pudieron cargar los tenants."
   }
 }

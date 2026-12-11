@@ -6,7 +6,6 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -44,7 +43,8 @@ export function WorkspacesArchive() {
   // workspaces across every tenant. Surface the tenant per row so they can
   // tell rows apart; tenant-bound users see a single tenant so the badge
   // would be redundant noise.
-  const showTenantBadge = !user?.tenant_id
+  // The archive is scoped to the tenant being viewed (Settings always has
+  // one), so rows need no tenant label.
 
   const [trashed, setTrashed] = useState<Workspace[]>([])
   const [inactive, setInactive] = useState<Workspace[]>([])
@@ -193,11 +193,6 @@ export function WorkspacesArchive() {
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-2">
                         <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
-                        {showTenantBadge && (
-                          <Badge variant="secondary" className="text-xs font-normal">
-                            {w.tenant_name || w.tenant_slug}
-                          </Badge>
-                        )}
                       </div>
                       <p className="truncate text-xs font-mono text-muted-foreground">/{w.slug}</p>
                       <p className="text-xs text-muted-foreground">
@@ -250,11 +245,6 @@ export function WorkspacesArchive() {
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-2">
                         <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
-                        {showTenantBadge && (
-                          <Badge variant="secondary" className="text-xs font-normal">
-                            {w.tenant_name || w.tenant_slug}
-                          </Badge>
-                        )}
                       </div>
                       <p className="truncate text-xs font-mono text-muted-foreground">/{w.slug}</p>
                       <p className="text-xs text-muted-foreground">

@@ -4,7 +4,9 @@ import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Bell, Building2, Check, ChevronsUpDown, LogOut, Plus, User as UserIcon } from 'lucide-react'
 import { useUrlModal } from '@/hooks/useUrlModal'
-import { isTenantOwner } from '@/lib/permissions'
+import { useSwitchTenant } from '@/hooks/useSwitchTenant'
+import { localizedErrorOr } from '@/lib/api'
+import { isPlatformStaff, isTenantOwner } from '@/lib/permissions'
 import { Setup2FAModal } from '@/components/profile/Setup2FAModal'
 import { useAuthStore } from '@/stores/auth'
 import type { AuthUser } from '@/lib/auth'
@@ -12,7 +14,6 @@ import {
   useActiveTenantId,
   useActiveWorkspace,
   useWorkspaceStore,
-  WorkspaceSwitchError,
   type PendingSetup,
   type SwitchResult,
   type Workspace,
@@ -129,8 +130,7 @@ function MobileWorkspaceSwitcher({ onRequires2FASetup }: { onRequires2FASetup: O
       }
       toast.success(t('workspace.toasts.switched', { name: ws.name }))
     } catch (err: unknown) {
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('workspace.toasts.switchError'))
+      toast.error(localizedErrorOr(err, t('workspace.toasts.switchError')))
     }
   }
 
@@ -153,7 +153,10 @@ function MobileWorkspaceSwitcher({ onRequires2FASetup }: { onRequires2FASetup: O
             <div className={cn('flex h-5.5 w-5.5 items-center justify-center rounded', workspaceColor(active))}>
               <span className="text-[10px] font-bold text-white">{workspaceInitial(active)}</span>
             </div>
-            <span className="font-medium text-foreground">{active.name}</span>
+            <span className="max-w-[12rem] truncate font-medium text-foreground">
+              {/* Staff see every tenant: say which one this workspace is in. */}
+              {isPlatformStaff(user) ? `${active.tenant_name} / ${active.name}` : active.name}
+            </span>
             <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" />
           </button>
         }
@@ -162,7 +165,7 @@ function MobileWorkspaceSwitcher({ onRequires2FASetup }: { onRequires2FASetup: O
         <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
           {t('header.switchWorkspace')}
         </p>
-        <div className="flex flex-col">
+        <div className="flex max-h-[60vh] flex-col overflow-y-auto">
           {grouped.map((group, idx) => (
             <div key={group.tenantId} className={cn(idx > 0 && 'mt-2 border-t border-border pt-2')}>
               {multiTenant && (
@@ -351,6 +354,31 @@ function DesktopWorkspaceLabel() {
   )
 }
 
+interface SwitcherTenant {
+  id: string
+  name: string
+  is_owner: boolean
+  /** False for platform staff looking at a tenant they don't belong to. */
+  isMember: boolean
+}
+
+/** Tenants offered by the switcher: the user's memberships, plus — for
+ *  platform staff — every tenant of the workspaces they can see (all of
+ *  them), so staff can move between tenants without memberships. */
+function switcherTenants(memberships: TenantEntry[], workspaces: Workspace[], staff: boolean): SwitcherTenant[] {
+  const result: SwitcherTenant[] = memberships.map((tenant) => ({
+    id: tenant.id, name: tenant.name, is_owner: tenant.is_owner, isMember: true,
+  }))
+  if (!staff) return result
+  const known = new Set(result.map((tenant) => tenant.id))
+  for (const group of groupWorkspacesByTenant(workspaces)) {
+    if (known.has(group.tenantId)) continue
+    known.add(group.tenantId)
+    result.push({ id: group.tenantId, name: group.tenantName, is_owner: false, isMember: false })
+  }
+  return result
+}
+
 /** Desktop-only tenant switcher. Only renders when the user belongs to
  *  more than one tenant — single-tenant users see just the workspace
  *  label (the `WorkspaceRail` on the left already covers their needs).
@@ -361,53 +389,31 @@ function DesktopWorkspaceLabel() {
 function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2FASetupRequired }) {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
-  const switchTenant = useWorkspaceStore((s) => s.switchTenant)
+  // Before any early return: hooks run unconditionally.
+  const switchToTenant = useSwitchTenant(onRequires2FASetup)
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const activeTenantId = useActiveTenantId()
   const [open, setOpen] = useState(false)
 
-  const tenants: TenantEntry[] = user?.tenants ?? []
-  if (tenants.length <= 1) return null
+  const staff = isPlatformStaff(user)
+  const tenants = useMemo(() => switcherTenants(user?.tenants ?? [], workspaces, staff), [user?.tenants, workspaces, staff])
+  // Staff see every tenant and may have none picked yet (StaffPickTenant):
+  // the switcher shows as soon as there is one. Members only when they
+  // belong to more than one.
+  if (staff ? tenants.length === 0 : tenants.length <= 1) return null
 
   const activeTenant = tenants.find((tenant) => tenant.id === activeTenantId) ?? null
 
-  const handleSwitch = async (tenant: TenantEntry) => {
-    if (tenant.id === activeTenantId) {
-      setOpen(false)
-      return
-    }
+  const handleSwitch = (tenant: SwitcherTenant) => {
     setOpen(false)
-    try {
-      const result: SwitchResult = await switchTenant(tenant.id)
-      if (result.kind === 'requires_2fa_setup') {
-        const targetWorkspace = workspaces.find((w) => w.tenant === tenant.id)
-        onRequires2FASetup({
-          setupToken: result.setup_token,
-          targetWorkspaceId: targetWorkspace?.id ?? '',
-          targetName: tenant.name,
-        })
-        return
-      }
-      toast.success(t('tenant.toasts.switched', { name: tenant.name }))
-    } catch (err: unknown) {
-      if (err instanceof WorkspaceSwitchError) {
-        const message =
-          err.code === 'workspaces_loading'
-            ? t('tenant.toasts.loading', { defaultValue: 'Workspaces still loading, try again in a moment.' })
-            : t('tenant.toasts.noWorkspace', { defaultValue: 'No reachable workspace in this tenant yet.' })
-        toast.error(message)
-        return
-      }
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('tenant.toasts.switchError'))
-    }
+    if (tenant.id !== activeTenantId) void switchToTenant(tenant)
   }
 
   // During the brief bootstrap window the active tenant may not be
   // resolved yet. The switcher's trigger shows a "Loading…" label;
   // disabling the button prevents opening a popover whose tenant
   // entries also haven't fully resolved their owner flags.
-  const isBootstrapping = activeTenant == null
+  const isBootstrapping = activeTenant == null && !staff
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -420,7 +426,7 @@ function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2
           >
             <Building2 aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
             <span className="font-medium text-foreground">
-              {activeTenant?.name ?? t('tenant.unknown')}
+              {activeTenant?.name ?? (staff ? t('tenant.pick') : t('tenant.unknown'))}
             </span>
             <ChevronsUpDown aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
           </button>
@@ -430,7 +436,7 @@ function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2
         <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
           {t('tenant.switch')}
         </p>
-        <div className="flex flex-col">
+        <div className="flex max-h-80 flex-col overflow-y-auto">
           {tenants.map((tenant) => (
             <button
               key={tenant.id}
@@ -447,6 +453,8 @@ function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2
                     // Owner of the tenant wins — it's the highest authority
                     // and applies regardless of the active workspace.
                     if (tenant.is_owner) return t('tenant.role.owner')
+                    // Staff looking at a tenant they don't belong to.
+                    if (!tenant.isMember) return t('tenant.role.platformStaff')
                     // For the *active* tenant we know the user's role in
                     // the currently selected workspace (carried on the
                     // /me payload). Surfacing it here gives more useful
@@ -511,8 +519,7 @@ function PendingSetup2FAGate() {
       toast.error(t('workspace.toasts.stillRequires2fa'))
     } catch (err: unknown) {
       if (myToken !== inFlightRef.current) return
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('workspace.toasts.switchError'))
+      toast.error(localizedErrorOr(err, t('workspace.toasts.switchError')))
     }
   }
 
@@ -524,7 +531,15 @@ function PendingSetup2FAGate() {
   return (
     <Setup2FAModal
       open={pendingSetup != null}
-      onClose={() => setPendingSetup(null)}
+      onClose={() => {
+        setPendingSetup(null)
+        // Closed without enrolling and nothing is selected (auto-activation
+        // or a landing waited on this): show the retry state instead of an
+        // empty page. Staff get the tenant picker anyway.
+        if (useWorkspaceStore.getState().activeId == null) {
+          useWorkspaceStore.setState({ activationFailed: true })
+        }
+      }}
       onCompleted={handle2FACompleted}
     />
   )

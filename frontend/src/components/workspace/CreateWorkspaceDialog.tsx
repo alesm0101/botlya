@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -18,10 +18,11 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { useUrlModal } from '@/hooks/useUrlModal'
-import { isTenantOwner } from '@/lib/permissions'
+import { errorMessageKey, localizedErrorOr } from '@/lib/api'
+import { isPlatformStaff, isTenantOwner } from '@/lib/permissions'
 import { activateWorkspace, createWorkspace, isActivateRequires2FASetup } from '@/lib/workspaces'
 import { useAuthStore } from '@/stores/auth'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { useActiveTenantId, useWorkspaceStore } from '@/stores/workspace'
 
 const schema = z.object({
   name: z.string().trim().min(1).max(255),
@@ -42,13 +43,17 @@ export function CreateWorkspaceDialog() {
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const setActiveId = useWorkspaceStore((s) => s.setActiveId)
+  const setPendingSetup = useWorkspaceStore((s) => s.setPendingSetup)
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
   const canCreate = isTenantOwner(user)
-  // Staff with no tenant context need to pick which tenant the new workspace
-  // belongs to. Tenant-bound users always create inside their own tenant, so
-  // request.tenant on the backend covers the assignment for them.
-  const needsTenantPick = Boolean(user?.is_staff) && !user?.tenant_id
+  // Platform staff who aren't a member of the active tenant have no
+  // `request.tenant` on the backend, so they say which tenant the new
+  // workspace belongs to — prefilled with the tenant they're looking at.
+  // Members create inside their own tenant (request.tenant covers it).
+  const activeTenantId = useActiveTenantId()
+  const needsTenantPick = isPlatformStaff(user)
+    && !(user?.tenants ?? []).some((tenant) => tenant.id === activeTenantId)
   // Derive the available tenants from the workspaces the user can see (for
   // staff that's everything thanks to the get_queryset bypass). Dedup by id.
   const availableTenants = useMemo(() => {
@@ -72,6 +77,15 @@ export function CreateWorkspaceDialog() {
     defaultValues: { name: '', tenant: '' },
   })
 
+  // Prefill once the active tenant is known (the dialog can open from the
+  // URL before workspaces load); never overwrite the user's own pick.
+  useEffect(() => {
+    if (modal.open && needsTenantPick && activeTenantId && !form.getValues('tenant')) {
+      form.setValue('tenant', activeTenantId)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modal.open, activeTenantId])
+
   const handleClose = () => {
     form.reset({ name: '', tenant: '' })
     setServerError(null)
@@ -94,45 +108,52 @@ export function CreateWorkspaceDialog() {
         name: values.name,
         ...(needsTenantPick && values.tenant ? { tenant: values.tenant } : {}),
       })
-      await fetchWorkspaces()
-      // Cross-tenant staff creates do NOT auto-add a membership for the
-      // staff (so the workspace stays clean for the target tenant); skip
-      // the activate step in that case since activate requires membership.
-      if (!needsTenantPick) {
-        const activated = await activateWorkspace(created.id)
-        // 2FA-required tenants can't be auto-activated mid-create flow;
-        // the dialog isn't the place to drive the QR flow. Bail with a
-        // toast and let the user enroll via /profile or the Header
-        // tenant switcher, where the Setup2FAModal is wired.
-        if (isActivateRequires2FASetup(activated)) {
-          toast.message(t('workspace.toasts.requires2faSetup'))
-        } else {
-          setActiveId(created.id)
-          setUser(activated.user)
-          navigate('/')
-        }
+      // Land in the new workspace (staff can activate any workspace, with
+      // or without a membership) BEFORE reloading the list, so the reload
+      // doesn't auto-activate another one; select it once it's in the list
+      // (otherwise the active tenant can't resolve for a moment). The
+      // workspace exists either way: an activation failure is reported as
+      // such, never as "could not create" (a retry would duplicate it).
+      let activated: Awaited<ReturnType<typeof activateWorkspace>> | null = null
+      try {
+        activated = await activateWorkspace(created.id)
+      } catch {
+        activated = null
       }
-      toast.success(t('workspace.createdToast', {
-        name: created.name,
-        defaultValue: 'Workspace {{name}} created',
-      }))
+      if (activated && isActivateRequires2FASetup(activated)) {
+        // Same path as every other switch: the Header's Setup2FAModal
+        // enrolls, then retries the activation.
+        setPendingSetup({ setupToken: activated.setup_token ?? undefined, targetWorkspaceId: created.id, targetName: created.name })
+      } else if (activated) {
+        // Select it before the reload (which only auto-activates when
+        // nothing is selected) and keep the user payload in sync.
+        setActiveId(created.id)
+        setUser(activated.user)
+      }
+      await fetchWorkspaces()
+      if (activated && !isActivateRequires2FASetup(activated)) navigate('/')
+      if (activated) {
+        toast.success(t('workspace.createdToast', { name: created.name, defaultValue: 'Workspace {{name}} created' }))
+      } else {
+        toast.error(t('workspace.toasts.createdNotActivated', { name: created.name }))
+      }
       handleClose()
     } catch (err: unknown) {
-      const apiError = err as { detail?: string; name?: string }
+      const apiError = err as { name?: string; tenant?: string }
+      // Field errors go on their field (one message, not field + toast).
       if (apiError.name) {
         form.setError('name', { message: apiError.name })
+        return
       }
-      const detail = apiError.detail
-      if (detail && detail.toLowerCase().includes('limit')) {
-        setServerError(detail)
-        toast.error(detail)
-      } else if (detail) {
-        toast.error(detail)
-      } else {
-        toast.error(t('workspace.createError', {
-          defaultValue: 'Could not create the workspace',
-        }))
+      if (apiError.tenant) {
+        form.setError('tenant', { message: apiError.tenant })
+        return
       }
+      if (errorMessageKey(err) === 'workspace.limitReached') {
+        setServerError(t('workspace.limitReached'))
+        return
+      }
+      toast.error(localizedErrorOr(err, t('workspace.createError', { defaultValue: 'Could not create the workspace' })))
     } finally {
       setSaving(false)
     }

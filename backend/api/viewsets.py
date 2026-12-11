@@ -1,4 +1,5 @@
 from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
 from django.utils.text import slugify
@@ -16,6 +17,7 @@ from bookings.slots import get_available_slots
 from services.models import (
     Service, ServiceCategory, ServiceCategoryTranslation, ServiceTranslation,
 )
+from core.tenancy import viewed_tenant
 from core.request_data import request_body
 from core.audit import diff_changed_fields, log_action
 from core.models import AuditLog
@@ -23,7 +25,7 @@ from core.permissions import (
     IsTenantAdmin, IsTenantEditor, IsTenantOwner, IsTenantOwnerOrWorkspaceAdmin,
     IsTenantViewer,
 )
-from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
+from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin, _resolve_tenant, ensure_tenant_writable
 from django.forms.models import model_to_dict
 from pages.models import (
     Page,
@@ -202,7 +204,14 @@ class WorkspaceViewSet(ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        if user and user.is_staff and getattr(self.request, "tenant", None) is None:
+        # Platform staff reach every workspace, member of some tenant or not:
+        # the SPA's staff tenant switcher lists them all, and activating one
+        # must keep working after another was activated. The list only shows
+        # usable ones (archive views have their own actions); retrieve /
+        # update still reach inactive ones (reactivation).
+        if user and user.is_authenticated and user.is_staff:
+            if self.action == "list":
+                return Workspace.objects.filter(active=True, tenant__active=True)
             return Workspace.objects.all()
         if not (user and user.is_authenticated):
             return Workspace.objects.none()
@@ -226,7 +235,7 @@ class WorkspaceViewSet(ModelViewSet):
         # List view keeps the `active=True` filter so deactivated workspaces
         # don't show up in the rail / switcher.
         if self.action == "list":
-            return Workspace.objects.filter(reachable, active=True).distinct()
+            return Workspace.objects.filter(reachable, active=True, tenant__active=True).distinct()
         # Detail / activate / update / partial_update see all reachable
         # workspaces regardless of `active` so admins can reactivate or
         # patch a deactivated row.
@@ -236,30 +245,30 @@ class WorkspaceViewSet(ModelViewSet):
         from billing.limits import check_workspace_limit
         from tenants.models import Tenant, WorkspaceMembership
 
-        tenant = getattr(self.request, "tenant", None)
-        if tenant is None:
-            # Platform staff with no tenant context can create a workspace in
-            # any tenant by passing the target tenant id in the body — that's
-            # how cross-tenant god-mode reaches the create flow.
-            if self.request.user and self.request.user.is_staff:
-                target_tenant_id = request_body(self.request).get("tenant")
-                if not target_tenant_id:
-                    raise ValidationError({
-                        "tenant": "Pick a tenant to create the workspace in.",
-                    })
-                tenant = Tenant.objects.filter(pk=target_tenant_id).first()
-                if tenant is None:
-                    raise ValidationError({"tenant": "Tenant not found."})
-            else:
-                raise PermissionDenied("You must belong to a tenant to create a workspace.")
+        user = self.request.user
+        tenant = viewed_tenant(self.request)
+        target_tenant_id = request_body(self.request).get("tenant") if user and user.is_staff else None
+        if target_tenant_id:
+            # Platform staff say which tenant the workspace goes to (the SPA
+            # sends the tenant they're viewing). Only active tenants.
+            try:
+                tenant = Tenant.objects.filter(pk=str(target_tenant_id), active=True).first()
+            except (ValueError, DjangoValidationError):
+                tenant = None
+            if tenant is None:
+                raise ValidationError({"tenant": "Tenant not found."})
+        elif tenant is None:
+            if user and user.is_staff:
+                raise ValidationError({"tenant": "Pick a tenant to create the workspace in."})
+            raise PermissionDenied("You must belong to a tenant to create a workspace.")
         check_workspace_limit(tenant)
         workspace = serializer.save(tenant=tenant)
         # Auto-assign the creator as admin of the new workspace so it shows up
         # immediately in their workspace list (get_queryset filters by
-        # membership). Skip for cross-tenant staff creates: the staff doesn't
-        # belong to the target tenant and shouldn't be added as a member —
-        # they can manage the workspace via the platform tab + hijack.
-        if not (self.request.user and self.request.user.is_staff and not self.request.user.tenant_memberships.exists()):
+        # membership). Skip when the creator doesn't belong to the target
+        # tenant (cross-tenant staff create): staff reach every workspace
+        # anyway and shouldn't become a member of someone else's tenant.
+        if user.tenant_memberships.filter(tenant=tenant).exists():
             WorkspaceMembership.objects.get_or_create(
                 user=self.request.user, workspace=workspace,
                 defaults={"role": "admin"},
@@ -285,13 +294,12 @@ class WorkspaceViewSet(ModelViewSet):
         for the archive view). An optional `?tenant=<id>` query param lets
         staff narrow the view to a single tenant.
         """
-        tenant = getattr(request, "tenant", None)
+        # Staff `?tenant=` (explicit) wins over the viewed tenant (implicit):
+        # it's how staff reach a tenant with no active workspace left.
+        tenant, is_staff = _resolve_tenant(request)
         if tenant is not None:
             return base_qs.filter(tenant=tenant)
-        if request.user and request.user.is_staff:
-            tenant_id = request.query_params.get("tenant")
-            if tenant_id:
-                return base_qs.filter(tenant_id=tenant_id)
+        if is_staff:
             return base_qs
         raise PermissionDenied("You must belong to a tenant.")
 
@@ -301,6 +309,7 @@ class WorkspaceViewSet(ModelViewSet):
         workspace = self._scope_workspace_qs(request, qs).first()
         if workspace is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        ensure_tenant_writable(workspace.tenant)
         # Plan limit check on restore: a restored workspace re-enters the count.
         from billing.limits import check_workspace_limit
         check_workspace_limit(workspace.tenant)
@@ -331,12 +340,19 @@ class WorkspaceViewSet(ModelViewSet):
         workspace = self._scope_workspace_qs(request, qs).first()
         if workspace is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        ensure_tenant_writable(workspace.tenant)
         workspace.delete()  # FK CASCADE wipes content, memberships, api keys, etc.
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(methods=["post"], detail=True, url_path="activate")
     def activate(self, request, pk=None):
         workspace = self.get_object()
+        # Only usable workspaces: /me would drop an inactive one right away.
+        if not (workspace.active and workspace.tenant.active):
+            return Response(
+                {"detail": "This workspace is not active.", "code": "workspace_inactive"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         # get_queryset already restricts to "reachable" workspaces (explicit
         # membership OR ownership of the workspace's tenant). Keep the
         # explicit double-check for defense in depth — accept either path.
@@ -374,6 +390,8 @@ class WorkspaceViewSet(ModelViewSet):
         # Re-resolve role for the new active workspace so the response reflects it.
         request.workspace = workspace
         request.role = request.user.role_for(workspace)
+        # The workspace changed mid-request: drop the memoized viewed tenant.
+        request.__dict__.pop("_viewed_tenant", None)
         from .views_auth import _user_payload
         return Response({
             "workspace": self.get_serializer(workspace).data,
@@ -1620,11 +1638,11 @@ class SubscriptionViewSet(TenantViewSetMixin, ReadOnlyModelViewSet):
     permission_classes = [IsTenantViewer]
 
     def get_queryset(self):
-        tenant = getattr(self.request, "tenant", None)
+        # Same tenant rule as every tenant-scoped view (`_resolve_tenant` →
+        # `viewed_tenant`); members without a tenant get nothing (no 403).
+        tenant, is_staff = _resolve_tenant(self.request)
         if tenant is None:
-            if self.request.user and self.request.user.is_staff:
-                return Subscription.objects.all()
-            return Subscription.objects.none()
+            return Subscription.objects.all() if is_staff else Subscription.objects.none()
         return Subscription.objects.filter(tenant=tenant)
 
 

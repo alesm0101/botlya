@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import * as workspacesApi from '@/lib/workspaces'
 import { isActivateRequires2FASetup, type Workspace } from '@/lib/workspaces'
+import { isPlatformStaff } from '@/lib/permissions'
 import { useAuthStore } from './auth'
 
 export type { Workspace }
@@ -48,6 +49,10 @@ interface WorkspaceState {
    *  has no reachable workspace". */
   fetched: boolean
   error: string | null
+  /** The automatic activation of a regular user's first workspace failed:
+   *  nothing is selected (no local-only selection) and the layout offers a
+   *  retry. Cleared by the next successful switch / fetch. */
+  activationFailed: boolean
   pendingSetup: PendingSetup | null
   fetchWorkspaces: () => Promise<void>
   /** Refetch a single workspace and upsert it into the store, leaving the
@@ -74,12 +79,15 @@ interface WorkspaceState {
   switchTenant: (tenantId: string) => Promise<SwitchResult>
 }
 
+let autoActivating = false
+
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   workspaces: [],
   activeId: null,
   loading: false,
   fetched: false,
   error: null,
+  activationFailed: false,
   pendingSetup: null,
   setPendingSetup: (setup) => set({ pendingSetup: setup }),
 
@@ -87,10 +95,36 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set({ loading: true, error: null })
     try {
       const list = await workspacesApi.listWorkspaces()
-      set({ workspaces: list, loading: false, fetched: true })
-      // If no active workspace yet, default to first.
-      if (get().activeId == null && list.length > 0) {
-        set({ activeId: list[0].id })
+      // A selection that's no longer in the list (deactivated, trashed…)
+      // is no selection: fall through to auto-activation / the picker.
+      const current = get().activeId
+      const stillThere = current != null && list.some((w) => w.id === current)
+      set({ workspaces: list, loading: false, fetched: true, ...(stillThere ? {} : { activeId: null }) })
+      // No active workspace on the server yet. Regular users land in the
+      // first one — activated server-side, so `request.workspace` (lists,
+      // creates) matches what the SPA shows. Platform staff get no default:
+      // they see every tenant's workspaces and pick a tenant first
+      // (StaffPickTenant), instead of an arbitrary "Default".
+      if (
+        get().activeId == null && list.length > 0 && !autoActivating
+        && get().pendingSetup == null && !isPlatformStaff(useAuthStore.getState().user)
+      ) {
+        const target = list[0]
+        // One auto-activation at a time (StrictMode / repeated fetches).
+        autoActivating = true
+        try {
+          const result = await get().switchWorkspace(target.id)
+          if (result.kind === 'requires_2fa_setup') {
+            get().setPendingSetup({ setupToken: result.setup_token, targetWorkspaceId: target.id, targetName: target.name })
+          }
+        } catch {
+          // Activation failed (network, inactive tenant…): don't pretend a
+          // workspace is active that the server doesn't know about — leave
+          // it unselected and let the layout offer a retry.
+          set({ activationFailed: true })
+        } finally {
+          autoActivating = false
+        }
       }
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
@@ -126,7 +160,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       }
       // Propagate refreshed user (role + workspace_* fields) to auth store.
       useAuthStore.getState().setUser(res.user)
-      set({ activeId: id, loading: false })
+      set({ activeId: id, loading: false, activationFailed: false })
       return { kind: 'ok' }
     } catch (err: unknown) {
       const apiError = err as { detail?: string }

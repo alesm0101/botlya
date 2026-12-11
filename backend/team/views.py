@@ -17,6 +17,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings as django_settings
 
 from accounts.emails import release_pending_claims
+from core.tenancy import viewed_tenant
 from core.csrf import CsrfEnforced
 from core.request_data import request_body
 from core.frontend import frontend_url
@@ -370,9 +371,12 @@ def _protected_account_response(caller, target):
 
 
 def _caller_tenant_id(request) -> "str | None":
-    """Caller's active tenant id resolved by middleware. None for
-    anonymous users and for staff without an active workspace."""
-    tenant = getattr(request, "tenant", None)
+    """The tenant the caller is working in. For platform staff it is the
+    tenant of the active workspace — the one they're looking at in the SPA
+    (`request.tenant` stays membership-based on purpose, see ARCHITECTURE
+    "Staff tenant context"). For everyone else `request.tenant`. None for
+    anonymous users and staff without an active workspace."""
+    tenant = viewed_tenant(request)
     return tenant.pk if tenant is not None else None
 
 

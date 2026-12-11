@@ -27,10 +27,13 @@ def check_workspace_limit(tenant):
 
     current_count = Workspace.objects.filter(tenant=tenant).count()
     if current_count >= limit:
-        raise PermissionDenied(
-            f"Plan limit reached: your '{subscription.plan.name}' plan allows "
-            f"a maximum of {limit} workspaces."
-        )
+        raise PermissionDenied({
+            "detail": (
+                f"Plan limit reached: your '{subscription.plan.name}' plan allows "
+                f"a maximum of {limit} workspaces."
+            ),
+            "code": "workspace_limit",
+        })
 
 
 def check_plan_limit(tenant, resource_model, limit_field):

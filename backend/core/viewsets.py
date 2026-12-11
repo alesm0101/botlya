@@ -1,7 +1,15 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from core.tenancy import viewed_tenant
 from tenants.models import Tenant, Workspace
+
+
+def ensure_tenant_writable(tenant):
+    """Deactivated tenants are read-only (reactivate the tenant first, in the
+    admin): `400 {"code": "tenant_inactive"}`."""
+    if not tenant.active:
+        raise ValidationError({"detail": "This tenant is deactivated.", "code": "tenant_inactive"})
 
 
 def _resolve_tenant(request):
@@ -10,20 +18,24 @@ def _resolve_tenant(request):
     optionally filter by ?tenant=<id> query param.
     Returns (tenant, is_staff_bypass) tuple.
     """
-    tenant = getattr(request, "tenant", None)
+    is_staff = bool(request.user and request.user.is_staff)
+    # Staff naming a tenant explicitly wins over the implicit one (active
+    # workspace / membership): explicit beats implicit.
+    tenant_id = request.query_params.get("tenant") if is_staff else None
+    if tenant_id:
+        try:
+            tenant = Tenant.objects.get(pk=tenant_id)
+        except (Tenant.DoesNotExist, ValueError, DjangoValidationError):
+            raise ValidationError({"tenant": f"Tenant with id '{tenant_id}' not found."})
+        # Reads (and the archive listing) may look at a deactivated tenant;
+        # writes only go to active ones.
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            ensure_tenant_writable(tenant)
+        return tenant, True
+    tenant = viewed_tenant(request)
     if tenant is not None:
         return tenant, False
-
-    if request.user and request.user.is_staff:
-        tenant_id = request.query_params.get("tenant")
-        if tenant_id:
-            try:
-                return Tenant.objects.get(pk=tenant_id), True
-            except (Tenant.DoesNotExist, ValueError, DjangoValidationError):
-                raise ValidationError({"tenant": f"Tenant with id '{tenant_id}' not found."})
-        return None, True
-
-    return None, False
+    return None, is_staff
 
 
 def _resolve_workspace(request):

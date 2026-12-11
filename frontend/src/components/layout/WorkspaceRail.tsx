@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Layers, Loader2, Plus } from 'lucide-react'
-import { isTenantOwner } from '@/lib/permissions'
+import { isPlatformStaff, isTenantOwner } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import {
   Tooltip,
@@ -118,6 +118,8 @@ export function WorkspaceRail() {
   // spinning forever.
   const isBootstrapping = activeTenantId == null && !fetched
   const isEmpty = fetched && tenantWorkspaces.length === 0
+  // Staff with no tenant picked yet (StaffPickTenant fills the page).
+  const emptyLabel = isPlatformStaff(user) && activeTenantId == null ? t('tenant.pick') : t('nav.noWorkspaces')
 
   return (
     <div className="cmp-workspace-rail flex w-14 flex-col items-center justify-between rounded-2xl bg-slate-800 py-4">
@@ -148,12 +150,12 @@ export function WorkspaceRail() {
                   className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-dashed border-white/20"
                 >
                   <Layers aria-hidden="true" className="h-[18px] w-[18px] text-white/40" />
-                  <span className="sr-only">{t('nav.noWorkspaces')}</span>
+                  <span className="sr-only">{emptyLabel}</span>
                 </span>
               }
             />
             <TooltipContent side="right" sideOffset={12}>
-              {t('nav.noWorkspaces')}
+              {emptyLabel}
             </TooltipContent>
           </Tooltip>
         )}
@@ -208,9 +210,23 @@ export function WorkspaceRail() {
         )}
       </div>
       <div className="flex flex-col items-center">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
-          <span className="text-sm font-bold text-white">B</span>
-        </div>
+        {/* App logo (Botlya), not a tenant or workspace: say so on hover. */}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <span
+                role="img"
+                aria-label={t('common.appName')}
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500"
+              >
+                <span aria-hidden="true" className="text-sm font-bold text-white">B</span>
+              </span>
+            }
+          />
+          <TooltipContent side="right" sideOffset={12}>
+            {t('common.appName')}
+          </TooltipContent>
+        </Tooltip>
       </div>
     </div>
   )
