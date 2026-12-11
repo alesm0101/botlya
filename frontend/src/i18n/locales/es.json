@@ -117,7 +117,8 @@
     "twoFactorNotEnabled": "La autenticación en dos pasos no está activada.",
     "tenant2faRequired": "Tu tenant exige la autenticación en dos pasos. Pide a un owner del tenant que quite el requisito.",
     "memberExists": "Una cuenta con este email ya pertenece a tu tenant.",
-    "workspaceInactive": "Este workspace no está activo."
+    "workspaceInactive": "Este workspace no está activo.",
+    "tenantInactive": "Este tenant está desactivado. Reactívalo primero."
   },
   "auth": {
     "login": {

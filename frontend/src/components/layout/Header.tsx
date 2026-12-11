@@ -531,7 +531,15 @@ function PendingSetup2FAGate() {
   return (
     <Setup2FAModal
       open={pendingSetup != null}
-      onClose={() => setPendingSetup(null)}
+      onClose={() => {
+        setPendingSetup(null)
+        // Closed without enrolling and nothing is selected (auto-activation
+        // or a landing waited on this): show the retry state instead of an
+        // empty page. Staff get the tenant picker anyway.
+        if (useWorkspaceStore.getState().activeId == null) {
+          useWorkspaceStore.setState({ activationFailed: true })
+        }
+      }}
       onCompleted={handle2FACompleted}
     />
   )

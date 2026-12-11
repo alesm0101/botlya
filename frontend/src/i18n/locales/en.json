@@ -117,7 +117,8 @@
     "twoFactorNotEnabled": "Two-factor authentication isn't enabled.",
     "tenant2faRequired": "Your tenant requires two-factor authentication. Ask a tenant owner to turn the requirement off.",
     "memberExists": "An account with this email already belongs to your tenant.",
-    "workspaceInactive": "This workspace is not active."
+    "workspaceInactive": "This workspace is not active.",
+    "tenantInactive": "This tenant is deactivated. Reactivate it first."
   },
   "auth": {
     "login": {

@@ -25,7 +25,7 @@ from core.permissions import (
     IsTenantAdmin, IsTenantEditor, IsTenantOwner, IsTenantOwnerOrWorkspaceAdmin,
     IsTenantViewer,
 )
-from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin, _resolve_tenant
+from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin, _resolve_tenant, ensure_tenant_writable
 from django.forms.models import model_to_dict
 from pages.models import (
     Page,
@@ -309,6 +309,7 @@ class WorkspaceViewSet(ModelViewSet):
         workspace = self._scope_workspace_qs(request, qs).first()
         if workspace is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        ensure_tenant_writable(workspace.tenant)
         # Plan limit check on restore: a restored workspace re-enters the count.
         from billing.limits import check_workspace_limit
         check_workspace_limit(workspace.tenant)
@@ -339,6 +340,7 @@ class WorkspaceViewSet(ModelViewSet):
         workspace = self._scope_workspace_qs(request, qs).first()
         if workspace is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        ensure_tenant_writable(workspace.tenant)
         workspace.delete()  # FK CASCADE wipes content, memberships, api keys, etc.
         return Response(status=status.HTTP_204_NO_CONTENT)
 

@@ -144,10 +144,15 @@ export function SettingsPage() {
     }
   }
 
-  /** The deactivate / delete itself succeeded: say so, plus how landing went. */
+  /** The deactivate / delete itself succeeded: say so, plus how landing
+   *  went — judged AFTER the list reload, which may have auto-activated a
+   *  workspace or switched to the retry state on its own. */
   const reportLanding = (landing: 'landed' | 'pending2fa' | 'none' | 'failed', target: { name: string } | null) => {
     if (landing === 'pending2fa') toast.message(t('workspace.toasts.landingNeeds2fa', { name: target?.name ?? '' }))
-    if (landing === 'failed') toast.error(t('workspace.toasts.landingFailed'))
+    if (landing === 'failed') {
+      const { activeId, activationFailed } = useWorkspaceStore.getState()
+      if (activeId == null && !activationFailed) toast.error(t('workspace.toasts.landingFailed'))
+    }
   }
 
   const availableToAdd = ALL_LOCALES.filter((l) => !supported.includes(l.code))

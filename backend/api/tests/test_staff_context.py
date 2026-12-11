@@ -396,3 +396,36 @@ class ExplicitTenantParamTest(TestCase):
         res = self.client.post("/api/workspaces/", {"name": "Second", "tenant": str(self.tenant_b.id)}, format="json")
         self.assertEqual(res.status_code, 403, res.content)
         self.assertEqual(res.data["code"], "workspace_limit")
+
+
+class InactiveTenantIsReadOnlyTest(TestCase):
+    def setUp(self):
+        from tenants.models import Workspace
+
+        self.tenant = Tenant.objects.create(name="Gone")
+        self.trashed = Workspace.objects.create(tenant=self.tenant, name="Old")
+        self.trashed.soft_delete()
+        self.tenant.active = False
+        self.tenant.save(update_fields=["active"])
+        self.staff = User.objects.create_user(email="staff@example.com", password="x", is_staff=True)
+        self.client = APIClient()
+        self.client.force_login(self.staff)
+
+    def test_staff_can_list_but_not_write(self):
+        res = self.client.get(f"/api/workspaces/trash/?tenant={self.tenant.id}")
+        self.assertEqual(res.status_code, 200, res.content)
+        rows = res.data["results"] if isinstance(res.data, dict) else res.data
+        self.assertIn(str(self.trashed.id), {str(w["id"]) for w in rows})
+        res = self.client.post(f"/api/workspaces/{self.trashed.id}/restore/?tenant={self.tenant.id}")
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.data["code"], "tenant_inactive")
+
+    def test_god_mode_restore_and_permanent_refused(self):
+        from tenants.models import Workspace
+
+        res = self.client.post(f"/api/workspaces/{self.trashed.id}/restore/")
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.data["code"], "tenant_inactive")
+        res = self.client.delete(f"/api/workspaces/{self.trashed.id}/permanent/")
+        self.assertEqual(res.status_code, 400)
+        self.assertTrue(Workspace.all_objects.filter(pk=self.trashed.pk).exists())

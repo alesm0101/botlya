@@ -11,7 +11,13 @@
 - Notes: NOT paginated. Returns the active workspaces (of active tenants) the user can reach: explicit `WorkspaceMembership`, or every workspace of a tenant they own — across all their tenants. Staff (`is_staff`) see every active workspace of every active tenant (`tenant`, `tenant_name`, `tenant_slug` tell them apart).
 
 ### POST /api/workspaces/
-- Request: `{name, tenant?}`. Created in the caller's tenant; staff send `tenant` (the tenant they're viewing). Staff without `tenant` use the tenant of their active workspace. 400 `{"tenant": "Tenant not found."}` for an unknown, inactive or malformed id; 400 `{"tenant": "Pick a tenant…"}` for staff with no tenant at all. The creator gets an admin `WorkspaceMembership` only in tenants they belong to.
+- Request: `{name, tenant?}`. Created in the caller's tenant; staff send `tenant` (the tenant they're viewing). Staff without `tenant` use the tenant of their active workspace. 400 `{"tenant": "Tenant not found."}` for an unknown, inactive or malformed id; 400 `{"tenant": "Pick a tenant…"}` for staff with no tenant at all. 403 `{"detail", "code": "workspace_limit"}` when the tenant's plan allows no more workspaces. The creator gets an admin `WorkspaceMembership` only in tenants they belong to.
+
+### Workspace archive (tenant owners; staff)
+- `GET /api/workspaces/trash/`, `GET /api/workspaces/inactive/` — the caller's tenant (`viewed_tenant`); staff may pass `?tenant=<id>` (wins; may name a deactivated tenant for reads) or nothing with no tenant picked (every tenant). 400 for an unknown or malformed `tenant`.
+- `POST /api/workspaces/<id>/restore/` — 403 `workspace_limit` if the plan is full; 400 `tenant_inactive` if the tenant is deactivated.
+- `DELETE /api/workspaces/<id>/permanent/` — hard delete (cascades content); 400 `tenant_inactive` if the tenant is deactivated.
+- Deactivated tenants are read-only: reactivate them in the admin first.
 
 ### GET /api/workspaces/:id/
 - Auth: IsAuthenticated

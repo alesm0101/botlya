@@ -189,3 +189,15 @@ work (`_resolve_workspace` already uses `request.workspace`).
 - Tests: `?tenant=` exclusion / invalid / ignored for non-staff /
   subscription, plan-limit code.
 - Docs: team API and ARCHITECTURE (`?tenant=` is API-only).
+
+## Review round 5 fixes (last round — user: fix and stop)
+- SPA: closing the 2FA modal without enrolling while nothing is selected
+  shows the retry state (no blank page); the "couldn't switch you" toast is
+  decided after the list reload (it may have auto-activated or moved to the
+  retry state).
+- Backend: deactivated tenants are read-only — staff `?tenant=` writes and
+  god-mode archive restore / permanent delete answer `400 tenant_inactive`
+  (`core.viewsets.ensure_tenant_writable`).
+- Docs: tenants API (create 403 `workspace_limit`, archive actions), code
+  list (`workspace_inactive`, `workspace_limit`, `tenant_inactive`).
+- Tests: inactive tenant read-only (param and god-mode).

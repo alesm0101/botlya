@@ -5,6 +5,13 @@ from core.tenancy import viewed_tenant
 from tenants.models import Tenant, Workspace
 
 
+def ensure_tenant_writable(tenant):
+    """Deactivated tenants are read-only (reactivate the tenant first, in the
+    admin): `400 {"code": "tenant_inactive"}`."""
+    if not tenant.active:
+        raise ValidationError({"detail": "This tenant is deactivated.", "code": "tenant_inactive"})
+
+
 def _resolve_tenant(request):
     """
     Resolve tenant from request. For staff users without a tenant,
@@ -16,15 +23,15 @@ def _resolve_tenant(request):
     # workspace / membership): explicit beats implicit.
     tenant_id = request.query_params.get("tenant") if is_staff else None
     if tenant_id:
-        tenants = Tenant.objects.all()
-        if request.method not in ("GET", "HEAD", "OPTIONS"):
-            # Reads (and the archive listing) may look at a deactivated
-            # tenant; writes only go to active ones.
-            tenants = tenants.filter(active=True)
         try:
-            return tenants.get(pk=tenant_id), True
+            tenant = Tenant.objects.get(pk=tenant_id)
         except (Tenant.DoesNotExist, ValueError, DjangoValidationError):
             raise ValidationError({"tenant": f"Tenant with id '{tenant_id}' not found."})
+        # Reads (and the archive listing) may look at a deactivated tenant;
+        # writes only go to active ones.
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            ensure_tenant_writable(tenant)
+        return tenant, True
     tenant = viewed_tenant(request)
     if tenant is not None:
         return tenant, False
