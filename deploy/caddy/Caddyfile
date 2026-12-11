@@ -1,0 +1,69 @@
+# Production edge for Botlya. Env (from .env.prod via docker-compose.prod.yml):
+#   SITE_DOMAIN       apex domain, e.g. botlya.com (HTTPS certs are automatic)
+#   ACME_EMAIL        contact for Let's Encrypt expiry notices
+#   DJANGO_ADMIN_URL  admin slug with trailing slash, same value Django reads
+#
+# Caddy is the only proxy in front of Django: it replaces any client-sent
+# X-Forwarded-For / -Proto with its own values (no trusted_proxies), which is
+# what DRF_NUM_PROXIES=1 + TRUST_X_FORWARDED_FOR=true expect. Putting
+# Cloudflare (or any proxy) in front means DRF_NUM_PROXIES=2 and a
+# `trusted_proxies` block here.
+{
+	email {$ACME_EMAIL}
+}
+
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	# Response headers the SPA's <meta> CSP can't deliver (see ARCHITECTURE,
+	# CSP section): frame-ancestors only works as a header. The full CSP move
+	# to a header is tracked separately (task 86c9vwgbh).
+	header {
+		X-Frame-Options "DENY"
+		Content-Security-Policy "frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+
+	# Django caps uploads at 10 MB; refuse bigger bodies at the edge.
+	request_body {
+		max_size 12MB
+	}
+
+	@backend path /api/* /accounts/* /hijack/* /{$DJANGO_ADMIN_URL}*
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	# Collected Django static (admin assets).
+	handle_path /static/* {
+		root * /srv/static
+		header Cache-Control "public, max-age=604800"
+		file_server
+	}
+
+	# User uploads. nosniff (global) is load-bearing here: browsers must not
+	# sniff a polyglot upload into script.
+	handle_path /media/* {
+		root * /srv/media
+		file_server
+	}
+
+	# SPA: real files when they exist, index.html for client-side routes.
+	# Hashed /assets/* are immutable; everything else (index.html included)
+	# is revalidated so a deploy is picked up on the next load.
+	handle {
+		root * /srv/spa
+		@assets path /assets/*
+		@other not path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		header @other Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

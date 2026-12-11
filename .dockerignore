@@ -9,3 +9,12 @@ dist
 *.egg-info
 .pytest_cache
 .mypy_cache
+# Nested paths (the caddy image builds from the repo root)
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+.env.prod
+backend/media
+backend/staticfiles

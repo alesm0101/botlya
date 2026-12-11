@@ -1,0 +1,198 @@
+# Deploying Botlya
+
+Production runs on a single VPS with Docker Compose (`docker-compose.prod.yml`). Plan and rationale: `docs/plans/123nx3kx48w.md`.
+
+```
+Internet ─HTTPS─▶ caddy ─┬─▶ /api/*, /accounts/*, /hijack/*, /<admin slug>/*  → backend (gunicorn)
+                         ├─▶ /static/*  → collected Django static (admin)
+                         ├─▶ /media/*   → uploads volume
+                         └─▶ everything else → built SPA (index.html fallback)
+backend ─▶ db (postgres:17, no published port)
+host cron ─▶ backup (nightly) · purge_deleted (daily) · purge_orphan_media (weekly)
+```
+
+| Piece | Where |
+|---|---|
+| Compose stack | `docker-compose.prod.yml` (project name `botlya-prod`) |
+| Backend image | `backend/Dockerfile` target `prod` (gunicorn, non-root); entrypoint `backend/docker-entrypoint.sh` |
+| Edge image | `deploy/caddy/Dockerfile` (builds the SPA) + `deploy/caddy/Caddyfile` |
+| Config | `.env.prod` on the server (template: `.env.prod.example`) |
+| Server setup | `deploy/bootstrap.sh` (once), `deploy/deploy.sh` (every deploy) |
+| Scheduled jobs | `deploy/crontab` → `/etc/cron.d/botlya`, logs in `/var/log/botlya/` |
+| Backups | `deploy/backup.sh` (`backup` service, `ops` profile) |
+
+---
+
+## 1. Provision the server (Hetzner Cloud)
+
+1. **Server**: Cloud → *Add server*. Location Germany (FSN1/NBG1) or Finland (HEL1); image **Ubuntu 24.04**; type **2 vCPU / 4 GB** (CX23 or equivalent — 1 GB is not enough).
+2. **SSH key**: add your public key (`cat ~/.ssh/id_ed25519.pub`; create one with `ssh-keygen -t ed25519` if needed). Don't set a root password.
+3. **Firewall** (Hetzner Cloud Firewall, in addition to `ufw`): inbound TCP 22, 80, 443 and UDP 443; everything else denied.
+4. **Backups**: enable Hetzner backups (+20 %) as a second safety net — they don't replace the off-server backups below.
+5. Note the server's IPv4 (and IPv6) address.
+
+## 2. DNS (IONOS)
+
+In the IONOS DNS panel for `botlya.com` (the host field takes only the part before `.botlya.com`):
+
+| Type | Host | Value |
+|---|---|---|
+| A | `@` | server IPv4 |
+| A | `www` | server IPv4 |
+| AAAA | `@` / `www` | server IPv6 (optional) |
+
+Leave the Resend records (`send.mail`, `resend._domainkey.mail`, `_dmarc`) as they are. Check propagation before the first deploy — Caddy needs it to get the certificate:
+
+```sh
+dig +short botlya.com
+dig +short www.botlya.com
+```
+
+## 3. Off-server backup bucket
+
+Create an S3-compatible bucket (Hetzner Object Storage or Backblaze B2), private, plus an access key limited to it. You'll put the endpoint and keys in `.env.prod` (`RCLONE_CONFIG_OFFSITE_*`, `BACKUP_REMOTE`). Without this, backups live only on the server's disk.
+
+## 4. Bootstrap the server (once)
+
+From your machine:
+
+```sh
+scp deploy/bootstrap.sh deploy/crontab deploy/logrotate root@<server-ip>:/root/
+ssh root@<server-ip> 'sh /root/bootstrap.sh'
+```
+
+It creates the `deploy` user (sudo + docker, your SSH key), disables password and root SSH login, enables `ufw` (22/80/443), unattended security upgrades, fail2ban, 2 GB swap, installs Docker + compose plugin, creates `/opt/botlya` and installs the cron + logrotate files.
+
+**Keep the root session open** and check in a new terminal that `ssh deploy@<server-ip>` works before closing it.
+
+## 5. First deploy
+
+As `deploy` on the server:
+
+```sh
+# Repo access: a read-only deploy key (GitHub → repo → Settings → Deploy keys)
+ssh-keygen -t ed25519 -f ~/.ssh/github_deploy -N ""
+cat ~/.ssh/github_deploy.pub          # add it as a read-only deploy key
+printf 'Host github.com\n  IdentityFile ~/.ssh/github_deploy\n' >> ~/.ssh/config
+
+git clone git@github.com:<owner>/botlya.git /opt/botlya
+cd /opt/botlya
+cp .env.prod.example .env.prod && chmod 600 .env.prod
+nano .env.prod                        # replace every CHANGE_ME
+```
+
+Secrets: generate each with `openssl rand -base64 48 | tr -d '/+=' | cut -c1-50`. `POSTGRES_PASSWORD` must match the password inside `DATABASE_URL`. `DJANGO_ADMIN_URL` must end with `/`.
+
+Then:
+
+```sh
+./deploy/deploy.sh
+```
+
+It builds the images, starts `db` → `backend` (runs `migrate`, `createcachetable`, `collectstatic`, then gunicorn) → `caddy` (gets the Let's Encrypt certificate), and runs `check --deploy` (fails on errors; the HSTS warning is expected until step 7).
+
+Smoke test: `https://botlya.com` loads the login page, `http://` and `www.` redirect to `https://botlya.com`.
+
+### First superuser
+
+```sh
+docker compose -f docker-compose.prod.yml exec backend python manage.py createsuperuser
+```
+
+With `STAFF_REQUIRE_2FA`/`ADMIN_REQUIRE_2FA` on, log in through the SPA, enroll TOTP (the activation link for platform accounts arrives by email — this confirms Resend works), then the admin at `https://botlya.com/<DJANGO_ADMIN_URL>` accepts you.
+
+### Google OAuth
+
+Google Cloud Console → Credentials → the OAuth client → *Authorized redirect URIs*: add `https://botlya.com/accounts/google/login/callback/` (and `https://botlya.com` under *Authorized JavaScript origins*).
+
+### Verify backups
+
+```sh
+docker compose -f docker-compose.prod.yml run --rm backup
+```
+
+It must end with `done` (not the `BACKUP_REMOTE is not set` warning). Check the bucket shows a `<timestamp>/` folder with `db.dump`, `media.tar.gz`, `SHA256SUMS`.
+
+## 6. Regular deploys
+
+```sh
+ssh deploy@<server-ip> /opt/botlya/deploy/deploy.sh
+```
+
+Pulls `main` (fast-forward only), rebuilds, restarts what changed (`--wait` until healthy), runs deploy checks, prunes old images and re-installs cron/logrotate from the repo. Migrations run when the backend starts. Downtime is the few seconds the backend container takes to restart.
+
+**Rollback**: `git -C /opt/botlya checkout <previous-sha>` then `docker compose -f docker-compose.prod.yml up -d --build --wait`. Migrations are not reversed automatically — check before rolling back past a migration.
+
+## 7. Enable HSTS (after HTTPS is verified)
+
+Once `https://botlya.com` works end to end, set in `.env.prod` `SECURE_HSTS_SECONDS=3600`, redeploy, and after a few days raise it to `31536000`. Browsers remember HSTS: don't enable it before HTTPS is solid.
+
+## Scheduled jobs
+
+`/etc/cron.d/botlya` (UTC):
+
+| When | Job | Log |
+|---|---|---|
+| Daily 03:00 | `backup` (DB + media, off-server copy) | `/var/log/botlya/backup.log` |
+| Daily 03:30 | `purge_deleted` | `/var/log/botlya/purge_deleted.log` |
+| Sunday 04:00 | `purge_orphan_media` | `/var/log/botlya/purge_orphan_media.log` |
+
+## Backups
+
+Each run writes `/backups/<UTC timestamp>/` in the `backups` volume: `db.dump` (`pg_dump -Fc`), `media.tar.gz`, `SHA256SUMS`. The newest `BACKUP_KEEP_LOCAL` (7) are kept locally; each is copied to `BACKUP_REMOTE/<timestamp>/` and remote copies older than `BACKUP_RETENTION_DAYS` (30) are deleted.
+
+### Restore
+
+```sh
+cd /opt/botlya
+C="docker compose -f docker-compose.prod.yml"
+
+# 1. Pick a backup (local, or download one from the bucket into the volume)
+$C run --rm --entrypoint sh backup -c 'ls /backups'
+$C run --rm --entrypoint sh backup -c 'rclone copy "$BACKUP_REMOTE/<stamp>" /backups/<stamp>'
+
+# 2. Verify it
+$C run --rm --entrypoint sh backup -c 'cd /backups/<stamp> && sha256sum -c SHA256SUMS'
+
+# 3. Stop traffic to the app
+$C stop caddy backend
+
+# 4. Database (drops and recreates the objects in the dump)
+$C run --rm --entrypoint sh backup -c \
+  'pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" /backups/<stamp>/db.dump'
+
+# 5. Media (replaces the uploads volume content)
+$C run --rm --entrypoint sh -v botlya-prod_media:/restore-media backup -c \
+  'find /restore-media -mindepth 1 -delete && tar -xzf /backups/<stamp>/media.tar.gz -C /tmp && cp -a /tmp/media/. /restore-media/'
+
+# 6. Start again
+$C up -d --wait
+```
+
+Practise a restore on a throwaway database now and then (`createdb restoretest` in the `db` container, `pg_restore -d …/restoretest`, then `dropdb`).
+
+## Operations cheat sheet
+
+```sh
+C="docker compose -f docker-compose.prod.yml"
+$C ps                                  # status
+$C logs -f --tail=100 backend          # app logs (also: caddy, db)
+$C exec backend python manage.py shell # Django shell
+$C exec db psql -U botlya -d botlya    # database
+$C restart backend                     # after editing .env.prod
+```
+
+## Troubleshooting
+
+- **No certificate / `ERR_SSL_PROTOCOL_ERROR`**: DNS doesn't point to the server yet, or ports 80/443 are closed (Hetzner firewall *and* `ufw`). `$C logs caddy` shows the ACME error. Let's Encrypt rate-limits repeated failures — fix DNS first.
+- **Redirect loop**: `TRUST_X_FORWARDED_FOR` is off while `SECURE_SSL_REDIRECT` is on; keep `DRF_NUM_PROXIES=1` + `TRUST_X_FORWARDED_FOR=true`.
+- **400 Bad Request**: the domain is missing from `DJANGO_ALLOWED_HOSTS`.
+- **CSRF failures on login**: `FRONTEND_URL` must be exactly `https://botlya.com` (it sets the trusted origin).
+- **Admin 404**: `DJANGO_ADMIN_URL` must end with `/`; Caddy and Django read the same variable — restart both after changing it (`$C up -d`).
+- **Emails not arriving**: `check --deploy` reports `core.E005` if the backend is still the console; check Resend → Emails and the backend logs (`Failed to send email`).
+
+## Later
+
+- **Cloudflare in front**: set `DRF_NUM_PROXIES=2` and add a `trusted_proxies` block for Cloudflare's ranges in the Caddyfile, or client IPs (throttles, axes) will be Cloudflare's.
+- **Full CSP as a header**: task `86c9vwgbh` (Caddy already sends `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`).
+- **More than one app server**: move media to S3 (`django-storages`; `purge_orphan_media` must switch to `storage.listdir`) and run migrations as a separate release step instead of on backend start.

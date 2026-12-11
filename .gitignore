@@ -1,5 +1,6 @@
 # Environment
 .env
+.env.prod
 
 # Python
 __pycache__/
@@ -30,8 +31,9 @@ postgres_data/
 # Database dumps
 backups/
 
-# Django uploads (MEDIA_ROOT)
+# Django uploads (MEDIA_ROOT) and collected static (STATIC_ROOT)
 backend/media/
+backend/staticfiles/
 
 # Design files
 *.pen

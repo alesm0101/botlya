@@ -86,3 +86,29 @@ def shared_cache_in_production(app_configs, **kwargs):
             )
         ]
     return []
+
+
+# Backends that never deliver mail: fine in dev/tests, silent data loss in prod.
+NON_DELIVERING_EMAIL_BACKENDS = {
+    "django.core.mail.backends.console.EmailBackend",
+    "django.core.mail.backends.locmem.EmailBackend",
+    "django.core.mail.backends.dummy.EmailBackend",
+    "django.core.mail.backends.filebased.EmailBackend",
+}
+
+
+@register(deploy=True)
+def email_backend_delivers_in_production(app_configs, **kwargs):
+    """Password resets, invites, email confirmation and the staff 2FA
+    activation link are all emailed. With the dev default (console) in
+    production they'd only be printed to the logs, and `send_mail_quietly`
+    never surfaces that — users would just never get the link."""
+    if settings.DEBUG or settings.EMAIL_BACKEND not in NON_DELIVERING_EMAIL_BACKENDS:
+        return []
+    return [
+        Error(
+            f"EMAIL_BACKEND is {settings.EMAIL_BACKEND!r}, which does not deliver email.",
+            hint="Set EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend and the EMAIL_HOST* variables (see .env.prod.example).",
+            id="core.E005",
+        )
+    ]
