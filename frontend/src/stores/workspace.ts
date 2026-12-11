@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import * as workspacesApi from '@/lib/workspaces'
 import { isActivateRequires2FASetup, type Workspace } from '@/lib/workspaces'
+import { isPlatformStaff } from '@/lib/permissions'
 import { useAuthStore } from './auth'
 
 export type { Workspace }
@@ -88,9 +89,23 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     try {
       const list = await workspacesApi.listWorkspaces()
       set({ workspaces: list, loading: false, fetched: true })
-      // If no active workspace yet, default to first.
-      if (get().activeId == null && list.length > 0) {
-        set({ activeId: list[0].id })
+      // No active workspace on the server yet. Regular users land in the
+      // first one — activated server-side, so `request.workspace` (lists,
+      // creates) matches what the SPA shows. Platform staff get no default:
+      // they see every tenant's workspaces and pick a tenant first
+      // (StaffPickTenant), instead of an arbitrary "Default".
+      if (get().activeId == null && list.length > 0 && !isPlatformStaff(useAuthStore.getState().user)) {
+        const target = list[0]
+        try {
+          const result = await get().switchWorkspace(target.id)
+          if (result.kind === 'requires_2fa_setup') {
+            get().setPendingSetup({ setupToken: result.setup_token, targetWorkspaceId: target.id, targetName: target.name })
+          }
+        } catch {
+          // Activation failed (network…): keep the SPA usable on the first
+          // workspace; the next switch re-syncs the server.
+          set({ activeId: target.id })
+        }
       }
     } catch (err: unknown) {
       const apiError = err as { detail?: string }

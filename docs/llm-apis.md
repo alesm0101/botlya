@@ -22,6 +22,7 @@
 ## Staff Bypass
 
 Django staff users (`is_staff=True`) without a tenant can access all API endpoints:
+- With an **active workspace** (activated via `POST /api/workspaces/<id>/activate/`, as the SPA does), workspace-scoped endpoints are scoped to it like for any user; the rules below apply when staff have none.
 - **GET**: returns data from ALL tenants (no filter), or filter by `?tenant=<id>`
 - **POST/PUT/PATCH**: requires `?tenant=<id>` query param (400 if missing)
 - **DELETE**: requires `?tenant=<id>` query param

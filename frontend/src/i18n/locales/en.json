@@ -291,14 +291,16 @@
         "admin": "Workspace admin",
         "editor": "Editor",
         "viewer": "Viewer"
-      }
+      },
+      "platformStaff": "Platform staff"
     },
     "toasts": {
       "switched": "Switched to {{name}}",
       "switchError": "Could not switch tenant",
       "loading": "Workspaces are still loading, try again in a moment.",
       "noWorkspace": "No reachable workspace in this tenant yet."
-    }
+    },
+    "pick": "Pick a tenant"
   },
   "dashboard": {
     "welcome": "Welcome",
@@ -1379,5 +1381,12 @@
     "title": "Confirm it's you",
     "body": "For your security, enter your password to continue.",
     "confirm": "Confirm"
+  },
+  "staffPickTenant": {
+    "title": "Pick a tenant",
+    "body": "As platform staff you can see every tenant. Pick the one to work in; you can switch any time from the header.",
+    "empty": "There are no tenants with workspaces yet.",
+    "workspaceCount_one": "{{count}} workspace",
+    "workspaceCount_other": "{{count}} workspaces"
   }
 }

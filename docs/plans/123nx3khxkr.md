@@ -1,0 +1,118 @@
+# Plan: Staff (platform super admin) mode — consistent workspace/tenant context between SPA and backend
+
+**Task ID:** 123nx3khxkr
+**Branch:** 123nx3khxkr/staff-tenant-workspace-context
+**Status:** IMPLEMENTED (alternative to proposal 2: keep `resolved_tenant_context`, one server-activated workspace)
+
+## Summary
+
+A platform staff/superuser without a `TenantMembership` sees an arbitrary
+"Default" workspace that the SPA picked locally (never activated server-side),
+lists that mix every tenant's content, failing creates, and no tenant switcher.
+Fix it by making the SPA and the backend agree on **one active workspace**,
+giving staff a real tenant switcher and a "pick a tenant" start state.
+
+**Deviation from the ticket's proposal 2 (decision to approve):** the ticket
+suggests changing `User.resolved_tenant_context()` so staff get
+`request.tenant = active_workspace.tenant` everywhere. Mapping every consumer
+showed that this would silently change unrelated behaviour:
+- staff god-mode views would narrow to one tenant (`TenantViewSetMixin`,
+  archive/trash `_scope_workspace_qs`, `TenantAdminMixin` in /admin, `?tenant=`
+  ignored);
+- `WorkspaceViewSet.get_queryset` would stop returning all workspaces to staff,
+  so after activating one workspace staff could no longer activate another
+  (switching tenants would break);
+- each tenant's `require_2fa` policy would start applying to staff (login gate
+  and 2FA disable), on top of `STAFF_REQUIRE_2FA`;
+- staff API calls would count against the tenant's plan throttle.
+
+Instead: keep `resolved_tenant_context()` as is, and fix the two concrete
+places where staff need "the tenant of what I'm looking at", taking it from
+the **active workspace** explicitly. Once the SPA activates a workspace,
+`request.workspace` is set, so workspace-scoped lists are filtered and creates
+work (`_resolve_workspace` already uses `request.workspace`).
+
+## Steps
+
+### Backend
+1. **Team API for staff** — `team/views.py` `_caller_tenant_id`: when
+   `request.tenant` is None and the caller is a platform account with an active
+   workspace, use `request.workspace.tenant_id`. Gives staff the real roster /
+   invites of the tenant they're looking at instead of `[]` /
+   `no_active_tenant`. Permission checks (`can_view_platform_team`,
+   `can_promote_to_tenant_owner`, step-up) are unchanged.
+2. **Activation for platform accounts** — `api/viewsets.py`
+   `WorkspaceViewSet.activate` / `get_queryset`: use `is_staff or is_superuser`
+   consistently (today `is_staff` only).
+3. **Document the decision** in `docs/ARCHITECTURE.md` (staff tenant context =
+   active workspace, `request.tenant` stays membership-based).
+4. **Tests** (staff without membership, two tenants A/B with a "Default"
+   workspace each): activate A's workspace → pages/services lists only show A;
+   create a page without `?workspace=` works and lands in A; team members list
+   returns A's roster; invite create goes to A; activate B's workspace still
+   works (switch); `/me` for staff with no active workspace stays empty (no
+   arbitrary default); `request.tenant` / tenant 2FA policy unchanged for staff.
+
+### Frontend
+5. **One active workspace, agreed with the server** — `stores/workspace.ts`
+   `fetchWorkspaces`: when the server has no active workspace, non-staff users
+   get the first workspace **activated** via `switchWorkspace` (not just a local
+   `setActiveId`); a 2FA-setup answer goes through `setPendingSetup` like the
+   other switches. Platform accounts get **no default** (stay unselected).
+6. **Staff tenant switcher** — `Header.tsx` `DesktopTenantSwitcher` (and the
+   mobile switcher): for platform accounts list **every tenant** derived from
+   the workspaces list (staff see all workspaces), shown whenever there's at
+   least one; role label "Platform staff" when not a member, owner/member as
+   today otherwise.
+7. **"Tenant / Workspace" label** — header and rail show
+   `Tenant name / Workspace name` for platform accounts (e.g. "Botlya / Default").
+8. **"Pick a tenant" start state** — new `StaffPickTenant` component rendered by
+   the dashboard layout for platform accounts with no active workspace on
+   workspace-scoped routes (`/profile` stays reachable): lists tenants → picking
+   one activates its first workspace (`switchTenant`).
+9. **Create workspace for staff** — `CreateWorkspaceDialog`: platform accounts
+   that aren't a member of the active tenant get the tenant select prefilled
+   with the active tenant (today it's only shown when `tenant_id` is empty, so
+   the create fails with "Pick a tenant").
+10. **i18n** keys in `en.json` / `es.json` (tú).
+
+### Docs
+11. `docs/ARCHITECTURE.md` (decision above), `backend/team/llm-api.md` (staff
+    roster follows the active workspace), plan status.
+
+## Files to create/modify
+- `backend/team/views.py` — `_caller_tenant_id` staff fallback.
+- `backend/api/viewsets.py` — platform-account check in workspace activate / list.
+- `backend/team/tests/…`, `backend/api/tests/…` — staff context tests.
+- `frontend/src/stores/workspace.ts` — server-activated default, none for staff.
+- `frontend/src/components/layout/Header.tsx` — staff tenant switcher, label.
+- `frontend/src/components/layout/WorkspaceRail.tsx` — label / empty state hook-up.
+- `frontend/src/components/layout/DashboardLayout.tsx` — render `StaffPickTenant`.
+- `frontend/src/components/workspace/StaffPickTenant.tsx` — new.
+- `frontend/src/components/workspace/CreateWorkspaceDialog.tsx` — tenant prefill.
+- `frontend/src/lib/permissions.ts` — `isPlatformAccount(user)` helper if missing.
+- `frontend/src/i18n/locales/{en,es}.json`.
+- `docs/ARCHITECTURE.md`, `backend/team/llm-api.md`, this plan.
+
+## Dependencies
+- None.
+
+## Risks / Considerations
+- Non-staff users whose server-side `active_workspace` is empty now trigger an
+  activation request on load (one extra call, only in that case; `/me` already
+  assigns one for almost everyone).
+- Staff lists with **no** active workspace keep the cross-tenant god-mode
+  (unchanged); the SPA just doesn't show workspace pages until a tenant is
+  picked.
+- Frontend tests are out of scope (separate card), as in previous tasks.
+
+## Implementation notes
+- `WorkspaceViewSet.get_queryset` now returns every workspace to platform
+  accounts even when they hold some membership (needed for the all-tenants
+  switcher and for activating another tenant's workspace).
+- `CreateWorkspaceDialog` always activates the new workspace (staff can
+  activate any workspace), with the tenant prefilled for staff who aren't a
+  member of the active tenant.
+- `isPlatformStaff` (SPA) = `is_staff || is_superuser`, same rule as the backend.
+- Tests: `backend/api/tests/test_staff_context.py` (7). Frontend tests out of
+  scope (separate card).

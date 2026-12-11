@@ -18,6 +18,7 @@ removing an owner) re-authenticate the caller: send `current_password`
 
 ### GET /api/team/members/?workspace=<id>
 - Auth: workspace admin, tenant owner, staff (workspace tab); without `workspace`: tenant owner / staff (platform tab).
+  - For platform staff without a membership, "the caller's tenant" is the tenant of their active workspace (the one they're viewing); with no active workspace → `400 no_active_tenant`.
 - Response 200: `[Member]`
 - `Member`: `{id, public_id, email, username, first_name, last_name, is_tenant_owner, is_protected, is_active, last_login, memberships: [{workspace_id, workspace_name, role}]}`
   - `is_protected`: platform staff/superuser account — only superusers (or the account itself) can change it.

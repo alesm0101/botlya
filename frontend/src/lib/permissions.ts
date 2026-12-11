@@ -85,9 +85,10 @@ export function canManageWorkspace(user: PermissionUser | null | undefined): boo
   return user.role === 'admin'
 }
 
-/** True when the active session is a platform staff user (Django is_staff). */
+/** True when the active session is a platform account (Django is_staff or
+ *  is_superuser — same rule as the backend's platform checks). */
 export function isPlatformStaff(user: PermissionUser | null | undefined): boolean {
-  return Boolean(user?.is_staff)
+  return Boolean(user?.is_staff || user?.is_superuser)
 }
 
 // ----- Team management helpers -----

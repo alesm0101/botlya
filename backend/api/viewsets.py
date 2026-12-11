@@ -202,7 +202,10 @@ class WorkspaceViewSet(ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        if user and user.is_staff and getattr(self.request, "tenant", None) is None:
+        # Platform accounts (staff/superuser) reach every workspace, member of
+        # some tenant or not: the SPA's staff tenant switcher lists them all,
+        # and activating one must keep working after another was activated.
+        if user and user.is_authenticated and (user.is_staff or user.is_superuser):
             return Workspace.objects.all()
         if not (user and user.is_authenticated):
             return Workspace.objects.none()
@@ -340,7 +343,7 @@ class WorkspaceViewSet(ModelViewSet):
         # get_queryset already restricts to "reachable" workspaces (explicit
         # membership OR ownership of the workspace's tenant). Keep the
         # explicit double-check for defense in depth — accept either path.
-        if not request.user.is_staff:
+        if not (request.user.is_staff or request.user.is_superuser):
             from tenants.models import WorkspaceMembership
 
             has_membership = WorkspaceMembership.objects.filter(

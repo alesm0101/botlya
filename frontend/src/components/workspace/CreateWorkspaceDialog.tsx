@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -18,10 +18,10 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { useUrlModal } from '@/hooks/useUrlModal'
-import { isTenantOwner } from '@/lib/permissions'
+import { isPlatformStaff, isTenantOwner } from '@/lib/permissions'
 import { activateWorkspace, createWorkspace, isActivateRequires2FASetup } from '@/lib/workspaces'
 import { useAuthStore } from '@/stores/auth'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { useActiveTenantId, useWorkspaceStore } from '@/stores/workspace'
 
 const schema = z.object({
   name: z.string().trim().min(1).max(255),
@@ -45,10 +45,13 @@ export function CreateWorkspaceDialog() {
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
   const canCreate = isTenantOwner(user)
-  // Staff with no tenant context need to pick which tenant the new workspace
-  // belongs to. Tenant-bound users always create inside their own tenant, so
-  // request.tenant on the backend covers the assignment for them.
-  const needsTenantPick = Boolean(user?.is_staff) && !user?.tenant_id
+  // Platform staff who aren't a member of the active tenant have no
+  // `request.tenant` on the backend, so they say which tenant the new
+  // workspace belongs to — prefilled with the tenant they're looking at.
+  // Members create inside their own tenant (request.tenant covers it).
+  const activeTenantId = useActiveTenantId()
+  const needsTenantPick = isPlatformStaff(user)
+    && !(user?.tenants ?? []).some((tenant) => tenant.id === activeTenantId)
   // Derive the available tenants from the workspaces the user can see (for
   // staff that's everything thanks to the get_queryset bypass). Dedup by id.
   const availableTenants = useMemo(() => {
@@ -71,6 +74,11 @@ export function CreateWorkspaceDialog() {
     resolver: zodResolver(schema),
     defaultValues: { name: '', tenant: '' },
   })
+
+  useEffect(() => {
+    if (modal.open && needsTenantPick) form.setValue('tenant', activeTenantId ?? '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modal.open])
 
   const handleClose = () => {
     form.reset({ name: '', tenant: '' })
@@ -95,22 +103,19 @@ export function CreateWorkspaceDialog() {
         ...(needsTenantPick && values.tenant ? { tenant: values.tenant } : {}),
       })
       await fetchWorkspaces()
-      // Cross-tenant staff creates do NOT auto-add a membership for the
-      // staff (so the workspace stays clean for the target tenant); skip
-      // the activate step in that case since activate requires membership.
-      if (!needsTenantPick) {
-        const activated = await activateWorkspace(created.id)
-        // 2FA-required tenants can't be auto-activated mid-create flow;
-        // the dialog isn't the place to drive the QR flow. Bail with a
-        // toast and let the user enroll via /profile or the Header
-        // tenant switcher, where the Setup2FAModal is wired.
-        if (isActivateRequires2FASetup(activated)) {
-          toast.message(t('workspace.toasts.requires2faSetup'))
-        } else {
-          setActiveId(created.id)
-          setUser(activated.user)
-          navigate('/')
-        }
+      // Land in the new workspace (staff can activate any workspace, with
+      // or without a membership).
+      const activated = await activateWorkspace(created.id)
+      // 2FA-required tenants can't be auto-activated mid-create flow;
+      // the dialog isn't the place to drive the QR flow. Bail with a
+      // toast and let the user enroll via /profile or the Header
+      // tenant switcher, where the Setup2FAModal is wired.
+      if (isActivateRequires2FASetup(activated)) {
+        toast.message(t('workspace.toasts.requires2faSetup'))
+      } else {
+        setActiveId(created.id)
+        setUser(activated.user)
+        navigate('/')
       }
       toast.success(t('workspace.createdToast', {
         name: created.name,
