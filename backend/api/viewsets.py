@@ -388,6 +388,8 @@ class WorkspaceViewSet(ModelViewSet):
         # Re-resolve role for the new active workspace so the response reflects it.
         request.workspace = workspace
         request.role = request.user.role_for(workspace)
+        # The workspace changed mid-request: drop the memoized viewed tenant.
+        request.__dict__.pop("_viewed_tenant", None)
         from .views_auth import _user_payload
         return Response({
             "workspace": self.get_serializer(workspace).data,

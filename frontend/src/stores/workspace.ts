@@ -92,10 +92,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setPendingSetup: (setup) => set({ pendingSetup: setup }),
 
   fetchWorkspaces: async () => {
-    set({ loading: true, error: null, activationFailed: false })
+    set({ loading: true, error: null })
     try {
       const list = await workspacesApi.listWorkspaces()
-      set({ workspaces: list, loading: false, fetched: true })
+      // A selection that's no longer in the list (deactivated, trashed…)
+      // is no selection: fall through to auto-activation / the picker.
+      const current = get().activeId
+      const stillThere = current != null && list.some((w) => w.id === current)
+      set({ workspaces: list, loading: false, fetched: true, ...(stillThere ? {} : { activeId: null }) })
       // No active workspace on the server yet. Regular users land in the
       // first one — activated server-side, so `request.workspace` (lists,
       // creates) matches what the SPA shows. Platform staff get no default:
@@ -156,7 +160,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       }
       // Propagate refreshed user (role + workspace_* fields) to auth store.
       useAuthStore.getState().setUser(res.user)
-      set({ activeId: id, loading: false })
+      set({ activeId: id, loading: false, activationFailed: false })
       return { kind: 'ok' }
     } catch (err: unknown) {
       const apiError = err as { detail?: string }

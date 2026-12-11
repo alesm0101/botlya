@@ -174,3 +174,18 @@ work (`_resolve_workspace` already uses `request.workspace`).
   toast on activation failure, tenant errors on the field; per-tenant
   "last active workspace" copy; archive badge only without a viewed tenant.
 - ARCHITECTURE: removed the contradiction about staff god-mode views.
+
+## Review round 4 fixes
+- SPA: a selected workspace that's no longer in the list counts as no
+  selection (auto-activation / picker / retry take over) — no blank pages
+  after a failed or 2FA-pending landing; landing failures clear the
+  selection and go home; the retry button shows progress and the retry
+  state only clears on success; create-workspace errors translated, plan
+  limit via `workspace_limit` code, field errors without duplicate toasts;
+  unreachable archive tenant badge removed.
+- Backend: workspace plan-limit error carries `code: workspace_limit`;
+  staff `?tenant=` writes only to active tenants; the memoized viewed tenant
+  is dropped when `activate` changes the workspace mid-request.
+- Tests: `?tenant=` exclusion / invalid / ignored for non-staff /
+  subscription, plan-limit code.
+- Docs: team API and ARCHITECTURE (`?tenant=` is API-only).

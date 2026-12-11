@@ -18,6 +18,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { useUrlModal } from '@/hooks/useUrlModal'
+import { errorMessageKey, localizedErrorOr } from '@/lib/api'
 import { isPlatformStaff, isTenantOwner } from '@/lib/permissions'
 import { activateWorkspace, createWorkspace, isActivateRequires2FASetup } from '@/lib/workspaces'
 import { useAuthStore } from '@/stores/auth'
@@ -138,25 +139,21 @@ export function CreateWorkspaceDialog() {
       }
       handleClose()
     } catch (err: unknown) {
-      const apiError = err as { detail?: string; name?: string; tenant?: string }
+      const apiError = err as { name?: string; tenant?: string }
+      // Field errors go on their field (one message, not field + toast).
       if (apiError.name) {
         form.setError('name', { message: apiError.name })
+        return
       }
       if (apiError.tenant) {
         form.setError('tenant', { message: apiError.tenant })
         return
       }
-      const detail = apiError.detail
-      if (detail && detail.toLowerCase().includes('limit')) {
-        setServerError(detail)
-        toast.error(detail)
-      } else if (detail) {
-        toast.error(detail)
-      } else {
-        toast.error(t('workspace.createError', {
-          defaultValue: 'Could not create the workspace',
-        }))
+      if (errorMessageKey(err) === 'workspace.limitReached') {
+        setServerError(t('workspace.limitReached'))
+        return
       }
+      toast.error(localizedErrorOr(err, t('workspace.createError', { defaultValue: 'Could not create the workspace' })))
     } finally {
       setSaving(false)
     }

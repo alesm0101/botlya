@@ -6,7 +6,6 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -14,9 +13,8 @@ import {
   listInactiveWorkspaces, listWorkspacesTrash, permanentlyDeleteWorkspace,
   restoreWorkspace, updateWorkspace, type Workspace,
 } from '@/lib/workspaces'
-import { isPlatformStaff } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
-import { useActiveTenantId, useWorkspaceStore } from '@/stores/workspace'
+import { useWorkspaceStore } from '@/stores/workspace'
 
 function formatDate(iso: string, locale: string): string {
   return new Date(iso).toLocaleDateString(locale, {
@@ -45,11 +43,8 @@ export function WorkspacesArchive() {
   // workspaces across every tenant. Surface the tenant per row so they can
   // tell rows apart; tenant-bound users see a single tenant so the badge
   // would be redundant noise.
-  // The archive is scoped to the tenant being viewed; staff with no tenant
-  // picked (no active workspace, no membership) see every tenant's rows,
-  // so label each row's tenant there.
-  const activeTenantId = useActiveTenantId()
-  const showTenantBadge = isPlatformStaff(user) && activeTenantId == null
+  // The archive is scoped to the tenant being viewed (Settings always has
+  // one), so rows need no tenant label.
 
   const [trashed, setTrashed] = useState<Workspace[]>([])
   const [inactive, setInactive] = useState<Workspace[]>([])
@@ -198,11 +193,6 @@ export function WorkspacesArchive() {
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-2">
                         <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
-                        {showTenantBadge && (
-                          <Badge variant="secondary" className="text-xs font-normal">
-                            {w.tenant_name || w.tenant_slug}
-                          </Badge>
-                        )}
                       </div>
                       <p className="truncate text-xs font-mono text-muted-foreground">/{w.slug}</p>
                       <p className="text-xs text-muted-foreground">
@@ -255,11 +245,6 @@ export function WorkspacesArchive() {
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-2">
                         <p className="truncate text-sm font-medium text-foreground">{w.name}</p>
-                        {showTenantBadge && (
-                          <Badge variant="secondary" className="text-xs font-normal">
-                            {w.tenant_name || w.tenant_slug}
-                          </Badge>
-                        )}
                       </div>
                       <p className="truncate text-xs font-mono text-muted-foreground">/{w.slug}</p>
                       <p className="text-xs text-muted-foreground">

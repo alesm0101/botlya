@@ -16,8 +16,13 @@ def _resolve_tenant(request):
     # workspace / membership): explicit beats implicit.
     tenant_id = request.query_params.get("tenant") if is_staff else None
     if tenant_id:
+        tenants = Tenant.objects.all()
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            # Reads (and the archive listing) may look at a deactivated
+            # tenant; writes only go to active ones.
+            tenants = tenants.filter(active=True)
         try:
-            return Tenant.objects.get(pk=tenant_id), True
+            return tenants.get(pk=tenant_id), True
         except (Tenant.DoesNotExist, ValueError, DjangoValidationError):
             raise ValidationError({"tenant": f"Tenant with id '{tenant_id}' not found."})
     tenant = viewed_tenant(request)

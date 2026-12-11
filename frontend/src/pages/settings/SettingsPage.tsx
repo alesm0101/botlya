@@ -131,11 +131,15 @@ export function SettingsPage() {
     try {
       const result = await switchWorkspace(target.id)
       if (result.kind === 'requires_2fa_setup') {
+        // Nothing active until enrollment completes: don't keep pointing at
+        // the workspace that was just deactivated / deleted.
+        setActiveId(null)
         setPendingSetup({ setupToken: result.setup_token, targetWorkspaceId: target.id, targetName: target.name })
         return 'pending2fa'
       }
       return 'landed'
     } catch {
+      setActiveId(null)
       return 'failed'
     }
   }
@@ -270,7 +274,7 @@ export function SettingsPage() {
         ? t('settings.general.deactivatedToast', { next: nextLanding?.name ?? '', defaultValue: 'Workspace deactivated. Switched to {{next}}.' })
         : t('settings.general.deactivatedOnlyToast'))
       reportLanding(landing, nextLanding)
-      if (landing === 'landed' || landing === 'none') navigate('/')
+      navigate('/')
     } finally {
       setTogglingActive(false)
     }
@@ -295,7 +299,7 @@ export function SettingsPage() {
         defaultValue: 'Workspace {{name}} moved to trash',
       }))
       reportLanding(landing, target)
-      if (landing === 'landed' || landing === 'none') navigate('/')
+      navigate('/')
     } finally {
       setDeleting(false)
     }

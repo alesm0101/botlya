@@ -56,6 +56,7 @@ const CODE_MESSAGES: Record<string, string> = {
   tenant_2fa_required: 'errors.tenant2faRequired',
   member_exists: 'errors.memberExists',
   workspace_inactive: 'errors.workspaceInactive',
+  workspace_limit: 'workspace.limitReached',
   reauth_required: 'errors.reauthRequired',
   csrf_failed: 'errors.csrfFailed',
   hijacked_session: 'errors.hijackedSession',

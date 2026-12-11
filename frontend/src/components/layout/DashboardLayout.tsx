@@ -25,6 +25,7 @@ export function DashboardLayout() {
   const user = useAuthStore((s) => s.user)
   const fetched = useWorkspaceStore((s) => s.fetched)
   const activationFailed = useWorkspaceStore((s) => s.activationFailed)
+  const workspacesLoading = useWorkspaceStore((s) => s.loading)
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const activeTenantId = useActiveTenantId()
   const { pathname } = useLocation()
@@ -57,7 +58,8 @@ export function DashboardLayout() {
             ) : staffWithoutTenant ? <StaffPickTenant /> : activationFailed && activeTenantId == null ? (
               <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
                 <p className="text-sm text-muted-foreground">{t('workspace.activationFailed')}</p>
-                <Button variant="outline" size="sm" onClick={() => void fetchWorkspaces()}>
+                <Button variant="outline" size="sm" onClick={() => void fetchWorkspaces()} disabled={workspacesLoading}>
+                  {workspacesLoading && <Loader2 aria-hidden="true" className="mr-1 h-4 w-4 animate-spin" />}
                   {t('common.retry')}
                 </Button>
               </div>

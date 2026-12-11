@@ -333,3 +333,66 @@ class RegularUserCreateWorkspaceTest(TestCase):
         res = client.get("/api/workspaces/")
         rows = res.data["results"] if isinstance(res.data, dict) else res.data
         self.assertNotIn(str(ws.id), {str(w["id"]) for w in rows})
+
+
+class ExplicitTenantParamTest(TestCase):
+    def setUp(self):
+        self.tenant_a = Tenant.objects.create(name="Botlya")
+        self.tenant_b = Tenant.objects.create(name="Motlix")
+        self.ws_b = self.tenant_b.tenants_workspace_set.first()
+        self.staff = User.objects.create_user(email="staff@example.com", password="x", is_staff=True)
+        self.client = APIClient()
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.post(f"/api/workspaces/{self.ws_b.id}/activate/").status_code, 200)
+
+    def _rows(self, res):
+        return res.data["results"] if isinstance(res.data, dict) and "results" in res.data else res.data
+
+    def test_archive_param_wins_and_excludes_the_viewed_tenant(self):
+        from tenants.models import Workspace
+
+        trashed_a = Workspace.objects.create(tenant=self.tenant_a, name="Old A")
+        trashed_a.soft_delete()
+        trashed_b = Workspace.objects.create(tenant=self.tenant_b, name="Old B")
+        trashed_b.soft_delete()
+        ids = {str(w["id"]) for w in self._rows(self.client.get(f"/api/workspaces/trash/?tenant={self.tenant_a.id}"))}
+        self.assertIn(str(trashed_a.id), ids)
+        self.assertNotIn(str(trashed_b.id), ids)
+
+    def test_invalid_param_is_a_400(self):
+        for bad in ("not-a-uuid", "00000000-0000-0000-0000-000000000000"):
+            res = self.client.get(f"/api/workspaces/trash/?tenant={bad}")
+            self.assertEqual(res.status_code, 400, (bad, res.content))
+
+    def test_subscription_param_wins(self):
+        from billing.models import Plan, Subscription
+
+        plan = Plan.objects.create(name="Test plan")
+        sub_a = Subscription.objects.create(tenant=self.tenant_a, plan=plan)
+        Subscription.objects.create(tenant=self.tenant_b, plan=plan)
+        rows = self._rows(self.client.get(f"/api/billing/subscription/?tenant={self.tenant_a.id}"))
+        self.assertEqual({str(row["id"]) for row in rows}, {str(sub_a.id)})
+
+    def test_param_is_ignored_for_regular_users(self):
+        from billing.models import Plan, Subscription
+
+        plan = Plan.objects.create(name="Test plan")
+        sub_a = Subscription.objects.create(tenant=self.tenant_a, plan=plan)
+        Subscription.objects.create(tenant=self.tenant_b, plan=plan)
+        member = create_user_with_membership(
+            workspace=self.tenant_a.tenants_workspace_set.first(), role="admin", username="m",
+            email="m@example.com", password="x", tenant=self.tenant_a,
+        )
+        client = APIClient()
+        client.force_login(member)
+        rows = self._rows(client.get(f"/api/billing/subscription/?tenant={self.tenant_b.id}"))
+        self.assertEqual({str(row["id"]) for row in rows}, {str(sub_a.id)})
+
+    def test_workspace_limit_error_has_a_code(self):
+        from billing.models import Plan, Subscription
+
+        plan = Plan.objects.create(name="Tiny", max_workspaces=1)
+        Subscription.objects.create(tenant=self.tenant_b, plan=plan, status="active")
+        res = self.client.post("/api/workspaces/", {"name": "Second", "tenant": str(self.tenant_b.id)}, format="json")
+        self.assertEqual(res.status_code, 403, res.content)
+        self.assertEqual(res.data["code"], "workspace_limit")
