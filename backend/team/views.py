@@ -370,20 +370,20 @@ def _protected_account_response(caller, target):
 
 
 def _caller_tenant_id(request) -> "str | None":
-    """Caller's active tenant id resolved by middleware. Platform accounts
-    without a membership there have no `request.tenant` (it stays
-    membership-based on purpose, see ARCHITECTURE "Staff tenant context"):
-    for them it is the tenant of the active workspace — the one they're
-    looking at in the SPA. None for anonymous users and for staff without
-    an active workspace."""
-    tenant = getattr(request, "tenant", None)
-    if tenant is not None:
-        return tenant.pk
+    """The tenant the caller is working in. For platform staff it is the
+    tenant of the active workspace — the one they're looking at in the SPA
+    (`request.tenant` stays membership-based on purpose, see ARCHITECTURE
+    "Staff tenant context"). For everyone else `request.tenant`. None for
+    anonymous users and staff without an active workspace."""
     user = getattr(request, "user", None)
     workspace = getattr(request, "workspace", None)
-    if user is not None and (user.is_staff or user.is_superuser) and workspace is not None:
+    # Staff: the active workspace's tenant wins. `request.tenant` falls back
+    # to the user's single membership, which may be another tenant than the
+    # one on screen.
+    if user is not None and user.is_staff and workspace is not None:
         return workspace.tenant_id
-    return None
+    tenant = getattr(request, "tenant", None)
+    return tenant.pk if tenant is not None else None
 
 
 # --------- members ---------

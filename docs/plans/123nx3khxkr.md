@@ -116,3 +116,28 @@ work (`_resolve_workspace` already uses `request.workspace`).
 - `isPlatformStaff` (SPA) = `is_staff || is_superuser`, same rule as the backend.
 - Tests: `backend/api/tests/test_staff_context.py` (7). Frontend tests out of
   scope (separate card).
+
+## Review fixes (adversarial review of PR #70; user approved both recommendations)
+- Staff with one membership acted on the wrong tenant: `_caller_tenant_id`
+  and `WorkspaceViewSet.perform_create` now use the viewed tenant (active
+  workspace / sent `tenant`) before the membership-based `request.tenant`.
+- Decision 1: "staff" = `is_staff` everywhere in this flow (reverted the
+  `is_superuser` additions in activate / list / SPA `isPlatformStaff`).
+- Decision 2: `activate` keeps applying the tenant's `require_2fa` to staff;
+  ARCHITECTURE documents the exception.
+- Staff list hides inactive workspaces; `activate` refuses them
+  (`workspace_inactive`).
+- SPA: spinner instead of pages while staff workspaces load; picker gated on
+  the resolved active tenant (stale ids); one auto-activation at a time and
+  none while a 2FA setup is pending; create-workspace activates before the
+  list reload and sends 2FA to the shared modal; shared `useSwitchTenant`;
+  scrollable tenant lists; picker load error + retry; tenant prefill when
+  data arrives; "Require 2FA" card only for members of the active tenant;
+  archive tenant badge for staff without memberships; logo `role="img"`;
+  mobile label truncation; neutral picker copy.
+- Desktop "Tenant / Workspace": the tenant switcher sits right before the
+  workspace label in the header, which reads as "Botlya ▾ | D Default";
+  no extra label was added there.
+- Tests: staff with one membership (roster, removal, create in sent /
+  own tenant), regular user can't list/activate foreign workspaces,
+  inactive workspaces, superuser without `is_staff`.

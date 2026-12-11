@@ -75,6 +75,8 @@ interface WorkspaceState {
   switchTenant: (tenantId: string) => Promise<SwitchResult>
 }
 
+let autoActivating = false
+
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   workspaces: [],
   activeId: null,
@@ -94,8 +96,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       // creates) matches what the SPA shows. Platform staff get no default:
       // they see every tenant's workspaces and pick a tenant first
       // (StaffPickTenant), instead of an arbitrary "Default".
-      if (get().activeId == null && list.length > 0 && !isPlatformStaff(useAuthStore.getState().user)) {
+      if (
+        get().activeId == null && list.length > 0 && !autoActivating
+        && get().pendingSetup == null && !isPlatformStaff(useAuthStore.getState().user)
+      ) {
         const target = list[0]
+        // One auto-activation at a time (StrictMode / repeated fetches).
+        autoActivating = true
         try {
           const result = await get().switchWorkspace(target.id)
           if (result.kind === 'requires_2fa_setup') {
@@ -105,6 +112,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           // Activation failed (network…): keep the SPA usable on the first
           // workspace; the next switch re-syncs the server.
           set({ activeId: target.id })
+        } finally {
+          autoActivating = false
         }
       }
     } catch (err: unknown) {

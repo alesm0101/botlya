@@ -202,10 +202,14 @@ class WorkspaceViewSet(ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        # Platform accounts (staff/superuser) reach every workspace, member of
-        # some tenant or not: the SPA's staff tenant switcher lists them all,
-        # and activating one must keep working after another was activated.
-        if user and user.is_authenticated and (user.is_staff or user.is_superuser):
+        # Platform staff reach every workspace, member of some tenant or not:
+        # the SPA's staff tenant switcher lists them all, and activating one
+        # must keep working after another was activated. The list only shows
+        # usable ones (archive views have their own actions); retrieve /
+        # update still reach inactive ones (reactivation).
+        if user and user.is_authenticated and user.is_staff:
+            if self.action == "list":
+                return Workspace.objects.filter(active=True, tenant__active=True)
             return Workspace.objects.all()
         if not (user and user.is_authenticated):
             return Workspace.objects.none()
@@ -239,30 +243,28 @@ class WorkspaceViewSet(ModelViewSet):
         from billing.limits import check_workspace_limit
         from tenants.models import Tenant, WorkspaceMembership
 
+        user = self.request.user
         tenant = getattr(self.request, "tenant", None)
-        if tenant is None:
-            # Platform staff with no tenant context can create a workspace in
-            # any tenant by passing the target tenant id in the body — that's
-            # how cross-tenant god-mode reaches the create flow.
-            if self.request.user and self.request.user.is_staff:
-                target_tenant_id = request_body(self.request).get("tenant")
-                if not target_tenant_id:
-                    raise ValidationError({
-                        "tenant": "Pick a tenant to create the workspace in.",
-                    })
-                tenant = Tenant.objects.filter(pk=target_tenant_id).first()
-                if tenant is None:
-                    raise ValidationError({"tenant": "Tenant not found."})
-            else:
-                raise PermissionDenied("You must belong to a tenant to create a workspace.")
+        target_tenant_id = request_body(self.request).get("tenant") if user and user.is_staff else None
+        if target_tenant_id:
+            # Platform staff say which tenant the workspace goes to (the SPA
+            # sends the tenant they're viewing). It wins over `request.tenant`,
+            # which for staff is membership-based and may be another tenant.
+            tenant = Tenant.objects.filter(pk=target_tenant_id).first()
+            if tenant is None:
+                raise ValidationError({"tenant": "Tenant not found."})
+        elif tenant is None:
+            if user and user.is_staff:
+                raise ValidationError({"tenant": "Pick a tenant to create the workspace in."})
+            raise PermissionDenied("You must belong to a tenant to create a workspace.")
         check_workspace_limit(tenant)
         workspace = serializer.save(tenant=tenant)
         # Auto-assign the creator as admin of the new workspace so it shows up
         # immediately in their workspace list (get_queryset filters by
-        # membership). Skip for cross-tenant staff creates: the staff doesn't
-        # belong to the target tenant and shouldn't be added as a member —
-        # they can manage the workspace via the platform tab + hijack.
-        if not (self.request.user and self.request.user.is_staff and not self.request.user.tenant_memberships.exists()):
+        # membership). Skip when the creator doesn't belong to the target
+        # tenant (cross-tenant staff create): staff reach every workspace
+        # anyway and shouldn't become a member of someone else's tenant.
+        if user.tenant_memberships.filter(tenant=tenant).exists():
             WorkspaceMembership.objects.get_or_create(
                 user=self.request.user, workspace=workspace,
                 defaults={"role": "admin"},
@@ -340,10 +342,16 @@ class WorkspaceViewSet(ModelViewSet):
     @action(methods=["post"], detail=True, url_path="activate")
     def activate(self, request, pk=None):
         workspace = self.get_object()
+        # Only usable workspaces: /me would drop an inactive one right away.
+        if not (workspace.active and workspace.tenant.active):
+            return Response(
+                {"detail": "This workspace is not active.", "code": "workspace_inactive"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         # get_queryset already restricts to "reachable" workspaces (explicit
         # membership OR ownership of the workspace's tenant). Keep the
         # explicit double-check for defense in depth — accept either path.
-        if not (request.user.is_staff or request.user.is_superuser):
+        if not request.user.is_staff:
             from tenants.models import WorkspaceMembership
 
             has_membership = WorkspaceMembership.objects.filter(

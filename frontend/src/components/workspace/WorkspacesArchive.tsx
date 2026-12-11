@@ -14,6 +14,7 @@ import {
   listInactiveWorkspaces, listWorkspacesTrash, permanentlyDeleteWorkspace,
   restoreWorkspace, updateWorkspace, type Workspace,
 } from '@/lib/workspaces'
+import { isPlatformStaff } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 
@@ -44,7 +45,9 @@ export function WorkspacesArchive() {
   // workspaces across every tenant. Surface the tenant per row so they can
   // tell rows apart; tenant-bound users see a single tenant so the badge
   // would be redundant noise.
-  const showTenantBadge = !user?.tenant_id
+  // The archive lists every tenant for staff without memberships
+  // (`request.tenant` is membership-based): label each row's tenant.
+  const showTenantBadge = isPlatformStaff(user) && (user?.tenants ?? []).length === 0
 
   const [trashed, setTrashed] = useState<Workspace[]>([])
   const [inactive, setInactive] = useState<Workspace[]>([])

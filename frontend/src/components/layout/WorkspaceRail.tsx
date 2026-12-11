@@ -215,11 +215,11 @@ export function WorkspaceRail() {
           <TooltipTrigger
             render={
               <span
-                tabIndex={0}
+                role="img"
+                aria-label={t('common.appName')}
                 className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500"
               >
                 <span aria-hidden="true" className="text-sm font-bold text-white">B</span>
-                <span className="sr-only">{t('common.appName')}</span>
               </span>
             }
           />

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Bell, Building2, Check, ChevronsUpDown, LogOut, Plus, User as UserIcon } from 'lucide-react'
 import { useUrlModal } from '@/hooks/useUrlModal'
+import { useSwitchTenant } from '@/hooks/useSwitchTenant'
 import { isPlatformStaff, isTenantOwner } from '@/lib/permissions'
 import { Setup2FAModal } from '@/components/profile/Setup2FAModal'
 import { useAuthStore } from '@/stores/auth'
@@ -12,7 +13,6 @@ import {
   useActiveTenantId,
   useActiveWorkspace,
   useWorkspaceStore,
-  WorkspaceSwitchError,
   type PendingSetup,
   type SwitchResult,
   type Workspace,
@@ -153,7 +153,7 @@ function MobileWorkspaceSwitcher({ onRequires2FASetup }: { onRequires2FASetup: O
             <div className={cn('flex h-5.5 w-5.5 items-center justify-center rounded', workspaceColor(active))}>
               <span className="text-[10px] font-bold text-white">{workspaceInitial(active)}</span>
             </div>
-            <span className="font-medium text-foreground">
+            <span className="max-w-[12rem] truncate font-medium text-foreground">
               {/* Staff see every tenant: say which one this workspace is in. */}
               {isPlatformStaff(user) ? `${active.tenant_name} / ${active.name}` : active.name}
             </span>
@@ -389,7 +389,8 @@ function switcherTenants(memberships: TenantEntry[], workspaces: Workspace[], st
 function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2FASetupRequired }) {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
-  const switchTenant = useWorkspaceStore((s) => s.switchTenant)
+  // Before any early return: hooks run unconditionally.
+  const switchToTenant = useSwitchTenant(onRequires2FASetup)
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const activeTenantId = useActiveTenantId()
   const [open, setOpen] = useState(false)
@@ -403,36 +404,9 @@ function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2
 
   const activeTenant = tenants.find((tenant) => tenant.id === activeTenantId) ?? null
 
-  const handleSwitch = async (tenant: SwitcherTenant) => {
-    if (tenant.id === activeTenantId) {
-      setOpen(false)
-      return
-    }
+  const handleSwitch = (tenant: SwitcherTenant) => {
     setOpen(false)
-    try {
-      const result: SwitchResult = await switchTenant(tenant.id)
-      if (result.kind === 'requires_2fa_setup') {
-        const targetWorkspace = workspaces.find((w) => w.tenant === tenant.id)
-        onRequires2FASetup({
-          setupToken: result.setup_token,
-          targetWorkspaceId: targetWorkspace?.id ?? '',
-          targetName: tenant.name,
-        })
-        return
-      }
-      toast.success(t('tenant.toasts.switched', { name: tenant.name }))
-    } catch (err: unknown) {
-      if (err instanceof WorkspaceSwitchError) {
-        const message =
-          err.code === 'workspaces_loading'
-            ? t('tenant.toasts.loading', { defaultValue: 'Workspaces still loading, try again in a moment.' })
-            : t('tenant.toasts.noWorkspace', { defaultValue: 'No reachable workspace in this tenant yet.' })
-        toast.error(message)
-        return
-      }
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('tenant.toasts.switchError'))
-    }
+    if (tenant.id !== activeTenantId) void switchToTenant(tenant)
   }
 
   // During the brief bootstrap window the active tenant may not be
@@ -462,7 +436,7 @@ function DesktopTenantSwitcher({ onRequires2FASetup }: { onRequires2FASetup: On2
         <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
           {t('tenant.switch')}
         </p>
-        <div className="flex flex-col">
+        <div className="flex max-h-80 flex-col overflow-y-auto">
           {tenants.map((tenant) => (
             <button
               key={tenant.id}

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { Building2, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { localizedErrorOr } from '@/lib/api'
-import { useWorkspaceStore, WorkspaceSwitchError } from '@/stores/workspace'
+import { useSwitchTenant } from '@/hooks/useSwitchTenant'
+import { useWorkspaceStore } from '@/stores/workspace'
 
 /**
  * Start state for platform staff with no active workspace: they see every
@@ -15,8 +15,10 @@ import { useWorkspaceStore, WorkspaceSwitchError } from '@/stores/workspace'
 export function StaffPickTenant() {
   const { t } = useTranslation()
   const workspaces = useWorkspaceStore((s) => s.workspaces)
-  const switchTenant = useWorkspaceStore((s) => s.switchTenant)
+  const loadError = useWorkspaceStore((s) => s.error)
+  const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const setPendingSetup = useWorkspaceStore((s) => s.setPendingSetup)
+  const switchToTenant = useSwitchTenant(setPendingSetup)
   const [switching, setSwitching] = useState<string | null>(null)
 
   const tenants = useMemo(() => {
@@ -32,19 +34,7 @@ export function StaffPickTenant() {
   const handlePick = async (tenant: { id: string; name: string }) => {
     setSwitching(tenant.id)
     try {
-      const result = await switchTenant(tenant.id)
-      if (result.kind === 'requires_2fa_setup') {
-        const target = workspaces.find((ws) => ws.tenant === tenant.id)
-        setPendingSetup({ setupToken: result.setup_token, targetWorkspaceId: target?.id ?? '', targetName: tenant.name })
-        return
-      }
-      toast.success(t('tenant.toasts.switched', { name: tenant.name }))
-    } catch (err: unknown) {
-      if (err instanceof WorkspaceSwitchError) {
-        toast.error(t('tenant.toasts.noWorkspace'))
-        return
-      }
-      toast.error(localizedErrorOr(err, t('tenant.toasts.switchError')))
+      await switchToTenant(tenant)
     } finally {
       setSwitching(null)
     }
@@ -57,10 +47,17 @@ export function StaffPickTenant() {
           <h1 className="text-lg font-semibold text-foreground">{t('staffPickTenant.title')}</h1>
           <p className="text-sm text-muted-foreground">{t('staffPickTenant.body')}</p>
         </div>
-        {tenants.length === 0 ? (
+        {loadError && tenants.length === 0 ? (
+          <div role="alert" className="flex flex-col items-start gap-2">
+            <p className="text-sm text-destructive">{t('staffPickTenant.loadError')}</p>
+            <Button variant="outline" size="sm" onClick={() => void fetchWorkspaces()}>
+              {t('activate2fa.retry')}
+            </Button>
+          </div>
+        ) : tenants.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('staffPickTenant.empty')}</p>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
             {tenants.map((tenant) => (
               <li key={tenant.id}>
                 <button

@@ -115,7 +115,8 @@
     "twoFactorAlreadyEnabled": "Two-factor authentication is already enabled.",
     "twoFactorNotEnabled": "Two-factor authentication isn't enabled.",
     "tenant2faRequired": "Your tenant requires two-factor authentication. Ask a tenant owner to turn the requirement off.",
-    "memberExists": "An account with this email already belongs to your tenant."
+    "memberExists": "An account with this email already belongs to your tenant.",
+    "workspaceInactive": "This workspace is not active."
   },
   "auth": {
     "login": {
@@ -1384,9 +1385,10 @@
   },
   "staffPickTenant": {
     "title": "Pick a tenant",
-    "body": "As platform staff you can see every tenant. Pick the one to work in; you can switch any time from the header.",
+    "body": "As platform staff you can see every tenant. Pick the one to work in; you can switch any time.",
     "empty": "There are no tenants with workspaces yet.",
     "workspaceCount_one": "{{count}} workspace",
-    "workspaceCount_other": "{{count}} workspaces"
+    "workspaceCount_other": "{{count}} workspaces",
+    "loadError": "Couldn't load the tenants."
   }
 }

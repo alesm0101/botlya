@@ -115,7 +115,8 @@
     "twoFactorAlreadyEnabled": "La autenticación en dos pasos ya está activada.",
     "twoFactorNotEnabled": "La autenticación en dos pasos no está activada.",
     "tenant2faRequired": "Tu tenant exige la autenticación en dos pasos. Pide a un owner del tenant que quite el requisito.",
-    "memberExists": "Una cuenta con este email ya pertenece a tu tenant."
+    "memberExists": "Una cuenta con este email ya pertenece a tu tenant.",
+    "workspaceInactive": "Este workspace no está activo."
   },
   "auth": {
     "login": {
@@ -1384,9 +1385,10 @@
   },
   "staffPickTenant": {
     "title": "Elige un tenant",
-    "body": "Como staff de la plataforma ves todos los tenants. Elige en cuál trabajar; puedes cambiar cuando quieras desde la cabecera.",
+    "body": "Como staff de la plataforma ves todos los tenants. Elige en cuál trabajar; puedes cambiar cuando quieras.",
     "empty": "Todavía no hay tenants con workspaces.",
     "workspaceCount_one": "{{count}} workspace",
-    "workspaceCount_other": "{{count}} workspaces"
+    "workspaceCount_other": "{{count}} workspaces",
+    "loadError": "No se pudieron cargar los tenants."
   }
 }

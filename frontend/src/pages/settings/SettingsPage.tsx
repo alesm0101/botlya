@@ -634,6 +634,10 @@ function TenantRequire2FACard() {
   const { requestStepUp, stepUpDialog } = useStepUp()
 
   if (!user || user.tenant_id === null) return null
+  // The policy belongs to the tenant's owners: staff looking at a tenant
+  // they don't belong to don't get the card (the endpoint acts on their
+  // membership-based tenant, not the one on screen).
+  if (!(user.tenants ?? []).some((tenant) => tenant.id === user.tenant_id)) return null
 
   const handleToggle = async (next: boolean) => {
     setSaving(true)
