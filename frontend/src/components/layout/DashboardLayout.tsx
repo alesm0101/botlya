@@ -10,6 +10,7 @@ import { HijackBanner } from './HijackBanner'
 import { StaffBanner } from './StaffBanner'
 import { CreateWorkspaceDialog } from '@/components/workspace/CreateWorkspaceDialog'
 import { EditWorkspaceModal } from '@/components/workspace/EditWorkspaceModal'
+import { Button } from '@/components/ui/button'
 import { StaffPickTenant } from '@/components/workspace/StaffPickTenant'
 import { isPlatformStaff } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
@@ -23,6 +24,8 @@ export function DashboardLayout() {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
   const fetched = useWorkspaceStore((s) => s.fetched)
+  const activationFailed = useWorkspaceStore((s) => s.activationFailed)
+  const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const activeTenantId = useActiveTenantId()
   const { pathname } = useLocation()
   // Platform staff with no (resolvable) active workspace pick a tenant
@@ -51,7 +54,14 @@ export function DashboardLayout() {
                 <Loader2 aria-hidden="true" className="h-6 w-6 animate-spin text-muted-foreground" />
                 <span className="sr-only">{t('common.loading')}</span>
               </div>
-            ) : staffWithoutTenant ? <StaffPickTenant /> : <Outlet />}
+            ) : staffWithoutTenant ? <StaffPickTenant /> : activationFailed && activeTenantId == null ? (
+              <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+                <p className="text-sm text-muted-foreground">{t('workspace.activationFailed')}</p>
+                <Button variant="outline" size="sm" onClick={() => void fetchWorkspaces()}>
+                  {t('common.retry')}
+                </Button>
+              </div>
+            ) : <Outlet />}
           </main>
         </div>
       </div>

@@ -49,6 +49,10 @@ interface WorkspaceState {
    *  has no reachable workspace". */
   fetched: boolean
   error: string | null
+  /** The automatic activation of a regular user's first workspace failed:
+   *  nothing is selected (no local-only selection) and the layout offers a
+   *  retry. Cleared by the next successful switch / fetch. */
+  activationFailed: boolean
   pendingSetup: PendingSetup | null
   fetchWorkspaces: () => Promise<void>
   /** Refetch a single workspace and upsert it into the store, leaving the
@@ -83,11 +87,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   loading: false,
   fetched: false,
   error: null,
+  activationFailed: false,
   pendingSetup: null,
   setPendingSetup: (setup) => set({ pendingSetup: setup }),
 
   fetchWorkspaces: async () => {
-    set({ loading: true, error: null })
+    set({ loading: true, error: null, activationFailed: false })
     try {
       const list = await workspacesApi.listWorkspaces()
       set({ workspaces: list, loading: false, fetched: true })
@@ -111,7 +116,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         } catch {
           // Activation failed (network, inactive tenant…): don't pretend a
           // workspace is active that the server doesn't know about — leave
-          // it unselected; the next fetch tries again.
+          // it unselected and let the layout offer a retry.
+          set({ activationFailed: true })
         } finally {
           autoActivating = false
         }

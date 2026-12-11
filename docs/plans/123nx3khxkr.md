@@ -158,3 +158,19 @@ work (`_resolve_workspace` already uses `request.workspace`).
   picker loading state; `common.retry`.
 - Docs: `tenants/llm-api.md` (list, create, activate responses),
   ARCHITECTURE ("viewed_tenant", label wording).
+
+## Review round 3 fixes
+- `viewed_tenant`: staff whose active workspace is no longer usable get no
+  tenant (not their membership tenant); staff without an active workspace
+  keep their membership; memoized per request (single tenant query).
+- Staff `?tenant=` (explicit) wins over the viewed tenant in
+  `_resolve_tenant` and the workspace archive.
+- `SubscriptionViewSet` uses `_resolve_tenant` (it overrode the mixin and
+  read `request.tenant`).
+- SPA: deactivate / delete report the mutation and the landing separately
+  (no "could not save" after a successful deactivate, no "switched to X" when
+  2FA setup is pending); failed auto-activation shows a retry state;
+  create-workspace selects the new workspace before reloading the list, one
+  toast on activation failure, tenant errors on the field; per-tenant
+  "last active workspace" copy; archive badge only without a viewed tenant.
+- ARCHITECTURE: removed the contradiction about staff god-mode views.

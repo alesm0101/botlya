@@ -258,7 +258,8 @@ class ViewedTenantEverywhereTest(TestCase):
         self.assertEqual(res.status_code, 200, res.content)
         self.assertEqual(member_b.role_for(self.ws_b), "editor")
 
-    def test_staff_with_unusable_active_workspace_fall_back_to_membership(self):
+    def test_staff_with_unusable_active_workspace_have_no_tenant(self):
+        """Never silently the membership tenant instead of the one on screen."""
         from core.tenancy import viewed_tenant
         from django.test import RequestFactory
 
@@ -268,7 +269,39 @@ class ViewedTenantEverywhereTest(TestCase):
         request.user = self.staff
         request.workspace = self.ws_b
         request.tenant = self.tenant_a
+        self.assertIsNone(viewed_tenant(request))
+
+    def test_staff_without_active_workspace_keep_their_membership_tenant(self):
+        from core.tenancy import viewed_tenant
+        from django.test import RequestFactory
+
+        request = RequestFactory().get("/")
+        request.user = self.staff
+        request.workspace = None
+        request.tenant = self.tenant_a
         self.assertEqual(viewed_tenant(request), self.tenant_a)
+
+    def test_subscription_is_the_viewed_tenant(self):
+        from billing.models import Plan, Subscription
+
+        plan = Plan.objects.create(name="Test plan")
+        Subscription.objects.create(tenant=self.tenant_a, plan=plan)
+        sub_b = Subscription.objects.create(tenant=self.tenant_b, plan=plan)
+        res = self.client.get("/api/billing/subscription/")
+        self.assertEqual(res.status_code, 200, res.content)
+        rows = res.data["results"] if isinstance(res.data, dict) and "results" in res.data else res.data
+        ids = {str(row["id"]) for row in rows}
+        self.assertEqual(ids, {str(sub_b.id)})
+
+    def test_explicit_tenant_param_wins_in_the_archive(self):
+        from tenants.models import Workspace
+
+        trashed_a = Workspace.objects.create(tenant=self.tenant_a, name="Old A")
+        trashed_a.soft_delete()
+        res = self.client.get(f"/api/workspaces/trash/?tenant={self.tenant_a.id}")
+        self.assertEqual(res.status_code, 200, res.content)
+        rows = res.data["results"] if isinstance(res.data, dict) else res.data
+        self.assertIn(str(trashed_a.id), {str(w["id"]) for w in rows})
 
 
 class RegularUserCreateWorkspaceTest(TestCase):

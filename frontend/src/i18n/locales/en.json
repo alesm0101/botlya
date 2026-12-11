@@ -258,7 +258,9 @@
       "switchError": "Could not switch workspace",
       "requires2faSetup": "This tenant requires 2FA. Enroll first to enter the workspace.",
       "stillRequires2fa": "Two-factor setup wasn't completed yet — please finish enrollment first.",
-      "createdNotActivated": "Workspace {{name}} was created but couldn't be opened. Pick it from the switcher."
+      "createdNotActivated": "Workspace {{name}} was created but couldn't be opened. Pick it from the switcher.",
+      "landingFailed": "Done, but we couldn't switch you to another workspace. Pick one from the switcher.",
+      "landingNeeds2fa": "Done. Set up two-factor authentication to open {{name}}."
     },
     "create": "Create workspace",
     "createHint": "Pick a clear, short name. You can change it later.",
@@ -269,7 +271,8 @@
     "tenantRequired": "Pick a tenant to create the workspace in.",
     "createdToast": "Workspace {{name}} created",
     "createError": "Could not create the workspace",
-    "limitReached": "Your plan does not allow more workspaces. Upgrade to add another."
+    "limitReached": "Your plan does not allow more workspaces. Upgrade to add another.",
+    "activationFailed": "We couldn't open your workspace."
   },
   "header": {
     "notifications": "Notifications",
@@ -1032,7 +1035,8 @@
       "deactivateAction": "Deactivate",
       "deactivatedToast": "Workspace deactivated. Switched to {{next}}.",
       "activatedToast": "Workspace activated",
-      "lastActiveBlocked": "You cannot deactivate your only active workspace."
+      "lastActiveBlocked": "You cannot deactivate the only active workspace of this tenant.",
+      "deactivatedOnlyToast": "Workspace deactivated."
     },
     "languages": {
       "title": "Languages",

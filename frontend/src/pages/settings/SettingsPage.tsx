@@ -123,15 +123,27 @@ export function SettingsPage() {
 
   /** Land in `target` — activated server-side like every other switch — or,
    *  with no target, clear the local selection (staff get "Pick a tenant"). */
-  const landIn = async (target: { id: string; name: string } | null) => {
+  const landIn = async (target: { id: string; name: string } | null): Promise<'landed' | 'pending2fa' | 'none' | 'failed'> => {
     if (target == null) {
       setActiveId(null)
-      return
+      return 'none'
     }
-    const result = await switchWorkspace(target.id)
-    if (result.kind === 'requires_2fa_setup') {
-      setPendingSetup({ setupToken: result.setup_token, targetWorkspaceId: target.id, targetName: target.name })
+    try {
+      const result = await switchWorkspace(target.id)
+      if (result.kind === 'requires_2fa_setup') {
+        setPendingSetup({ setupToken: result.setup_token, targetWorkspaceId: target.id, targetName: target.name })
+        return 'pending2fa'
+      }
+      return 'landed'
+    } catch {
+      return 'failed'
     }
+  }
+
+  /** The deactivate / delete itself succeeded: say so, plus how landing went. */
+  const reportLanding = (landing: 'landed' | 'pending2fa' | 'none' | 'failed', target: { name: string } | null) => {
+    if (landing === 'pending2fa') toast.message(t('workspace.toasts.landingNeeds2fa', { name: target?.name ?? '' }))
+    if (landing === 'failed') toast.error(t('workspace.toasts.landingFailed'))
   }
 
   const availableToAdd = ALL_LOCALES.filter((l) => !supported.includes(l.code))
@@ -235,27 +247,30 @@ export function SettingsPage() {
   const persistActive = async (nextActive: boolean, nextLanding: { id: string; name: string } | null) => {
     setTogglingActive(true)
     try {
-      await updateWorkspace(workspace.id, { active: nextActive })
+      try {
+        await updateWorkspace(workspace.id, { active: nextActive })
+      } catch (err: unknown) {
+        toast.error(localizedErrorOr(err, t('settings.toasts.error', { defaultValue: 'Could not save settings' })))
+        return
+      }
       if (nextActive) {
-        setUser(await fetchMe())
-      } else {
-        await landIn(nextLanding)
+        try {
+          setUser(await fetchMe())
+        } catch { /* refreshed on the next load */ }
+        await fetchWorkspaces()
+        toast.success(t('settings.general.activatedToast', { defaultValue: 'Workspace activated' }))
+        return
       }
+      // Deactivated (that part succeeded): land in another workspace of the
+      // same tenant, reported on its own.
+      const landing = await landIn(nextLanding)
       await fetchWorkspaces()
-      toast.success(
-        nextActive
-          ? t('settings.general.activatedToast', { defaultValue: 'Workspace activated' })
-          : t('settings.general.deactivatedToast', {
-              next: nextLanding?.name ?? '',
-              defaultValue: 'Workspace deactivated. Switched to {{next}}.',
-            }),
-      )
-      if (!nextActive) {
-        setPendingDeactivate(null)
-        navigate('/')
-      }
-    } catch {
-      toast.error(t('settings.toasts.error', { defaultValue: 'Could not save settings' }))
+      setPendingDeactivate(null)
+      toast.success(landing === 'landed'
+        ? t('settings.general.deactivatedToast', { next: nextLanding?.name ?? '', defaultValue: 'Workspace deactivated. Switched to {{next}}.' })
+        : t('settings.general.deactivatedOnlyToast'))
+      reportLanding(landing, nextLanding)
+      if (landing === 'landed' || landing === 'none') navigate('/')
     } finally {
       setTogglingActive(false)
     }
@@ -264,20 +279,23 @@ export function SettingsPage() {
   const handleDelete = async () => {
     setDeleting(true)
     try {
-      await deleteWorkspace(workspace.id)
-      await landIn(otherActive ?? null)
+      try {
+        await deleteWorkspace(workspace.id)
+      } catch (err: unknown) {
+        toast.error(localizedErrorOr(err, t('settings.danger.deleteError', { defaultValue: 'Could not delete the workspace' })))
+        return
+      }
+      // Deleted (that part succeeded): land elsewhere, reported on its own.
+      const target = otherActive ?? null
+      const landing = await landIn(target)
       await fetchWorkspaces()
+      setDeleteOpen(false)
       toast.success(t('settings.danger.deletedToast', {
         name: workspace.name,
         defaultValue: 'Workspace {{name}} moved to trash',
       }))
-      setDeleteOpen(false)
-      navigate('/')
-    } catch (err: unknown) {
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('settings.danger.deleteError', {
-        defaultValue: 'Could not delete the workspace',
-      }))
+      reportLanding(landing, target)
+      if (landing === 'landed' || landing === 'none') navigate('/')
     } finally {
       setDeleting(false)
     }

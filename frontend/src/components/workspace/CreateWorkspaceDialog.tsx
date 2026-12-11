@@ -117,27 +117,34 @@ export function CreateWorkspaceDialog() {
       try {
         activated = await activateWorkspace(created.id)
       } catch {
-        toast.error(t('workspace.toasts.createdNotActivated', { name: created.name }))
+        activated = null
       }
-      await fetchWorkspaces()
       if (activated && isActivateRequires2FASetup(activated)) {
         // Same path as every other switch: the Header's Setup2FAModal
         // enrolls, then retries the activation.
         setPendingSetup({ setupToken: activated.setup_token ?? undefined, targetWorkspaceId: created.id, targetName: created.name })
       } else if (activated) {
+        // Select it before the reload (which only auto-activates when
+        // nothing is selected) and keep the user payload in sync.
         setActiveId(created.id)
         setUser(activated.user)
-        navigate('/')
       }
-      toast.success(t('workspace.createdToast', {
-        name: created.name,
-        defaultValue: 'Workspace {{name}} created',
-      }))
+      await fetchWorkspaces()
+      if (activated && !isActivateRequires2FASetup(activated)) navigate('/')
+      if (activated) {
+        toast.success(t('workspace.createdToast', { name: created.name, defaultValue: 'Workspace {{name}} created' }))
+      } else {
+        toast.error(t('workspace.toasts.createdNotActivated', { name: created.name }))
+      }
       handleClose()
     } catch (err: unknown) {
-      const apiError = err as { detail?: string; name?: string }
+      const apiError = err as { detail?: string; name?: string; tenant?: string }
       if (apiError.name) {
         form.setError('name', { message: apiError.name })
+      }
+      if (apiError.tenant) {
+        form.setError('tenant', { message: apiError.tenant })
+        return
       }
       const detail = apiError.detail
       if (detail && detail.toLowerCase().includes('limit')) {

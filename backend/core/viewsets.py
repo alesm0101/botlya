@@ -11,20 +11,19 @@ def _resolve_tenant(request):
     optionally filter by ?tenant=<id> query param.
     Returns (tenant, is_staff_bypass) tuple.
     """
+    is_staff = bool(request.user and request.user.is_staff)
+    # Staff naming a tenant explicitly wins over the implicit one (active
+    # workspace / membership): explicit beats implicit.
+    tenant_id = request.query_params.get("tenant") if is_staff else None
+    if tenant_id:
+        try:
+            return Tenant.objects.get(pk=tenant_id), True
+        except (Tenant.DoesNotExist, ValueError, DjangoValidationError):
+            raise ValidationError({"tenant": f"Tenant with id '{tenant_id}' not found."})
     tenant = viewed_tenant(request)
     if tenant is not None:
         return tenant, False
-
-    if request.user and request.user.is_staff:
-        tenant_id = request.query_params.get("tenant")
-        if tenant_id:
-            try:
-                return Tenant.objects.get(pk=tenant_id), True
-            except (Tenant.DoesNotExist, ValueError, DjangoValidationError):
-                raise ValidationError({"tenant": f"Tenant with id '{tenant_id}' not found."})
-        return None, True
-
-    return None, False
+    return None, is_staff
 
 
 def _resolve_workspace(request):

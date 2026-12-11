@@ -25,7 +25,7 @@ from core.permissions import (
     IsTenantAdmin, IsTenantEditor, IsTenantOwner, IsTenantOwnerOrWorkspaceAdmin,
     IsTenantViewer,
 )
-from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin
+from core.viewsets import TenantViewSetMixin, WorkspaceViewSetMixin, _resolve_tenant
 from django.forms.models import model_to_dict
 from pages.models import (
     Page,
@@ -294,13 +294,12 @@ class WorkspaceViewSet(ModelViewSet):
         for the archive view). An optional `?tenant=<id>` query param lets
         staff narrow the view to a single tenant.
         """
-        tenant = viewed_tenant(request)
+        # Staff `?tenant=` (explicit) wins over the viewed tenant (implicit):
+        # it's how staff reach a tenant with no active workspace left.
+        tenant, is_staff = _resolve_tenant(request)
         if tenant is not None:
             return base_qs.filter(tenant=tenant)
-        if request.user and request.user.is_staff:
-            tenant_id = request.query_params.get("tenant")
-            if tenant_id:
-                return base_qs.filter(tenant_id=tenant_id)
+        if is_staff:
             return base_qs
         raise PermissionDenied("You must belong to a tenant.")
 
@@ -1635,11 +1634,11 @@ class SubscriptionViewSet(TenantViewSetMixin, ReadOnlyModelViewSet):
     permission_classes = [IsTenantViewer]
 
     def get_queryset(self):
-        tenant = getattr(self.request, "tenant", None)
+        # Same tenant rule as every tenant-scoped view (`_resolve_tenant` →
+        # `viewed_tenant`); members without a tenant get nothing (no 403).
+        tenant, is_staff = _resolve_tenant(self.request)
         if tenant is None:
-            if self.request.user and self.request.user.is_staff:
-                return Subscription.objects.all()
-            return Subscription.objects.none()
+            return Subscription.objects.all() if is_staff else Subscription.objects.none()
         return Subscription.objects.filter(tenant=tenant)
 
 

@@ -258,7 +258,9 @@
       "switchError": "No se pudo cambiar de workspace",
       "requires2faSetup": "Este tenant requiere 2FA. Configura la autenticación primero para entrar al workspace.",
       "stillRequires2fa": "Aún no terminaste la configuración de 2FA — completa el enrolamiento primero.",
-      "createdNotActivated": "El workspace {{name}} se creó, pero no se pudo abrir. Elígelo desde el selector."
+      "createdNotActivated": "El workspace {{name}} se creó, pero no se pudo abrir. Elígelo desde el selector.",
+      "landingFailed": "Hecho, pero no pudimos cambiarte a otro workspace. Elige uno desde el selector.",
+      "landingNeeds2fa": "Hecho. Configura la autenticación en dos pasos para abrir {{name}}."
     },
     "create": "Crear workspace",
     "createHint": "Elige un nombre claro y corto. Lo puedes cambiar después.",
@@ -269,7 +271,8 @@
     "tenantRequired": "Elige un tenant para crear el workspace.",
     "createdToast": "Workspace {{name}} creado",
     "createError": "No se pudo crear el workspace",
-    "limitReached": "Tu plan no permite crear más workspaces. Mejora tu plan para sumar otro."
+    "limitReached": "Tu plan no permite crear más workspaces. Mejora tu plan para sumar otro.",
+    "activationFailed": "No pudimos abrir tu workspace."
   },
   "header": {
     "notifications": "Notificaciones",
@@ -1032,7 +1035,8 @@
       "deactivateAction": "Desactivar",
       "deactivatedToast": "Workspace desactivado. Te movimos a {{next}}.",
       "activatedToast": "Workspace activado",
-      "lastActiveBlocked": "No puedes desactivar tu único workspace activo."
+      "lastActiveBlocked": "No puedes desactivar el único workspace activo de este tenant.",
+      "deactivatedOnlyToast": "Workspace desactivado."
     },
     "languages": {
       "title": "Idiomas",

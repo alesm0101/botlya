@@ -16,7 +16,7 @@ import {
 } from '@/lib/workspaces'
 import { isPlatformStaff } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { useActiveTenantId, useWorkspaceStore } from '@/stores/workspace'
 
 function formatDate(iso: string, locale: string): string {
   return new Date(iso).toLocaleDateString(locale, {
@@ -45,9 +45,11 @@ export function WorkspacesArchive() {
   // workspaces across every tenant. Surface the tenant per row so they can
   // tell rows apart; tenant-bound users see a single tenant so the badge
   // would be redundant noise.
-  // The archive lists every tenant for staff without memberships
-  // (`request.tenant` is membership-based): label each row's tenant.
-  const showTenantBadge = isPlatformStaff(user) && (user?.tenants ?? []).length === 0
+  // The archive is scoped to the tenant being viewed; staff with no tenant
+  // picked (no active workspace, no membership) see every tenant's rows,
+  // so label each row's tenant there.
+  const activeTenantId = useActiveTenantId()
+  const showTenantBadge = isPlatformStaff(user) && activeTenantId == null
 
   const [trashed, setTrashed] = useState<Workspace[]>([])
   const [inactive, setInactive] = useState<Workspace[]>([])
