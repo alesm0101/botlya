@@ -85,7 +85,8 @@
     "chooseFile": "Choose file",
     "noFileSelected": "No file selected",
     "confirm": "Confirm",
-    "close": "Close"
+    "close": "Close",
+    "retry": "Try again"
   },
   "errors": {
     "forbidden403": "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
@@ -256,7 +257,8 @@
       "switched": "Switched to {{name}}",
       "switchError": "Could not switch workspace",
       "requires2faSetup": "This tenant requires 2FA. Enroll first to enter the workspace.",
-      "stillRequires2fa": "Two-factor setup wasn't completed yet — please finish enrollment first."
+      "stillRequires2fa": "Two-factor setup wasn't completed yet — please finish enrollment first.",
+      "createdNotActivated": "Workspace {{name}} was created but couldn't be opened. Pick it from the switcher."
     },
     "create": "Create workspace",
     "createHint": "Pick a clear, short name. You can change it later.",

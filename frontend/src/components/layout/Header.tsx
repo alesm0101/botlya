@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Bell, Building2, Check, ChevronsUpDown, LogOut, Plus, User as UserIcon } from 'lucide-react'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { useSwitchTenant } from '@/hooks/useSwitchTenant'
+import { localizedErrorOr } from '@/lib/api'
 import { isPlatformStaff, isTenantOwner } from '@/lib/permissions'
 import { Setup2FAModal } from '@/components/profile/Setup2FAModal'
 import { useAuthStore } from '@/stores/auth'
@@ -129,8 +130,7 @@ function MobileWorkspaceSwitcher({ onRequires2FASetup }: { onRequires2FASetup: O
       }
       toast.success(t('workspace.toasts.switched', { name: ws.name }))
     } catch (err: unknown) {
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('workspace.toasts.switchError'))
+      toast.error(localizedErrorOr(err, t('workspace.toasts.switchError')))
     }
   }
 
@@ -165,7 +165,7 @@ function MobileWorkspaceSwitcher({ onRequires2FASetup }: { onRequires2FASetup: O
         <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
           {t('header.switchWorkspace')}
         </p>
-        <div className="flex flex-col">
+        <div className="flex max-h-[60vh] flex-col overflow-y-auto">
           {grouped.map((group, idx) => (
             <div key={group.tenantId} className={cn(idx > 0 && 'mt-2 border-t border-border pt-2')}>
               {multiTenant && (
@@ -519,8 +519,7 @@ function PendingSetup2FAGate() {
       toast.error(t('workspace.toasts.stillRequires2fa'))
     } catch (err: unknown) {
       if (myToken !== inFlightRef.current) return
-      const apiError = err as { detail?: string }
-      toast.error(apiError.detail ?? t('workspace.toasts.switchError'))
+      toast.error(localizedErrorOr(err, t('workspace.toasts.switchError')))
     }
   }
 

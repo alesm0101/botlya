@@ -17,6 +17,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings as django_settings
 
 from accounts.emails import release_pending_claims
+from core.tenancy import viewed_tenant
 from core.csrf import CsrfEnforced
 from core.request_data import request_body
 from core.frontend import frontend_url
@@ -375,14 +376,7 @@ def _caller_tenant_id(request) -> "str | None":
     (`request.tenant` stays membership-based on purpose, see ARCHITECTURE
     "Staff tenant context"). For everyone else `request.tenant`. None for
     anonymous users and staff without an active workspace."""
-    user = getattr(request, "user", None)
-    workspace = getattr(request, "workspace", None)
-    # Staff: the active workspace's tenant wins. `request.tenant` falls back
-    # to the user's single membership, which may be another tenant than the
-    # one on screen.
-    if user is not None and user.is_staff and workspace is not None:
-        return workspace.tenant_id
-    tenant = getattr(request, "tenant", None)
+    tenant = viewed_tenant(request)
     return tenant.pk if tenant is not None else None
 
 

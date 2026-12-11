@@ -1,4 +1,5 @@
 from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
 from django.utils.text import slugify
@@ -16,6 +17,7 @@ from bookings.slots import get_available_slots
 from services.models import (
     Service, ServiceCategory, ServiceCategoryTranslation, ServiceTranslation,
 )
+from core.tenancy import viewed_tenant
 from core.request_data import request_body
 from core.audit import diff_changed_fields, log_action
 from core.models import AuditLog
@@ -233,7 +235,7 @@ class WorkspaceViewSet(ModelViewSet):
         # List view keeps the `active=True` filter so deactivated workspaces
         # don't show up in the rail / switcher.
         if self.action == "list":
-            return Workspace.objects.filter(reachable, active=True).distinct()
+            return Workspace.objects.filter(reachable, active=True, tenant__active=True).distinct()
         # Detail / activate / update / partial_update see all reachable
         # workspaces regardless of `active` so admins can reactivate or
         # patch a deactivated row.
@@ -244,13 +246,15 @@ class WorkspaceViewSet(ModelViewSet):
         from tenants.models import Tenant, WorkspaceMembership
 
         user = self.request.user
-        tenant = getattr(self.request, "tenant", None)
+        tenant = viewed_tenant(self.request)
         target_tenant_id = request_body(self.request).get("tenant") if user and user.is_staff else None
         if target_tenant_id:
             # Platform staff say which tenant the workspace goes to (the SPA
-            # sends the tenant they're viewing). It wins over `request.tenant`,
-            # which for staff is membership-based and may be another tenant.
-            tenant = Tenant.objects.filter(pk=target_tenant_id).first()
+            # sends the tenant they're viewing). Only active tenants.
+            try:
+                tenant = Tenant.objects.filter(pk=str(target_tenant_id), active=True).first()
+            except (ValueError, DjangoValidationError):
+                tenant = None
             if tenant is None:
                 raise ValidationError({"tenant": "Tenant not found."})
         elif tenant is None:
@@ -290,7 +294,7 @@ class WorkspaceViewSet(ModelViewSet):
         for the archive view). An optional `?tenant=<id>` query param lets
         staff narrow the view to a single tenant.
         """
-        tenant = getattr(request, "tenant", None)
+        tenant = viewed_tenant(request)
         if tenant is not None:
             return base_qs.filter(tenant=tenant)
         if request.user and request.user.is_staff:

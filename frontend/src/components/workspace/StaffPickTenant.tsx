@@ -16,6 +16,7 @@ export function StaffPickTenant() {
   const { t } = useTranslation()
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const loadError = useWorkspaceStore((s) => s.error)
+  const loading = useWorkspaceStore((s) => s.loading)
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const setPendingSetup = useWorkspaceStore((s) => s.setPendingSetup)
   const switchToTenant = useSwitchTenant(setPendingSetup)
@@ -47,11 +48,16 @@ export function StaffPickTenant() {
           <h1 className="text-lg font-semibold text-foreground">{t('staffPickTenant.title')}</h1>
           <p className="text-sm text-muted-foreground">{t('staffPickTenant.body')}</p>
         </div>
-        {loadError && tenants.length === 0 ? (
+        {loading && tenants.length === 0 ? (
+          <div role="status" className="flex justify-center py-4">
+            <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-muted-foreground" />
+            <span className="sr-only">{t('common.loading')}</span>
+          </div>
+        ) : loadError && tenants.length === 0 ? (
           <div role="alert" className="flex flex-col items-start gap-2">
             <p className="text-sm text-destructive">{t('staffPickTenant.loadError')}</p>
             <Button variant="outline" size="sm" onClick={() => void fetchWorkspaces()}>
-              {t('activate2fa.retry')}
+              {t('common.retry')}
             </Button>
           </div>
         ) : tenants.length === 0 ? (

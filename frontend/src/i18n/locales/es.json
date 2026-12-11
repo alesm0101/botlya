@@ -85,7 +85,8 @@
     "chooseFile": "Elegir archivo",
     "noFileSelected": "Ningún archivo seleccionado",
     "confirm": "Confirmar",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "retry": "Reintentar"
   },
   "errors": {
     "forbidden403": "Tu rol no tiene acceso a este recurso en el workspace activo. Cambia a un workspace donde seas miembro, o pídele a un admin que te asigne el rol correcto.",
@@ -256,7 +257,8 @@
       "switched": "Cambiado a {{name}}",
       "switchError": "No se pudo cambiar de workspace",
       "requires2faSetup": "Este tenant requiere 2FA. Configura la autenticación primero para entrar al workspace.",
-      "stillRequires2fa": "Aún no terminaste la configuración de 2FA — completa el enrolamiento primero."
+      "stillRequires2fa": "Aún no terminaste la configuración de 2FA — completa el enrolamiento primero.",
+      "createdNotActivated": "El workspace {{name}} se creó, pero no se pudo abrir. Elígelo desde el selector."
     },
     "create": "Crear workspace",
     "createHint": "Elige un nombre claro y corto. Lo puedes cambiar después.",

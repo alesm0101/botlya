@@ -50,6 +50,8 @@ export function SettingsPage() {
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const refreshWorkspace = useWorkspaceStore((s) => s.refreshWorkspace)
   const setActiveId = useWorkspaceStore((s) => s.setActiveId)
+  const switchWorkspace = useWorkspaceStore((s) => s.switchWorkspace)
+  const setPendingSetup = useWorkspaceStore((s) => s.setPendingSetup)
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
@@ -115,7 +117,22 @@ export function SettingsPage() {
 
   if (!workspace) return null
 
-  const otherActive = workspaces.find((w) => w.id !== workspace.id && w.active)
+  // Another active workspace of the SAME tenant (staff see every tenant's
+  // workspaces): where the user lands after deactivating / deleting this one.
+  const otherActive = workspaces.find((w) => w.id !== workspace.id && w.active && w.tenant === workspace.tenant)
+
+  /** Land in `target` — activated server-side like every other switch — or,
+   *  with no target, clear the local selection (staff get "Pick a tenant"). */
+  const landIn = async (target: { id: string; name: string } | null) => {
+    if (target == null) {
+      setActiveId(null)
+      return
+    }
+    const result = await switchWorkspace(target.id)
+    if (result.kind === 'requires_2fa_setup') {
+      setPendingSetup({ setupToken: result.setup_token, targetWorkspaceId: target.id, targetName: target.name })
+    }
+  }
 
   const availableToAdd = ALL_LOCALES.filter((l) => !supported.includes(l.code))
 
@@ -219,10 +236,12 @@ export function SettingsPage() {
     setTogglingActive(true)
     try {
       await updateWorkspace(workspace.id, { active: nextActive })
-      const fresh = await fetchMe()
-      setUser(fresh)
+      if (nextActive) {
+        setUser(await fetchMe())
+      } else {
+        await landIn(nextLanding)
+      }
       await fetchWorkspaces()
-      if (fresh.active_workspace_id) setActiveId(fresh.active_workspace_id)
       toast.success(
         nextActive
           ? t('settings.general.activatedToast', { defaultValue: 'Workspace activated' })
@@ -246,9 +265,8 @@ export function SettingsPage() {
     setDeleting(true)
     try {
       await deleteWorkspace(workspace.id)
-      const fallback = workspaces.find((w) => w.id !== workspace.id && w.active)
+      await landIn(otherActive ?? null)
       await fetchWorkspaces()
-      if (fallback) setActiveId(fallback.id)
       toast.success(t('settings.danger.deletedToast', {
         name: workspace.name,
         defaultValue: 'Workspace {{name}} moved to trash',

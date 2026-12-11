@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from core.tenancy import viewed_tenant
 from tenants.models import Tenant, Workspace
 
 
@@ -10,7 +11,7 @@ def _resolve_tenant(request):
     optionally filter by ?tenant=<id> query param.
     Returns (tenant, is_staff_bypass) tuple.
     """
-    tenant = getattr(request, "tenant", None)
+    tenant = viewed_tenant(request)
     if tenant is not None:
         return tenant, False
 

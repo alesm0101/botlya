@@ -108,19 +108,27 @@ export function CreateWorkspaceDialog() {
         ...(needsTenantPick && values.tenant ? { tenant: values.tenant } : {}),
       })
       // Land in the new workspace (staff can activate any workspace, with
-      // or without a membership) BEFORE reloading the list, so the list
-      // reload doesn't auto-activate another one.
-      const activated = await activateWorkspace(created.id)
-      if (isActivateRequires2FASetup(activated)) {
+      // or without a membership) BEFORE reloading the list, so the reload
+      // doesn't auto-activate another one; select it once it's in the list
+      // (otherwise the active tenant can't resolve for a moment). The
+      // workspace exists either way: an activation failure is reported as
+      // such, never as "could not create" (a retry would duplicate it).
+      let activated: Awaited<ReturnType<typeof activateWorkspace>> | null = null
+      try {
+        activated = await activateWorkspace(created.id)
+      } catch {
+        toast.error(t('workspace.toasts.createdNotActivated', { name: created.name }))
+      }
+      await fetchWorkspaces()
+      if (activated && isActivateRequires2FASetup(activated)) {
         // Same path as every other switch: the Header's Setup2FAModal
         // enrolls, then retries the activation.
         setPendingSetup({ setupToken: activated.setup_token ?? undefined, targetWorkspaceId: created.id, targetName: created.name })
-      } else {
+      } else if (activated) {
         setActiveId(created.id)
         setUser(activated.user)
         navigate('/')
       }
-      await fetchWorkspaces()
       toast.success(t('workspace.createdToast', {
         name: created.name,
         defaultValue: 'Workspace {{name}} created',

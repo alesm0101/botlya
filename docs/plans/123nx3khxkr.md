@@ -141,3 +141,20 @@ work (`_resolve_workspace` already uses `request.workspace`).
 - Tests: staff with one membership (roster, removal, create in sent /
   own tenant), regular user can't list/activate foreign workspaces,
   inactive workspaces, superuser without `is_staff`.
+
+## Review round 2 fixes
+- One helper for "the caller's tenant": `core.tenancy.viewed_tenant(request)`
+  (staff: usable active workspace's tenant first, else `request.tenant`).
+  Used by `_resolve_tenant` (TenantViewSetMixin, subscription), the
+  workspace archive, `_caller_tenant_id` and `perform_create` (staff
+  without `tenant` in the body).
+- `perform_create`: malformed / unknown / inactive `tenant` → 400.
+- Regular users' workspace list hides workspaces of inactive tenants.
+- SPA: deactivate / delete land in another active workspace of the same
+  tenant, activated server-side (staff with none → picker); create-workspace
+  reports an activation failure separately and selects the new workspace
+  after the list reload; failed auto-activation leaves nothing selected
+  (no local-only selection); mobile switcher translated errors + scroll;
+  picker loading state; `common.retry`.
+- Docs: `tenants/llm-api.md` (list, create, activate responses),
+  ARCHITECTURE ("viewed_tenant", label wording).

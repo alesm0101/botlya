@@ -196,3 +196,107 @@ class WorkspaceReachTest(TestCase):
         self.client.force_login(root)
         res = self.client.post(f"/api/workspaces/{self.ws_b.id}/activate/")
         self.assertEqual(res.status_code, 404)
+
+
+class ViewedTenantEverywhereTest(TestCase):
+    """`core.tenancy.viewed_tenant`: staff who belong to A and view B act on
+    B in the archive, the subscription, member edits and workspace creation."""
+
+    def setUp(self):
+        self.tenant_a = Tenant.objects.create(name="Botlya")
+        self.tenant_b = Tenant.objects.create(name="Motlix")
+        self.ws_a = self.tenant_a.tenants_workspace_set.first()
+        self.ws_b = self.tenant_b.tenants_workspace_set.first()
+        self.staff = create_user_with_membership(
+            workspace=self.ws_a, role="admin", username="staff", email="staff@example.com",
+            password="x", tenant=self.tenant_a,
+        )
+        self.staff.is_staff = True
+        self.staff.save(update_fields=["is_staff"])
+        self.client = APIClient()
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.post(f"/api/workspaces/{self.ws_b.id}/activate/").status_code, 200)
+
+    def test_archive_is_the_viewed_tenant(self):
+        from tenants.models import Workspace
+
+        trashed_a = Workspace.objects.create(tenant=self.tenant_a, name="Old A")
+        trashed_a.soft_delete()
+        trashed_b = Workspace.objects.create(tenant=self.tenant_b, name="Old B")
+        trashed_b.soft_delete()
+        res = self.client.get("/api/workspaces/trash/")
+        self.assertEqual(res.status_code, 200, res.content)
+        rows = res.data["results"] if isinstance(res.data, dict) else res.data
+        ids = {str(w["id"]) for w in rows}
+        self.assertIn(str(trashed_b.id), ids)
+        self.assertNotIn(str(trashed_a.id), ids)
+        res = self.client.post(f"/api/workspaces/{trashed_b.id}/restore/")
+        self.assertEqual(res.status_code, 200, res.content)
+
+    def test_create_without_tenant_uses_the_viewed_tenant(self):
+        from tenants.models import Workspace
+
+        res = self.client.post("/api/workspaces/", {"name": "Shop"}, format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(Workspace.objects.get(pk=res.data["id"]).tenant_id, self.tenant_b.id)
+
+    def test_malformed_or_inactive_tenant_is_a_400(self):
+        for bad in ("not-a-uuid", 7, ["x"]):
+            res = self.client.post("/api/workspaces/", {"name": "X", "tenant": bad}, format="json")
+            self.assertEqual(res.status_code, 400, (bad, res.content))
+        off = Tenant.objects.create(name="Gone", active=False)
+        res = self.client.post("/api/workspaces/", {"name": "X", "tenant": str(off.id)}, format="json")
+        self.assertEqual(res.status_code, 400)
+
+    def test_member_role_edit_hits_the_viewed_tenant(self):
+        member_b = create_user_with_membership(
+            workspace=self.ws_b, role="viewer", username="mb", email="mb@example.com", password="x", tenant=self.tenant_b,
+        )
+        res = self.client.patch(f"/api/team/members/{member_b.pk}/", {
+            "memberships": [{"workspace_id": str(self.ws_b.id), "role": "editor"}],
+        }, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(member_b.role_for(self.ws_b), "editor")
+
+    def test_staff_with_unusable_active_workspace_fall_back_to_membership(self):
+        from core.tenancy import viewed_tenant
+        from django.test import RequestFactory
+
+        self.ws_b.active = False
+        self.ws_b.save(update_fields=["active"])
+        request = RequestFactory().get("/")
+        request.user = self.staff
+        request.workspace = self.ws_b
+        request.tenant = self.tenant_a
+        self.assertEqual(viewed_tenant(request), self.tenant_a)
+
+
+class RegularUserCreateWorkspaceTest(TestCase):
+    def test_tenant_in_body_is_ignored_for_non_staff(self):
+        from tenants.models import Workspace
+
+        tenant_a = Tenant.objects.create(name="Botlya")
+        tenant_b = Tenant.objects.create(name="Motlix")
+        owner = create_user_with_membership(
+            workspace=tenant_a.tenants_workspace_set.first(), role="admin", is_tenant_owner=True,
+            username="o", email="o@example.com", password="x", tenant=tenant_a,
+        )
+        client = APIClient()
+        client.force_login(owner)
+        res = client.post("/api/workspaces/", {"name": "Sneaky", "tenant": str(tenant_b.id)}, format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(Workspace.objects.get(pk=res.data["id"]).tenant_id, tenant_a.id)
+
+    def test_list_hides_workspaces_of_inactive_tenants(self):
+        tenant = Tenant.objects.create(name="Botlya")
+        ws = tenant.tenants_workspace_set.first()
+        user = create_user_with_membership(
+            workspace=ws, role="editor", username="u", email="u@example.com", password="x", tenant=tenant,
+        )
+        tenant.active = False
+        tenant.save(update_fields=["active"])
+        client = APIClient()
+        client.force_login(user)
+        res = client.get("/api/workspaces/")
+        rows = res.data["results"] if isinstance(res.data, dict) else res.data
+        self.assertNotIn(str(ws.id), {str(w["id"]) for w in rows})

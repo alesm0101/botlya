@@ -109,9 +109,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             get().setPendingSetup({ setupToken: result.setup_token, targetWorkspaceId: target.id, targetName: target.name })
           }
         } catch {
-          // Activation failed (network…): keep the SPA usable on the first
-          // workspace; the next switch re-syncs the server.
-          set({ activeId: target.id })
+          // Activation failed (network, inactive tenant…): don't pretend a
+          // workspace is active that the server doesn't know about — leave
+          // it unselected; the next fetch tries again.
         } finally {
           autoActivating = false
         }
