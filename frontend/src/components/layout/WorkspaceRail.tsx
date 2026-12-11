@@ -210,9 +210,23 @@ export function WorkspaceRail() {
         )}
       </div>
       <div className="flex flex-col items-center">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
-          <span className="text-sm font-bold text-white">B</span>
-        </div>
+        {/* App logo (Botlya), not a tenant or workspace: say so on hover. */}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <span
+                tabIndex={0}
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500"
+              >
+                <span aria-hidden="true" className="text-sm font-bold text-white">B</span>
+                <span className="sr-only">{t('common.appName')}</span>
+              </span>
+            }
+          />
+          <TooltipContent side="right" sideOffset={12}>
+            {t('common.appName')}
+          </TooltipContent>
+        </Tooltip>
       </div>
     </div>
   )
