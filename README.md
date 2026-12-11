@@ -61,6 +61,57 @@ docker compose up --build
 | Frontend | http://localhost:5173   |
 | Database | localhost:5432          |
 
+Host ports are configurable via `POSTGRES_PORT` / `BACKEND_PORT` / `FRONTEND_PORT` (see Parallel worktrees).
+
+## Parallel worktrees
+
+To work on two branches at once (e.g. two Claude sessions), give each one its
+own [git worktree](https://git-scm.com/docs/git-worktree) **and its own compose
+stack**. Compose names the project after the folder, so each worktree gets its
+own containers and its own (empty) database volume. Never run tests for a
+worktree through another folder's stack — the backend container mounts the code
+of the folder it was started from.
+
+```bash
+scripts/worktree.sh up 123abc/my-feature      # branch created from origin/main if new
+cd ../botlya-123abc-my-feature && claude      # work there
+scripts/worktree.sh down 123abc/my-feature    # stop stack, drop its volumes, remove worktree
+```
+
+Always remove worktrees with `down`: deleting the folder by hand (`rm -rf`,
+`git worktree remove`) leaves its containers running and holding their ports.
+`down` refuses (and stops nothing) if the worktree has uncommitted changes, and
+still cleans up the stack by project name if the folder is already gone.
+
+`up` creates the worktree, copies `.env` / `frontend/.env`, picks free host
+ports (from 5433 / 8001 / 5174), sets `COMPOSE_PROJECT_NAME`, `FRONTEND_URL`
+and `VITE_BACKEND_URL` to them, starts the stack and runs migrations. It prints
+the URLs. The new stack has an **empty database** — create a user with
+`docker compose exec backend python manage.py createsuperuser`.
+
+Manual equivalent: `git worktree add`, copy both `.env` files, set
+`POSTGRES_PORT` / `BACKEND_PORT` / `FRONTEND_PORT` / `FRONTEND_URL=http://127.0.0.1:<frontend port>`
+in `.env` and `VITE_BACKEND_URL=http://127.0.0.1:<backend port>` in
+`frontend/.env`, then `docker compose up -d --build` and `migrate`.
+
+Notes:
+
+- **Open the second stack at `127.0.0.1`, not `localhost`.** Browsers don't
+  isolate cookies by port, so two stacks on `localhost` share the session and
+  CSRF cookies and keep logging each other out. `127.0.0.1` is a different
+  cookie host (and is already in `DJANGO_ALLOWED_HOSTS`).
+- **Test databases are unique per run** (`test_<db>_<pid>`), so concurrent
+  `manage.py test` runs never collide, even against the same Postgres. Set
+  `TEST_DB_NAME` to pin a name when you want `--keepdb`.
+- A test run killed hard (SIGKILL) leaves its `test_*` database behind; list
+  and drop leftovers with:
+
+  ```bash
+  docker compose exec db psql -U botlya -d botlya -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'test\_%'"
+  docker compose exec db dropdb -U botlya <name>
+  ```
+
+
 ## Common Commands
 
 ```bash

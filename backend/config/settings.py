@@ -121,6 +121,17 @@ DATABASES = {
     "default": env.db("DATABASE_URL"),
 }
 
+# Test database name, used only when the test runner creates it. Default is
+# unique per process so concurrent `manage.py test` runs against the same
+# Postgres (parallel worktrees / sessions) never share — and clobber — one DB.
+# Set TEST_DB_NAME to pin a stable name (needed for `--keepdb` reuse).
+DATABASES["default"]["TEST"] = {
+    "NAME": env(
+        "TEST_DB_NAME",
+        default=f"test_{DATABASES['default']['NAME']}_{os.getpid()}",
+    ),
+}
+
 
 # Password validation
 

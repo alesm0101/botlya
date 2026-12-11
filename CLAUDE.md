@@ -42,6 +42,13 @@
 - All commits MUST follow the [Conventional Commits](https://www.conventionalcommits.org/) format: `type(scope): description` (e.g., `feat: add user model`, `fix(auth): resolve login redirect`, `docs: update README`).
 - Common types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `ci`, `build`, `perf`.
 
+## Worktrees (parallel work)
+
+- To work in a separate worktree, ALWAYS create it with `scripts/worktree.sh up <branch> [base]` (from the main checkout) — never with plain `git worktree add` nor Claude's built-in worktree tool. The script gives the worktree its own Docker stack (own ports, own empty DB), so tests and the dev server run that worktree's code.
+- Inside the worktree, run every `docker compose` command from the worktree folder. Never run its tests through another folder's stack.
+- Open its app at `http://127.0.0.1:<port>` (printed by the script), not `localhost`.
+- When done, remove it ONLY with `scripts/worktree.sh down <branch>` — never `rm -rf` or `git worktree remove`, which leave the containers running.
+
 ## Documentation
 
 - **`docs/plans/`** — Implementation plans for each ClickUp task. These serve as LLM context for future sessions. Always read existing plans before starting a new task to understand prior decisions and project state.
