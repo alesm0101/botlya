@@ -113,11 +113,6 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>
       ```
     - Push la branch al remote.
-    - Mostrar al usuario un resumen final con:
-      - Branch name
-      - Commit hash
-      - Files changed
-      - Link al task de ClickUp
 
 16. **Crear Pull Request** usando `gh pr create`:
     - Title: el commit message principal (sin el body)
@@ -138,6 +133,13 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       ```
 
 17. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
+
+18. **Mostrar al usuario un resumen final**, empezando por la URL del PR:
+    - URL del PR
+    - Branch name
+    - Commit hash
+    - Files changed
+    - Link al task de ClickUp
 
 ## Notas importantes
 

@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { afterAll, afterEach, beforeAll, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import i18n from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -20,7 +20,8 @@ const initialWorkspace = useWorkspaceStore.getState()
 const badKeys = new Set<string>()
 i18n.options.saveMissing = true
 i18n.options.missingKeyHandler = (_lngs, _ns, key, _fallback, _update, options) => {
-  if ((options as { defaultValue?: unknown } | undefined)?.defaultValue !== undefined) return
+  // defaultValue, or plural defaults such as defaultValue_one / _other.
+  if (Object.keys((options as object | undefined) ?? {}).some((k) => k.startsWith('defaultValue'))) return
   badKeys.add(key)
 }
 i18n.options.returnedObjectHandler = (key) => {
@@ -64,6 +65,13 @@ beforeAll(async () => {
   await i18n.changeLanguage('en')
   // `i18n.t` calls while the test file was loading (module level, describe).
   failOn('While loading the test file', await collectProblems([]))
+})
+
+// Problems left by a file's or describe's beforeAll/afterAll hooks happen
+// between tests. Report them before the next test (this runs before the
+// file's own beforeEach), not blamed on a test that did nothing.
+beforeEach(async () => {
+  failOn('Before the test (left by a beforeAll/afterAll hook)', await collectProblems([() => waitForNetworkIdle()]))
 })
 
 afterEach(async () => {

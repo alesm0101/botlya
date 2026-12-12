@@ -39,7 +39,11 @@ export function takeNetworkProblems(): string[] {
 // Requests MSW is still answering. A test can end while one is in flight (an
 // effect's or unmount's fetch, fire-and-forget code); setup.ts waits for them
 // so the request is judged against that test's handlers and blamed on it.
-server.events.on('request:start', ({ request, requestId }) => inFlight.set(requestId, label(request)))
+server.events.on('request:start', ({ request, requestId }) => {
+  inFlight.set(requestId, label(request))
+  // MSW emits no request:end for a request the app aborts.
+  request.signal.addEventListener('abort', () => inFlight.delete(requestId), { once: true })
+})
 server.events.on('request:end', ({ requestId }) => inFlight.delete(requestId))
 
 /**
