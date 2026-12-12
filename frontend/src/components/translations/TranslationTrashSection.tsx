@@ -67,7 +67,6 @@ export function TranslationTrashSection({
           seen.add(item.locale)
           return true
         })
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- data-fetch result
         if (token === fetchToken.current) setItems(deduped)
       })
       .catch(() => {

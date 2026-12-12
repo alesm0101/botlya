@@ -1,5 +1,5 @@
 import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
@@ -132,8 +132,8 @@ function ServiceDialogBody({ onClose, mode, defaultLocale, categories, onSaved, 
   const [pendingArchive, setPendingArchive] = useState<FormValues | null>(null)
   const [discardOpen, setDiscardOpen] = useState(false)
 
-  const watchedStatus = form.watch('status')
-  const watchedPriceType = form.watch('price_type')
+  const watchedStatus = useWatch({ control: form.control, name: 'status' })
+  const watchedPriceType = useWatch({ control: form.control, name: 'price_type' })
   const wasActive = mode.kind === 'edit' && mode.service.status === 'active'
   const willLeaveActive = wasActive && watchedStatus !== 'active'
 
