@@ -2,10 +2,11 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { act, renderHook, screen } from '@testing-library/react'
 import { Toaster } from 'sonner'
+import { http, HttpResponse } from 'msw'
 import i18n from '@/i18n'
 import type { Workspace } from '@/lib/workspaces'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { mockFetch } from '@/test/fetch-mock'
+import { recordRequests, server } from '@/test/server'
 import { useSwitchTenant } from './useSwitchTenant'
 
 function workspace(id: string, tenant: string, tenantName: string): Workspace {
@@ -32,9 +33,10 @@ function renderSwitcher(onRequires2FASetup = vi.fn()) {
 
 describe('useSwitchTenant', () => {
   it("activates the tenant's workspace on the server and confirms with a toast", async () => {
-    const { requests } = mockFetch({
-      'POST /workspaces/w2/activate/': { body: { user: { id: 'u1', email: 'staff@example.com' } } },
-    })
+    server.use(http.post('/api/workspaces/w2/activate/', () => HttpResponse.json({
+      user: { id: 'u1', email: 'staff@example.com' },
+    })))
+    const requests = recordRequests()
     const { switchTenant } = renderSwitcher()
 
     let switched: boolean | undefined
@@ -49,9 +51,10 @@ describe('useSwitchTenant', () => {
   })
 
   it('hands the 2FA setup challenge to the caller instead of switching', async () => {
-    mockFetch({
-      'POST /workspaces/w1/activate/': { status: 202, body: { requires_2fa_setup: true, setup_token: 'setup-1' } },
-    })
+    server.use(http.post('/api/workspaces/w1/activate/', () => HttpResponse.json(
+      { requires_2fa_setup: true, setup_token: 'setup-1' },
+      { status: 202 },
+    )))
     const { switchTenant, onRequires2FASetup } = renderSwitcher()
 
     let switched: boolean | undefined
@@ -69,7 +72,7 @@ describe('useSwitchTenant', () => {
   })
 
   it('reports a tenant without a reachable workspace and calls nothing', async () => {
-    const { requests } = mockFetch({})
+    const requests = recordRequests()
     const { switchTenant } = renderSwitcher()
 
     let switched: boolean | undefined

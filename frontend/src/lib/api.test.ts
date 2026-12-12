@@ -1,26 +1,30 @@
 import { describe, expect, it } from 'vitest'
+import { http, HttpResponse } from 'msw'
 import i18n from '@/i18n'
-import { mockFetch } from '@/test/fetch-mock'
+import { recordRequests, server } from '@/test/server'
 import { apiFetch } from './api'
 
 describe('apiFetch', () => {
   it('sends the CSRF token and the JSON body on writes', async () => {
-    const { requests } = mockFetch({
-      'GET /auth/csrf/': { body: { csrfToken: 'tok-1' } },
-      'POST /pages/': { status: 201, body: { id: 'p1' } },
-    })
+    let sent: { token: string | null; body: unknown } | undefined
+    server.use(
+      http.get('/api/auth/csrf/', () => HttpResponse.json({ csrfToken: 'tok-1' })),
+      http.post('/api/pages/', async ({ request }) => {
+        sent = { token: request.headers.get('X-CSRFToken'), body: await request.json() }
+        return HttpResponse.json({ id: 'p1' }, { status: 201 })
+      }),
+    )
 
     await expect(
       apiFetch('/pages/', { method: 'POST', body: JSON.stringify({ title: 'Home' }) }),
     ).resolves.toEqual({ id: 'p1' })
 
-    const post = requests.find((r) => r.method === 'POST')
-    expect(post?.headers['X-CSRFToken']).toBe('tok-1')
-    expect(post?.body).toEqual({ title: 'Home' })
+    expect(sent).toEqual({ token: 'tok-1', body: { title: 'Home' } })
   })
 
   it('does not ask for a CSRF token on reads', async () => {
-    const { requests } = mockFetch({ 'GET /pages/': { body: [] } })
+    server.use(http.get('/api/pages/', () => HttpResponse.json([])))
+    const requests = recordRequests()
 
     await apiFetch('/pages/')
 
@@ -28,12 +32,12 @@ describe('apiFetch', () => {
   })
 
   it('replaces a coded backend error with the translated message, on detail and on its field', async () => {
-    mockFetch({
-      'POST /auth/email/change/': {
-        status: 400,
-        body: { code: 'email_in_use', new_email: ['A user with that email already exists.'] },
-      },
-    })
+    server.use(
+      http.post('/api/auth/email/change/', () => HttpResponse.json(
+        { code: 'email_in_use', new_email: ['A user with that email already exists.'] },
+        { status: 400 },
+      )),
+    )
 
     await expect(
       apiFetch('/auth/email/change/', { method: 'POST', body: '{}' }),
@@ -45,12 +49,12 @@ describe('apiFetch', () => {
   })
 
   it("translates DRF's generic permission-denied message", async () => {
-    mockFetch({
-      'GET /billing/': {
-        status: 403,
-        body: { detail: 'You do not have permission to perform this action.' },
-      },
-    })
+    server.use(
+      http.get('/api/billing/', () => HttpResponse.json(
+        { detail: 'You do not have permission to perform this action.' },
+        { status: 403 },
+      )),
+    )
 
     await expect(apiFetch('/billing/')).rejects.toMatchObject({
       status: 403,
@@ -59,7 +63,7 @@ describe('apiFetch', () => {
   })
 
   it('resolves to undefined on 204 No Content', async () => {
-    mockFetch({ 'DELETE /pages/p1/': { status: 204 } })
+    server.use(http.delete('/api/pages/p1/', () => new HttpResponse(null, { status: 204 })))
 
     await expect(apiFetch('/pages/p1/', { method: 'DELETE' })).resolves.toBeUndefined()
   })

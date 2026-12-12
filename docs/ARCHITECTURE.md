@@ -259,7 +259,7 @@ Custom @action methods that operate on a single instance (e.g. `restore`, `perma
 
 ### Frontend testing
 
-Vitest (`frontend/vitest.config.ts`, jsdom) with Testing Library. Tests are feature-level and behavioural; UI tests (snapshots, markup assertions) are out by policy. The network boundary is the only mock: `src/test/fetch-mock.ts` stubs `fetch` with a method+path router, so `apiFetch`, the `lib/*` clients and the Zustand stores run for real. `src/test/setup.ts` resets the DOM, toasts, globals and stores after each test. Run with `docker compose exec frontend pnpm test` (`test:coverage` for the v8 report). Policy: `.claude/commands/_frontend-guide.md` → "Tests".
+Vitest (`frontend/vitest.config.ts`, jsdom) with Testing Library. Tests are feature-level and behavioural; UI tests (snapshots, markup assertions) are out by policy. The network boundary is the only mock: MSW (`msw/node`, server in `src/test/server.ts`) intercepts requests, so `apiFetch`, the `lib/*` clients and the Zustand stores run for real; tests add handlers with `server.use(...)`, and an unhandled request fails the test (`onUnhandledFrame: 'error'` — the MSW 3 name of the old `onUnhandledRequest`). `src/test/setup.ts` resets the DOM, toasts, globals and stores after each test. Run with `docker compose exec frontend pnpm test` (`test:coverage` for the v8 report). Policy: `.claude/commands/_frontend-guide.md` → "Tests".
 
 ### Environment Configuration
 

@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Toaster } from 'sonner'
+import { http, HttpResponse } from 'msw'
 import i18n from '@/i18n'
 import type { Workspace } from '@/lib/workspaces'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { mockFetch } from '@/test/fetch-mock'
+import { recordRequests, server } from '@/test/server'
 import { StaffPickTenant } from './StaffPickTenant'
 
 function workspace(id: string, tenant: string, tenantName: string): Workspace {
@@ -42,9 +43,10 @@ describe('StaffPickTenant', () => {
   })
 
   it("activates the picked tenant's workspace on the server and confirms it", async () => {
-    const { requests } = mockFetch({
-      'POST /workspaces/wz/activate/': { body: { user: { id: 'u1', email: 'staff@example.com', is_staff: true } } },
-    })
+    server.use(http.post('/api/workspaces/wz/activate/', () => HttpResponse.json({
+      user: { id: 'u1', email: 'staff@example.com', is_staff: true },
+    })))
+    const requests = recordRequests()
     renderPicker()
 
     await userEvent.click(screen.getByRole('button', { name: /Zeta/ }))
