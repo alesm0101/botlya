@@ -23,7 +23,7 @@ describe('apiFetch', () => {
   })
 
   it('does not ask for a CSRF token on reads', async () => {
-    server.use(http.get('/api/pages/', () => HttpResponse.json([])))
+    server.use(http.get('/api/pages/', () => HttpResponse.json({ count: 0, next: null, previous: null, results: [] })))
     const requests = recordRequests()
 
     await apiFetch('/pages/')

@@ -7,7 +7,7 @@ import i18n from '@/i18n'
 import type { ActivateWorkspaceResponse } from '@/lib/workspaces'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { makeUser, makeWorkspace } from '@/test/factories'
+import { makeUser, makeWorkspace, tenantEntry } from '@/test/factories'
 import { recordRequests, server } from '@/test/server'
 import { useSwitchTenant } from './useSwitchTenant'
 
@@ -31,7 +31,11 @@ function renderSwitcher(onRequires2FASetup = vi.fn()) {
 
 describe('useSwitchTenant', () => {
   it("activates the tenant's workspace on the server and confirms with a toast", async () => {
-    const user = makeUser({ active_workspace_id: 'w2' }, { id: 't2', name: 'Beta' })
+    // A member of both tenants (that is what lets them switch), editor in w2.
+    const user = makeUser(
+      { role: 'editor', tenants: [tenantEntry('t1', 'Acme'), tenantEntry('t2', 'Beta')] },
+      { activeWorkspace: beta },
+    )
     server.use(http.post('/api/workspaces/w2/activate/', () =>
       HttpResponse.json<ActivateWorkspaceResponse>({ workspace: beta, user })))
     const requests = recordRequests()

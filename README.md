@@ -115,7 +115,7 @@ Notes:
 ## Frontend tests
 
 ```bash
-docker compose exec frontend pnpm test            # Vitest, once
+docker compose exec frontend pnpm test            # Vitest, once (alias: test:run)
 docker compose exec frontend pnpm test:watch      # watch mode
 docker compose exec frontend pnpm test:coverage   # report in frontend/coverage/
 ```

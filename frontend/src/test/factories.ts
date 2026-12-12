@@ -4,7 +4,7 @@ import type { Workspace } from '@/lib/workspaces'
 /** Complete `Workspace` with sensible defaults; override what the test needs. */
 export function makeWorkspace(overrides: Partial<Workspace> & Pick<Workspace, 'id' | 'tenant' | 'tenant_name'>): Workspace {
   return {
-    tenant_slug: `${overrides.tenant}-slug`,
+    tenant_slug: `${overrides.tenant}-slug`, // same as tenantEntry()
     name: `${overrides.tenant_name} ${overrides.id}`,
     slug: overrides.id,
     active: true,
@@ -18,22 +18,36 @@ export function makeWorkspace(overrides: Partial<Workspace> & Pick<Workspace, 'i
   }
 }
 
+type TenantEntry = AuthUser['tenants'][number]
+
+/** A `tenants` entry, as the backend lists a membership. */
+export function tenantEntry(id: string, name: string, is_owner = false): TenantEntry {
+  return { id, name, slug: `${id}-slug`, public_id: `BTL-T-${id.toUpperCase()}`, is_owner }
+}
+
 /**
  * Complete `AuthUser` (the `/auth/me/` payload) with defaults: a user with no
- * tenant. Pass `tenant` to place them in one, as the backend would (tenant
- * fields + a `tenants` entry); other overrides win.
+ * tenant and no active workspace. With `activeWorkspace`, fills the
+ * `active_workspace_*` and `tenant_*` fields from it, as the backend does
+ * after an activation; the user is listed as a member of that tenant unless
+ * `member: false` (platform staff without a membership get `tenants: []`).
+ * `overrides` win over everything.
  */
 export function makeUser(
   overrides: Partial<AuthUser> = {},
-  tenant?: { id: string; name: string },
+  { activeWorkspace, member = true }: { activeWorkspace?: Workspace; member?: boolean } = {},
 ): AuthUser {
-  const tenantFields: Partial<AuthUser> = tenant
+  const ws = activeWorkspace
+  const tenantFields: Partial<AuthUser> = ws
     ? {
-        tenant_id: tenant.id,
-        tenant_name: tenant.name,
-        tenant_slug: `${tenant.id}-slug`,
-        tenant_public_id: `BTL-T-${tenant.id.toUpperCase()}`,
-        tenants: [{ id: tenant.id, name: tenant.name, slug: `${tenant.id}-slug`, public_id: `BTL-T-${tenant.id.toUpperCase()}`, is_owner: false }],
+        active_workspace_id: ws.id,
+        active_workspace_name: ws.name,
+        active_workspace_slug: ws.slug,
+        tenant_id: ws.tenant,
+        tenant_name: ws.tenant_name,
+        tenant_slug: ws.tenant_slug,
+        tenant_public_id: `BTL-T-${ws.tenant.toUpperCase()}`,
+        tenants: member ? [tenantEntry(ws.tenant, ws.tenant_name)] : [],
       }
     : {}
   return {

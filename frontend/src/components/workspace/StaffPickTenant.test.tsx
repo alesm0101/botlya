@@ -45,7 +45,8 @@ describe('StaffPickTenant', () => {
     server.use(http.post('/api/workspaces/wz/activate/', () =>
       HttpResponse.json<ActivateWorkspaceResponse>({
         workspace: zeta,
-        user: makeUser({ is_staff: true, active_workspace_id: 'wz' }, { id: 'tz', name: 'Zeta' }),
+        // Platform staff with no membership in Zeta: the backend lists no tenants.
+        user: makeUser({ is_staff: true }, { activeWorkspace: zeta, member: false }),
       })))
     const requests = recordRequests()
     const user = userEvent.setup()

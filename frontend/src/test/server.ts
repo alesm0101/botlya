@@ -11,39 +11,51 @@ export const server = setupServer(
   http.get('/api/auth/csrf/', () => HttpResponse.json({ csrfToken: 'test-csrf-token' })),
 )
 
-// A request no handler matches is rejected by MSW (`onUnhandledFrame:
-// 'error'` in setup.ts), but app code that catches errors (stores, toasts)
-// would swallow that. Collect them here and fail the test in setup.ts.
-const unhandled: string[] = []
-const inFlight = new Set<string>()
+const label = (request: Request) => `${request.method} ${new URL(request.url).pathname}`
+
+// Problems seen at the network boundary, reported (and cleared) by setup.ts
+// after each test:
+// - a request no handler matched: MSW rejects it (`onUnhandledFrame: 'error'`),
+//   but app code that catches errors (stores, toasts) would swallow that;
+// - a handler that threw: MSW only logs it and the request errors out.
+const problems: string[] = []
+/** requestId → "METHOD /path" of requests MSW is still answering (see below). */
+const inFlight = new Map<string, string>()
 server.events.on('request:unhandled', ({ request, requestId }) => {
-  inFlight.delete(requestId) // MSW emits no request:end for these
-  unhandled.push(`${request.method} ${new URL(request.url).pathname}`)
+  // With the 'error' strategy MSW errors the request without request:end.
+  inFlight.delete(requestId)
+  problems.push(`no MSW handler for ${label(request)}`)
+})
+server.events.on('unhandledException', ({ request, requestId, error }) => {
+  inFlight.delete(requestId) // MSW emits no request:end on this path
+  problems.push(`handler for ${label(request)} threw: ${error.message}`)
 })
 
-/** Returns and clears the requests no handler matched (setup.ts). */
-export function takeUnhandledRequests(): string[] {
-  return unhandled.splice(0)
+/** Returns and clears the network problems seen so far (setup.ts). */
+export function takeNetworkProblems(): string[] {
+  return problems.splice(0)
 }
 
-// Requests MSW is still answering. A test can end while one is in flight
-// (an effect's fetch, fire-and-forget code); setup.ts waits for them so the
-// request is judged against that test's handlers and blamed on that test.
-server.events.on('request:start', ({ requestId }) => inFlight.add(requestId))
+// Requests MSW is still answering. A test can end while one is in flight (an
+// effect's or unmount's fetch, fire-and-forget code); setup.ts waits for them
+// so the request is judged against that test's handlers and blamed on it.
+server.events.on('request:start', ({ request, requestId }) => inFlight.set(requestId, label(request)))
 server.events.on('request:end', ({ requestId }) => inFlight.delete(requestId))
 
 /**
  * Resolves once no request has been in flight for a few consecutive ticks
  * (a response can trigger a follow-up request, e.g. CSRF token then POST).
- * Throws if the network does not settle within `timeoutMs`.
+ * Throws, naming the requests, if the network does not settle in `timeoutMs`
+ * (e.g. a handler with `delay('infinite')`, or polling). Needs real timers.
  */
 export async function waitForNetworkIdle(timeoutMs = 2000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   let idleTicks = 0
   while (idleTicks < 3) {
     if (Date.now() > deadline) {
+      const pending = [...new Set(inFlight.values())]
       inFlight.clear()
-      throw new Error('Requests still in flight after the test ended')
+      throw new Error(`Requests still in flight after the test ended: ${pending.join(', ')}`)
     }
     await new Promise((resolve) => setTimeout(resolve, 5))
     idleTicks = inFlight.size === 0 ? idleTicks + 1 : 0

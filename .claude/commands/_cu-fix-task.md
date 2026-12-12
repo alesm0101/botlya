@@ -83,7 +83,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 
 11. **Implementar** siguiendo el plan aprobado paso a paso.
     - Seguir las convenciones del proyecto (ver CLAUDE.md).
-    - Escribir los tests junto con el código, no al final: backend según `/_backend-guide` → Testing; frontend según `/_frontend-guide` → Tests (todo ticket que toque `frontend/` añade o actualiza tests).
+    - Tests primero (TDD), no al final: backend según `/_backend-guide` → Testing; frontend según `/_frontend-guide` → Tests (todo ticket que toque `frontend/` añade o actualiza tests).
     - Para archivos backend (.py), seguir las instrucciones de `/_backend-guide`.
     - Para archivos frontend (.ts, .tsx, .css, .js, .jsx), seguir las instrucciones de `/_frontend-guide`.
     - Todo el código en inglés.
@@ -93,7 +93,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 ### Fase 6: Validación, Commit y Push
 
 12. **Antes de commitear**, ejecutar validaciones:
-    - Backend: `docker compose exec backend python manage.py test`.
+    - Backend (si el ticket toca `backend/`): `docker compose exec backend python manage.py test`.
     - Frontend (si el ticket toca `frontend/`): `docker compose exec frontend pnpm test`, `docker compose exec frontend pnpm exec tsc -b --noEmit` y `docker compose exec frontend pnpm lint`. Todo ticket de frontend añade o actualiza tests (ver `/_frontend-guide` → Tests).
     - Si los tests, el type-check o el linter fallan, corregir los errores y volver a validar hasta que pasen.
 
