@@ -72,6 +72,9 @@ beforeAll(async () => {
 // next test runs (this runs before the file's own beforeEach). Only waits
 // for the network when something is in flight, to keep tests fast.
 beforeEach(async () => {
+  // One macrotask first: MSW only sees a just-sent request (request:start)
+  // on a later tick, e.g. an un-awaited fetch in a beforeAll.
+  await new Promise((resolve) => setTimeout(resolve, 0))
   const steps = isNetworkQuiet() ? [] : [() => waitForNetworkIdle()]
   failOn('Before the test (left by a beforeAll/afterAll hook or the previous test)', await collectProblems(steps))
 })
