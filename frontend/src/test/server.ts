@@ -41,10 +41,16 @@ export function takeNetworkProblems(): string[] {
 // so the request is judged against that test's handlers and blamed on it.
 server.events.on('request:start', ({ request, requestId }) => {
   inFlight.set(requestId, label(request))
-  // MSW emits no request:end for a request the app aborts.
+  // MSW emits no request:end for a request the app aborts. Known limit: if
+  // that request's handler throws later, it is reported in the next test.
   request.signal.addEventListener('abort', () => inFlight.delete(requestId), { once: true })
 })
 server.events.on('request:end', ({ requestId }) => inFlight.delete(requestId))
+
+/** True when no request is in flight (cheap check before waiting). */
+export function isNetworkQuiet(): boolean {
+  return inFlight.size === 0
+}
 
 /**
  * Resolves once no request has been in flight for a few consecutive ticks

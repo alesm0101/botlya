@@ -4,7 +4,7 @@ import { cleanup } from '@testing-library/react'
 import i18n from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { server, stopRecording, takeNetworkProblems, waitForNetworkIdle } from './server'
+import { isNetworkQuiet, server, stopRecording, takeNetworkProblems, waitForNetworkIdle } from './server'
 
 // Snapshot the pristine store states so every test starts from scratch.
 const initialAuth = useAuthStore.getState()
@@ -67,11 +67,13 @@ beforeAll(async () => {
   failOn('While loading the test file', await collectProblems([]))
 })
 
-// Problems left by a file's or describe's beforeAll/afterAll hooks happen
-// between tests. Report them before the next test (this runs before the
-// file's own beforeEach), not blamed on a test that did nothing.
+// Problems left between tests (by a file's or describe's beforeAll/afterAll
+// hooks, or by a late request of the previous test) are reported before the
+// next test runs (this runs before the file's own beforeEach). Only waits
+// for the network when something is in flight, to keep tests fast.
 beforeEach(async () => {
-  failOn('Before the test (left by a beforeAll/afterAll hook)', await collectProblems([() => waitForNetworkIdle()]))
+  const steps = isNetworkQuiet() ? [] : [() => waitForNetworkIdle()]
+  failOn('Before the test (left by a beforeAll/afterAll hook or the previous test)', await collectProblems(steps))
 })
 
 afterEach(async () => {
