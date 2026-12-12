@@ -97,7 +97,11 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
     - Frontend (si el ticket toca `frontend/`): `docker compose exec frontend pnpm test`, `docker compose exec frontend pnpm exec tsc -b --noEmit` y `docker compose exec frontend pnpm lint`. Todo ticket de frontend añade o actualiza tests (ver `/_frontend-guide` → Tests).
     - Si los tests, el type-check o el linter fallan, corregir los errores y volver a validar hasta que pasen.
 
-13. **Al pasar todas las validaciones**, sin pedir aprobación:
+13. **Actualizar `docs/ARCHITECTURE.md`** si la tarea introdujo cambios arquitectónicos (nuevas apps, modelos, middleware, patrones, decisiones técnicas). Si no hubo cambios arquitectónicos, omitir este paso.
+
+14. **Actualizar API docs para LLM** si la tarea creó o modificó endpoints de la API. Solo actualizar los archivos `llm-api.md` de las apps afectadas (e.g., si solo cambió blog, solo regenerar `backend/blog/llm-api.md`). Si se agregó una nueva app con endpoints, crear su `llm-api.md` y agregarla al índice `docs/llm-apis.md`. Seguir el formato de `/_apis-for-llm`. Si no hubo cambios en endpoints, omitir este paso.
+
+15. **Al pasar todas las validaciones**, sin pedir aprobación:
     - Actualizar el status del plan en el MD a `IMPLEMENTED`.
     - Stage all relevant files.
     - Commit con formato semántico: `feat(<scope>): <description>` referenciando el task ID en el body.
@@ -115,10 +119,6 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       - Files changed
       - Link al task de ClickUp
 
-14. **Actualizar `docs/ARCHITECTURE.md`** si la tarea introdujo cambios arquitectónicos (nuevas apps, modelos, middleware, patrones, decisiones técnicas). Si no hubo cambios arquitectónicos, omitir este paso.
-
-15. **Actualizar API docs para LLM** si la tarea creó o modificó endpoints de la API. Solo actualizar los archivos `llm-api.md` de las apps afectadas (e.g., si solo cambió blog, solo regenerar `backend/blog/llm-api.md`). Si se agregó una nueva app con endpoints, crear su `llm-api.md` y agregarla al índice `docs/llm-apis.md`. Seguir el formato de `/_apis-for-llm`. Si no hubo cambios en endpoints, omitir este paso.
-
 16. **Crear Pull Request** usando `gh pr create`:
     - Title: el commit message principal (sin el body)
     - Body con formato:
@@ -131,6 +131,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 
       ## Test plan
       - [ ] Backend tests pass (if `backend/` changed)
+      - [ ] Frontend tests added/updated for the feature (if `frontend/` changed)
       - [ ] Frontend tests, type-check and lint pass (if `frontend/` changed)
 
       🤖 Generated with [Claude Code](https://claude.com/claude-code)

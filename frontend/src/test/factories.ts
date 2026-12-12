@@ -31,7 +31,8 @@ export function tenantEntry(id: string, name: string, is_owner = false): TenantE
  * `active_workspace_*` and `tenant_*` fields from it, as the backend does
  * after an activation; the user is listed as a member of that tenant unless
  * `member: false` (platform staff without a membership get `tenants: []`).
- * `overrides` win over everything.
+ * Only workspace/tenant fields: pass the membership's `role` (or
+ * `is_tenant_owner`) in `overrides`, which win over everything.
  */
 export function makeUser(
   overrides: Partial<AuthUser> = {},

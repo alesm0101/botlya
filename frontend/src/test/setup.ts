@@ -13,11 +13,14 @@ const initialWorkspace = useWorkspaceStore.getState()
 // Assertions build their expected text with `i18n.t`. A key missing from the
 // catalog would make `i18n.t(key)` return the key itself on both sides and
 // pass, so a missing key fails the test instead. Same for a key that points
-// to a group of keys (an object), not a string. Keys missing only in `es`
-// are not caught: tests run in `en`, the fallback language.
+// to a group of keys (an object), not a string. Not reported: calls with an
+// explicit `defaultValue` (the app uses that on purpose for backend values,
+// e.g. `t(\`audit.action.${a}\`, { defaultValue: a })`), and keys missing
+// only in `es` (tests run in `en`, the fallback language).
 const badKeys = new Set<string>()
 i18n.options.saveMissing = true
-i18n.options.missingKeyHandler = (_lngs, _ns, key) => {
+i18n.options.missingKeyHandler = (_lngs, _ns, key, _fallback, _update, options) => {
+  if ((options as { defaultValue?: unknown } | undefined)?.defaultValue !== undefined) return
   badKeys.add(key)
 }
 i18n.options.returnedObjectHandler = (key) => {
@@ -25,20 +28,33 @@ i18n.options.returnedObjectHandler = (key) => {
   return key
 }
 
-function failOn(problem: string, items: string[]) {
-  if (items.length > 0) throw new Error(`${problem}: ${items.join('; ')}`)
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
 
-/** Waits for in-flight requests, then fails on network problems / bad keys. */
-async function checkNetworkAndKeys() {
-  try {
-    await waitForNetworkIdle()
-  } finally {
-    failOn('Network', takeNetworkProblems())
-    const keys = [...badKeys]
-    badKeys.clear()
-    failOn('Missing i18n keys', keys)
+/**
+ * Collects (and clears) everything wrong at the end of a test: a step that
+ * threw, requests still in flight, unhandled requests or throwing handlers,
+ * bad i18n keys. Never throws itself, so nothing is left over for the next
+ * test and no problem hides another.
+ */
+async function collectProblems(steps: Array<() => unknown>): Promise<string[]> {
+  const found: string[] = []
+  for (const step of steps) {
+    try {
+      await step()
+    } catch (err) {
+      found.push(errorMessage(err))
+    }
   }
+  found.push(...takeNetworkProblems().map((p) => `Network: ${p}`))
+  if (badKeys.size > 0) found.push(`Missing i18n keys: ${[...badKeys].join(', ')}`)
+  badKeys.clear()
+  return found
+}
+
+function failOn(when: string, problems: string[]) {
+  if (problems.length > 0) throw new Error(`${when}:\n- ${problems.join('\n- ')}`)
 }
 
 // The language only has to be deterministic, not a particular one. Reset
@@ -46,18 +62,21 @@ async function checkNetworkAndKeys() {
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })
   await i18n.changeLanguage('en')
+  // `i18n.t` calls while the test file was loading (module level, describe).
+  failOn('While loading the test file', await collectProblems([]))
 })
 
 afterEach(async () => {
-  try {
+  const problems = await collectProblems([
     // A test may leave fake timers on; the network wait needs real ones.
-    vi.useRealTimers()
-    // Unmount first: unmount effects may still send requests. Then wait for
-    // the network before resetting handlers, so every request of this test
-    // is judged against this test's handlers and fails this test.
-    cleanup()
-    await checkNetworkAndKeys()
-  } finally {
+    () => vi.useRealTimers(),
+    // Unmount first: unmount effects may still send requests.
+    () => cleanup(),
+    // Before resetting handlers, so every request of this test is judged
+    // against this test's handlers and fails this test.
+    () => waitForNetworkIdle(),
+  ])
+  try {
     server.resetHandlers()
     stopRecording()
     vi.unstubAllGlobals()
@@ -67,13 +86,15 @@ afterEach(async () => {
     useAuthStore.setState(initialAuth, true)
     useWorkspaceStore.setState(initialWorkspace, true)
     await i18n.changeLanguage('en')
+  } finally {
+    failOn('After the test', problems)
   }
 })
 
 // Catches what happens after the last afterEach (e.g. a file's own afterAll).
 afterAll(async () => {
   try {
-    await checkNetworkAndKeys()
+    failOn('After all tests', await collectProblems([() => waitForNetworkIdle()]))
   } finally {
     server.close()
   }
