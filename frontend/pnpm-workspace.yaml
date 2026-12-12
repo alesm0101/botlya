@@ -1,4 +1,5 @@
-# Supply-chain hardening. See: docs/how-to/development/frontend-supply-chain-hardening.md
+# Supply-chain hardening. Policy for vulnerable deps, the cooldown and overrides:
+# .claude/commands/_frontend-guide.md → "Dependabot / vulns en deps transitivas".
 
 # Allowlist for packages whose lifecycle scripts may run.
 # true  = allow (native binary / real build step)

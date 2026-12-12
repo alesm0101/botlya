@@ -4,21 +4,20 @@ import userEvent from '@testing-library/user-event'
 import { Toaster } from 'sonner'
 import { http, HttpResponse } from 'msw'
 import i18n from '@/i18n'
-import type { Workspace } from '@/lib/workspaces'
+import type { ActivateWorkspaceResponse } from '@/lib/workspaces'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { makeUser, makeWorkspace } from '@/test/factories'
 import { recordRequests, server } from '@/test/server'
 import { StaffPickTenant } from './StaffPickTenant'
 
-function workspace(id: string, tenant: string, tenantName: string): Workspace {
-  return { id, name: `${tenantName} ${id}`, tenant, tenant_name: tenantName } as Workspace
-}
+const zeta = makeWorkspace({ id: 'wz', tenant: 'tz', tenant_name: 'Zeta' })
 
 function renderPicker() {
   useWorkspaceStore.setState({
     workspaces: [
-      workspace('wz', 'tz', 'Zeta'),
-      workspace('wa1', 'ta', 'Acme'),
-      workspace('wa2', 'ta', 'Acme'),
+      zeta,
+      makeWorkspace({ id: 'wa1', tenant: 'ta', tenant_name: 'Acme' }),
+      makeWorkspace({ id: 'wa2', tenant: 'ta', tenant_name: 'Acme' }),
     ],
     fetched: true,
   })
@@ -43,13 +42,16 @@ describe('StaffPickTenant', () => {
   })
 
   it("activates the picked tenant's workspace on the server and confirms it", async () => {
-    server.use(http.post('/api/workspaces/wz/activate/', () => HttpResponse.json({
-      user: { id: 'u1', email: 'staff@example.com', is_staff: true },
-    })))
+    server.use(http.post('/api/workspaces/wz/activate/', () =>
+      HttpResponse.json<ActivateWorkspaceResponse>({
+        workspace: zeta,
+        user: makeUser({ is_staff: true, active_workspace_id: 'wz' }),
+      })))
     const requests = recordRequests()
+    const user = userEvent.setup()
     renderPicker()
 
-    await userEvent.click(screen.getByRole('button', { name: /Zeta/ }))
+    await user.click(screen.getByRole('button', { name: /Zeta/ }))
 
     expect(await screen.findByText(i18n.t('tenant.toasts.switched', { name: 'Zeta' }))).toBeInTheDocument()
     expect(requests.filter((r) => r.method === 'POST').map((r) => r.path)).toEqual(['/workspaces/wz/activate/'])

@@ -92,8 +92,8 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 ### Fase 6: Validación, Commit y Push
 
 12. **Antes de commitear**, ejecutar validaciones:
-    - Correr los tests: `docker compose exec backend python manage.py test` (o el comando de test correspondiente).
-    - Correr el linter (si está configurado).
+    - Backend: `docker compose exec backend python manage.py test`.
+    - Frontend (si el ticket toca `frontend/`): `docker compose exec frontend pnpm test`, `docker compose exec frontend pnpm exec tsc -b --noEmit` y `docker compose exec frontend pnpm lint`. Todo ticket de frontend añade o actualiza tests (ver `/_frontend-guide` → Tests).
     - Si los tests o el linter fallan, corregir los errores y volver a validar hasta que pasen.
 
 13. **Al pasar todas las validaciones**, sin pedir aprobación:

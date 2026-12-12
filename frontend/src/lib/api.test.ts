@@ -32,15 +32,17 @@ describe('apiFetch', () => {
   })
 
   it('replaces a coded backend error with the translated message, on detail and on its field', async () => {
+    // Real shape of POST /auth/me/email/ (request_email_change_view): the
+    // field message is a plain string, not a DRF list.
     server.use(
-      http.post('/api/auth/email/change/', () => HttpResponse.json(
-        { code: 'email_in_use', new_email: ['A user with that email already exists.'] },
+      http.post('/api/auth/me/email/', () => HttpResponse.json(
+        { new_email: 'This email is already in use.', code: 'email_in_use' },
         { status: 400 },
       )),
     )
 
     await expect(
-      apiFetch('/auth/email/change/', { method: 'POST', body: '{}' }),
+      apiFetch('/auth/me/email/', { method: 'POST', body: JSON.stringify({ new_email: 'taken@example.com' }) }),
     ).rejects.toMatchObject({
       status: 400,
       detail: i18n.t('errors.emailTaken'),
