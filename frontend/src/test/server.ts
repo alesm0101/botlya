@@ -11,6 +11,17 @@ export const server = setupServer(
   http.get('/api/auth/csrf/', () => HttpResponse.json({ csrfToken: 'test-csrf-token' })),
 )
 
+// Real timers, captured before any test can install fake ones
+// (vi.useFakeTimers in a test or a beforeAll): the waits below must keep
+// running on real time.
+const realSetTimeout = globalThis.setTimeout
+const realNow = Date.now
+
+/** Resolves after `ms` of real time, even while fake timers are installed. */
+export function realSleep(ms = 0): Promise<void> {
+  return new Promise((resolve) => realSetTimeout(resolve, ms))
+}
+
 const label = (request: Request) => `${request.method} ${new URL(request.url).pathname}`
 
 // Problems seen at the network boundary, reported (and cleared) by setup.ts
@@ -56,18 +67,19 @@ export function isNetworkQuiet(): boolean {
  * Resolves once no request has been in flight for a few consecutive ticks
  * (a response can trigger a follow-up request, e.g. CSRF token then POST).
  * Throws, naming the requests, if the network does not settle in `timeoutMs`
- * (e.g. a handler with `delay('infinite')`, or polling). Needs real timers.
+ * (e.g. a handler with `delay('infinite')`, or polling). Uses real time even
+ * while fake timers are installed.
  */
 export async function waitForNetworkIdle(timeoutMs = 2000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
+  const deadline = realNow() + timeoutMs
   let idleTicks = 0
   while (idleTicks < 3) {
-    if (Date.now() > deadline) {
+    if (realNow() > deadline) {
       const pending = [...new Set(inFlight.values())]
       inFlight.clear()
       throw new Error(`Requests still in flight after the test ended: ${pending.join(', ')}`)
     }
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await realSleep(5)
     idleTicks = inFlight.size === 0 ? idleTicks + 1 : 0
   }
 }

@@ -4,7 +4,7 @@ import { cleanup } from '@testing-library/react'
 import i18n from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { isNetworkQuiet, server, stopRecording, takeNetworkProblems, waitForNetworkIdle } from './server'
+import { isNetworkQuiet, realSleep, server, stopRecording, takeNetworkProblems, waitForNetworkIdle } from './server'
 
 // Snapshot the pristine store states so every test starts from scratch.
 const initialAuth = useAuthStore.getState()
@@ -74,7 +74,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   // One macrotask first: MSW only sees a just-sent request (request:start)
   // on a later tick, e.g. an un-awaited fetch in a beforeAll.
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  await realSleep(0)
   const steps = isNetworkQuiet() ? [] : [() => waitForNetworkIdle()]
   failOn('Before the test (left by a beforeAll/afterAll hook or the previous test)', await collectProblems(steps))
 })
