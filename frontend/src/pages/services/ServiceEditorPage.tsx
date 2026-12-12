@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
@@ -540,7 +540,7 @@ function EditServiceTranslationDialog({
     },
   })
 
-  const watchedSlug = form.watch('slug')
+  const watchedSlug = useWatch({ control: form.control, name: 'slug' })
   const slugChanged = watchedSlug !== translation.slug
 
   const persist = async (values: TranslationValues) => {

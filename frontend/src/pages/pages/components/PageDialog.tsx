@@ -1,5 +1,5 @@
 import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useTranslation } from 'react-i18next'
@@ -100,7 +100,7 @@ function PageDialogBody({ onClose, mode, ref }: BodyProps) {
   const [discardOpen, setDiscardOpen] = useState(false)
   const [pendingArchive, setPendingArchive] = useState<FormValues | null>(null)
 
-  const watchedStatus = form.watch('status')
+  const watchedStatus = useWatch({ control: form.control, name: 'status' })
   const wasActive = mode.kind === 'edit' && mode.page.status === 'active'
   const willLeaveActive = wasActive && watchedStatus !== 'active'
 

@@ -85,7 +85,6 @@ export function BlocksSection({ pageId, locale, blocks, canEdit, canRestore, onB
     let cancelled = false
     listBlocksTrash(pageId)
       .then((list) => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- data-fetch result
         if (!cancelled) setTrashedBlocks(list)
       })
       .catch(() => {
