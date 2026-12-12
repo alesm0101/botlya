@@ -257,6 +257,10 @@ Tenant-level actions (gated by `User.is_tenant_owner`, **not** by workspace role
 
 Custom @action methods that operate on a single instance (e.g. `restore`, `permanent`, `translate` on Page/Service/Block/Category/Product/Post) look up the row by pk only and call `self.check_object_permissions(request, instance)` to invoke `has_object_permission` against the row. Listing-style actions (`trash`) keep the list-scope semantics described above.
 
+### Frontend testing
+
+Vitest (`frontend/vitest.config.ts`, jsdom) with Testing Library. Tests are feature-level and behavioural; UI tests (snapshots, markup assertions) are out by policy. The network boundary is the only mock: `src/test/fetch-mock.ts` stubs `fetch` with a method+path router, so `apiFetch`, the `lib/*` clients and the Zustand stores run for real. `src/test/setup.ts` resets the DOM, toasts, globals and stores after each test. Run with `docker compose exec frontend pnpm test` (`test:coverage` for the v8 report). Policy: `.claude/commands/_frontend-guide.md` → "Tests".
+
 ### Environment Configuration
 
 All sensitive and environment-specific values are read via `django-environ` from `.env`. See `.env.example` for available variables.

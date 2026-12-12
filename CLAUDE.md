@@ -29,7 +29,7 @@
 - OXC
 - Vitest
 - React Testing Library
-- Playwright
+- Playwright (not set up yet — E2E is a separate task)
 - Lucide React (only icon library — never use other icon packages)
 - react-i18next + i18next (all user-facing text MUST use translation keys, never hardcode strings). Spanish copy is Castilian Spanish with **tú** (never voseo: "Introduce", "Puedes" — not "Ingresá", "Podés").
 

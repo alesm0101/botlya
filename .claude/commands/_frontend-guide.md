@@ -3,6 +3,19 @@
 ## Metodología
 - Siempre usar TDD (Test-Driven Development): escribir los tests primero, verificar que fallan, luego implementar el código para que pasen.
 
+## Tests
+
+Cada ticket añade o actualiza tests que cubren la funcionalidad que entrega: un PR sin tests no está terminado.
+
+- **Tests de funcionalidad, no de UI.** Se comprueba lo que hace el usuario o la API, no cómo se pinta: texto visible, roles, callbacks llamados, peticiones enviadas, estado resultante. Nada de snapshots, comparación de píxeles, tests de "renders correctly" ni asserts sobre la estructura del DOM o clases: son frágiles y no detectan regresiones.
+- **Ubicación:** junto al archivo que prueban, como `*.test.ts` / `*.test.tsx`.
+- **Componentes:** `@testing-library/react` + `@testing-library/user-event`, con queries por rol, label o texto (`getByRole('button', { name: /Zeta/ })`). Nunca por `cmp-*`, clases o selectores CSS.
+- **Mock en el borde de red.** Se simula solo `fetch` con `mockFetch` de `src/test/fetch-mock.ts`, y todo lo de arriba corre de verdad (`apiFetch`, clientes de `lib/`, stores). No mockear componentes, hooks ni stores del propio código. El helper falla si llega una petición sin ruta y devuelve las peticiones hechas para poder comprobarlas.
+- **Textos:** el texto esperado se construye con `i18n.t('clave', {...})`, nunca copiando el literal de `en.json`.
+- **Estado:** `src/test/setup.ts` limpia DOM, toasts, globals, `localStorage` y los stores de Zustand tras cada test. Para preparar un caso, `useXStore.setState({...})`.
+- **Ejemplos a seguir:** `src/lib/api.test.ts` (lógica de `lib/`), `src/hooks/useSwitchTenant.test.tsx` (hook) y `src/components/workspace/StaffPickTenant.test.tsx` (interacción).
+- **Ejecutar** (en el contenedor): `docker compose exec frontend pnpm test`. Variantes: `test:watch` y `test:coverage`, que genera el informe en `frontend/coverage/`.
+
 ## Dependencias
 - En package.json usar siempre versiones fijas (sin `^` ni `~`). Ejemplo: `"react": "19.1.0"` en vez de `"react": "^19.1.0"`.
 
