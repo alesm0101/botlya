@@ -1,0 +1,10 @@
+# Build context is ./frontend; the repo-root .dockerignore does not apply here.
+node_modules
+dist
+dist-ssr
+coverage
+.vite
+.pnpm-store
+.env
+.env.*
+*.local

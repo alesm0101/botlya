@@ -1,10 +1,11 @@
-# Supply-chain hardening. See: docs/how-to/development/frontend-supply-chain-hardening.md
+# Supply-chain hardening. Policy for vulnerable deps, the cooldown and overrides:
+# .claude/commands/_frontend-guide.md → "Dependabot / vulns en deps transitivas".
 
 # Allowlist for packages whose lifecycle scripts may run.
 # true  = allow (native binary / real build step)
 # false = deny and silence warning (cosmetic / self-safe)
 allowBuilds:
-  msw: false # transitive via shadcn; postinstall is not needed
+  msw: false # msw@2 (transitive via shadcn) has a postinstall we don't need; msw@3 (direct dev dep) has none
 
 # Block transitive deps from using exotic sources (git, tarballs)
 blockExoticSubdeps: true

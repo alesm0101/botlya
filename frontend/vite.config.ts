@@ -9,17 +9,18 @@ function normalizeBase(value: string | undefined): string {
   return trimmed ? `/${trimmed}/` : '/'
 }
 
+/** Import aliases, shared with vitest.config.ts. */
+export const alias = {
+  '@': path.resolve(__dirname, './src'),
+}
+
 export default defineConfig(({ mode }) => ({
   // Path prefix the SPA is served under. Must match the path of the
   // backend's FRONTEND_URL (e.g. FRONTEND_URL=https://example.com/app ->
   // VITE_BASE_PATH=/app). The router reads it back via import.meta.env.BASE_URL.
   base: normalizeBase(loadEnv(mode, __dirname, '').VITE_BASE_PATH),
   plugins: [react(), tailwindcss()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-    },
-  },
+  resolve: { alias },
   // Interim clickjacking defense for the SPA shell. Browsers ignore
   // CSP `frame-ancestors` when set via <meta>, so the SPA's /login
   // (credentials + TOTP entry) would otherwise be iframe-embeddable.

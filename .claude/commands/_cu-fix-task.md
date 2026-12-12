@@ -83,6 +83,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 
 11. **Implementar** siguiendo el plan aprobado paso a paso.
     - Seguir las convenciones del proyecto (ver CLAUDE.md).
+    - Tests primero (TDD), no al final: backend según `/_backend-guide` → Testing; frontend según `/_frontend-guide` → Tests (todo ticket que toque `frontend/` añade o actualiza tests).
     - Para archivos backend (.py), seguir las instrucciones de `/_backend-guide`.
     - Para archivos frontend (.ts, .tsx, .css, .js, .jsx), seguir las instrucciones de `/_frontend-guide`.
     - Todo el código en inglés.
@@ -92,11 +93,15 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 ### Fase 6: Validación, Commit y Push
 
 12. **Antes de commitear**, ejecutar validaciones:
-    - Correr los tests: `docker compose exec backend python manage.py test` (o el comando de test correspondiente).
-    - Correr el linter (si está configurado).
-    - Si los tests o el linter fallan, corregir los errores y volver a validar hasta que pasen.
+    - Backend (si el ticket toca `backend/`): `docker compose exec backend python manage.py test`.
+    - Frontend (si el ticket toca `frontend/`): `docker compose exec frontend pnpm test`, `docker compose exec frontend pnpm exec tsc -b --noEmit` y `docker compose exec frontend pnpm lint`. Todo ticket de frontend añade o actualiza tests (ver `/_frontend-guide` → Tests).
+    - Si los tests, el type-check o el linter fallan, corregir los errores y volver a validar hasta que pasen.
 
-13. **Al pasar todas las validaciones**, sin pedir aprobación:
+13. **Actualizar `docs/ARCHITECTURE.md`** si la tarea introdujo cambios arquitectónicos (nuevas apps, modelos, middleware, patrones, decisiones técnicas). Si no hubo cambios arquitectónicos, omitir este paso.
+
+14. **Actualizar API docs para LLM** si la tarea creó o modificó endpoints de la API. Solo actualizar los archivos `llm-api.md` de las apps afectadas (e.g., si solo cambió blog, solo regenerar `backend/blog/llm-api.md`). Si se agregó una nueva app con endpoints, crear su `llm-api.md` y agregarla al índice `docs/llm-apis.md`. Seguir el formato de `/_apis-for-llm`. Si no hubo cambios en endpoints, omitir este paso.
+
+15. **Al pasar todas las validaciones**, sin pedir aprobación:
     - Actualizar el status del plan en el MD a `IMPLEMENTED`.
     - Stage all relevant files.
     - Commit con formato semántico: `feat(<scope>): <description>` referenciando el task ID en el body.
@@ -108,15 +113,6 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>
       ```
     - Push la branch al remote.
-    - Mostrar al usuario un resumen final con:
-      - Branch name
-      - Commit hash
-      - Files changed
-      - Link al task de ClickUp
-
-14. **Actualizar `docs/ARCHITECTURE.md`** si la tarea introdujo cambios arquitectónicos (nuevas apps, modelos, middleware, patrones, decisiones técnicas). Si no hubo cambios arquitectónicos, omitir este paso.
-
-15. **Actualizar API docs para LLM** si la tarea creó o modificó endpoints de la API. Solo actualizar los archivos `llm-api.md` de las apps afectadas (e.g., si solo cambió blog, solo regenerar `backend/blog/llm-api.md`). Si se agregó una nueva app con endpoints, crear su `llm-api.md` y agregarla al índice `docs/llm-apis.md`. Seguir el formato de `/_apis-for-llm`. Si no hubo cambios en endpoints, omitir este paso.
 
 16. **Crear Pull Request** usando `gh pr create`:
     - Title: el commit message principal (sin el body)
@@ -129,13 +125,21 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       [URL del task]
 
       ## Test plan
-      - [ ] Tests pass
-      - [ ] Linter passes
+      - [ ] Backend tests pass (if `backend/` changed)
+      - [ ] Frontend tests added/updated for the feature (if `frontend/` changed)
+      - [ ] Frontend tests, type-check and lint pass (if `frontend/` changed)
 
       🤖 Generated with [Claude Code](https://claude.com/claude-code)
       ```
 
 17. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
+
+18. **Mostrar al usuario un resumen final**, empezando por la URL del PR:
+    - URL del PR
+    - Branch name
+    - Commit hash
+    - Files changed
+    - Link al task de ClickUp
 
 ## Notas importantes
 
