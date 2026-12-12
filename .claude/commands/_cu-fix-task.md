@@ -83,6 +83,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 
 11. **Implementar** siguiendo el plan aprobado paso a paso.
     - Seguir las convenciones del proyecto (ver CLAUDE.md).
+    - Escribir los tests junto con el código, no al final: backend según `/_backend-guide` → Testing; frontend según `/_frontend-guide` → Tests (todo ticket que toque `frontend/` añade o actualiza tests).
     - Para archivos backend (.py), seguir las instrucciones de `/_backend-guide`.
     - Para archivos frontend (.ts, .tsx, .css, .js, .jsx), seguir las instrucciones de `/_frontend-guide`.
     - Todo el código en inglés.
@@ -94,7 +95,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 12. **Antes de commitear**, ejecutar validaciones:
     - Backend: `docker compose exec backend python manage.py test`.
     - Frontend (si el ticket toca `frontend/`): `docker compose exec frontend pnpm test`, `docker compose exec frontend pnpm exec tsc -b --noEmit` y `docker compose exec frontend pnpm lint`. Todo ticket de frontend añade o actualiza tests (ver `/_frontend-guide` → Tests).
-    - Si los tests o el linter fallan, corregir los errores y volver a validar hasta que pasen.
+    - Si los tests, el type-check o el linter fallan, corregir los errores y volver a validar hasta que pasen.
 
 13. **Al pasar todas las validaciones**, sin pedir aprobación:
     - Actualizar el status del plan en el MD a `IMPLEMENTED`.
@@ -129,8 +130,8 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       [URL del task]
 
       ## Test plan
-      - [ ] Tests pass
-      - [ ] Linter passes
+      - [ ] Backend tests pass (if `backend/` changed)
+      - [ ] Frontend tests, type-check and lint pass (if `frontend/` changed)
 
       🤖 Generated with [Claude Code](https://claude.com/claude-code)
       ```

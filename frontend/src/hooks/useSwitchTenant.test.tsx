@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { act, renderHook, screen } from '@testing-library/react'
-import { Toaster } from 'sonner'
+import { Toaster, toast } from 'sonner'
 import { http, HttpResponse } from 'msw'
 import i18n from '@/i18n'
 import type { ActivateWorkspaceResponse } from '@/lib/workspaces'
@@ -31,7 +31,7 @@ function renderSwitcher(onRequires2FASetup = vi.fn()) {
 
 describe('useSwitchTenant', () => {
   it("activates the tenant's workspace on the server and confirms with a toast", async () => {
-    const user = makeUser({ tenant_id: 't2', active_workspace_id: 'w2' })
+    const user = makeUser({ active_workspace_id: 'w2' }, { id: 't2', name: 'Beta' })
     server.use(http.post('/api/workspaces/w2/activate/', () =>
       HttpResponse.json<ActivateWorkspaceResponse>({ workspace: beta, user })))
     const requests = recordRequests()
@@ -55,6 +55,8 @@ describe('useSwitchTenant', () => {
     server.use(http.post('/api/workspaces/w1/activate/', () =>
       HttpResponse.json<ActivateWorkspaceResponse>({ requires_2fa_setup: true }, { status: 202 })))
     useWorkspaceStore.setState({ activeId: 'w2' })
+    // Sonner renders toasts on a later macrotask, so assert the call, not the DOM.
+    const success = vi.spyOn(toast, 'success')
     const { switchTenant, onRequires2FASetup } = renderSwitcher()
 
     let switched: boolean | undefined
@@ -70,7 +72,7 @@ describe('useSwitchTenant', () => {
     })
     // Still in the previous workspace, and no success toast.
     expect(useWorkspaceStore.getState().activeId).toBe('w2')
-    expect(screen.queryByText(i18n.t('tenant.toasts.switched', { name: 'Acme' }))).not.toBeInTheDocument()
+    expect(success).not.toHaveBeenCalled()
   })
 
   it('reports a tenant without a reachable workspace and calls nothing', async () => {

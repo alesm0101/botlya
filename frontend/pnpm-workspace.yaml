@@ -5,7 +5,7 @@
 # true  = allow (native binary / real build step)
 # false = deny and silence warning (cosmetic / self-safe)
 allowBuilds:
-  msw: false # transitive via shadcn; postinstall is not needed
+  msw: false # msw@2 (transitive via shadcn) has a postinstall we don't need; msw@3 (direct dev dep) has none
 
 # Block transitive deps from using exotic sources (git, tarballs)
 blockExoticSubdeps: true

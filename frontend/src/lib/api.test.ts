@@ -51,14 +51,15 @@ describe('apiFetch', () => {
   })
 
   it("translates DRF's generic permission-denied message", async () => {
+    // Any endpoint behind a DRF permission class answers this exact body.
     server.use(
-      http.get('/api/billing/', () => HttpResponse.json(
+      http.get('/api/admin-only/', () => HttpResponse.json(
         { detail: 'You do not have permission to perform this action.' },
         { status: 403 },
       )),
     )
 
-    await expect(apiFetch('/billing/')).rejects.toMatchObject({
+    await expect(apiFetch('/admin-only/')).rejects.toMatchObject({
       status: 403,
       detail: i18n.t('errors.forbidden403'),
     })

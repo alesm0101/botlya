@@ -4,7 +4,7 @@ import type { Workspace } from '@/lib/workspaces'
 /** Complete `Workspace` with sensible defaults; override what the test needs. */
 export function makeWorkspace(overrides: Partial<Workspace> & Pick<Workspace, 'id' | 'tenant' | 'tenant_name'>): Workspace {
   return {
-    tenant_slug: overrides.tenant_name.toLowerCase(),
+    tenant_slug: `${overrides.tenant}-slug`,
     name: `${overrides.tenant_name} ${overrides.id}`,
     slug: overrides.id,
     active: true,
@@ -18,8 +18,24 @@ export function makeWorkspace(overrides: Partial<Workspace> & Pick<Workspace, 'i
   }
 }
 
-/** Complete `AuthUser` (the `/auth/me/` payload) with defaults. */
-export function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
+/**
+ * Complete `AuthUser` (the `/auth/me/` payload) with defaults: a user with no
+ * tenant. Pass `tenant` to place them in one, as the backend would (tenant
+ * fields + a `tenants` entry); other overrides win.
+ */
+export function makeUser(
+  overrides: Partial<AuthUser> = {},
+  tenant?: { id: string; name: string },
+): AuthUser {
+  const tenantFields: Partial<AuthUser> = tenant
+    ? {
+        tenant_id: tenant.id,
+        tenant_name: tenant.name,
+        tenant_slug: `${tenant.id}-slug`,
+        tenant_public_id: `BTL-T-${tenant.id.toUpperCase()}`,
+        tenants: [{ id: tenant.id, name: tenant.name, slug: `${tenant.id}-slug`, public_id: `BTL-T-${tenant.id.toUpperCase()}`, is_owner: false }],
+      }
+    : {}
   return {
     id: 'u1',
     public_id: 'BTL-TEST01',
@@ -49,6 +65,7 @@ export function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
     theme: 'system',
     has_password: true,
     purge_retention_days: 30,
+    ...tenantFields,
     ...overrides,
   }
 }

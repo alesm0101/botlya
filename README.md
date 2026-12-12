@@ -120,7 +120,7 @@ docker compose exec frontend pnpm test:watch      # watch mode
 docker compose exec frontend pnpm test:coverage   # report in frontend/coverage/
 ```
 
-Policy and patterns: `.claude/commands/_frontend-guide.md` → "Tests". After a pull that changes frontend dependencies, run `docker compose up -d --build -V frontend`: `node_modules` lives in an anonymous volume that a plain `--build` keeps.
+Policy and patterns: `.claude/commands/_frontend-guide.md` → "Tests". After a pull that changes frontend dependencies, run `docker compose up -d --build -V frontend` (always name the service) or `docker compose exec frontend pnpm install`: `node_modules` lives in an anonymous volume that a plain `--build` keeps.
 
 ## Common Commands
 

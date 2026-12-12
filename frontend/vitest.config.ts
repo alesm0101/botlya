@@ -2,8 +2,8 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { alias } from './vite.config'
 
-// Standalone on purpose: the dev server's proxy, headers and Tailwind plugin
-// in vite.config.ts are irrelevant to tests.
+// Separate from vite.config.ts on purpose: the dev server's proxy, headers and
+// Tailwind plugin are irrelevant to tests. Only the import alias is shared.
 export default defineConfig({
   plugins: [react()],
   resolve: { alias },

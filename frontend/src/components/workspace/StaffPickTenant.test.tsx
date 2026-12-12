@@ -45,7 +45,7 @@ describe('StaffPickTenant', () => {
     server.use(http.post('/api/workspaces/wz/activate/', () =>
       HttpResponse.json<ActivateWorkspaceResponse>({
         workspace: zeta,
-        user: makeUser({ is_staff: true, active_workspace_id: 'wz' }),
+        user: makeUser({ is_staff: true, active_workspace_id: 'wz' }, { id: 'tz', name: 'Zeta' }),
       })))
     const requests = recordRequests()
     const user = userEvent.setup()

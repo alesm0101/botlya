@@ -13,15 +13,41 @@ export const server = setupServer(
 
 // A request no handler matches is rejected by MSW (`onUnhandledFrame:
 // 'error'` in setup.ts), but app code that catches errors (stores, toasts)
-// would swallow that. Collect them here and fail the test in `afterEach`.
+// would swallow that. Collect them here and fail the test in setup.ts.
 const unhandled: string[] = []
-server.events.on('request:unhandled', ({ request }) => {
+const inFlight = new Set<string>()
+server.events.on('request:unhandled', ({ request, requestId }) => {
+  inFlight.delete(requestId) // MSW emits no request:end for these
   unhandled.push(`${request.method} ${new URL(request.url).pathname}`)
 })
 
 /** Returns and clears the requests no handler matched (setup.ts). */
 export function takeUnhandledRequests(): string[] {
   return unhandled.splice(0)
+}
+
+// Requests MSW is still answering. A test can end while one is in flight
+// (an effect's fetch, fire-and-forget code); setup.ts waits for them so the
+// request is judged against that test's handlers and blamed on that test.
+server.events.on('request:start', ({ requestId }) => inFlight.add(requestId))
+server.events.on('request:end', ({ requestId }) => inFlight.delete(requestId))
+
+/**
+ * Resolves once no request has been in flight for a few consecutive ticks
+ * (a response can trigger a follow-up request, e.g. CSRF token then POST).
+ * Throws if the network does not settle within `timeoutMs`.
+ */
+export async function waitForNetworkIdle(timeoutMs = 2000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  let idleTicks = 0
+  while (idleTicks < 3) {
+    if (Date.now() > deadline) {
+      inFlight.clear()
+      throw new Error('Requests still in flight after the test ended')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    idleTicks = inFlight.size === 0 ? idleTicks + 1 : 0
+  }
 }
 
 /** A request the code under test sent, as seen at the network boundary. */
