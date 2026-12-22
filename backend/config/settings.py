@@ -269,6 +269,10 @@ ACCOUNT_EMAIL_VERIFICATION = "none"
 # django-otp admin: never render TOTP keys / QR codes / static backup tokens.
 OTP_ADMIN_HIDE_SENSITIVE_DATA = True
 
+# Shown in authenticator apps as "Botlya: <email>" (otpauth issuer + label
+# prefix). Without it the entry is just the email.
+OTP_TOTP_ISSUER = "Botlya"
+
 # Require a verified 2FA (TOTP) device to use the Django admin. Off by default
 # in DEBUG so local development isn't blocked; on in production. Superusers
 # enroll from the SPA profile (Security → Two-factor authentication).

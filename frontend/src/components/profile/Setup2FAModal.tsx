@@ -178,7 +178,7 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
                 <Loader2 className="h-10 w-10 animate-spin text-muted-foreground" />
               )}
             </div>
-            <div>
+            <div className="flex flex-col gap-2">
               <Label htmlFor="totp-code">
                 {t('profile.twoFactor.codeLabel', { defaultValue: '6-digit code' })}
               </Label>

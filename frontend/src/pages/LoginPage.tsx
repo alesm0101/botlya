@@ -275,7 +275,7 @@ export function LoginPage() {
               defaultValue: 'Enter the 6-digit code from your authenticator app, or use one of your recovery codes.',
             })}
           </p>
-          <div>
+          <div className="flex flex-col gap-2">
             <Label htmlFor="otp-code">{t('auth.login.otp.label', { defaultValue: 'Code' })}</Label>
             <Input
               id="otp-code"

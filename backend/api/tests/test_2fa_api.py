@@ -32,6 +32,12 @@ class TwoFactorEnableTest(TestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
         self.assertTrue(res.data["otpauth_uri"].startswith("otpauth://totp/"))
 
+    def test_setup_uri_names_the_issuer(self):
+        res = self.client.post("/api/auth/me/2fa/setup/")
+        uri = res.data["otpauth_uri"]
+        self.assertTrue(uri.startswith("otpauth://totp/Botlya%3Aada%40example.com?"), uri)
+        self.assertIn("issuer=Botlya", uri)
+
     def test_setup_creates_unconfirmed_device(self):
         self.client.post("/api/auth/me/2fa/setup/")
         device = TOTPDevice.objects.get(user=self.user)
