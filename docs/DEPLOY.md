@@ -52,7 +52,7 @@ dig +short www.botlya.com
 
 ## 3. Off-server backup bucket
 
-**Required** — this is the only copy of the data that survives losing the server. Create an S3-compatible bucket (Hetzner Object Storage or Backblaze B2), private, plus an access key limited to it. Hetzner Object Storage costs a base **€6.49/month excl. VAT** (billed hourly while at least one bucket exists, even empty) including 1 TB of storage and 1 TB of egress; extra storage is pay-as-you-go. You'll put the endpoint and keys in `.env.prod` (`RCLONE_CONFIG_OFFSITE_*`, `BACKUP_REMOTE`). Without this, backups live only on the server's disk.
+**Required** — this is the only copy of the data that survives losing the server. Create an S3-compatible bucket (Cloudflare R2, Backblaze B2 or Hetzner Object Storage — R2 and B2 have a free tier that covers small backups; `.env.prod.example` has an R2 example), private, plus an access key limited to it. Hetzner Object Storage costs a base **€6.49/month excl. VAT** (billed hourly while at least one bucket exists, even empty) including 1 TB of storage and 1 TB of egress; extra storage is pay-as-you-go. You'll put the endpoint and keys in `.env.prod` (`RCLONE_CONFIG_OFFSITE_*`, `BACKUP_REMOTE`). Without this, backups live only on the server's disk.
 
 ## 4. Bootstrap the server (once)
 
