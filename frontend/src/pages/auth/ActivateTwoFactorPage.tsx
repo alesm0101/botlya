@@ -12,6 +12,7 @@ import { errorMessageKey, type ApiError } from '@/lib/api'
 import { activateTwoFactor, previewTwoFactorActivation, type ActivationPreview } from '@/lib/twoFactor'
 import { parseUserAgent } from '@/lib/userAgent'
 import { useAuthStore } from '@/stores/auth'
+import { LanguageSwitcher } from '@/components/auth/LanguageSwitcher'
 
 type Status =
   | { kind: 'loading' }
@@ -106,7 +107,8 @@ export function ActivateTwoFactorPage() {
   const nextPath = loggedIn ? '/profile' : '/login'
 
   return (
-    <div className="cmp-activate-two-factor-page flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="cmp-activate-two-factor-page flex min-h-screen items-center justify-center bg-background px-4 relative">
+      <LanguageSwitcher className="absolute right-4 top-4" />
       <Card className="w-full max-w-md gap-4 p-8">
         {status.kind === 'loading' && (
           <div role="status" aria-live="polite" className="flex flex-col items-center gap-3 text-center">

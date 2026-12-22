@@ -51,15 +51,7 @@ import { shouldShowEmail, userDisplayName, userInitials } from '@/lib/user'
 import { ChangeEmailModal } from '@/components/profile/ChangeEmailModal'
 import { ActiveSessions } from '@/components/profile/ActiveSessions'
 import { TwoFactorSection } from '@/components/profile/TwoFactorSection'
-
-const ALL_LOCALES = [
-  { code: 'es', label: 'Español' },
-  { code: 'en', label: 'English' },
-  { code: 'pt', label: 'Português' },
-  { code: 'fr', label: 'Français' },
-  { code: 'de', label: 'Deutsch' },
-  { code: 'it', label: 'Italiano' },
-]
+import { UI_LANGUAGES, setUiLanguage } from '@/i18n'
 
 // One Intl.DateTimeFormat per locale, cached at module scope so it survives
 // component unmounts and is allocated only once per language ever.
@@ -368,12 +360,12 @@ export function ProfilePage() {
                 </div>
               </div>
               <Select
+                items={UI_LANGUAGES.map((l) => ({ value: l.code, label: l.label }))}
                 value={uiLocale}
                 onValueChange={async (val) => {
                   if (!val) return
                   setUiLocale(val)
-                  i18n.changeLanguage(val)
-                  localStorage.setItem('ui_locale', val)
+                  setUiLanguage(val)
                   try {
                     await updateUiLocale(val)
                   } catch { /* best-effort */ }
@@ -383,7 +375,7 @@ export function ProfilePage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {ALL_LOCALES.map((l) => (
+                  {UI_LANGUAGES.map((l) => (
                     <SelectItem key={l.code} value={l.code}>
                       {l.label}
                     </SelectItem>

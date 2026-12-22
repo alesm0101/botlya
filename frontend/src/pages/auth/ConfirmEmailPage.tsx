@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { confirmEmailChange, fetchMe } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth'
+import { LanguageSwitcher } from '@/components/auth/LanguageSwitcher'
 
 type Status =
   | { kind: 'loading' }
@@ -67,7 +68,8 @@ export function ConfirmEmailPage() {
   }, [key, attempt, setUser])
 
   return (
-    <div className="cmp-confirm-email-page flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="cmp-confirm-email-page flex min-h-screen items-center justify-center bg-background px-4 relative">
+      <LanguageSwitcher className="absolute right-4 top-4" />
       <Card className="w-full max-w-md gap-4 p-8 text-center">
         {status.kind === 'loading' && (
           <div role="status" aria-live="polite" className="flex flex-col items-center gap-4">

@@ -224,7 +224,8 @@
       "confirmPasswordRequired": "Please confirm your password",
       "required": "This field is required",
       "emailTooLong": "Email addresses can be at most 254 characters."
-    }
+    },
+    "language": "Language"
   },
   "nav": {
     "dashboard": "Dashboard",
