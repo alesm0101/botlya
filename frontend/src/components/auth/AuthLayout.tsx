@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
 import { Bot } from 'lucide-react'
+import { LanguageSwitcher } from './LanguageSwitcher'
 
 export function AuthLayout() {
   const { t } = useTranslation()
@@ -49,6 +50,7 @@ export function AuthLayout() {
           <div className="mb-8 flex items-center gap-2">
             <Bot className="h-8 w-8 text-primary" />
             <span className="text-xl font-bold text-primary">Botlya</span>
+            <LanguageSwitcher className="ml-auto" />
           </div>
           <Outlet />
         </div>

@@ -224,7 +224,8 @@
       "confirmPasswordRequired": "Confirma tu contraseña",
       "required": "Este campo es obligatorio",
       "emailTooLong": "El email puede tener como máximo 254 caracteres."
-    }
+    },
+    "language": "Idioma"
   },
   "nav": {
     "dashboard": "Panel",
