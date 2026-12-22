@@ -1,0 +1,12 @@
+{% load i18n %}{% autoescape off %}{% translate "An authenticator app was just set up for your Botlya staff account:" %}
+
+  {% translate "When:" %} {{ when }}
+  {% translate "IP address:" %} {% if ip %}{{ ip }}{% else %}{% translate "unknown" %}{% endif %}
+  {% translate "Browser:" %} {% if browser %}{{ browser }}{% else %}{% translate "unknown" %}{% endif %}
+
+{% translate "If it was you, open this link and press “Activate” (valid for 30 minutes; it replaces any earlier activation link):" %}
+
+{{ url }}
+
+{% translate "If it wasn't you, don't activate it: someone knows your password. Change it right away and tell a superuser." %}
+{% endautoescape %}

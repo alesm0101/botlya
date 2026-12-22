@@ -604,7 +604,7 @@ def _setup_context(request) -> dict:
 
 def _send_staff_device_activation(request, user, device) -> None:
     from core.frontend import frontend_url
-    from core.mail import send_mail_quietly
+    from core.mail import email_language, render_email, send_mail_quietly
 
     context = _setup_context(request)
     token = TimestampSigner(salt=STAFF_ACTIVATION_SALT).sign_object(
@@ -613,20 +613,13 @@ def _send_staff_device_activation(request, user, device) -> None:
     # Fragment, not query: the token never reaches server/CDN access logs.
     url = frontend_url(f"/2fa/activate#token={token}")
     when = datetime.fromtimestamp(context["at"], tz=dt_timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    send_mail_quietly(
-        subject="Activate two-factor authentication on your Botlya account",
-        message=(
-            "An authenticator app was just set up for your Botlya staff account:\n\n"
-            f"  When: {when}\n"
-            f"  IP address: {context['ip'] or 'unknown'}\n"
-            f"  Browser: {context['ua'] or 'unknown'}\n\n"
-            "If it was you, open this link and press \"Activate\" (valid for 30 minutes; "
-            f"it replaces any earlier activation link):\n\n{url}\n\n"
-            "If it wasn't you, don't activate it: someone knows your password. "
-            "Change it right away and tell a superuser."
-        ),
-        recipient_list=[user.email],
+    subject, message = render_email(
+        "twofa_activation",
+        {"when": when, "ip": context["ip"], "browser": context["ua"], "url": url},
+        # The account owner is enrolling from this browser.
+        language=email_language(user=user, request=request),
     )
+    send_mail_quietly(subject=subject, message=message, recipient_list=[user.email])
 
 
 @extend_schema(

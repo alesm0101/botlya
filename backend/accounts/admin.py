@@ -7,7 +7,7 @@ from django.utils.translation import gettext_lazy as _
 
 from core.admin_mixins import AdminAuditMixin, SuperuserOnlyWriteMixin
 from core.audit import log_action
-from core.mail import send_mail_quietly
+from core.mail import email_language, render_email, send_mail_quietly
 from tenants.memberships import drop_tenant_workspace_access
 from tenants.models import TenantMembership, WorkspaceMembership
 
@@ -30,19 +30,13 @@ PRIVILEGE_FIELDS = ("is_staff", "is_superuser", "groups", "user_permissions")
 IDENTITY_FIELDS = ("email",)
 
 
-def _notify_email_changed(old_email):
+def _notify_email_changed(old_email, language):
     """Tell the previous address that an administrator changed the account
     email, so a typo or an unexpected edit is noticed. The new address is
     deliberately not included (it may be a correction the old holder must
-    not learn)."""
-    send_mail_quietly(
-        subject="Your Botlya account email was changed",
-        message=(
-            "An administrator changed the email address of your Botlya account.\n\n"
-            "If you did not expect this, contact support."
-        ),
-        recipient_list=[old_email],
-    )
+    not learn). In the user's language, not the admin's."""
+    subject, message = render_email("email_changed", {"by_admin": True}, language=language)
+    send_mail_quietly(subject=subject, message=message, recipient_list=[old_email])
 
 
 # Reverse accessors of the identity rows that cascade with a user (audited
@@ -256,7 +250,8 @@ class UserAdmin(BaseUserAdmin):
             )
             # After commit: never notify about a change that rolled back,
             # and a mail failure never fails the save.
-            transaction.on_commit(lambda: _notify_email_changed(old_email))
+            language = email_language(user=obj)
+            transaction.on_commit(lambda: _notify_email_changed(old_email, language))
         obj._admin_audit = ("update" if change else "create", metadata)
 
     def save_related(self, request, form, formsets, change):

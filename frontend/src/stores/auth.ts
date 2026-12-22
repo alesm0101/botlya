@@ -24,7 +24,25 @@ function applyUserLocale(user: AuthUser) {
   if (user.ui_locale) {
     i18n.changeLanguage(user.ui_locale)
     localStorage.setItem('ui_locale', user.ui_locale)
+  } else if (!user.is_hijacked) {
+    rememberDetectedLocale(user)
   }
+}
+
+/** First login without a saved language: save the one the app is showing
+ *  (browser or login-page choice), so emails sent outside this browser
+ *  (admin notices, the old-address notice) use it too. Never while
+ *  impersonating: it would save the staff member's language on the user.
+ *  Best effort: a failure only means trying again next login. */
+function rememberDetectedLocale(user: AuthUser) {
+  const lang = i18n.language === 'es' ? 'es' : 'en'
+  authApi.updateUiLocale(lang).then(
+    () => {
+      const current = useAuthStore.getState().user
+      if (current?.id === user.id) useAuthStore.setState({ user: { ...current, ui_locale: lang } })
+    },
+    () => {},
+  )
 }
 
 function applyUserTheme(user: AuthUser) {

@@ -3,6 +3,7 @@ from allauth.account.adapter import DefaultAccountAdapter
 from allauth.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from django.shortcuts import redirect
+from django.utils import translation
 
 from core.frontend import frontend_url
 from core.hijack import is_hijacked
@@ -15,6 +16,7 @@ class BotlyaAccountAdapter(DefaultAccountAdapter):
       instead of allauth's server-side HTML view. The same template + URL
       shape is reused when public signup verification ships later — see
       docs/ARCHITECTURE.md "Email verification".
+    - Renders its mails in the recipient's language (core.mail.email_language).
     """
 
     def is_open_for_signup(self, request):
@@ -24,6 +26,20 @@ class BotlyaAccountAdapter(DefaultAccountAdapter):
 
     def get_email_confirmation_url(self, request, emailconfirmation):
         return frontend_url(f"/confirm-email/{emailconfirmation.key}")
+
+    def send_mail(self, template_prefix, email, context):
+        """allauth mails (email-change confirmation) in the account owner's
+        language, like the rest of the transactional mail."""
+        from core.mail import email_language
+
+        user = context.get("user")
+        request = getattr(self, "request", None)
+        if user is None and request is not None:
+            user = getattr(request, "user", None)
+        # The request's browser only counts when it is the recipient's own.
+        own_request = request if user is not None and getattr(request, "user", None) == user else None
+        with translation.override(email_language(user=user, request=own_request)):
+            super().send_mail(template_prefix, email, context)
 
 
 class BotlyaSocialAccountAdapter(DefaultSocialAccountAdapter):

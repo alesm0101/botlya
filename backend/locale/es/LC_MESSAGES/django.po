@@ -1,0 +1,181 @@
+# Spanish (Castilian, tú) translations of Botlya backend strings: transactional
+# emails. Regenerate: python manage.py makemessages -l es --no-location --ignore "*/tests/*"
+# then compilemessages; commit both django.po and django.mo.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Botlya\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-22 21:21+0000\n"
+"PO-Revision-Date: 2026-12-22 21:30+0000\n"
+"Last-Translator: Botlya\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+msgid "Personal info"
+msgstr ""
+
+msgid "Permissions"
+msgstr ""
+
+msgid "Important dates"
+msgstr ""
+
+msgid "Identifier"
+msgstr ""
+
+msgid "Workspace"
+msgstr ""
+
+msgid ""
+"User created without a password. They activate the account with “Forgot "
+"password”."
+msgstr ""
+
+msgid ""
+"Active workspace was cleared: the user has no membership in it and does not "
+"own its tenant."
+msgstr ""
+
+#, python-format
+msgid ""
+"Active workspace was reassigned to “%(name)s”: the user has no membership in "
+"the chosen one and does not own its tenant."
+msgstr ""
+
+msgid "Email addresses may only contain ASCII characters."
+msgstr ""
+
+msgid "A user with that email already exists."
+msgstr ""
+
+#, python-format
+msgid ""
+"Hello,\n"
+"\n"
+"You're receiving this email because someone (hopefully you) requested to set "
+"this address as the login email for your %(site_name)s account.\n"
+"\n"
+"To confirm, click the link below:\n"
+"\n"
+"%(activate_url)s\n"
+"\n"
+"The link expires in 3 days. If you didn't request this change, you can "
+"safely ignore this email — your account is unaffected until the link is "
+"clicked.\n"
+"\n"
+"Thanks,\n"
+"%(site_name)s\n"
+msgstr ""
+"Hola:\n"
+"\n"
+"Recibes este email porque alguien (esperamos que tú) ha pedido usar esta dirección como email de acceso de tu cuenta de %(site_name)s.\n"
+"\n"
+"Para confirmarlo, haz clic en el enlace:\n"
+"\n"
+"%(activate_url)s\n"
+"\n"
+"El enlace caduca en 3 días. Si no has pedido este cambio, puedes ignorar este email: tu cuenta no cambia hasta que se abra el enlace.\n"
+"\n"
+"Gracias,\n"
+"%(site_name)s\n"
+
+msgid "Confirm your email"
+msgstr "Confirma tu email"
+
+msgid "An administrator changed the email address of your Botlya account."
+msgstr ""
+"Un administrador ha cambiado la dirección de email de tu cuenta de Botlya."
+
+msgid "If you did not expect this, contact support."
+msgstr "Si no lo esperabas, contacta con soporte."
+
+msgid ""
+"The email address of your Botlya account was just changed from this one."
+msgstr ""
+"Se acaba de cambiar el email de tu cuenta de Botlya: ya no es esta dirección."
+
+msgid "If it wasn't you, reply to this message or contact support right away."
+msgstr ""
+"Si no has sido tú, responde a este mensaje o contacta con soporte cuanto antes."
+
+msgid "Your Botlya account email was changed"
+msgstr "Se ha cambiado el email de tu cuenta de Botlya"
+
+msgid "Click the link to reset your password:"
+msgstr "Haz clic en el enlace para restablecer tu contraseña:"
+
+msgid ""
+"If you didn't ask for this, you can ignore this email: your password stays "
+"the same."
+msgstr "Si no lo has pedido tú, ignora este email: tu contraseña no cambia."
+
+msgid "Reset your Botlya password"
+msgstr "Restablece tu contraseña de Botlya"
+
+msgid "An authenticator app was just set up for your Botlya staff account:"
+msgstr ""
+"Se acaba de configurar una app autenticadora en tu cuenta de staff de Botlya:"
+
+msgid "When:"
+msgstr "Cuándo:"
+
+msgid "IP address:"
+msgstr "Dirección IP:"
+
+msgid "unknown"
+msgstr "desconocida"
+
+msgid "Browser:"
+msgstr "Navegador:"
+
+msgid ""
+"If it was you, open this link and press “Activate” (valid for 30 minutes; it "
+"replaces any earlier activation link):"
+msgstr ""
+"Si has sido tú, abre este enlace y pulsa «Activar» (válido durante 30 minutos; sustituye a cualquier enlace de activación anterior):"
+
+msgid ""
+"If it wasn't you, don't activate it: someone knows your password. Change it "
+"right away and tell a superuser."
+msgstr ""
+"Si no has sido tú, no lo actives: alguien conoce tu contraseña. Cámbiala ahora mismo y avisa a un superusuario."
+
+msgid "Activate two-factor authentication on your Botlya account"
+msgstr "Activa la verificación en dos pasos en tu cuenta de Botlya"
+
+#, python-format
+msgid ""
+"Hello,\n"
+"\n"
+"%(inviter_name)s invited you to collaborate on %(tenant_name)s on Botlya.\n"
+"\n"
+"Click the link below to accept the invitation and set up your account:\n"
+"\n"
+"%(accept_url)s\n"
+"\n"
+"The invitation expires in 7 days. If you weren't expecting this invitation, "
+"you can safely ignore this email.\n"
+"\n"
+"Thanks,\n"
+"Botlya\n"
+msgstr ""
+"Hola:\n"
+"\n"
+"%(inviter_name)s te ha invitado a colaborar en %(tenant_name)s en Botlya.\n"
+"\n"
+"Haz clic en el enlace para aceptar la invitación y configurar tu cuenta:\n"
+"\n"
+"%(accept_url)s\n"
+"\n"
+"La invitación caduca en 7 días. Si no esperabas esta invitación, puedes ignorar este email.\n"
+"\n"
+"Gracias,\n"
+"Botlya\n"
+
+#, python-format
+msgid "You've been invited to join %(tenant_name)s on Botlya"
+msgstr "Te han invitado a unirte a %(tenant_name)s en Botlya"
