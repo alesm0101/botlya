@@ -25,10 +25,12 @@ host cron ─▶ backup (nightly) · purge_deleted (daily) · purge_orphan_media
 
 ## 1. Provision the server (Hetzner Cloud)
 
-1. **Server**: Cloud → *Add server*. Location Germany (FSN1/NBG1) or Finland (HEL1); image **Ubuntu 24.04**; type **2 vCPU / 4 GB** (CX23 or equivalent — 1 GB is not enough).
+Prices below were checked in December 2026 (excl. VAT); confirm them in the Hetzner Console.
+
+1. **Server**: Cloud → *Add server*. Location Germany (FSN1/NBG1) or Finland (HEL1); image **Ubuntu 24.04 or 26.04**; type **at least 2 GB RAM** (e.g. CPX12, 1 vCPU / 2 GB — 1 GB is not enough for Postgres + gunicorn + the frontend build; set `GUNICORN_WORKERS=2` on 1 vCPU). To grow later use *Rescale* with **CPU and RAM only**: a resized disk can't be shrunk, so it blocks moving back to a smaller plan.
 2. **SSH key**: add your public key (`cat ~/.ssh/id_ed25519.pub`; create one with `ssh-keygen -t ed25519` if needed). Don't set a root password.
 3. **Firewall** (Hetzner Cloud Firewall, in addition to `ufw`): inbound TCP 22, 80, 443 and UDP 443; everything else denied.
-4. **Backups**: enable Hetzner backups (+20 %) as a second safety net — they don't replace the off-server backups below.
+4. **Backups (optional, paid)**: Hetzner server backups cost a flat **20 % of the server price** per month (7 daily slots; e.g. ~€2.30/month on a €11.48 CPX12). They are a whole-disk safety net for restoring the machine, not a replacement for the off-server backups in step 3 — the server itself can be rebuilt with `bootstrap.sh` + `deploy.sh`. Fine to skip at first; they can be enabled later from the server's *Backups* tab.
 5. Note the server's IPv4 (and IPv6) address.
 
 ## 2. DNS (IONOS)
@@ -50,7 +52,7 @@ dig +short www.botlya.com
 
 ## 3. Off-server backup bucket
 
-Create an S3-compatible bucket (Hetzner Object Storage or Backblaze B2), private, plus an access key limited to it. You'll put the endpoint and keys in `.env.prod` (`RCLONE_CONFIG_OFFSITE_*`, `BACKUP_REMOTE`). Without this, backups live only on the server's disk.
+**Required** — this is the only copy of the data that survives losing the server. Create an S3-compatible bucket (Hetzner Object Storage or Backblaze B2), private, plus an access key limited to it. Hetzner Object Storage costs a base **€6.49/month excl. VAT** (billed hourly while at least one bucket exists, even empty) including 1 TB of storage and 1 TB of egress; extra storage is pay-as-you-go. You'll put the endpoint and keys in `.env.prod` (`RCLONE_CONFIG_OFFSITE_*`, `BACKUP_REMOTE`). Without this, backups live only on the server's disk.
 
 ## 4. Bootstrap the server (once)
 
