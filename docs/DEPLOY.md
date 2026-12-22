@@ -35,17 +35,23 @@ Prices below were checked in December 2026 (excl. VAT); confirm them in the Hetz
 
 ## 2. DNS (IONOS)
 
+The app (dashboard SPA + API, same origin) lives on **`app.botlya.com`** (`SITE_DOMAIN`). `botlya.com` is the product site (task `86c96wn9g`); until it exists, `botlya.com` and `www.botlya.com` point here too and Caddy redirects them to the app (`REDIRECT_HOSTS`).
+
 In the IONOS DNS panel for `botlya.com` (the host field takes only the part before `.botlya.com`):
 
 | Type | Host | Value |
 |---|---|---|
-| A | `@` | server IPv4 |
-| A | `www` | server IPv4 |
-| AAAA | `@` / `www` | server IPv6 (optional) |
+| A | `app` | server IPv4 |
+| A | `@` | server IPv4 (while `botlya.com` redirects to the app) |
+| A | `www` | server IPv4 (same) |
+| AAAA | any of the above | server IPv6 (optional; only if the server's IPv6 is reachable) |
+
+When the product site is hosted elsewhere: point `@`/`www` there, empty `REDIRECT_HOSTS` in `.env.prod` and redeploy.
 
 Leave the Resend records (`send.mail`, `resend._domainkey.mail`, `_dmarc`) as they are. Check propagation before the first deploy — Caddy needs it to get the certificate:
 
 ```sh
+dig +short app.botlya.com
 dig +short botlya.com
 dig +short www.botlya.com
 ```
@@ -103,7 +109,7 @@ Then:
 
 It builds the images, starts `db`, runs the **release step** in a one-off backend container (`check --deploy --fail-level ERROR`, `migrate`, `createcachetable`, `collectstatic`), then starts `backend` (gunicorn) and `caddy` (gets the Let's Encrypt certificate) and waits until both are healthy. A failing check or migration stops the deploy before any new code serves traffic. The HSTS warning (`security.W004`) is expected until step 7.
 
-Smoke test: `https://botlya.com` loads the login page, `http://` and `www.` redirect to `https://botlya.com`.
+Smoke test: `https://app.botlya.com` loads the login page; `http://app.botlya.com`, `https://botlya.com` and `https://www.botlya.com` redirect to `https://app.botlya.com`.
 
 ### First superuser
 
@@ -113,11 +119,11 @@ C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
 $C exec backend python manage.py createsuperuser
 ```
 
-With `STAFF_REQUIRE_2FA`/`ADMIN_REQUIRE_2FA` on, log in through the SPA, enroll TOTP (the activation link for platform accounts arrives by email — this confirms Resend works), then the admin at `https://botlya.com/<DJANGO_ADMIN_URL>` accepts you.
+With `STAFF_REQUIRE_2FA`/`ADMIN_REQUIRE_2FA` on, log in through the SPA, enroll TOTP (the activation link for platform accounts arrives by email — this confirms Resend works), then the admin at `https://app.botlya.com/<DJANGO_ADMIN_URL>` accepts you.
 
 ### Google OAuth
 
-Google Cloud Console → Credentials → the OAuth client → *Authorized redirect URIs*: add `https://botlya.com/accounts/google/login/callback/` (and `https://botlya.com` under *Authorized JavaScript origins*).
+Google Cloud Console → Credentials → the OAuth client → *Authorized redirect URIs*: add `https://app.botlya.com/accounts/google/login/callback/` (and `https://app.botlya.com` under *Authorized JavaScript origins*).
 
 ### Verify backups
 
@@ -141,7 +147,7 @@ Pulls `main` (fast-forward only), rebuilds, runs the release step while the prev
 
 ## 7. Enable HSTS (after HTTPS is verified)
 
-Once `https://botlya.com` works end to end, set in `.env.prod` `SECURE_HSTS_SECONDS=3600`, redeploy, and after a few days raise it to `31536000`. Browsers remember HSTS: don't enable it before HTTPS is solid.
+Once `https://app.botlya.com` works end to end, set in `.env.prod` `SECURE_HSTS_SECONDS=3600`, redeploy, and after a few days raise it to `31536000`. Browsers remember HSTS: don't enable it before HTTPS is solid. Keep `SECURE_HSTS_INCLUDE_SUBDOMAINS` off unless every `*.botlya.com` host serves HTTPS (Django's header covers the app host only; the product site sets its own).
 
 ## Scheduled jobs
 
@@ -209,7 +215,7 @@ $C up -d                               # after editing .env.prod (recreates what
 - **No certificate / `ERR_SSL_PROTOCOL_ERROR`**: DNS doesn't point to the server yet, or ports 80/443 are closed (Hetzner firewall *and* `ufw`). `$C logs caddy` shows the ACME error. Let's Encrypt rate-limits repeated failures — fix DNS first.
 - **Redirect loop**: `TRUST_X_FORWARDED_FOR` is off while `SECURE_SSL_REDIRECT` is on; keep `DRF_NUM_PROXIES=1` + `TRUST_X_FORWARDED_FOR=true`.
 - **400 Bad Request**: the domain is missing from `DJANGO_ALLOWED_HOSTS` (deploy check `core.E007`).
-- **CSRF failures on login**: `FRONTEND_URL` must be exactly `https://botlya.com` (it sets the trusted origin).
+- **CSRF failures on login**: `FRONTEND_URL` must be exactly `https://app.botlya.com` (it sets the trusted origin).
 - **Admin 404**: `DJANGO_ADMIN_URL` must end with `/`; Caddy and Django read the same variable — `$C up -d` after changing it.
 - **Emails not arriving**: the release step fails with `core.E005` if the backend is still the console; check Resend → Emails and the backend logs (`Failed to send email`).
 - **Deploy stops at "release"**: the previous release is still serving. Read the error (a deploy check or a migration), fix, re-run `deploy.sh`.
