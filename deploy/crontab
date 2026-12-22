@@ -1,0 +1,16 @@
+# Botlya scheduled jobs — installed to /etc/cron.d/botlya by bootstrap.sh.
+# Times are UTC (the server runs in UTC). Logs: /var/log/botlya/*.log
+# (rotated by /etc/logrotate.d/botlya).
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+APP_DIR=/opt/botlya
+COMPOSE=docker compose -f /opt/botlya/docker-compose.prod.yml --project-directory /opt/botlya
+
+# Nightly backup (DB + media, off-server copy).
+0 3 * * *  deploy  $COMPOSE run --rm backup >> /var/log/botlya/backup.log 2>&1
+
+# Hard-delete soft-deleted rows past their retention.
+30 3 * * * deploy  $COMPOSE run --rm --no-deps backend python manage.py purge_deleted >> /var/log/botlya/purge_deleted.log 2>&1
+
+# Weekly orphan media sweep (Sunday).
+0 4 * * 0  deploy  $COMPOSE run --rm --no-deps backend python manage.py purge_orphan_media >> /var/log/botlya/purge_orphan_media.log 2>&1

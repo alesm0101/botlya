@@ -157,6 +157,10 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 
 STATIC_URL = "static/"
+# `collectstatic` target. The production image runs it at build time and
+# Caddy serves the result at /static/ (Django admin assets); unused in dev,
+# where runserver serves app static files directly.
+STATIC_ROOT = env("STATIC_ROOT", default=str(BASE_DIR / "staticfiles"))
 
 # Media files (uploads)
 

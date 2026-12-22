@@ -21,6 +21,6 @@ urlpatterns = [
 ]
 
 if settings.DEBUG:
-    # Dev-only: serve uploaded files at MEDIA_URL. Production fronts /media
-    # via nginx or similar, so this block is intentionally gated by DEBUG.
+    # Dev-only: serve uploaded files at MEDIA_URL. Production serves /media
+    # from Caddy (deploy/caddy/Caddyfile), so this block is gated by DEBUG.
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

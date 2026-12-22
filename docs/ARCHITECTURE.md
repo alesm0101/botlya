@@ -267,6 +267,20 @@ All sensitive and environment-specific values are read via `django-environ` from
 
 Parallel dev stacks: `docker-compose.yml` publishes host ports from `POSTGRES_PORT` / `BACKEND_PORT` / `FRONTEND_PORT` (defaults 5432 / 8000 / 5173; container ports are fixed, so the Vite proxy and `DATABASE_URL` never change), letting each git worktree run its own compose project. The test DB name is `TEST_DB_NAME` or, by default, `test_<db>_<pid>` — unique per run so concurrent test runs against one Postgres never share a database. `scripts/worktree.sh up/down <branch>` automates it (README "Parallel worktrees").
 
+Production reads the same variables from `.env.prod` (template `.env.prod.example`, gitignored on the server).
+
+### Production topology (ticket 123nx3kx48w)
+
+Single VPS (Hetzner Cloud, 2 vCPU / 4 GB) running `docker-compose.prod.yml` (project `botlya-prod`, standalone — dev `docker-compose.yml` is untouched apart from `target: dev`). Guide: `docs/DEPLOY.md`.
+
+- **caddy** (`deploy/caddy/`): the only public service (80/443). Automatic Let's Encrypt HTTPS, `www` → apex. Image builds the SPA (`pnpm build`, same origin: `VITE_BACKEND_URL=""`). Routes `/api/*`, `/accounts/*`, `/hijack/*`, `/<DJANGO_ADMIN_URL>*` to gunicorn; serves `/static/` (collected admin assets) and `/media/` from shared volumes; everything else falls back to `index.html`. Global headers `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (closes the frame-ancestors and `/media/` nosniff gaps of the `<meta>` CSP; the full header CSP remains task `86c9vwgbh`). Hashed `/assets/*` immutable, everything else `no-cache`. 12 MB body cap.
+- **backend**: `backend/Dockerfile` target `prod` (wheels built in a throwaway stage, non-root `app` user, `postgresql-client` 17). `docker-entrypoint.sh` runs `migrate`, `createcachetable`, `collectstatic --clear` when `RUN_MIGRATIONS=1` (only the long-running service; one-off `run --rm backend …` jobs skip it), then gunicorn (`GUNICORN_WORKERS`, default 3; control socket disabled). Not published; `FORWARDED_ALLOW_IPS=*` because only Caddy can reach it.
+- **Proxy chain = 1**: Caddy overwrites client `X-Forwarded-For`/`-Proto` (no `trusted_proxies`), matching `DRF_NUM_PROXIES=1` + `TRUST_X_FORWARDED_FOR=true`. Adding Cloudflare means `DRF_NUM_PROXIES=2` and a Caddy `trusted_proxies` block.
+- **db**: postgres:17, no published port. Cache = Postgres table (`CACHE_URL=dbcache://django_cache`).
+- **Backups**: `backup` service (`ops` profile, backend `ops` target = prod + rclone) runs `deploy/backup.sh`: `pg_dump -Fc` + media tarball + `SHA256SUMS`, written atomically, newest 7 kept locally, copied to an S3-compatible remote configured only via `RCLONE_CONFIG_OFFSITE_*` env, remote retention 30 days. Restore procedure in `docs/DEPLOY.md`.
+- **Scheduling**: host cron (`deploy/crontab` → `/etc/cron.d/botlya`) runs `docker compose run --rm` jobs — backup daily 03:00, `purge_deleted` daily 03:30, `purge_orphan_media` Sunday 04:00 (UTC). Host cron instead of an in-container scheduler: no extra binary, env comes from `.env.prod` via compose.
+- **Deploy check `core.E005`**: `check --deploy` errors when `EMAIL_BACKEND` is console/locmem/dummy/filebased with DEBUG off (emails would be silently logged). `deploy/deploy.sh` runs `check --deploy --fail-level ERROR` after every deploy.
+
 ## Apps
 
 | App | Status | Description |

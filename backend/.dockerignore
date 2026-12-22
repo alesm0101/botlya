@@ -1,0 +1,10 @@
+# Build context is ./backend (the repo-root .dockerignore does not apply).
+__pycache__/
+*.pyc
+*.pyo
+.env
+.env.*
+media/
+staticfiles/
+.pytest_cache/
+.mypy_cache/

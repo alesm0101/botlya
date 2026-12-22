@@ -150,3 +150,7 @@ docker compose exec db psql -U botlya -d botlya
 # Remove all data (volumes included)
 docker compose down -v
 ```
+
+## Production
+
+Production runs on a single VPS with `docker-compose.prod.yml` (Caddy + gunicorn + Postgres). See [docs/DEPLOY.md](docs/DEPLOY.md) for provisioning, deploys, backups and restore.
