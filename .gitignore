@@ -1,6 +1,7 @@
 # Environment
 .env
 .env.prod
+.env.backup
 
 # Python
 __pycache__/

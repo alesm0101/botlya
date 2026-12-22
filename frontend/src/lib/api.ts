@@ -70,6 +70,8 @@ const CODE_MESSAGES: Record<string, string> = {
   email_invalid: 'errors.emailInvalid',
   email_unchanged: 'errors.emailUnchanged',
   staff_2fa_required: 'errors.staff2faRequired',
+  // Sent by Caddy (deploy/caddy/Caddyfile) when a body exceeds its limit.
+  request_too_large: 'errors.requestTooLarge',
 }
 
 function codeMessage(code: unknown): string | undefined {
@@ -93,6 +95,8 @@ function localizeError(status: number, detail: string | undefined, code?: unknow
       defaultValue: 'Your session expired. Please log in again.',
     })
   }
+  // A 413 from any proxy without our JSON body (e.g. a dev server).
+  if (status === 413) return i18n.t('errors.requestTooLarge')
   return detail
 }
 

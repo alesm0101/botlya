@@ -1,5 +1,5 @@
 #!/bin/sh
-# One-time setup of a fresh Ubuntu 24.04 server for Botlya. Run as root:
+# One-time setup of a fresh Ubuntu 24.04 / 26.04 server for Botlya. Run as root:
 #   curl -fsSL https://raw.githubusercontent.com/<owner>/<repo>/main/deploy/bootstrap.sh -o bootstrap.sh
 #   less bootstrap.sh   # read it first
 #   sh bootstrap.sh
@@ -49,12 +49,21 @@ else
 fi
 
 log "SSH: keys only, no root login"
-cat > /etc/ssh/sshd_config.d/90-botlya.conf <<'SSHD'
+# sshd keeps the FIRST value it reads and reads sshd_config.d/ in name order:
+# 00- wins over cloud images' 50-cloud-init.conf (PasswordAuthentication yes).
+rm -f /etc/ssh/sshd_config.d/90-botlya.conf
+cat > /etc/ssh/sshd_config.d/00-botlya.conf <<'SSHD'
 PermitRootLogin no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 SSHD
 sshd -t
+# Verify the effective config, not just the syntax.
+effective="$(sshd -T | grep -Ei '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication) ')"
+echo "$effective" | grep -qi '^permitrootlogin no' \
+    && echo "$effective" | grep -qi '^passwordauthentication no' \
+    && echo "$effective" | grep -qi '^kbdinteractiveauthentication no' \
+    || { echo "SSH hardening not effective:" >&2; echo "$effective" >&2; exit 1; }
 systemctl reload ssh
 
 log "Firewall"

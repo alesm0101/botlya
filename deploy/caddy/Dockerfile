@@ -2,7 +2,8 @@
 # Build context: repo root (docker-compose.prod.yml).
 
 # --- SPA build ---------------------------------------------------------------
-FROM node:22-slim AS spa
+# Exact version, like the Caddy image below (reproducible builds).
+FROM node:22.24.0-trixie-slim AS spa
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
@@ -16,6 +17,10 @@ COPY frontend/ ./
 # Same origin as the API: relative URLs (no VITE_BACKEND_URL), SPA at "/".
 ENV VITE_BACKEND_URL="" \
     VITE_BASE_PATH="/"
+# Bound the build's heap: it runs on the production host next to Postgres and
+# gunicorn (2 GB RAM + 2 GB swap). If it ever needs more, build the image
+# elsewhere (docs/DEPLOY.md, Troubleshooting).
+ENV NODE_OPTIONS="--max-old-space-size=1536"
 RUN pnpm build
 
 

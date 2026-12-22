@@ -3,7 +3,10 @@
 #   prod — production (docker-compose.prod.yml): gunicorn, non-root.
 #   ops  — prod + rclone, for the `backup` service (deploy/backup.sh).
 
-FROM python:3.13-slim AS base
+# Debian release pinned (trixie): it decides the postgresql-client major
+# (pg_dump/pg_restore must match the db image, postgres:17). Python patch
+# releases float so `build --pull` picks up security fixes.
+FROM python:3.13-slim-trixie AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -45,11 +48,12 @@ RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt
 
 FROM base AS prod
 
-# postgresql-client: pg_dump/pg_restore (major 17, matches the db image) for
-# the backup service and restores.
+# postgresql-client: pg_dump/pg_restore for the backup service and restores.
+# Major 17 on trixie, matching the db image; the build fails if that changes.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends postgresql-client \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && pg_dump --version | grep -q ' 17\.'
 
 COPY --from=wheels /wheels /wheels
 RUN pip install --no-cache-dir /wheels/* && rm -rf /wheels

@@ -91,6 +91,7 @@
   "errors": {
     "forbidden403": "Tu rol no tiene acceso a este recurso en el workspace activo. Cambia a un workspace donde seas miembro, o pídele a un admin que te asigne el rol correcto.",
     "unauthorized": "Tu sesión expiró. Inicia sesión de nuevo.",
+    "requestTooLarge": "El archivo es demasiado grande. El máximo es de 10 MB.",
     "hijackedSession": "Esta acción no está disponible mientras impersonas a un usuario. Pídele que la haga desde su propia sesión.",
     "ownerRemoveForbidden": "Solo los propietarios del tenant o los superusuarios pueden quitar a un owner.",
     "protectedAccount": "Las cuentas del staff de la plataforma solo las puede gestionar un superusuario.",

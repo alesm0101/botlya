@@ -65,6 +65,34 @@ describe('apiFetch', () => {
     })
   })
 
+  it("translates the edge's 413 for an oversized upload", async () => {
+    // Caddy's JSON 413 (deploy/caddy/Caddyfile, handle_errors 413).
+    server.use(
+      http.get('/api/auth/csrf/', () => HttpResponse.json({ csrfToken: 'tok-1' })),
+      http.post('/api/gallery/', () => HttpResponse.json(
+        { detail: 'Request body too large.', code: 'request_too_large' },
+        { status: 413 },
+      )),
+    )
+
+    await expect(apiFetch('/gallery/', { method: 'POST', body: new FormData() })).rejects.toMatchObject({
+      status: 413,
+      detail: i18n.t('errors.requestTooLarge'),
+    })
+  })
+
+  it('translates a 413 without a JSON body', async () => {
+    server.use(
+      http.get('/api/auth/csrf/', () => HttpResponse.json({ csrfToken: 'tok-1' })),
+      http.post('/api/gallery/', () => new HttpResponse('Request Entity Too Large', { status: 413 })),
+    )
+
+    await expect(apiFetch('/gallery/', { method: 'POST', body: new FormData() })).rejects.toMatchObject({
+      status: 413,
+      detail: i18n.t('errors.requestTooLarge'),
+    })
+  })
+
   it('resolves to undefined on 204 No Content', async () => {
     server.use(http.delete('/api/pages/p1/', () => new HttpResponse(null, { status: 204 })))
 

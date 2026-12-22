@@ -1,7 +1,9 @@
+import re
 from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.checks import Error, Warning, register
+from django.http.request import validate_host
 
 
 @register()
@@ -112,3 +114,46 @@ def email_backend_delivers_in_production(app_configs, **kwargs):
             id="core.E005",
         )
     ]
+
+
+# Caddy routes `/<DJANGO_ADMIN_URL>*` to Django and inserts the value into a
+# path regex, so the slug must be a single plain segment.
+ADMIN_SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{12,}/$")
+
+
+@register(deploy=True)
+def admin_url_is_private(app_configs, **kwargs):
+    """The admin sits on an unguessable slug in production (with 2FA behind
+    it). The default `admin/` or the template placeholder means the login page
+    is one guess away; a slug with other characters breaks the Caddy routes."""
+    if settings.DEBUG:
+        return []
+    slug = settings.DJANGO_ADMIN_URL
+    if slug == "admin/" or "change_me" in slug.lower() or not ADMIN_SLUG_RE.match(slug):
+        return [
+            Error(
+                f"DJANGO_ADMIN_URL is {slug!r}: use a long random slug.",
+                hint="12+ letters, digits, '-' or '_', ending with '/', e.g. staff-<20 random chars>/.",
+                id="core.E006",
+            )
+        ]
+    return []
+
+
+@register(deploy=True)
+def frontend_host_is_allowed(app_configs, **kwargs):
+    """FRONTEND_URL, DJANGO_ALLOWED_HOSTS and Caddy's SITE_DOMAIN name the same
+    host in a single-origin deploy. If FRONTEND_URL's host isn't allowed,
+    every API call from the SPA is a 400."""
+    if settings.DEBUG:
+        return []
+    host = urlsplit(settings.FRONTEND_URL).hostname or ""
+    if host and not validate_host(host, settings.ALLOWED_HOSTS):
+        return [
+            Error(
+                f"FRONTEND_URL host {host!r} is not in ALLOWED_HOSTS.",
+                hint="Add it to DJANGO_ALLOWED_HOSTS (same value as SITE_DOMAIN).",
+                id="core.E007",
+            )
+        ]
+    return []
