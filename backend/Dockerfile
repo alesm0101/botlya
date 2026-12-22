@@ -17,9 +17,13 @@ WORKDIR /app
 # --- dev -------------------------------------------------------------------
 FROM base AS dev
 
+# gettext: makemessages / compilemessages for the email translations
+# (backend/locale). The compiled .mo files are committed, so the prod image
+# doesn't need it.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential \
+        gettext \
         libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 

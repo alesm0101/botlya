@@ -1,0 +1,1 @@
+{% load i18n %}{% translate "Activate two-factor authentication on your Botlya account" %}

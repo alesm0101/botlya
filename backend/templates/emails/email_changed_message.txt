@@ -1,0 +1,6 @@
+{% load i18n %}{% autoescape off %}{% if by_admin %}{% translate "An administrator changed the email address of your Botlya account." %}
+
+{% translate "If you did not expect this, contact support." %}{% else %}{% translate "The email address of your Botlya account was just changed from this one." %}
+
+{% translate "If it wasn't you, reply to this message or contact support right away." %}{% endif %}
+{% endautoescape %}

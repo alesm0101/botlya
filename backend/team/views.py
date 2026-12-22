@@ -21,6 +21,7 @@ from core.tenancy import viewed_tenant
 from core.csrf import CsrfEnforced
 from core.request_data import request_body
 from core.frontend import frontend_url
+from core.mail import email_language
 from core.hijack import hijacked_forbidden_response, is_hijacked
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.password_validation import validate_password
@@ -891,9 +892,9 @@ class _EightbitEmailMessage(DjangoEmailMessage):
 def _send_invite_email(invite: Invite, request) -> None:
     """Best-effort delivery — failure is logged, not surfaced to the user.
 
-    Rendered under `LANGUAGE_CODE` (project default) regardless of which
-    locale the inviting admin is using. The invitee is a stranger; their
-    own preference is unknown until they accept.
+    The invitee has no account yet, so their language is unknown: use the
+    inviter's (saved UI language, else their browser's), the best guess for
+    a team invite. English when neither is known.
 
     Uses `_EightbitEmailMessage` so the accept URL survives transport
     intact — see the class docstring.
@@ -905,7 +906,8 @@ def _send_invite_email(invite: Invite, request) -> None:
             "inviter_name": (invite.invited_by.email if invite.invited_by else "An admin"),
             "accept_url": accept_url,
         }
-        with translation.override(django_settings.LANGUAGE_CODE):
+        language = email_language(user=request.user, request=request)
+        with translation.override(language):
             subject = render_to_string("team/invite_email_subject.txt", ctx).strip()
             body = render_to_string("team/invite_email_message.txt", ctx)
         msg = _EightbitEmailMessage(

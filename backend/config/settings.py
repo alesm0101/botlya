@@ -149,6 +149,16 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-us"
 
+# Languages the SPA ships (frontend/src/i18n). Transactional emails are
+# rendered in the recipient's language (core.mail.email_language); the API
+# itself stays English (no LocaleMiddleware: the SPA localizes by `code`).
+LANGUAGES = [
+    ("en", "English"),
+    ("es", "Español"),
+]
+
+LOCALE_PATHS = [BASE_DIR / "locale"]
+
 TIME_ZONE = "UTC"
 
 USE_I18N = True

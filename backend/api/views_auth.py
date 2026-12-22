@@ -10,7 +10,7 @@ from core.csrf import CsrfEnforced
 from core.frontend import frontend_url
 from core.hijack import hijacked_forbidden_response, is_hijacked
 from core.request_data import request_body
-from core.mail import send_mail_quietly
+from core.mail import email_language, render_email, send_mail_quietly
 from core.models import AuditLog
 from django.conf import settings
 from django.core.cache import cache
@@ -513,11 +513,13 @@ def forgot_password_view(request):
         # can lock a victim out of resetting — the mails that did go out
         # carry working links.
         if _reserve_reset_mail_slot(email):
-            send_mail_quietly(
-                subject="Reset your Botlya password",
-                message=f"Click the link to reset your password:\n\n{reset_url}",
-                recipient_list=[email],
+            subject, message = render_email(
+                "password_reset", {"reset_url": reset_url},
+                # Whoever asked is (hopefully) the owner: their browser's
+                # language when the account has none saved.
+                language=email_language(user=user, request=request),
             )
+            send_mail_quietly(subject=subject, message=message, recipient_list=[email])
             # Never log the URL: it carries a valid reset token.
             logger.info("Password reset email sent to user %s", user.pk)
     except User.DoesNotExist:
@@ -964,16 +966,11 @@ def _apply_confirmed_email(request, user, new_addr):
     # Tell the previous inbox (as the admin path does): a change made from
     # a stolen session shouldn't go unnoticed until the next failed login.
     if old_email and old_email != new_email:
-        transaction.on_commit(lambda: _notify_old_email(old_email))
+        language = email_language(user=user)
+        transaction.on_commit(lambda: _notify_old_email(old_email, language))
     return revoked
 
 
-def _notify_old_email(old_email):
-    send_mail_quietly(
-        subject="Your Botlya account email was changed",
-        message=(
-            "The email address of your Botlya account was just changed from this one.\n\n"
-            "If it wasn't you, reply to this message or contact support right away."
-        ),
-        recipient_list=[old_email],
-    )
+def _notify_old_email(old_email, language):
+    subject, message = render_email("email_changed", {"by_admin": False}, language=language)
+    send_mail_quietly(subject=subject, message=message, recipient_list=[old_email])

@@ -3,6 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from django.conf import settings
 from django.core.mail import send_mail
+from django.template.loader import render_to_string
+from django.utils import translation
 
 logger = logging.getLogger(__name__)
 
@@ -40,3 +42,45 @@ def send_mail_quietly(*, subject, message, recipient_list):
         _executor.submit(_send)
     else:
         _send()
+
+
+DEFAULT_EMAIL_LANGUAGE = "en"
+
+
+def _supported_language(code) -> str | None:
+    """`es-ES` / `es_MX` / `ES` → `es`, when it is one of `LANGUAGES`."""
+    base = str(code or "").strip().lower().replace("_", "-").split("-")[0]
+    return base if base in {lang for lang, _name in settings.LANGUAGES} else None
+
+
+def email_language(*, user=None, request=None) -> str:
+    """Language for an email, with the SPA's rule (frontend/src/i18n):
+
+    1. the recipient's saved UI language (`user.ui_locale`);
+    2. else the browser's first language (`Accept-Language` of the request
+       that triggered the email) — the SPA uses `navigator.language`, not
+       the full preference list;
+    3. else English.
+
+    Pass `request` only when the recipient is the person making it (e.g.
+    forgot-password), never for mail to someone else.
+    """
+    lang = _supported_language(getattr(user, "ui_locale", None))
+    if lang:
+        return lang
+    if request is not None:
+        header = request.META.get("HTTP_ACCEPT_LANGUAGE", "")
+        lang = _supported_language(header.split(",")[0].split(";")[0])
+        if lang:
+            return lang
+    return DEFAULT_EMAIL_LANGUAGE
+
+
+def render_email(name, context, *, language) -> tuple[str, str]:
+    """Render `templates/emails/<name>_subject.txt` and `_message.txt` in
+    `language`. Render in the request thread: the translation is
+    thread-local and `send_mail_quietly` may send from a pool thread."""
+    with translation.override(language):
+        subject = render_to_string(f"emails/{name}_subject.txt", context)
+        body = render_to_string(f"emails/{name}_message.txt", context)
+    return " ".join(subject.split()), body.strip() + "\n"
