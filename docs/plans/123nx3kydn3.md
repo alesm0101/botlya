@@ -22,8 +22,10 @@ Every transactional email was English with hardcoded strings, even for users who
 5. `locale/es/LC_MESSAGES/django.po` (Castilian, tú), with the compiled `django.mo` committed. `gettext` is added to the dev image only.
 6. Tests: `core/tests/test_email_localization.py` covers the language rule, every template in es/en (this catches a stale `.mo`), and each flow end to end.
 7. Docs: an ARCHITECTURE.md decision row; the invite row is updated.
+8. First login without a saved language: the SPA (`stores/auth.ts` `applyUserLocale`) saves the language it is showing through `PATCH /api/auth/locale/`. It is best effort and never runs while impersonating. Mails sent outside the user's own request then use it too. `/auth/locale/` now only accepts `LANGUAGES` (`400 invalid_locale`).
+9. Setup2FAModal "email sent" step: the duplicated title is gone. The visible body is plain text under the dialog title.
 
 ## Considerations
 - The `.mo` must be recompiled and committed whenever an email string changes. A test fails if a Spanish string is missing.
 - `makemessages` also collects admin `gettext` strings. They stay untranslated, and the admin stays English.
-- Users who never switch language have an empty `ui_locale`. Mails sent outside their own request (admin notices, the old-address notice) then fall back to English. A follow-up could save the detected language on first login.
+

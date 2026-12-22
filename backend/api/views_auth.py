@@ -390,14 +390,23 @@ def me_view(request):
     request=inline_serializer("UpdateLocaleRequest", fields={
         "ui_locale": serializers.CharField(),
     }),
-    responses={200: inline_serializer("UpdateLocaleResponse", fields={
-        "ui_locale": serializers.CharField(),
-    })},
+    responses={
+        200: inline_serializer("UpdateLocaleResponse", fields={
+            "ui_locale": serializers.CharField(),
+        }),
+        400: OpenApiResponse(description="Not one of LANGUAGES (`code: invalid_locale`)"),
+    },
 )
 @api_view(["PATCH"])
 @permission_classes([IsAuthenticated])
 def update_locale_view(request):
     ui_locale = request_body(request).get("ui_locale", "")
+    # Only languages the SPA ships: the value also picks the email language.
+    if ui_locale not in {lang for lang, _name in settings.LANGUAGES}:
+        return Response(
+            {"detail": "Unsupported language.", "code": "invalid_locale"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     request.user.ui_locale = ui_locale
     request.user.save(update_fields=["ui_locale"])
     return Response({"ui_locale": ui_locale})

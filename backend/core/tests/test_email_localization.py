@@ -186,3 +186,24 @@ class LocalizedEmailFlowsTest(TestCase):
         User.objects.all().delete()
         Tenant.objects.all().delete()
         self.assertEqual(self._invite("").subject, "You've been invited to join Acme on Botlya")
+
+
+class UpdateLocaleValidationTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="ana@example.com", password="x")
+        self.client = APIClient()
+        self.client.force_login(self.user)
+
+    def test_supported_language_is_saved(self):
+        res = self.client.patch("/api/auth/locale/", {"ui_locale": "es"}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.ui_locale, "es")
+
+    def test_unsupported_values_are_rejected(self):
+        for value in ("fr", "", "es-ES", 5, None):
+            res = self.client.patch("/api/auth/locale/", {"ui_locale": value}, format="json")
+            self.assertEqual(res.status_code, 400, value)
+            self.assertEqual(res.data["code"], "invalid_locale")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.ui_locale, "")

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, MailCheck } from 'lucide-react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -208,17 +207,11 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
 
         {step === 'emailSent' && (
           <div className="flex flex-col gap-4">
-            <Alert>
-              <MailCheck className="h-4 w-4" />
-              <AlertTitle>
-                {t('profile.twoFactor.emailSentTitle', { defaultValue: 'Check your email' })}
-              </AlertTitle>
-              <AlertDescription>
-                {t('profile.twoFactor.emailSentBody', {
-                  defaultValue: 'Platform staff accounts activate their first authenticator from a link we just emailed you (valid for 30 minutes). Open it, save your recovery codes, then log in with your password and a code.',
-                })}
-              </AlertDescription>
-            </Alert>
+            <p className="text-sm text-muted-foreground">
+              {t('profile.twoFactor.emailSentBody', {
+                defaultValue: 'Platform staff accounts activate their first authenticator from a link we just emailed you (valid for 30 minutes). Open it, save your recovery codes, then log in with your password and a code.',
+              })}
+            </p>
             <DialogFooter>
               <Button onClick={onClose}>
                 {t('common.close', { defaultValue: 'Close' })}
