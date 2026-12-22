@@ -1,5 +1,10 @@
 # Production edge for Botlya. Env (docker-compose.prod.yml passes only these):
-#   SITE_DOMAIN       apex domain, e.g. botlya.com (HTTPS certs are automatic)
+#   SITE_DOMAIN       the app's host, e.g. app.botlya.com (HTTPS certs are
+#                     automatic). botlya.com is the product site, hosted apart.
+#   REDIRECT_HOSTS    optional, space-separated hosts redirected (301) to
+#                     SITE_DOMAIN, e.g. "botlya.com www.botlya.com" while the
+#                     product site doesn't exist; then point their DNS there
+#                     and empty the variable.
 #   ACME_EMAIL        contact for Let's Encrypt expiry notices
 #   DJANGO_ADMIN_URL  admin slug with trailing slash, same value Django reads
 #                     (letters, digits, - and _ only: deploy check core.E006)
@@ -31,11 +36,12 @@
 	}
 }
 
-www.{$SITE_DOMAIN} {
-	redir https://{$SITE_DOMAIN}{uri} permanent
-}
+# One block for the app and the redirect hosts (an empty REDIRECT_HOSTS just
+# leaves SITE_DOMAIN): Caddy gets a certificate for each.
+{$SITE_DOMAIN} {$REDIRECT_HOSTS} {
+	@other_host not host {$SITE_DOMAIN}
+	redir @other_host https://{$SITE_DOMAIN}{uri} permanent
 
-{$SITE_DOMAIN} {
 	encode zstd gzip
 
 	# Response headers the SPA's <meta> CSP can't deliver (see ARCHITECTURE,

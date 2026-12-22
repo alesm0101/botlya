@@ -74,6 +74,7 @@ services:
     restart: unless-stopped
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?set in .env.prod}
+      REDIRECT_HOSTS: ${REDIRECT_HOSTS:-}
       ACME_EMAIL: ${ACME_EMAIL:?set in .env.prod}
       # Required: empty would turn Caddy's admin route into /* (whole site).
       DJANGO_ADMIN_URL: ${DJANGO_ADMIN_URL:?set in .env.prod}
