@@ -1,7 +1,8 @@
-# Production edge for Botlya. Env (from .env.prod via docker-compose.prod.yml):
+# Production edge for Botlya. Env (docker-compose.prod.yml passes only these):
 #   SITE_DOMAIN       apex domain, e.g. botlya.com (HTTPS certs are automatic)
 #   ACME_EMAIL        contact for Let's Encrypt expiry notices
 #   DJANGO_ADMIN_URL  admin slug with trailing slash, same value Django reads
+#                     (letters, digits, - and _ only: deploy check core.E006)
 #
 # Caddy is the only proxy in front of Django: it replaces any client-sent
 # X-Forwarded-For / -Proto with its own values (no trusted_proxies), which is
@@ -10,6 +11,24 @@
 # `trusted_proxies` block here.
 {
 	email {$ACME_EMAIL}
+}
+
+(django) {
+	reverse_proxy backend:8000 {
+		# Read the whole body (up to max_size) before sending it on, so a slow
+		# upload never holds a gunicorn thread.
+		request_buffers 12MB
+		# Headers gunicorn could otherwise read as proxy-set (scheme, routed
+		# path). gunicorn.conf.py ignores them too; drop them at the edge.
+		header_up -X-Forwarded-Ssl
+		header_up -X-Forwarded-Protocol
+		header_up -Script-Name
+		header_up -Script_Name
+		header_up -Path-Info
+		header_up -Path_Info
+		header_up -Remote-User
+		header_up -Remote_User
+	}
 }
 
 www.{$SITE_DOMAIN} {
@@ -27,43 +46,80 @@ www.{$SITE_DOMAIN} {
 		Content-Security-Policy "frame-ancestors 'none'"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "same-origin"
-		-Server
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+		Cross-Origin-Opener-Policy "same-origin"
 	}
+	# Separate: a header block that deletes is deferred to the end of the
+	# response, which would also override the /media CSP below.
+	header -Server
 
 	# Django caps uploads at 10 MB; refuse bigger bodies at the edge.
 	request_body {
 		max_size 12MB
 	}
 
-	@backend path /api/* /accounts/* /hijack/* /{$DJANGO_ADMIN_URL}*
+	@backend path /api /api/* /accounts/* /hijack/* /{$DJANGO_ADMIN_URL}*
+	# The admin slug without its trailing slash: Django's APPEND_SLASH
+	# redirects it (otherwise the SPA fallback would swallow it).
+	@admin_bare path_regexp ^/{$DJANGO_ADMIN_URL}?$
 	handle @backend {
-		reverse_proxy backend:8000
+		import django
+	}
+	handle @admin_bare {
+		import django
 	}
 
-	# Collected Django static (admin assets).
+	# Collected Django static (admin assets). File names aren't hashed, so a
+	# short cache: an upgrade is picked up within the hour.
 	handle_path /static/* {
 		root * /srv/static
-		header Cache-Control "public, max-age=604800"
-		file_server
+		header Cache-Control "public, max-age=3600"
+		file_server {
+			hide .*
+		}
 	}
 
-	# User uploads. nosniff (global) is load-bearing here: browsers must not
-	# sniff a polyglot upload into script.
+	# User uploads (images only: every upload field is an ImageField). Served
+	# from the main origin, so lock them down: only image extensions, and a
+	# sandboxing CSP so a file opened directly can never run script or forms
+	# in this origin, whatever its content. nosniff (above) stops type sniffing.
 	handle_path /media/* {
 		root * /srv/media
-		file_server
+		@not_image not path_regexp (?i)\.(jpe?g|png|gif|webp|avif|bmp|tiff?|ico)$
+		respond @not_image 404
+		header Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox"
+		file_server {
+			hide .*
+		}
 	}
 
-	# SPA: real files when they exist, index.html for client-side routes.
-	# Hashed /assets/* are immutable; everything else (index.html included)
-	# is revalidated so a deploy is picked up on the next load.
+	# Hashed build output. A missing file is a real 404 (never index.html):
+	# an old tab asking for a chunk removed by a deploy must fail loudly, and
+	# the immutable cache header is only set on files that exist.
+	handle /assets/* {
+		root * /srv/spa
+		@exists file
+		header @exists Cache-Control "public, max-age=31536000, immutable"
+		file_server {
+			hide .*
+		}
+	}
+
+	# SPA: real files when they exist, index.html for client-side routes,
+	# always revalidated so a deploy is picked up on the next load.
 	handle {
 		root * /srv/spa
-		@assets path /assets/*
-		@other not path /assets/*
-		header @assets Cache-Control "public, max-age=31536000, immutable"
-		header @other Cache-Control "no-cache"
+		header Cache-Control "no-cache"
 		try_files {path} /index.html
-		file_server
+		file_server {
+			hide .*
+		}
+	}
+
+	# Bodies over max_size: a JSON 413 like the API's own errors (the SPA
+	# maps the status to a translated message).
+	handle_errors 413 {
+		header Content-Type "application/json"
+		respond `{"detail": "Request body too large.", "code": "request_too_large"}` 413
 	}
 }

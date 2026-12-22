@@ -4,6 +4,8 @@ from urllib.parse import urlsplit
 import environ
 from pathlib import Path
 
+from config.cache import with_db_cache_ceiling
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -157,8 +159,8 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 
 STATIC_URL = "static/"
-# `collectstatic` target. The production image runs it at build time and
-# Caddy serves the result at /static/ (Django admin assets); unused in dev,
+# `collectstatic` target. The production release step (docker-entrypoint.sh
+# `release`, run by deploy.sh) fills it and Caddy serves the result at /static/ (Django admin assets); unused in dev,
 # where runserver serves app static files directly.
 STATIC_ROOT = env("STATIC_ROOT", default=str(BASE_DIR / "staticfiles"))
 
@@ -320,7 +322,9 @@ EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=10)
 # is per process, so with several workers every limit is multiplied — use a
 # shared cache in production (e.g. CACHE_URL=redis://redis:6379/1 or
 # dbcache://django_cache after `manage.py createcachetable`).
-CACHES = {"default": env.cache("CACHE_URL", default="locmemcache://")}
+# DatabaseCache gets a higher MAX_ENTRIES (config.cache: its default of 300
+# would let key flooding evict the security state stored there).
+CACHES = {"default": with_db_cache_ceiling(env.cache("CACHE_URL", default="locmemcache://"))}
 # FRONTEND_URL may carry a path prefix (e.g. https://example.com/app); keep it
 # and avoid "//" when it ends with a slash. Runtime code uses
 # core.frontend.frontend_url(), which can't be imported from settings.

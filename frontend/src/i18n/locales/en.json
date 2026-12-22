@@ -91,6 +91,7 @@
   "errors": {
     "forbidden403": "Your role doesn't grant access to this resource in the active workspace. Switch to a workspace where you belong, or ask an admin for the right role.",
     "unauthorized": "Your session expired. Please log in again.",
+    "requestTooLarge": "The file is too large. The maximum is 10 MB.",
     "hijackedSession": "This action isn't available while you're impersonating a user. Ask the user to do it from their own session.",
     "ownerRemoveForbidden": "Only tenant owners or superusers can remove an owner.",
     "protectedAccount": "Platform staff accounts can only be managed by a superuser.",
