@@ -155,6 +155,7 @@ LANGUAGE_CODE = "en-us"
 LANGUAGES = [
     ("en", "English"),
     ("es", "Español"),
+    ("ca", "Català"),
 ]
 
 LOCALE_PATHS = [BASE_DIR / "locale"]

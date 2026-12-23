@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import i18n from '@/i18n'
+import i18n, { UI_LANGUAGES } from '@/i18n'
 import * as authApi from '@/lib/auth'
 import type { AuthUser, LoginResult } from '@/lib/auth'
 import { applyTheme } from '@/lib/theme'
@@ -35,7 +35,7 @@ function applyUserLocale(user: AuthUser) {
  *  impersonating: it would save the staff member's language on the user.
  *  Best effort: a failure only means trying again next login. */
 function rememberDetectedLocale(user: AuthUser) {
-  const lang = i18n.language === 'es' ? 'es' : 'en'
+  const lang = UI_LANGUAGES.some((l) => l.code === i18n.language) ? i18n.language : 'en'
   authApi.updateUiLocale(lang).then(
     () => {
       const current = useAuthStore.getState().user

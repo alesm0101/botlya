@@ -506,7 +506,15 @@ export function SettingsPage() {
                 <p className="mb-2 text-sm font-medium text-foreground">
                   {t('settings.languages.default', { defaultValue: 'Default language' })}
                 </p>
-                <Select value={defaultLocale} onValueChange={handleDefaultLocaleChange} disabled={!manageAllowed || savingLocales || supported.length < 2}>
+                <Select
+                  value={defaultLocale}
+                  items={supported.map((code) => ({
+                    value: code,
+                    label: ALL_LOCALES.find((l) => l.code === code)?.label ?? code.toUpperCase(),
+                  }))}
+                  onValueChange={handleDefaultLocaleChange}
+                  disabled={!manageAllowed || savingLocales || supported.length < 2}
+                >
                   <SelectTrigger className="w-48">
                     <SelectValue />
                   </SelectTrigger>

@@ -45,6 +45,6 @@ describe('LanguageSwitcher on the logged-out pages', () => {
 
     await user.click(screen.getByRole('combobox', { name: 'Idioma' }))
     const options = await screen.findAllByRole('option')
-    expect(options.map((o) => o.textContent)).toEqual(['Español', 'English'])
+    expect(options.map((o) => o.textContent)).toEqual(['Español', 'Català', 'English'])
   })
 })
