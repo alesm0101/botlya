@@ -34,8 +34,9 @@
 - react-i18next + i18next (all user-facing text MUST use translation keys, never hardcode strings). Spanish copy is Castilian Spanish with **tú** (never voseo: "Introduce", "Puedes" — not "Ingresá", "Podés").
 
 ## Development Guides
-- When working with backend files (.py), follow the instructions from `/_backend-guide`.
-- When working with frontend files (.ts, .tsx, .css, .js, .jsx), follow the instructions from `/_frontend-guide`.
+- Backend (.py): follow the `_backend-guide` skill (`.claude/skills/_backend-guide/`).
+- Frontend (.ts, .tsx, .css, .js, .jsx): follow the `_frontend-guide` skill (`.claude/skills/_frontend-guide/`).
+- Project skills live in `.claude/skills/<name>/SKILL.md` (one folder per skill; supporting files go next to `SKILL.md`).
 
 ## Git
 

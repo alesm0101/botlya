@@ -1,3 +1,8 @@
+---
+description: Convenciones del frontend React de Botlya (tests con MSW, shadcn, formularios, toasts, clientes de API tipados, i18n, a11y, clase cmp-). Usar al escribir o revisar código del frontend.
+paths: "frontend/src/**"
+---
+
 # Frontend Guide
 
 ## Metodología

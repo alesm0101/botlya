@@ -1,5 +1,6 @@
 ---
-description: Guía de desarrollo backend para Django
+description: Convenciones del backend Django de Botlya (tests, modelos UUID, mixins de tenant, staff vs superuser, API pública, contenido multilingüe, Swagger). Usar al escribir o revisar código Python del backend.
+paths: "backend/**/*.py"
 ---
 
 # Backend Guide

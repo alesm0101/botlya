@@ -1,5 +1,6 @@
 ---
 description: Implementa una tarea de ClickUp con workflow completo
+argument-hint: "[clickup-task]"
 ---
 
 # ClickUp Fix Task
