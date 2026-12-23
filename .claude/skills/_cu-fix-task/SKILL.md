@@ -91,7 +91,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
     - Si se crean endpoints con `@api_view` (function-based views), agregar `@extend_schema` de drf-spectacular para que aparezcan en Swagger (`/api/docs/`). Los ViewSets aparecen automáticamente.
     - No pedir aprobación para cada cambio individual, implementar todo el plan.
 
-### Fase 6: Validación, Commit y Push
+### Fase 6: Validación, Commit, Push y Revisión
 
 12. **Antes de commitear**, ejecutar validaciones:
     - Backend (si el ticket toca `backend/`): `docker compose exec backend python manage.py test`.
@@ -133,14 +133,30 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       🤖 Generated with [Claude Code](https://claude.com/claude-code)
       ```
 
-17. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
+17. **Revisión adversarial según el riesgo.** Mira los archivos del PR (`gh pr diff <num> --name-only`). Si alguno toca una zona sensible, lanza `/_adversarial-review <num>` sin preguntar; invocar esta skill cuenta como petición del usuario para usar ese workflow. Zonas sensibles:
+    - autenticación, 2FA, sesiones, hijack y permisos (`backend/accounts/`, `backend/core/` en lo de permisos/hijack/csrf, vistas `views_auth*`/`views_2fa*`, clases de permiso, `get_queryset`/`get_permissions`);
+    - endpoints públicos o con API key (`views_public*`, serializers públicos);
+    - `backend/config/settings.py`, `.env*.example`;
+    - despliegue: `deploy/`, `docker-compose*.yml`, `Dockerfile`, Caddy;
+    - migraciones (`*/migrations/*.py`);
+    - subida o servido de archivos (uploads, `MEDIA_*`).
 
-18. **Mostrar al usuario un resumen final**, empezando por la URL del PR:
+    Con el informe:
+    - **Confirmados**: arréglalos en la misma branch, vuelve a pasar las validaciones del paso 12, commit y push.
+    - **Plausibles** y **sin verificar**: no los toques; van en el resumen para que el usuario decida.
+    - Añade al body del PR una línea `Adversarial review: N confirmados (arreglados en <hash>), M plausibles`.
+
+    Si no toca ninguna zona sensible, no la lances: al final, en el resumen, ofrécela en una línea.
+
+18. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
+
+19. **Mostrar al usuario un resumen final**, empezando por la URL del PR:
     - URL del PR
     - Branch name
     - Commit hash
     - Files changed
     - Link al task de ClickUp
+    - Revisión adversarial: confirmados arreglados, plausibles pendientes de decidir; o, si no se lanzó, la oferta de lanzarla.
 
 ## Notas importantes
 
