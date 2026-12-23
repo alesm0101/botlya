@@ -49,6 +49,10 @@ class EmailLanguageTest(SimpleTestCase):
         request = self.rf.get("/", HTTP_ACCEPT_LANGUAGE="fr-FR,es;q=0.9")
         self.assertEqual(email_language(request=request), "en")
 
+    def test_catalan_browser(self):
+        request = self.rf.get("/", HTTP_ACCEPT_LANGUAGE="ca-ES,es;q=0.9")
+        self.assertEqual(email_language(request=request), "ca")
+
     def test_english_when_nothing_is_known(self):
         self.assertEqual(email_language(), "en")
         self.assertEqual(email_language(user=self.user(""), request=self.rf.get("/")), "en")
@@ -76,6 +80,21 @@ class RenderEmailTest(SimpleTestCase):
                 self.assertIn("Botlya", en_subject)
                 self.assertNotEqual(subject, en_subject)
                 self.assertNotIn(es_phrase, en_body)
+
+    CATALAN_CASES = [
+        ("twofa_activation", {"when": "w", "ip": "", "browser": "", "url": "U"},
+         "Activa la verificació en dos passos", "desconeguda"),
+        ("password_reset", {"reset_url": "U"}, "Restableix la contrasenya", "restablir la contrasenya"),
+        ("email_changed", {"by_admin": True}, "S'ha canviat el correu", "Un administrador ha canviat"),
+        ("email_changed", {"by_admin": False}, "S'ha canviat el correu", "ja no és aquesta adreça"),
+    ]
+
+    def test_catalan(self):
+        for name, ctx, ca_subject, ca_phrase in self.CATALAN_CASES:
+            with self.subTest(name=name, ctx=ctx):
+                subject, body = render_email(name, ctx, language="ca")
+                self.assertIn(ca_subject, subject)
+                self.assertIn(ca_phrase, body)
 
     def test_subject_is_one_line_and_urls_are_not_escaped(self):
         subject, body = render_email("password_reset", {"reset_url": "https://x/r?uid=a&token=b"}, language="es")
@@ -199,6 +218,12 @@ class UpdateLocaleValidationTest(TestCase):
         self.assertEqual(res.status_code, 200, res.content)
         self.user.refresh_from_db()
         self.assertEqual(self.user.ui_locale, "es")
+
+    def test_catalan_is_saved(self):
+        res = self.client.patch("/api/auth/locale/", {"ui_locale": "ca"}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.ui_locale, "ca")
 
     def test_unsupported_values_are_rejected(self):
         for value in ("fr", "", "es-ES", 5, None):
