@@ -36,7 +36,7 @@ Todos usan `subagent_type: "general-purpose"`. El prompt de cada uno incluye:
 - El foco específico (qué buscar).
 - Lo que **NO** debe buscar (para evitar solapamiento).
 - El formato de salida exigido.
-- Budget: max ~400 palabras.
+- Que el reporte liste solo hallazgos, sin repetir el diff, para poder consolidarlo.
 
 #### Agente 1 — Frontend/React
 
@@ -76,7 +76,7 @@ Buscá específicamente:
 NO mires: lógica de negocio del backend, queries SQL, permisos del backend,
 cuestiones de Docker/CI.
 
-Formato de salida (máx 400 palabras):
+Formato de salida (solo hallazgos, una línea cada uno):
 
 ## Frontend/React findings
 
@@ -143,7 +143,7 @@ NO mires: React, UI, i18n, CSS, deps de Node, Docker base images,
 secretos / firewall (los hace el security agent).
 
 Formato de salida idéntico al del agente FE: mismas secciones de severidad,
-mismo budget, mismo "X looks clean to me" si no hay hallazgos.
+mismo "X looks clean to me" si no hay hallazgos.
 ```
 
 #### Agente 3 — Security / Infra

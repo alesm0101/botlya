@@ -42,6 +42,7 @@ Los estados válidos del workflow son:
 - `IN DESIGN`
 - `READY TO DEVELOPMENT`
 - `IN DEVELOPMENT`
+- `IN REVIEW`
 - `READY FOR QA`
 
 **Cerrada:**

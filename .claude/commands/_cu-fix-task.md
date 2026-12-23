@@ -110,7 +110,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 
       Implements ClickUp task 86c8rp2n9
 
-      Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>
+      <trailer Co-Authored-By que indique la sesión>
       ```
     - Push la branch al remote.
 

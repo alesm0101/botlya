@@ -45,8 +45,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 - Razones: accesibilidad (ARIA, keyboard, focus), consistencia visual, mantenibilidad, menos código que probar.
 
 ## Formularios (react-hook-form + zod)
-- TODOS los formularios DEBEN usar `react-hook-form` con un schema `zod` (vía `@hookform/resolvers/zod`) y el componente shadcn `Form`.
-- NUNCA usar `useState` manual por campo ni validación manual.
+- Los formularios usan `react-hook-form` con un schema `zod` (vía `@hookform/resolvers/zod`) y el componente shadcn `Form`, no `useState` por campo ni validación manual: así los errores y la accesibilidad salen del mismo sitio.
 - Estructura estándar:
   ```tsx
   const schema = z.object({ email: z.string().email(t('...')), ... })
@@ -104,7 +103,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
   // src/lib/<domain>.ts
 
   // 1. Types (entidades + payloads + responses)
-  export interface SomeEntity { id: number; name: string; ... }
+  export interface SomeEntity { id: string; name: string; ... }  // ids son UUID
   export interface CreateSomePayload { name: string; ... }
   export interface UpdateSomePayload { name?: string; ... }
 
@@ -121,7 +120,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
   }
   ```
 - Beneficios: tipos centralizados, fácil de testear, refactorizable, autocompletar en el editor, payload contracts explícitos.
-- Ejemplos en el repo: `src/lib/pages.ts`, `src/lib/auth.ts`, `src/lib/workspaces.ts` (cuando exista).
+- Ejemplos en el repo: `src/lib/pages.ts`, `src/lib/auth.ts`, `src/lib/workspaces.ts`.
 - Los stores (Zustand) y los componentes consumen estas funciones, NO `apiFetch` directo.
 
 ## Accesibilidad (a11y)
@@ -137,7 +136,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 ## Internacionalización (i18n)
 - Todo texto visible al usuario DEBE usar `useTranslation()` y claves de traducción (`t('key')`).
 - NUNCA hardcodear strings visibles al usuario en los componentes.
-- Archivos de traducción en `src/i18n/locales/{lang}.json` (en, es).
+- Archivos de traducción en `src/i18n/locales/{lang}.json`: un archivo por idioma de `UI_LANGUAGES` (`src/i18n/index.ts`).
 - Estructura de claves: `{module}.{section}.{key}` (e.g., `auth.login.title`).
 - Al crear una nueva página o componente con texto, agregar las claves en todos los archivos de idioma.
 - **Español = castellano de España, tuteo (tú)**. Nunca voseo: "Introduce tu email", "Puedes cambiarlo", "Pídele a un admin" — no "Ingresá", "Podés", "Pedile". Vocabulario de España ("aquí", "móvil", "sesión iniciada"; no "acá", "celular", "logueado").
@@ -283,10 +282,6 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 - Hay una regla global en `src/index.css` (dentro de `@layer base`) que ya lo aplica a `<button>`, `<a>` con href, `role="button"`, `<summary>`, `<label for>`, inputs de tipo submit/reset/button/checkbox/radio, excluyendo automáticamente los deshabilitados (`:disabled`, `aria-disabled="true"`).
 - Si un `<div>` u otro elemento no-semántico actúa como clickeable, agregar explícitamente `cursor-pointer` en la className Y también agregar `role="button"` + `tabIndex={0}` + handler de teclado para a11y.
 - Elementos deshabilitados (botón del current item en un menú, form en submit, etc.) NO deben mostrar pointer — la regla global ya los excluye; preservar ese comportamiento usando `disabled`/`aria-disabled` en vez de solo esconder el click visualmente.
-
-### Custom UI cuando shadcn lo ofrece
-
-- Ya cubierto arriba pero vale repetir: si shadcn tiene el componente, instalarlo y usarlo. No reinventar tooltips, dropdowns, sheets, popovers, alerts, badges, avatars, etc. con divs + `useState` + transitions manuales.
 
 ## API Types Contract
 
