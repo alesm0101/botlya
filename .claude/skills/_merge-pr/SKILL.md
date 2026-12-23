@@ -1,5 +1,6 @@
 ---
 description: Mergea un PR con squash y marca el ticket de ClickUp como completed
+argument-hint: "[pr | url | clickup-task]"
 ---
 
 # Merge PR

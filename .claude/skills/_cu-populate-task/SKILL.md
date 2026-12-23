@@ -1,5 +1,6 @@
 ---
 description: Crea o actualiza tareas en ClickUp
+argument-hint: "[título | task-id]"
 ---
 
 # ClickUp Populate Task

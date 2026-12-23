@@ -1,5 +1,6 @@
 ---
 description: Adversarial multi-agent code review (FE React, BE Django, security/infra, fullstack)
+argument-hint: "[pr | branch]"
 ---
 
 # Adversarial Review

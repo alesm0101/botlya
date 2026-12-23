@@ -1,5 +1,6 @@
 ---
 description: Genera o actualiza la referencia de APIs para LLMs
+argument-hint: "[app ...]"
 ---
 
 # APIs for LLM
