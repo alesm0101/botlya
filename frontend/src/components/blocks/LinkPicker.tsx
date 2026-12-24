@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ChangeEvent, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -25,6 +25,10 @@ interface LinkPickerProps {
   destinations: LinkDestination[]
   onValueChange: (url: string) => void
   onLabelChange: (label: string) => void
+  /** Report every keystroke instead of committing on blur. For forms that
+   *  save with an explicit button: a blur-only commit leaves that button
+   *  disabled when it is clicked, so the first click does nothing. */
+  commitOnChange?: boolean
 }
 
 function detectMode(url: string, destinations: LinkDestination[]): string {
@@ -46,9 +50,11 @@ export function LinkPicker({
   destinations,
   onValueChange,
   onLabelChange,
+  commitOnChange = false,
 }: LinkPickerProps) {
   const { t } = useTranslation()
   const [mode, setMode] = useState(() => detectMode(value, destinations))
+  const fieldId = useId()
 
   // Local drafts for the two free-text inputs (custom URL + button label).
   // useDraftField holds the typed value locally, skips the upstream resync
@@ -56,8 +62,14 @@ export function LinkPicker({
   // BE doesn't get hammered with partial schemes (e.g. "https" before "://"
   // lands → 400 from the scheme allowlist) and an optimistic-rollback
   // can't clobber the user's in-flight typing.
-  const valueField = useDraftField(value, onValueChange)
-  const labelField = useDraftField(label, onLabelChange)
+  const draftValueField = useDraftField(value, onValueChange)
+  const draftLabelField = useDraftField(label, onLabelChange)
+  const valueField = commitOnChange
+    ? { value, onChange: (e: ChangeEvent<HTMLInputElement>) => onValueChange(e.target.value) }
+    : draftValueField
+  const labelField = commitOnChange
+    ? { value: label, onChange: (e: ChangeEvent<HTMLInputElement>) => onLabelChange(e.target.value) }
+    : draftLabelField
 
   const activeDest = destinations.find((d) => d.type === mode)
 
@@ -103,10 +115,11 @@ export function LinkPicker({
 
       {mode === 'custom' ? (
         <div className="grid gap-2">
-          <Label className="text-xs">
+          <Label htmlFor={`${fieldId}-url`} className="text-xs">
             {t('linkPicker.url', { defaultValue: 'URL' })}
           </Label>
           <Input
+            id={`${fieldId}-url`}
             type="url"
             placeholder="https://..."
             {...valueField}
@@ -143,10 +156,11 @@ export function LinkPicker({
       ) : null}
 
       <div className="grid gap-2">
-        <Label className="text-xs">
+        <Label htmlFor={`${fieldId}-label`} className="text-xs">
           {t('linkPicker.label', { defaultValue: 'Button text' })}
         </Label>
         <Input
+          id={`${fieldId}-label`}
           placeholder={t('linkPicker.labelPlaceholder', { defaultValue: 'Learn more' })}
           {...labelField}
         />

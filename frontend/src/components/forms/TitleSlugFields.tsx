@@ -18,9 +18,10 @@ interface Props {
   regenerateAriaLabel: string
   // Optional helper text shown below the slug input.
   slugHint?: string
-  // When true (default), typing into the source auto-fills the slug — only
-  // when the slug is currently empty. Pass `false` to disable (e.g. edit
-  // mode where the existing slug should never be touched implicitly).
+  // When true (default), the slug follows the source while the user hasn't
+  // edited it (it is empty or still the slug of the previous source value).
+  // Pass `false` to disable (e.g. edit mode where the existing slug should
+  // never be touched implicitly).
   autoSlugify?: boolean
 }
 
@@ -47,8 +48,11 @@ export function TitleSlugFields({
               <Input
                 {...field}
                 onChange={(e) => {
+                  // `field.value` is still the source before this keystroke.
+                  const slug = autoSlugify ? getValues(slugName) : null
+                  const follow = autoSlugify && (!slug || slug === slugify(String(field.value ?? '')))
                   field.onChange(e)
-                  if (autoSlugify && !getValues(slugName)) {
+                  if (follow) {
                     setValue(slugName, slugify(e.target.value), { shouldValidate: true })
                   }
                 }}

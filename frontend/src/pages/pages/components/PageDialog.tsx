@@ -26,6 +26,7 @@ import {
   type Page, type PageTranslation, type Status,
 } from '@/lib/pages'
 import { displayTitle, getAvailableParents } from '@/lib/page-tree'
+import { readApiError } from '@/lib/api'
 import { TitleSlugFields } from '@/components/forms/TitleSlugFields'
 import { usePagesContext } from '../pages-context'
 
@@ -146,9 +147,7 @@ function PageDialogBody({ onClose, mode, ref }: BodyProps) {
         if (createdPageId) {
           try { await deletePage(createdPageId) } catch { /* ignore */ }
         }
-        const apiErr = err as { slug?: string[]; detail?: string }
-        const slugErr = apiErr.slug?.[0]
-        toast.error(slugErr ?? apiErr.detail ?? t('pages.createError', { defaultValue: 'Could not create page' }))
+        toast.error(readApiError(err) ?? t('pages.createError', { defaultValue: 'Could not create page' }))
       }
       return
     }

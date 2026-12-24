@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
@@ -152,6 +152,12 @@ export function BlockEditDialog({
   )
 
   const linkDestinations = useLinkDestinations()
+  const fieldId = useId()
+  // A new block takes two requests (block, then its translation). If the
+  // translation fails the block already exists: keep it so a retry sends only
+  // the translation instead of creating a duplicate block (plus the image,
+  // if a different one was picked since).
+  const created = useRef<{ block: PageBlock; image: File | null } | null>(null)
 
   // Hold the blob URL in state so the cleanup effect runs deterministically
   // when the picked file changes or the dialog unmounts. useMemo is not a
@@ -191,11 +197,19 @@ export function BlockEditDialog({
     try {
       const content = contentFromState(blockType, state, translationContent)
       if (target.kind === 'new') {
-        const created = await createBlock(
-          pageId, { block_type: blockType, order: 9999 }, imageFile,
-        )
-        const tr = await createBlockTranslation(pageId, created.id, { locale, content })
-        handleSaved({ ...created, translations: [...(created.translations ?? []), tr] })
+        if (!created.current) {
+          const block = await createBlock(pageId, { block_type: blockType, order: 9999 }, imageFile)
+          created.current = { block, image: imageFile }
+          // Listed right away: it exists even if the translation fails next.
+          handleSaved(block)
+        } else if (imageFile && imageFile !== created.current.image) {
+          const block = await updateBlock(pageId, created.current.block.id, {}, imageFile)
+          created.current = { block, image: imageFile }
+          handleSaved(block)
+        }
+        const block = created.current.block
+        const tr = await createBlockTranslation(pageId, block.id, { locale, content })
+        handleSaved({ ...block, translations: [...(block.translations ?? []), tr] })
         toast.success(t('pages.blocks.created', { defaultValue: 'Block created' }))
       } else {
         const block = target.block
@@ -271,27 +285,27 @@ export function BlockEditDialog({
           />
           {(blockType === 'hero' || blockType === 'cta' || blockType === 'booking') && (
             <div className="space-y-1.5">
-              <Label>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>
-              <Input value={state.title} onChange={(e) => update('title', e.target.value)} />
+              <Label htmlFor={`${fieldId}-title`}>{t('pages.fields.title', { defaultValue: 'Title' })}</Label>
+              <Input id={`${fieldId}-title`} value={state.title} onChange={(e) => update('title', e.target.value)} />
             </div>
           )}
           {(blockType === 'text' || blockType === 'hero' || blockType === 'cta' || blockType === 'booking') && (
             <div className="space-y-1.5">
-              <Label>
+              <Label htmlFor={`${fieldId}-body`}>
                 {t('pages.blocks.fields.body', { defaultValue: 'Body' })}
               </Label>
-              <Textarea rows={5} value={state.body} onChange={(e) => update('body', e.target.value)} />
+              <Textarea id={`${fieldId}-body`} rows={5} value={state.body} onChange={(e) => update('body', e.target.value)} />
             </div>
           )}
           {blockType === 'image' && (
             <>
               <div className="space-y-1.5">
-                <Label>{t('pages.blocks.fields.alt', { defaultValue: 'Alt text' })}</Label>
-                <Input value={state.alt} onChange={(e) => update('alt', e.target.value)} />
+                <Label htmlFor={`${fieldId}-alt`}>{t('pages.blocks.fields.alt', { defaultValue: 'Alt text' })}</Label>
+                <Input id={`${fieldId}-alt`} value={state.alt} onChange={(e) => update('alt', e.target.value)} />
               </div>
               <div className="space-y-1.5">
-                <Label>{t('pages.blocks.fields.caption', { defaultValue: 'Caption' })}</Label>
-                <Input value={state.caption} onChange={(e) => update('caption', e.target.value)} />
+                <Label htmlFor={`${fieldId}-caption`}>{t('pages.blocks.fields.caption', { defaultValue: 'Caption' })}</Label>
+                <Input id={`${fieldId}-caption`} value={state.caption} onChange={(e) => update('caption', e.target.value)} />
               </div>
             </>
           )}
@@ -357,7 +371,10 @@ export function BlockEditDialog({
                     })}
                   </p>
                 )}
-                {state.items.map((item, idx) => (
+                {state.items.map((item, idx) => {
+                  const firstId = `${fieldId}-${item._clientId}-first`
+                  const secondId = `${fieldId}-${item._clientId}-second`
+                  return (
                   <div key={item._clientId} className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-muted-foreground">
@@ -390,23 +407,24 @@ export function BlockEditDialog({
                       </div>
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">{cfg.first}</Label>
+                      <Label htmlFor={firstId} className="text-xs">{cfg.first}</Label>
                       {cfg.firstMultiline ? (
-                        <Textarea rows={2} value={item.first} onChange={(e) => updateItem(idx, 'first', e.target.value)} />
+                        <Textarea id={firstId} rows={2} value={item.first} onChange={(e) => updateItem(idx, 'first', e.target.value)} />
                       ) : (
-                        <Input value={item.first} onChange={(e) => updateItem(idx, 'first', e.target.value)} />
+                        <Input id={firstId} value={item.first} onChange={(e) => updateItem(idx, 'first', e.target.value)} />
                       )}
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">{cfg.second}</Label>
+                      <Label htmlFor={secondId} className="text-xs">{cfg.second}</Label>
                       {cfg.secondMultiline ? (
-                        <Textarea rows={3} value={item.second} onChange={(e) => updateItem(idx, 'second', e.target.value)} />
+                        <Textarea id={secondId} rows={3} value={item.second} onChange={(e) => updateItem(idx, 'second', e.target.value)} />
                       ) : (
-                        <Input value={item.second} onChange={(e) => updateItem(idx, 'second', e.target.value)} />
+                        <Input id={secondId} value={item.second} onChange={(e) => updateItem(idx, 'second', e.target.value)} />
                       )}
                     </div>
                   </div>
-                ))}
+                  )
+                })}
                 <Button type="button" variant="outline" size="sm" onClick={addItem}>
                   <Plus className="mr-1 h-4 w-4" />
                   {cfg.addLabel}
@@ -427,6 +445,7 @@ export function BlockEditDialog({
                 value={state.cta_url}
                 label={state.cta_label}
                 destinations={linkDestinations}
+                commitOnChange
                 onValueChange={(v) => update('cta_url', v)}
                 onLabelChange={(v) => update('cta_label', v)}
               />

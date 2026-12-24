@@ -168,8 +168,9 @@ export async function apiFetch<T = unknown>(
  *  DRF wraps every field-level error in a list (`{"field": ["msg"]}`) and
  *  emits bare-string only for the `detail` key (NotFound, PermissionDenied,
  *  Throttled). Callers in the gallery / blocks flow need a single string
- *  for `toast.error(...)`, so look in a small allow-list of common keys
- *  and accept either `string` or `string[]`.
+ *  for `toast.error(...)`, so look in a small allow-list of common keys.
+ *  `apiFetch` has already flattened field errors to strings; `string[]` is
+ *  still accepted for errors built by hand.
  *
  *  Returns undefined when no useful message is found — caller falls back
  *  to a translated generic toast.
@@ -178,7 +179,7 @@ export function readApiError(err: unknown): string | undefined {
   if (!err || typeof err !== 'object') return undefined
   const e = err as Record<string, unknown>
   const keys = [
-    'non_field_errors', 'detail',
+    'slug', 'non_field_errors', 'detail',
     'image', 'external_url', 'link_url', 'link_label',
     'alt', 'caption',
     'block', 'block_type', 'items', 'order', 'is_cover',

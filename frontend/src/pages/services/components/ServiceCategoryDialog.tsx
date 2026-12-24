@@ -13,6 +13,7 @@ import {
   deleteServiceCategory, updateServiceCategoryTranslation,
   type ServiceCategory,
 } from '@/lib/services'
+import { readApiError } from '@/lib/api'
 import { TitleSlugFields } from '@/components/forms/TitleSlugFields'
 
 const schema = z.object({
@@ -83,8 +84,7 @@ function ServiceCategoryDialogBody({ onClose, mode, defaultLocale, onSaved }: Bo
         onClose()
       } catch (err: unknown) {
         if (createdId) { try { await deleteServiceCategory(createdId) } catch { /* ignore */ } }
-        const apiErr = err as { slug?: string[]; detail?: string }
-        toast.error(apiErr.slug?.[0] ?? apiErr.detail ?? t('common.saveError', { defaultValue: 'Could not save' }))
+        toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not save' }))
       }
       return
     }
@@ -98,8 +98,7 @@ function ServiceCategoryDialogBody({ onClose, mode, defaultLocale, onSaved }: Bo
       toast.success(t('common.saved', { defaultValue: 'Saved' }))
       onClose()
     } catch (err: unknown) {
-      const apiErr = err as { slug?: string[]; detail?: string }
-      toast.error(apiErr.slug?.[0] ?? apiErr.detail ?? t('common.saveError', { defaultValue: 'Could not save' }))
+      toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not save' }))
     }
   }
 
