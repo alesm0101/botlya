@@ -26,6 +26,25 @@ export function realSleep(ms = 0): Promise<void> {
 export const noSession = http.get('/api/auth/me/', () =>
   HttpResponse.json({ detail: 'Not authenticated.' }, { status: 401 }))
 
+/**
+ * Answers `method path` with `reply(body)` and collects the JSON bodies it
+ * received, in order: `expect(bodies).toEqual([...])` checks what was sent
+ * (and `[]` that nothing was).
+ */
+export function captureJson<B = unknown>(
+  method: 'post' | 'patch' | 'put',
+  path: string,
+  reply: (body: B) => Response,
+): B[] {
+  const bodies: B[] = []
+  server.use(http[method](path, async ({ request }) => {
+    const body = (await request.json()) as B
+    bodies.push(body)
+    return reply(body)
+  }))
+  return bodies
+}
+
 const label = (request: Request) => `${request.method} ${new URL(request.url).pathname}`
 
 // Problems seen at the network boundary, reported (and cleared) by setup.ts
