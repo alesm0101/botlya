@@ -73,7 +73,7 @@ export function ServiceEditorPage() {
   const deleteAllowed = canDelete(user)
   const workspace = useActiveWorkspace()
   const defaultLocale = workspace?.default_locale ?? 'es'
-  const supportedLocales = ((workspace?.supported_locales ?? []).filter(Boolean) as string[])
+  const supportedLocales = ((workspace?.supported_locales ?? []).filter(Boolean))
     .sort((a, b) => {
       if (a === defaultLocale) return -1
       if (b === defaultLocale) return 1

@@ -45,7 +45,7 @@ export function ServicesListPage() {
   const fetchWorkspaces = useWorkspaceStore((s) => s.fetchWorkspaces)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeId)
   const defaultLocale = workspace?.default_locale ?? 'es'
-  const supportedLocales = ((workspace?.supported_locales ?? []).filter(Boolean) as string[])
+  const supportedLocales = ((workspace?.supported_locales ?? []).filter(Boolean))
     .sort((a, b) => {
       if (a === defaultLocale) return -1
       if (b === defaultLocale) return 1
@@ -102,7 +102,7 @@ export function ServicesListPage() {
   const filteredServices = useMemo(() => {
     const q = search.trim().toLowerCase()
     return services.filter((s) => {
-      if (statusFilter.size !== ALL_SERVICE_STATUSES.length && !statusFilter.has(s.status as ServiceStatus)) return false
+      if (statusFilter.size !== ALL_SERVICE_STATUSES.length && !statusFilter.has(s.status)) return false
       if (categoryFilter.size > 0) {
         const key = s.category ?? '__none__'
         if (!categoryFilter.has(key)) return false

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArchiveRestore, History, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -43,10 +43,9 @@ export function TranslationTrashSection({
   const [internalKey, setInternalKey] = useState(0)
   const [restoring, setRestoring] = useState<string | null>(null)
   const [conflict, setConflict] = useState<{ locale: string; conflicts: SlugConflict[] } | null>(null)
-  // Latest-load ref: the fetch effect reads through it so `load` (an inline
-  // closure in callers) never needs to be a dependency.
-  const loadRef = useRef(load)
-  loadRef.current = load
+  // Effect event: the fetch effect always calls the latest `load` (an inline
+  // closure in callers) without making it a dependency.
+  const loadLatest = useEffectEvent(() => load())
   // Monotonic token: a stale response (e.g. fetch raced by a restore that
   // already filtered the list) must not overwrite newer state.
   const fetchToken = useRef(0)
@@ -56,7 +55,7 @@ export function TranslationTrashSection({
     // weight (and the GET may 403 for viewers anyway).
     if (!canRestore) return
     const token = ++fetchToken.current
-    loadRef.current()
+    loadLatest()
       .then((list) => {
         // Restore is locale-addressed and the backend restores the NEWEST
         // trashed version, so collapse duplicate locales (delete → recreate

@@ -25,8 +25,8 @@
 - shadcn/ui — **ALWAYS** prefer shadcn components over custom ones. If a piece of UI functionality (tooltip, dialog, dropdown, etc.) is available in shadcn/ui, install it via `pnpm dlx shadcn@latest add <component>` and use it instead of building a custom one. Only build custom when shadcn doesn't offer it.
 - react-hook-form + zod (with `@hookform/resolvers/zod`) — all forms MUST use `react-hook-form` with a `zod` schema and the shadcn `Form` component. No manual `useState` per field, no manual validation.
 - Tailwind CSS — **ALWAYS** use shadcn/ui semantic color classes (`bg-background`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-muted`, `bg-accent`, `hover:bg-accent`) instead of hardcoded Tailwind colors (`bg-white`, `bg-slate-50`, `text-slate-900`, etc.). This ensures dark mode works automatically. Only use hardcoded colors for brand/accent elements (indigo, emerald, etc.) that should stay the same in both themes.
-- Vite (Rolldown-Vite)
-- OXC
+- Vite 8 (Rolldown)
+- Oxlint + ESLint — `pnpm lint` runs `oxlint && eslint .`. Oxlint (`.oxlintrc.json`) owns the general, type-aware TypeScript and jsx-a11y rules; ESLint keeps the React rules (`react-hooks`, `react-refresh`) and skips everything Oxlint checks (`eslint-plugin-oxlint`).
 - Vitest
 - React Testing Library
 - Playwright (not set up yet — E2E is a separate task)

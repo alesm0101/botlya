@@ -22,7 +22,7 @@ interface AuthState {
 
 function applyUserLocale(user: AuthUser) {
   if (user.ui_locale) {
-    i18n.changeLanguage(user.ui_locale)
+    void i18n.changeLanguage(user.ui_locale)
     localStorage.setItem('ui_locale', user.ui_locale)
   } else if (!user.is_hijacked) {
     rememberDetectedLocale(user)

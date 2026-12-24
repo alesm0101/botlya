@@ -98,24 +98,26 @@ export function PagesTreeSidebar() {
   })()
 
 
-  useMemo(() => {
-    const match = location.pathname.match(/^\/pages\/([0-9a-f-]+)/)
-    if (!match) return
-    const id = match[1]
+  // When the route changes, expand the ancestors of the page it opens.
+  // Adjusts state during render (tracked by `expandedForPath`) instead of
+  // setting state inside `useMemo`, which React may re-run or skip.
+  const [expandedForPath, setExpandedForPath] = useState<string | null>(null)
+  if (expandedForPath !== location.pathname) {
+    setExpandedForPath(location.pathname)
     const byId = new Map(pages.map((p) => [p.id, p]))
-    const target = byId.get(id)
-    if (!target) return
-    let parentId = target.parent
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      while (parentId != null) {
-        next.add(parentId)
-        parentId = byId.get(parentId)?.parent ?? null
-      }
-      return next
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname])
+    const target = currentPageId ? byId.get(currentPageId) : undefined
+    if (target) {
+      let parentId = target.parent
+      setExpanded((prev) => {
+        const next = new Set(prev)
+        while (parentId != null) {
+          next.add(parentId)
+          parentId = byId.get(parentId)?.parent ?? null
+        }
+        return next
+      })
+    }
+  }
 
   const toggleExpand = (id: string) =>
     setExpanded((prev) => {
@@ -194,7 +196,7 @@ export function PagesTreeSidebar() {
       await deletePage(pendingDelete.id)
       removePage(pendingDelete.id)
       toast.success(t('pages.deleted', { defaultValue: 'Page moved to trash' }))
-      if (currentPageId === pendingDelete.id) navigate('/pages')
+      if (currentPageId === pendingDelete.id) void navigate('/pages')
     } catch {
       toast.error(t('pages.deleteError', { defaultValue: 'Could not delete page' }))
     }

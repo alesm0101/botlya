@@ -30,7 +30,7 @@ export function AuthGuard() {
   const { user, initializing, fetchUser } = useAuthStore()
 
   useEffect(() => {
-    fetchUser()
+    void fetchUser()
   }, [fetchUser])
 
   if (initializing) {

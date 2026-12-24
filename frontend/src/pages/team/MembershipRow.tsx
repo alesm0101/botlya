@@ -64,7 +64,7 @@ export function MembershipRow<TForm extends FieldValues>(props: Props<TForm>) {
         name={rolePath}
         render={({ field }) => (
           <Select
-            value={field.value as string}
+            value={field.value}
             onValueChange={(v) => v && field.onChange(v)}
             disabled={!editable || !isSelected}
           >

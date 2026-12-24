@@ -68,7 +68,7 @@ export function EditMemberModal(props: Props) {
           workspace_id: w.id,
           workspace_name: w.name,
           selected: Boolean(cur),
-          role: (cur?.role ?? 'viewer') as 'admin' | 'editor' | 'viewer',
+          role: (cur?.role ?? 'viewer'),
           editable: adminWorkspaceIds.has(w.id),
         }
       }),

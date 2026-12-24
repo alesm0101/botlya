@@ -59,7 +59,7 @@ function itemKeysFor(type: BlockType): { first: string; second: string } {
 }
 
 function stateFromContent(type: BlockType, content: Record<string, unknown>): ContentState {
-  const str = (key: string) => typeof content[key] === 'string' ? (content[key] as string) : ''
+  const str = (key: string) => typeof content[key] === 'string' ? (content[key]) : ''
   const itemsArr = Array.isArray(content.items) ? content.items as Array<Record<string, unknown>> : []
   const keys = itemKeysFor(type)
   return {

@@ -169,7 +169,7 @@ function ServiceDialogBody({ onClose, mode, defaultLocale, categories, onSaved, 
         onSaved()
         toast.success(t('services.created', { defaultValue: 'Service created' }))
         onClose()
-        navigate(`/services/${created.id}`)
+        void navigate(`/services/${created.id}`)
       } catch (err: unknown) {
         if (createdId) { try { await deleteService(createdId) } catch { /* ignore */ } }
         const apiErr = err as { slug?: string[]; detail?: string }

@@ -19,7 +19,7 @@ export function PagesLayout() {
   const workspace = useActiveWorkspace()
   const user = useAuthStore((s) => s.user)
   const editAllowed = canEdit(user)
-  const supportedLocales = (workspace?.supported_locales ?? []).filter(Boolean) as string[]
+  const supportedLocales = (workspace?.supported_locales ?? []).filter(Boolean)
   const defaultLocale = workspace?.default_locale ?? 'es'
 
   const [pages, setPages] = useState<Page[]>([])
@@ -45,9 +45,9 @@ export function PagesLayout() {
   if (workspaceChanged) setPrevWorkspaceId(activeWorkspaceId)
 
   useEffect(() => {
-    refetch()
+    void refetch()
     if (workspaceChanged && !isAtRoot) {
-      navigate('/pages')
+      void navigate('/pages')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refetch, activeWorkspaceId])

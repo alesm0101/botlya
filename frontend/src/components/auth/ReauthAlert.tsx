@@ -15,7 +15,7 @@ export function ReauthAlert() {
 
   const handleLogout = async () => {
     await logout()
-    navigate('/login')
+    void navigate('/login')
   }
 
   return (

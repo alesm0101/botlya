@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -16,6 +16,7 @@ import { useRetranslateErrors } from '@/hooks/useRetranslateErrors'
 import { isReauthRequired, localizedErrorOr } from '@/lib/api'
 import { regenerateRecoveryCodes } from '@/lib/twoFactor'
 import { useAuthStore } from '@/stores/auth'
+import { useOpenCount } from '@/hooks/useOpenCount'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
@@ -35,7 +36,13 @@ interface Props {
   onRegenerated: (codes: string[]) => void
 }
 
-export function RegenerateCodesDialog({ open, onClose, onRegenerated }: Props) {
+
+/** Remounts on every open so the form and local state start fresh. */
+export function RegenerateCodesDialog(props: Props) {
+  return <RegenerateCodesDialogContent key={useOpenCount(props.open)} {...props} />
+}
+
+function RegenerateCodesDialogContent({ open, onClose, onRegenerated }: Props) {
   const { t } = useTranslation()
   const needsPassword = useAuthStore((s) => s.user?.has_password !== false)
   const schema = useMemo(() => buildSchema(t, needsPassword), [t, needsPassword])
@@ -45,13 +52,6 @@ export function RegenerateCodesDialog({ open, onClose, onRegenerated }: Props) {
   })
   useRetranslateErrors(form)
   const [reauthRequired, setReauthRequired] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    form.reset({ current_password: '', code: '' })
-    setReauthRequired(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
 
   const onSubmit = async (values: FormValues) => {
     setReauthRequired(false)

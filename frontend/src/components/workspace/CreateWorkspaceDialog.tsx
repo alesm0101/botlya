@@ -131,7 +131,7 @@ export function CreateWorkspaceDialog() {
         setUser(activated.user)
       }
       await fetchWorkspaces()
-      if (activated && !isActivateRequires2FASetup(activated)) navigate('/')
+      if (activated && !isActivateRequires2FASetup(activated)) void navigate('/')
       if (activated) {
         toast.success(t('workspace.createdToast', { name: created.name, defaultValue: 'Workspace {{name}} created' }))
       } else {

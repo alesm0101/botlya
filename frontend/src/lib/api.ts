@@ -131,8 +131,9 @@ export async function apiFetch<T = unknown>(
   })
 
   if (!res.ok) {
-    const error = await res.json().catch(() => ({ detail: i18n.t('errors.generic') }))
-    const localizedDetail = localizeError(res.status, error.detail, error.code)
+    const error = (await res.json().catch(() => ({ detail: i18n.t('errors.generic') }))) as Record<string, unknown>
+    const detail = typeof error.detail === 'string' ? error.detail : undefined
+    const localizedDetail = localizeError(res.status, detail, error.code)
     const flattened = flattenDrfErrors(error)
     const coded = codeMessage(error.code)
     // The code describes the field error when there is exactly one (or

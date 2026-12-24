@@ -52,7 +52,10 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
 
   return (
     <Collapsible className="cmp-nav-link" open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger render={<button className={buttonClasses} />}>
+      <CollapsibleTrigger
+        // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the trigger's children render inside this button and label it
+        render={<button className={buttonClasses} />}
+      >
         <Icon className="h-5 w-5 shrink-0" />
         <span className="flex-1 text-left">{t(item.labelKey)}</span>
         <ChevronDown

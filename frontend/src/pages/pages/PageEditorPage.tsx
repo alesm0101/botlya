@@ -93,6 +93,7 @@ export function PageEditorPage() {
           hasDefault ? defaultLocale : (p.translations[0]?.locale ?? defaultLocale),
         )
       })
+      .catch(() => setPage(null))
       .finally(() => setLoading(false))
   }, [id, defaultLocale])
 

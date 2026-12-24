@@ -87,7 +87,7 @@ export function ProfilePage() {
   // Theme is server-side now; localStorage is just a pre-auth cache. Server
   // value (user.theme) wins on every load — see hydration effect below.
   const [theme, setTheme] = useState<'system' | 'light' | 'dark'>(
-    () => (user?.theme as 'system' | 'light' | 'dark' | undefined)
+    () => (user?.theme)
       ?? (localStorage.getItem('theme') as 'system' | 'light' | 'dark' | null)
       ?? 'system',
   )
@@ -409,7 +409,7 @@ export function ProfilePage() {
                 disabled={savingTheme}
                 onValueChange={async (val) => {
                   if (!val) return
-                  const next = val as 'system' | 'light' | 'dark'
+                  const next = val
                   // Optimistic UI: apply locally so the user sees the switch
                   // instantly. Server is best-effort; on failure we toast and
                   // keep the optimistic value (localStorage stays in sync).

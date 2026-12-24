@@ -128,6 +128,7 @@ export function useStepUp() {
                   <FormItem>
                     <FormLabel>{t('profile.currentPassword', { defaultValue: 'Current password' })}</FormLabel>
                     <FormControl>
+                      {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the dialog's only field; the user just opened it to type here */}
                       <Input type="password" autoComplete="current-password" autoFocus {...field} />
                     </FormControl>
                     <FormMessage />

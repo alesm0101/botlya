@@ -141,7 +141,7 @@ function PageDialogBody({ onClose, mode, ref }: BodyProps) {
         await refetch()
         toast.success(t('pages.created', { defaultValue: 'Page created' }))
         onClose()
-        navigate(`/pages/${newPage.id}`)
+        void navigate(`/pages/${newPage.id}`)
       } catch (err: unknown) {
         if (createdPageId) {
           try { await deletePage(createdPageId) } catch { /* ignore */ }
