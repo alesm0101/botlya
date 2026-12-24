@@ -95,3 +95,19 @@ callback's deps (`ServicesListPage`, `ServicesTrashPage`,
 `ServiceCategoriesPage`, `PagesTrashPage`, `WorkspacesArchive`,
 `AuditLogSheet`), so a language switch refetches. Harmless GETs; fix with the
 same pattern when those areas get their tests.
+
+## Outcome (PR 2: security dialogs)
+
+Tests for Setup2FAModal from the profile (step-up before activating, codes
+must be acknowledged, staff emailed-link path), Disable2FAModal,
+RegenerateCodesDialog (authenticator code only) and ChangeEmailModal (2FA
+code when enabled or when the backend asks for it, email taken). New helper
+`captureJson` in `src/test/server.ts`. No bugs found.
+
+Noted, not changed: Disable2FAModal sends `current_password: ''` for a
+passwordless account while RegenerateCodesDialog omits it; the backend treats
+both the same.
+Pre-existing, not changed: the recovery-code inputs (ChangeEmailModal,
+LoginPage OTP step) have `maxLength={10}` and strip separators on change, so
+pasting a code with a dash or space ("ABCDE-12345") is cut to 10 characters
+before stripping and fails. Typing works.
