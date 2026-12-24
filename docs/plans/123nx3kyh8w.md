@@ -2,7 +2,7 @@
 
 **Task ID:** 123nx3kyh8w
 **Branch:** 123nx3kyh8w/frontend-functional-tests
-**Status:** IMPLEMENTED (PR 1 of the task: inventory + auth flows)
+**Status:** IMPLEMENTED (PR 1 auth flows, PR 2 security dialogs, PR 3 editors)
 
 ## Summary
 
@@ -111,3 +111,39 @@ Pre-existing, not changed: the recovery-code inputs (ChangeEmailModal,
 LoginPage OTP step) have `maxLength={10}` and strip separators on change, so
 pasting a code with a dash or space ("ABCDE-12345") is cut to 10 characters
 before stripping and fails. Typing works.
+
+## Outcome (PR 3: editors and data loss)
+
+Tests for BlockEditDialog (new block = block + translation, list items saved
+in order with empty ones dropped, legacy gallery `images` kept, discard
+guard), TranslationTrashSection (one row per locale, slug-conflict override
+only after confirmation, locale conflict keeps the row, no fetch without
+restore permission), ServiceDialog (create + translation then navigate,
+rollback of the half-created service, only changed fields sent, confirm before
+leaving `active`), PageEditorPage (slug change confirmed before PATCH, stale
+translation published on save, failed save keeps the dialog and edits,
+default translation not deletable, delete goes to the trash),
+ServiceEditorPage (backend slug error shown) and `lib/page-tree`
+(no cycles in the parent picker). Factories `makePage`, `makePageTranslation`,
+`makeBlock`, `makeBlockTranslation`, `makeService`, `makeServiceTranslation`.
+
+Bugs found and fixed:
+- BlockEditDialog: if the translation request of a new block failed, Save
+  again created a second block (the first stayed with no content). The
+  created block is now kept and listed; a retry sends only the translation.
+- BlockEditDialog: typing only in the link URL or button text and clicking
+  Save did nothing (LinkPicker commits on blur, so Save was still disabled
+  when clicked). LinkPicker takes `commitOnChange`, used by the dialog.
+- TitleSlugFields (create page/service/category): the slug auto-filled only
+  while empty, so typing a name left it at its first letter ("d"). It now
+  follows the name until the user edits it.
+- Backend slug errors were shown as one letter: `apiFetch` already flattens
+  field errors to strings, and five call sites took `slug?.[0]`. They use
+  `readApiError`, which now reads `slug`.
+- Labels of the block fields and the link picker were not tied to their
+  inputs (screen readers, tests).
+
+Noted, not changed: editing an existing image/hero block with a new image
+re-uploads it on retry if the translation save fails (harmless, the image
+is replaced by itself).
+

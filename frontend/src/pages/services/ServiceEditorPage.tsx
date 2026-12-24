@@ -30,6 +30,7 @@ import { useUrlFlag } from '@/hooks/useUrlFlag'
 import { useUrlModal } from '@/hooks/useUrlModal'
 import { canDelete, canEdit } from '@/lib/permissions'
 import { cn, slugify } from '@/lib/utils'
+import { readApiError } from '@/lib/api'
 import {
   createServiceTranslation, getService, listServiceCategories,
   translateService, updateServiceTranslation,
@@ -553,8 +554,7 @@ function EditServiceTranslationDialog({
       toast.success(t('common.saved', { defaultValue: 'Saved' }))
       onClose()
     } catch (err: unknown) {
-      const apiErr = err as { slug?: string[]; detail?: string }
-      toast.error(apiErr.slug?.[0] ?? apiErr.detail ?? t('common.saveError', { defaultValue: 'Could not save' }))
+      toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not save' }))
     }
   }
 

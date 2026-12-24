@@ -27,6 +27,7 @@ import {
   createService, createServiceTranslation, deleteService, updateService,
   type Service, type ServiceCategory, type ServiceTranslation,
 } from '@/lib/services'
+import { readApiError } from '@/lib/api'
 import { TitleSlugFields } from '@/components/forms/TitleSlugFields'
 
 const NO_CATEGORY = '__none__'
@@ -172,8 +173,7 @@ function ServiceDialogBody({ onClose, mode, defaultLocale, categories, onSaved, 
         void navigate(`/services/${created.id}`)
       } catch (err: unknown) {
         if (createdId) { try { await deleteService(createdId) } catch { /* ignore */ } }
-        const apiErr = err as { slug?: string[]; detail?: string }
-        toast.error(apiErr.slug?.[0] ?? apiErr.detail ?? t('common.saveError', { defaultValue: 'Could not save' }))
+        toast.error(readApiError(err) ?? t('common.saveError', { defaultValue: 'Could not save' }))
       }
       return
     }

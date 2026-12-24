@@ -1,5 +1,8 @@
 import type { AuthUser } from '@/lib/auth'
 import type { Workspace } from '@/lib/workspaces'
+import type { Page, PageBlock, PageBlockTranslation, PageTranslation } from '@/lib/pages'
+import type { Service, ServiceTranslation } from '@/lib/services'
+import { slugify } from '@/lib/utils'
 
 /** Complete `Workspace` with sensible defaults; override what the test needs. */
 export function makeWorkspace(overrides: Partial<Workspace> & Pick<Workspace, 'id' | 'tenant' | 'tenant_name'>): Workspace {
@@ -81,6 +84,118 @@ export function makeUser(
     has_password: true,
     purge_retention_days: 30,
     ...tenantFields,
+    ...overrides,
+  }
+}
+
+const STAMP = '2026-01-01T00:00:00Z'
+
+/** A page translation (`locale` defaults to `en`, slug from the title). */
+export function makePageTranslation(overrides: Partial<PageTranslation> = {}): PageTranslation {
+  const locale = overrides.locale ?? 'en'
+  const title = overrides.title ?? 'About us'
+  return {
+    id: `tr-${locale}`,
+    locale,
+    slug: slugify(title),
+    title,
+    subtitle: '',
+    description: '',
+    short_description: '',
+    meta_title: '',
+    meta_description: '',
+    translation_status: 'published',
+    created_at: STAMP,
+    updated_at: STAMP,
+    ...overrides,
+  }
+}
+
+/** A root page with one `en` translation and no blocks. */
+export function makePage(overrides: Partial<Page> = {}): Page {
+  return {
+    id: 'p1',
+    workspace: 'w1',
+    type: 'page',
+    linked_service: null,
+    parent: null,
+    order: 0,
+    status: 'active',
+    translations: [makePageTranslation()],
+    blocks: [],
+    created_at: STAMP,
+    updated_at: STAMP,
+    deleted_at: null,
+    ...overrides,
+  }
+}
+
+/** A text block with no translations. */
+export function makeBlock(overrides: Partial<PageBlock> = {}): PageBlock {
+  return {
+    id: 'b1',
+    block_type: 'text',
+    image: '',
+    order: 0,
+    disabled_locales: [],
+    translations: [],
+    gallery_images: [],
+    created_at: STAMP,
+    updated_at: STAMP,
+    ...overrides,
+  }
+}
+
+/** A block translation holding `content`. */
+export function makeBlockTranslation(
+  content: Record<string, unknown>,
+  locale = 'en',
+): PageBlockTranslation {
+  return { id: `btr-${locale}`, locale, content, created_at: STAMP, updated_at: STAMP }
+}
+
+/** A service translation (`locale` defaults to `en`, slug from the name). */
+export function makeServiceTranslation(overrides: Partial<ServiceTranslation> = {}): ServiceTranslation {
+  const locale = overrides.locale ?? 'en'
+  const name = overrides.name ?? 'Massage'
+  return {
+    id: `str-${locale}`,
+    locale,
+    slug: slugify(name),
+    name,
+    subtitle: '',
+    description: '',
+    short_description: '',
+    translation_status: 'published',
+    created_at: STAMP,
+    updated_at: STAMP,
+    ...overrides,
+  }
+}
+
+/** An active service with one `en` translation and no price. */
+export function makeService(overrides: Partial<Service> = {}): Service {
+  return {
+    id: 's1',
+    workspace: 'w1',
+    category: null,
+    price: null,
+    price_max: null,
+    price_type: '',
+    duration_minutes: null,
+    buffer_minutes: null,
+    capacity: null,
+    status: 'active',
+    auto_confirm: false,
+    hero_image: '',
+    is_featured: false,
+    order: 0,
+    translations: [makeServiceTranslation()],
+    availabilities: [],
+    landing_page_id: null,
+    created_at: STAMP,
+    updated_at: STAMP,
+    deleted_at: null,
     ...overrides,
   }
 }
