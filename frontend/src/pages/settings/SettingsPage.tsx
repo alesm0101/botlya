@@ -106,7 +106,7 @@ export function SettingsPage() {
   const [deleting, setDeleting] = useState(false)
 
   if (workspace && !initialized) {
-    const raw = (workspace.supported_locales ?? []).filter(Boolean) as string[]
+    const raw = (workspace.supported_locales ?? []).filter(Boolean)
     if (workspace.default_locale && !raw.includes(workspace.default_locale)) {
       raw.unshift(workspace.default_locale)
     }
@@ -239,7 +239,7 @@ export function SettingsPage() {
     void persistLocales(supported, next)
   }
 
-  const handleToggleActive = async (next: boolean) => {
+  const handleToggleActive = (next: boolean) => {
     if (next) {
       void persistActive(true, null)
       return
@@ -279,7 +279,7 @@ export function SettingsPage() {
         ? t('settings.general.deactivatedToast', { next: nextLanding?.name ?? '', defaultValue: 'Workspace deactivated. Switched to {{next}}.' })
         : t('settings.general.deactivatedOnlyToast'))
       reportLanding(landing, nextLanding)
-      navigate('/')
+      void navigate('/')
     } finally {
       setTogglingActive(false)
     }
@@ -304,7 +304,7 @@ export function SettingsPage() {
         defaultValue: 'Workspace {{name}} moved to trash',
       }))
       reportLanding(landing, target)
-      navigate('/')
+      void navigate('/')
     } finally {
       setDeleting(false)
     }

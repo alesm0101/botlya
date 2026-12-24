@@ -18,6 +18,7 @@ import {
   type ConfirmResponse,
   type SetupResponse,
 } from '@/lib/twoFactor'
+import { useOpenCount } from '@/hooks/useOpenCount'
 
 type Step = 'qr' | 'codes' | 'emailSent' | 'done'
 
@@ -59,7 +60,13 @@ interface Props {
   onTenantInactive?: () => void
 }
 
-export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DEFAULT_API, onTenantInactive }: Props) {
+
+/** Remounts on every open so the form and local state start fresh. */
+export function Setup2FAModal(props: Props) {
+  return <Setup2FAModalContent key={useOpenCount(props.open)} {...props} />
+}
+
+function Setup2FAModalContent({ open, onClose, setupToken, onCompleted, api = DEFAULT_API, onTenantInactive }: Props) {
   const { t } = useTranslation()
   const { requestStepUp, stepUpDialog } = useStepUp()
   const [step, setStep] = useState<Step>('qr')
@@ -72,16 +79,7 @@ export function Setup2FAModal({ open, onClose, setupToken, onCompleted, api = DE
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!open) {
-      setStep('qr')
-      setOtpauthUri(null)
-      setCode('')
-      setRecoveryCodes([])
-      setConfirmResponse(null)
-      setAcknowledged(false)
-      setError(null)
-      return
-    }
+    if (!open) return
     let cancelled = false
     api.setup(setupToken)
       .then((res) => { if (!cancelled) setOtpauthUri(res.otpauth_uri) })

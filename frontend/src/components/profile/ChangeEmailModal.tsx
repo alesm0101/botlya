@@ -22,6 +22,7 @@ import { useRetranslateErrors } from '@/hooks/useRetranslateErrors'
 import { localizedErrorOr } from '@/lib/api'
 import { getTwoFactorStatus } from '@/lib/twoFactor'
 import { useAuthStore } from '@/stores/auth'
+import { useOpenCount } from '@/hooks/useOpenCount'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
@@ -48,7 +49,14 @@ interface Props {
   onChangeRequested?: () => void
 }
 
-export function ChangeEmailModal({ onChangeRequested }: Props) {
+
+/** Remounts on every open so the form and local state start fresh. */
+export function ChangeEmailModal(props: Props) {
+  const { open } = useUrlModal('change-email')
+  return <ChangeEmailModalContent key={useOpenCount(open)} {...props} />
+}
+
+function ChangeEmailModalContent({ onChangeRequested }: Props) {
   const { t } = useTranslation()
   const modal = useUrlModal('change-email')
   const user = useAuthStore((s) => s.user)
@@ -65,15 +73,11 @@ export function ChangeEmailModal({ onChangeRequested }: Props) {
 
   useEffect(() => {
     if (!modal.open) return
-    form.reset({ current_password: '', otp_code: '', new_email: '' })
-    setReauthRequired(false)
-    setNeedsOtp(false)
     let cancelled = false
     getTwoFactorStatus()
       .then((s) => { if (!cancelled) setNeedsOtp(s.enabled) })
       .catch(() => { /* the backend asks for the code if needed (otp_code error) */ })
     return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modal.open])
 
   useRetranslateErrors(form)

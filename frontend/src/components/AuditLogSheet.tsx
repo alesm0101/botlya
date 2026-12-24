@@ -64,6 +64,11 @@ const PARENT_MODEL_DESCENDANTS: Record<string, string[]> = {
 type TimePreset = 'all' | '1d' | '7d' | '30d'
 const TIME_PRESETS: TimePreset[] = ['all', '1d', '7d', '30d']
 
+/** A metadata value as display text; non-string values (absent or malformed) show as empty. */
+function metaText(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
 function sinceFor(preset: TimePreset): string | undefined {
   if (preset === 'all') return undefined
   const ms = preset === '1d' ? 86_400_000
@@ -484,9 +489,9 @@ export function AuditLogSheet({
                             {e.action === 'translate' && (
                               <p className="mt-1 text-xs text-muted-foreground">
                                 {t('audit.translateMeta', {
-                                  source: String(e.metadata.source_locale ?? ''),
-                                  target: String(e.metadata.target_locale ?? ''),
-                                  via: String(e.metadata.via ?? ''),
+                                  source: metaText(e.metadata.source_locale),
+                                  target: metaText(e.metadata.target_locale),
+                                  via: metaText(e.metadata.via),
                                   defaultValue: '{{source}} → {{target}} ({{via}})',
                                 })}
                               </p>

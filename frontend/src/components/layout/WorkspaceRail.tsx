@@ -146,6 +146,7 @@ export function WorkspaceRail() {
               render={
                 <span
                   role="status"
+                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so keyboard users can open the tooltip
                   tabIndex={0}
                   className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-dashed border-white/20"
                 >

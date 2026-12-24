@@ -26,7 +26,7 @@ function detectLanguage(): string {
   return UI_LANGUAGES.some((l) => l.code === browser) ? browser : 'en'
 }
 
-i18n.use(initReactI18next).init({
+void i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },
     es: { translation: es },

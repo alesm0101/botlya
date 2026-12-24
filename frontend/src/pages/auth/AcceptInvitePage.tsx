@@ -58,7 +58,7 @@ export function AcceptInvitePage() {
 
   useEffect(() => {
     if (searchParams.get('token') || searchParams.get('continuation')) {
-      navigate('/accept-invite', { replace: true })
+      void navigate('/accept-invite', { replace: true })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -111,7 +111,7 @@ export function AcceptInvitePage() {
       }
       await finalizeLogin(result.user)
       toast.success(t('auth.acceptInvite.successToast', { defaultValue: 'Welcome aboard!' }))
-      navigate('/', { replace: true })
+      void navigate('/', { replace: true })
     } catch (err: unknown) {
       const apiError = err as AcceptApiError
       // Existing account → must sign in first. Convert the raw token
@@ -121,7 +121,7 @@ export function AcceptInvitePage() {
         try {
           const { continuation_id } = await createInviteContinuation(token)
           const next = `/accept-invite?continuation=${encodeURIComponent(continuation_id)}`
-          navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
+          void navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
           return
         } catch {
           setPhase({ kind: 'form' })
@@ -168,7 +168,7 @@ export function AcceptInvitePage() {
     if (result.user) {
       await finalizeLogin(result.user)
       toast.success(t('auth.acceptInvite.successToast', { defaultValue: 'Welcome aboard!' }))
-      navigate('/', { replace: true })
+      void navigate('/', { replace: true })
     }
   }
 
@@ -183,14 +183,14 @@ export function AcceptInvitePage() {
       try {
         const { continuation_id } = await createInviteContinuation(token)
         const next = `/accept-invite?continuation=${encodeURIComponent(continuation_id)}`
-        navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
+        void navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
         return
       } catch {
-        navigate('/login', { replace: true })
+        void navigate('/login', { replace: true })
         return
       }
     }
-    navigate('/login', { replace: true })
+    void navigate('/login', { replace: true })
   }
 
   if (phase.kind === 'invalid') {

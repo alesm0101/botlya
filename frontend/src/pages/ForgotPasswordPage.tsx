@@ -39,7 +39,7 @@ export function ForgotPasswordPage() {
   })
 
   useEffect(() => {
-    fetchUser()
+    void fetchUser()
   }, [fetchUser])
 
   if (initializing) return null

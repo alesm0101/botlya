@@ -33,7 +33,7 @@ function pickRolePill(member: Member, scopedWorkspaceId?: string): { label: stri
   let best: { label: string; tone: string } | null = null
   let bestRank = 0
   for (const m of member.memberships) {
-    const r = RANK[m.role as keyof typeof RANK]
+    const r = RANK[m.role]
     if (r > bestRank) { bestRank = r; best = { label: m.role, tone: roleTone(m.role) } }
   }
   return best

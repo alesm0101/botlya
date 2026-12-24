@@ -107,7 +107,10 @@ function MenuItem({
   return (
     <div className="cmp-menu-item border-b border-border last:border-b-0">
       <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger render={<button className={triggerClasses} />}>
+        <CollapsibleTrigger
+          // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the trigger's children render inside this button and label it
+          render={<button className={triggerClasses} />}
+        >
           <MenuItemLeft Icon={Icon} label={label} isParentActive={isParentActive} />
           <ChevronDown
             className={cn(
@@ -165,7 +168,7 @@ export function MobileFullscreenMenu() {
 
   const handleNavigate = (path: string) => {
     closeMobileMenu()
-    navigate(path)
+    void navigate(path)
   }
 
   const handleLogout = async () => {
@@ -173,7 +176,7 @@ export function MobileFullscreenMenu() {
     try {
       await logout()
       toast.success(t('auth.toasts.loggedOut'))
-      navigate('/login', { replace: true })
+      void navigate('/login', { replace: true })
     } catch (err: unknown) {
       const apiError = err as { detail?: string }
       toast.error(apiError.detail ?? t('auth.toasts.logoutError'))

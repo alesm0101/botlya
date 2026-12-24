@@ -55,7 +55,7 @@ export function ResetPasswordPage() {
   })
 
   useEffect(() => {
-    fetchUser()
+    void fetchUser()
   }, [fetchUser])
 
   if (initializing) return null

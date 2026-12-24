@@ -48,7 +48,7 @@ function summary(block: PageBlock, locale: string): string {
     block.translations.find((t) => t.locale === locale) ??
     block.translations[0]
   if (!tr) return '(no content yet)'
-  const c = tr.content as Record<string, unknown>
+  const c = tr.content
   if (typeof c.title === 'string' && c.title) return c.title.slice(0, 100)
   if (typeof c.body === 'string' && c.body) return c.body.slice(0, 100)
   if (typeof c.caption === 'string' && c.caption) return c.caption.slice(0, 100)

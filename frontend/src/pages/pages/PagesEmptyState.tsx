@@ -27,7 +27,7 @@ export function PagesEmptyState() {
     return { total, published, drafts }
   }, [pages])
 
-  const supportedLocales = ((workspace?.supported_locales ?? []).filter(Boolean) as string[])
+  const supportedLocales = ((workspace?.supported_locales ?? []).filter(Boolean))
   const defaultLocale = workspace?.default_locale ?? 'es'
 
   const handleLocaleChange = async (next: string | null) => {

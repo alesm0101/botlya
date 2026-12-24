@@ -85,7 +85,7 @@ export function LoginPage() {
   })
 
   useEffect(() => {
-    fetchUser()
+    void fetchUser()
   }, [fetchUser])
 
   useEffect(() => {
@@ -148,7 +148,7 @@ export function LoginPage() {
         return
       }
       toast.success(t('auth.toasts.loggedIn'))
-      navigate(safeNext, { replace: true })
+      void navigate(safeNext, { replace: true })
     } catch {
       // The auth store keeps the (translated) error and the alert above the
       // form shows it — no toast, so the message isn't duplicated.
@@ -163,7 +163,7 @@ export function LoginPage() {
       const u = await loginWithOtp({ otp_token: step.otpToken, code: otpCode })
       await finalizeLogin(u)
       toast.success(t('auth.toasts.loggedIn'))
-      navigate(safeNext, { replace: true })
+      void navigate(safeNext, { replace: true })
     } catch (err: unknown) {
       const apiError = err as { detail?: string; code?: string }
       setOtpError(apiError.detail ?? t('auth.login.otp.invalidCode', {
@@ -183,7 +183,7 @@ export function LoginPage() {
     if (result.user) {
       await finalizeLogin(result.user)
       toast.success(t('auth.toasts.loggedIn'))
-      navigate(safeNext, { replace: true })
+      void navigate(safeNext, { replace: true })
       return
     }
     // Fallback (shouldn't happen post-fix; defensive).

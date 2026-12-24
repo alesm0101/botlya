@@ -3,6 +3,7 @@ import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
+import oxlint from 'eslint-plugin-oxlint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
@@ -27,4 +28,8 @@ export default defineConfig([
       'react-refresh/only-export-components': 'off',
     },
   },
+  // Oxlint (`.oxlintrc.json`) runs first in `pnpm lint`; turn off here every
+  // rule it already checks so ESLint only adds what Oxlint lacks (React hooks,
+  // react-refresh). Must stay last.
+  ...oxlint.buildFromOxlintConfigFile(`${import.meta.dirname}/.oxlintrc.json`),
 ])
