@@ -91,18 +91,26 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
     - Si se crean endpoints con `@api_view` (function-based views), agregar `@extend_schema` de drf-spectacular para que aparezcan en Swagger (`/api/docs/`). Los ViewSets aparecen automáticamente.
     - No pedir aprobación para cada cambio individual, implementar todo el plan.
 
-### Fase 6: Validación, Commit, Push y Revisión
+### Fase 6: Simplificación, Validación, Commit, Push y Revisión
 
-12. **Antes de commitear**, ejecutar validaciones:
+12. **Simplificar**: lanza `/simplify` sobre el cambio, sin preguntar. Aplica él mismo los arreglos (reutilización, código sobrante, eficiencia); las validaciones del paso 13 cubren también lo que toque. Si un arreglo cambia el comportamiento o se sale del plan, deshazlo.
+
+13. **Antes de commitear**, ejecutar validaciones:
     - Backend (si el ticket toca `backend/`): `docker compose exec backend python manage.py test`.
-    - Frontend (si el ticket toca `frontend/`): `docker compose exec frontend pnpm test`, `docker compose exec frontend pnpm exec tsc -b --noEmit` y `docker compose exec frontend pnpm lint`. Todo ticket de frontend añade o actualiza tests (ver `/_frontend-guide` → Tests).
-    - Si los tests, el type-check o el linter fallan, corregir los errores y volver a validar hasta que pasen.
+    - Frontend (si el ticket toca `frontend/`): `docker compose exec frontend pnpm test`, `docker compose exec frontend pnpm exec tsc -b --noEmit`, `docker compose exec frontend pnpm lint` (Oxlint + ESLint) y `docker compose exec frontend pnpm build` (atrapa lo que tsc no ve: imports, alias, configuración de Vite). Todo ticket de frontend añade o actualiza tests (ver `/_frontend-guide` → Tests).
+    - Si los tests, el type-check, el linter o el build fallan, corregir los errores y volver a validar hasta que pasen.
 
-13. **Actualizar `docs/ARCHITECTURE.md`** si la tarea introdujo cambios arquitectónicos (nuevas apps, modelos, middleware, patrones, decisiones técnicas). Si no hubo cambios arquitectónicos, omitir este paso.
+14. **Verificación visual (opcional).** Hazla solo si el cambio altera lo que se ve (pantalla nueva, layout, estilos, estados vacíos/error) o si el usuario la pide; sáltala en cambios de lógica, backend o tooling.
+    - Arranca la app de la branch (skill `run`; en un worktree, su puerto en `http://127.0.0.1:<port>`) y entra con un usuario de desarrollo. Si no hay ninguno o la pantalla necesita datos que no existen, sáltala y dilo en el resumen.
+    - Con el navegador integrado o Chrome, captura cada pantalla tocada: escritorio y móvil (~390 px), claro y oscuro.
+    - Revisa las capturas: textos sin traducir o cortados, desbordes, contraste en oscuro, foco visible. Lo que esté mal se arregla y se vuelve al paso 13.
+    - Las capturas van al scratchpad, nunca al repo. En el resumen, sus rutas completas y lo que encontraste.
 
-14. **Actualizar API docs para LLM** si la tarea creó o modificó endpoints de la API. Solo actualizar los archivos `llm-api.md` de las apps afectadas (e.g., si solo cambió blog, solo regenerar `backend/blog/llm-api.md`). Si se agregó una nueva app con endpoints, crear su `llm-api.md` y agregarla al índice `docs/llm-apis.md`. Seguir el formato de `/_apis-for-llm`. Si no hubo cambios en endpoints, omitir este paso.
+15. **Actualizar `docs/ARCHITECTURE.md`** si la tarea introdujo cambios arquitectónicos (nuevas apps, modelos, middleware, patrones, decisiones técnicas). Si no hubo cambios arquitectónicos, omitir este paso.
 
-15. **Al pasar todas las validaciones**, sin pedir aprobación:
+16. **Actualizar API docs para LLM** si la tarea creó o modificó endpoints de la API. Solo actualizar los archivos `llm-api.md` de las apps afectadas (e.g., si solo cambió blog, solo regenerar `backend/blog/llm-api.md`). Si se agregó una nueva app con endpoints, crear su `llm-api.md` y agregarla al índice `docs/llm-apis.md`. Seguir el formato de `/_apis-for-llm`. Si no hubo cambios en endpoints, omitir este paso.
+
+17. **Al pasar todas las validaciones**, sin pedir aprobación:
     - Actualizar el status del plan en el MD a `IMPLEMENTED`.
     - Stage all relevant files.
     - Commit con formato semántico: `feat(<scope>): <description>` referenciando el task ID en el body.
@@ -115,7 +123,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       ```
     - Push la branch al remote.
 
-16. **Crear Pull Request** usando `gh pr create`:
+18. **Crear Pull Request** usando `gh pr create`:
     - Title: el commit message principal (sin el body)
     - Body con formato:
       ```
@@ -128,12 +136,13 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       ## Test plan
       - [ ] Backend tests pass (if `backend/` changed)
       - [ ] Frontend tests added/updated for the feature (if `frontend/` changed)
-      - [ ] Frontend tests, type-check and lint pass (if `frontend/` changed)
+      - [ ] Frontend tests, type-check, lint and build pass (if `frontend/` changed)
+      - [ ] Visual check (if done): screens and findings
 
       🤖 Generated with [Claude Code](https://claude.com/claude-code)
       ```
 
-17. **Revisión adversarial según el riesgo.** Mira los archivos del PR (`gh pr diff <num> --name-only`). Si alguno toca una zona sensible, lanza `/_adversarial-review <num>` sin preguntar; invocar esta skill cuenta como petición del usuario para usar ese workflow. Zonas sensibles:
+19. **Revisión según el riesgo.** Mira los archivos del PR (`gh pr diff <num> --name-only`). Si alguno toca una zona sensible, lanza `/_adversarial-review <num>` sin preguntar; invocar esta skill cuenta como petición del usuario para usar ese workflow. Zonas sensibles:
     - autenticación, 2FA, sesiones, hijack y permisos (`backend/accounts/`, `backend/core/` en lo de permisos/hijack/csrf, vistas `views_auth*`/`views_2fa*`, clases de permiso, `get_queryset`/`get_permissions`);
     - endpoints públicos o con API key (`views_public*`, serializers públicos);
     - `backend/config/settings.py`, `.env*.example`;
@@ -142,21 +151,22 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
     - subida o servido de archivos (uploads, `MEDIA_*`).
 
     Con el informe:
-    - **Confirmados**: arréglalos en la misma branch, vuelve a pasar las validaciones del paso 12, commit y push.
+    - **Confirmados**: arréglalos en la misma branch, vuelve a pasar las validaciones del paso 13, commit y push.
     - **Plausibles** y **sin verificar**: no los toques; van en el resumen para que el usuario decida.
     - Añade al body del PR una línea `Adversarial review: N confirmados (arreglados en <hash>), M plausibles`.
 
-    Si no toca ninguna zona sensible, no la lances: al final, en el resumen, ofrécela en una línea.
+    Si no toca ninguna zona sensible, lanza en su lugar `/code-review medium <num>` sin preguntar. Arregla los hallazgos que sean bugs reales en la misma branch, vuelve a pasar las validaciones del paso 13, commit y push; los dudosos van al resumen. Añade al body del PR una línea `Code review: N arreglados (<hash>), M pendientes`. En el resumen, ofrece la revisión adversarial en una línea por si el usuario la quiere igualmente.
 
-18. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
+20. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
 
-19. **Mostrar al usuario un resumen final**, empezando por la URL del PR:
+21. **Mostrar al usuario un resumen final**, empezando por la URL del PR:
     - URL del PR
     - Branch name
     - Commit hash
     - Files changed
     - Link al task de ClickUp
-    - Revisión adversarial: confirmados arreglados, plausibles pendientes de decidir; o, si no se lanzó, la oferta de lanzarla.
+    - Revisión (adversarial o `/code-review`): arreglados, pendientes de decidir y, si fue `/code-review`, la oferta de la adversarial.
+    - Verificación visual: rutas de las capturas y hallazgos, o por qué se saltó.
 
 ## Notas importantes
 
