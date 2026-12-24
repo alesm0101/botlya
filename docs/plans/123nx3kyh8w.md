@@ -2,7 +2,7 @@
 
 **Task ID:** 123nx3kyh8w
 **Branch:** 123nx3kyh8w/frontend-functional-tests
-**Status:** IMPLEMENTED (PR 1 auth flows, PR 2 security dialogs, PR 3 editors)
+**Status:** IMPLEMENTED (all groups: PR 1 auth flows, PR 2 security dialogs, PR 3 editors, PR 4 permissions, stores and coverage)
 
 ## Summary
 
@@ -146,4 +146,34 @@ Bugs found and fixed:
 Noted, not changed: editing an existing image/hero block with a new image
 re-uploads it on retry if the translation save fails (harmless, the image
 is replaced by itself).
+
+## Outcome (PR 4: permissions, stores and coverage)
+
+Tests for `lib/permissions` (roles, no tenant context, owners/staff, team
+tabs, ownership changes never while impersonating), InviteMemberModal
+(ticked workspaces and roles, at least one workspace unless owner, password
+before an owner invite, email error on the field), EditMemberModal (only the
+editor's admin workspaces are sent so others are kept, unticking removes,
+password before an ownership change), TeamPage (actions only on members the
+caller may change, workspace-scoped removal, password before removing an
+owner from the tenant), SettingsPage (languages with content or the default
+can't be removed, rollback when the backend refuses, delete only after typing
+the name then land in another workspace, no danger zone or platform tab for a
+workspace admin), the workspace store (auto-activation of the first
+workspace, none for staff, stale selection dropped, failed activation, 2FA
+hold) and the auth store (logout clears the workspaces, no session, login
+error code).
+
+Bugs found and fixed:
+- Invite / edit member: the "tenant owner" label pointed at nothing (shadcn
+  `FormControl` replaces the checkbox id), so clicking the text didn't tick it
+  and screen readers didn't name the checkbox. Uses `FormLabel`.
+- The role picker of each workspace row had no accessible name, and the
+  "remove language" buttons had a hardcoded English one. Both use i18n keys.
+
+Coverage: `vitest.config.ts` has thresholds: a global floor just under the
+measured baseline (statements 37.9 %, branches 33.1 %, functions 35.6 %,
+lines 40.1 %) and a higher bar for `lib/permissions.ts` and `lib/api.ts`.
+`/_cu-fix-task` and `/_frontend-guide` now run `pnpm test:coverage`, so a PR
+that lowers coverage fails its validation; raise the floor when adding tests.
 

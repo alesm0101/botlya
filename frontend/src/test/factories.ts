@@ -2,6 +2,7 @@ import type { AuthUser } from '@/lib/auth'
 import type { Workspace } from '@/lib/workspaces'
 import type { Page, PageBlock, PageBlockTranslation, PageTranslation } from '@/lib/pages'
 import type { Service, ServiceTranslation } from '@/lib/services'
+import type { Member } from '@/lib/team'
 import { slugify } from '@/lib/utils'
 
 /** Complete `Workspace` with sensible defaults; override what the test needs. */
@@ -196,6 +197,25 @@ export function makeService(overrides: Partial<Service> = {}): Service {
     created_at: STAMP,
     updated_at: STAMP,
     deleted_at: null,
+    ...overrides,
+  }
+}
+
+/** A team member (`/team/members/`) with no memberships. */
+export function makeMember(overrides: Partial<Member> = {}): Member {
+  const first_name = overrides.first_name ?? 'Ana'
+  return {
+    id: 'u2',
+    public_id: 'BTL-U2',
+    email: `${first_name.toLowerCase()}@example.com`,
+    username: '',
+    first_name,
+    last_name: '',
+    is_tenant_owner: false,
+    is_protected: false,
+    is_active: true,
+    last_login: null,
+    memberships: [],
     ...overrides,
   }
 }

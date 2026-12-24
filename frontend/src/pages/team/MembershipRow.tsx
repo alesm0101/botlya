@@ -68,7 +68,10 @@ export function MembershipRow<TForm extends FieldValues>(props: Props<TForm>) {
             onValueChange={(v) => v && field.onChange(v)}
             disabled={!editable || !isSelected}
           >
-            <SelectTrigger className="h-7 w-28 text-xs">
+            <SelectTrigger
+              className="h-7 w-28 text-xs"
+              aria-label={t('team.roleFor', { workspace: workspaceName })}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

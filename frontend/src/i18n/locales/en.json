@@ -1050,6 +1050,7 @@
       "default": "Default language",
       "defaultHint": "Content lists will show this language by default.",
       "minOne": "You need at least one language.",
+      "removeLocale": "Remove {{locale}}",
       "hasContent": "You cannot remove a language that has content.",
       "defaultConfirmTitle": "Change default language?",
       "defaultConfirmDescription": "Content lists will show \"{{lang}}\" by default. Existing content is not affected.",
@@ -1292,6 +1293,7 @@
   },
   "team": {
     "title": "Team",
+    "roleFor": "Role in {{workspace}}",
     "tabs": {
       "workspace": "Workspace · {{name}}",
       "platform": "Platform"

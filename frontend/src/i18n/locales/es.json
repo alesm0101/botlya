@@ -1050,6 +1050,7 @@
       "default": "Idioma por defecto",
       "defaultHint": "Los listados de contenido mostrarán este idioma por defecto.",
       "minOne": "Necesitas al menos un idioma.",
+      "removeLocale": "Quitar {{locale}}",
       "hasContent": "No puedes eliminar un idioma que tiene contenido.",
       "defaultConfirmTitle": "¿Cambiar el idioma por defecto?",
       "defaultConfirmDescription": "Los listados de contenido mostrarán \"{{lang}}\" por defecto. El contenido existente no se ve afectado.",
@@ -1292,6 +1293,7 @@
   },
   "team": {
     "title": "Equipo",
+    "roleFor": "Rol en {{workspace}}",
     "tabs": {
       "workspace": "Workspace · {{name}}",
       "platform": "Plataforma"
