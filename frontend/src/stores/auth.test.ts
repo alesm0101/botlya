@@ -3,8 +3,9 @@ import { http, HttpResponse } from 'msw'
 import i18n from '@/i18n'
 import type { AuthUser } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth'
-import { makeUser } from '@/test/factories'
-import { realSleep, recordRequests, server } from '@/test/server'
+import { useWorkspaceStore } from '@/stores/workspace'
+import { makeUser, makeWorkspace } from '@/test/factories'
+import { noSession, realSleep, recordRequests, server } from '@/test/server'
 
 function serveMe(user: AuthUser) {
   // A fixed theme: 'system' reads matchMedia, which jsdom lacks.
@@ -54,5 +55,42 @@ describe('auth store: UI language', () => {
 
     expect(localePatches(requests)).toHaveLength(0)
     expect(useAuthStore.getState().user?.ui_locale).toBeNull()
+  })
+})
+
+describe('auth store: session', () => {
+  it('forgets the user and their workspaces on logout', async () => {
+    const ws = makeWorkspace({ id: 'w1', tenant: 't1', tenant_name: 'Acme' })
+    useAuthStore.setState({ user: makeUser({}, { activeWorkspace: ws }) })
+    useWorkspaceStore.setState({ workspaces: [ws], activeId: 'w1', fetched: true })
+    localStorage.setItem('ui_locale', 'es')
+    server.use(http.post('/api/auth/logout/', () => HttpResponse.json({ detail: 'Logged out.' })))
+
+    await useAuthStore.getState().logout()
+
+    expect(useAuthStore.getState().user).toBeNull()
+    // The next person on this browser must not see the previous tenant's workspaces.
+    expect(useWorkspaceStore.getState()).toMatchObject({ workspaces: [], activeId: null, fetched: false })
+    expect(localStorage.getItem('ui_locale')).toBeNull()
+  })
+
+  it('ends up logged out, without loading workspaces, when there is no session', async () => {
+    server.use(noSession)
+    const requests = recordRequests()
+
+    await useAuthStore.getState().fetchUser()
+
+    expect(useAuthStore.getState()).toMatchObject({ user: null, initializing: false })
+    expect(requests.map((r) => r.path)).toEqual(['/auth/me/'])
+  })
+
+  it('keeps the error code of a failed login for the page to explain', async () => {
+    server.use(http.post('/api/auth/login/', () => HttpResponse.json(
+      { detail: 'Invalid email or password.', code: 'invalid_credentials' }, { status: 401 },
+    )))
+
+    await expect(useAuthStore.getState().login('ana@example.com', 'wrong')).rejects.toMatchObject({ status: 401 })
+
+    expect(useAuthStore.getState()).toMatchObject({ user: null, loading: false, errorCode: 'invalid_credentials' })
   })
 })

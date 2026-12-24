@@ -140,11 +140,11 @@ export function InviteMemberModal(props: Props) {
                 render={({ field }) => (
                   <FormItem className="flex flex-row items-center gap-2 space-y-0">
                     <FormControl>
-                      <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(v === true)} id="invite-owner" />
+                      <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(v === true)} />
                     </FormControl>
-                    <Label htmlFor="invite-owner" className="text-sm font-normal">
+                    <FormLabel className="text-sm font-normal">
                       {t('team.invites.ownerLabel', { defaultValue: 'Invite as tenant owner (cross-workspace authority)' })}
-                    </Label>
+                    </FormLabel>
                   </FormItem>
                 )}
               />

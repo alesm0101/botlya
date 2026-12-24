@@ -97,7 +97,7 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
 
 13. **Antes de commitear**, ejecutar validaciones:
     - Backend (si el ticket toca `backend/`): `docker compose exec backend python manage.py test`.
-    - Frontend (si el ticket toca `frontend/`): `docker compose exec frontend pnpm test`, `docker compose exec frontend pnpm exec tsc -b --noEmit`, `docker compose exec frontend pnpm lint` (Oxlint + ESLint) y `docker compose exec frontend pnpm build` (atrapa lo que tsc no ve: imports, alias, configuración de Vite). Todo ticket de frontend añade o actualiza tests (ver `/_frontend-guide` → Tests).
+    - Frontend (si el ticket toca `frontend/`): `docker compose exec frontend pnpm test:coverage` (los tests más los umbrales mínimos de cobertura de `vitest.config.ts`; si el PR añade tests, sube el umbral global a lo medido), `docker compose exec frontend pnpm exec tsc -b --noEmit`, `docker compose exec frontend pnpm lint` (Oxlint + ESLint) y `docker compose exec frontend pnpm build` (atrapa lo que tsc no ve: imports, alias, configuración de Vite). Todo ticket de frontend añade o actualiza tests (ver `/_frontend-guide` → Tests).
     - Si los tests, el type-check, el linter o el build fallan, corregir los errores y volver a validar hasta que pasen.
 
 14. **Verificación visual (opcional).** Hazla solo si el cambio altera lo que se ve (pantalla nueva, layout, estilos, estados vacíos/error) o si el usuario la pide; sáltala en cambios de lógica, backend o tooling.

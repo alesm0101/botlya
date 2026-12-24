@@ -462,10 +462,10 @@ export function SettingsPage() {
                         const removeButton = (
                           <button
                             type="button"
-                            className="ml-1 rounded-full p-0.5 enabled:hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="ml-1 rounded-full p-0.5 enabled:hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
                             onClick={() => handleRemoveLocale(code)}
                             disabled={!!blockReason || savingLocales}
-                            aria-label={`Remove ${code}`}
+                            aria-label={t('settings.languages.removeLocale', { locale: locale?.label ?? code.toUpperCase() })}
                           >
                             <X className="h-3 w-3" />
                           </button>

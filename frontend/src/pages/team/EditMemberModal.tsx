@@ -10,7 +10,7 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  Form, FormControl, FormField, FormItem,
+  Form, FormControl, FormField, FormItem, FormLabel,
 } from '@/components/ui/form'
 import { Label } from '@/components/ui/label'
 import { isStepUpCancelled, useStepUp } from '@/hooks/useStepUp'
@@ -141,11 +141,11 @@ export function EditMemberModal(props: Props) {
                 render={({ field }) => (
                   <FormItem className="flex flex-row items-center gap-2 space-y-0">
                     <FormControl>
-                      <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(v === true)} id="edit-owner" />
+                      <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(v === true)} />
                     </FormControl>
-                    <Label htmlFor="edit-owner" className="text-sm font-normal">
+                    <FormLabel className="text-sm font-normal">
                       {t('team.editor.ownerLabel', { defaultValue: 'Tenant owner (cross-workspace authority)' })}
-                    </Label>
+                    </FormLabel>
                   </FormItem>
                 )}
               />
