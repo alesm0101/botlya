@@ -107,3 +107,7 @@ code when enabled or when the backend asks for it, email taken). New helper
 Noted, not changed: Disable2FAModal sends `current_password: ''` for a
 passwordless account while RegenerateCodesDialog omits it; the backend treats
 both the same.
+Pre-existing, not changed: the recovery-code inputs (ChangeEmailModal,
+LoginPage OTP step) have `maxLength={10}` and strip separators on change, so
+pasting a code with a dash or space ("ABCDE-12345") is cut to 10 characters
+before stripping and fails. Typing works.

@@ -28,8 +28,10 @@ export const noSession = http.get('/api/auth/me/', () =>
 
 /**
  * Answers `method path` with `reply(body)` and collects the JSON bodies it
- * received, in order: `expect(bodies).toEqual([...])` checks what was sent
- * (and `[]` that nothing was).
+ * received, in order: `expect(bodies).toEqual([...])` checks what was sent.
+ * JSON bodies only (an empty or non-JSON body makes the handler throw). A
+ * body is recorded once it has been read, so to prove nothing was sent use
+ * `recordRequests()` after the app has settled, not `bodies` mid-flow.
  */
 export function captureJson<B = unknown>(
   method: 'post' | 'patch' | 'put',

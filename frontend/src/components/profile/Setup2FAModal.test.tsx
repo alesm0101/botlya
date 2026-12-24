@@ -47,8 +47,6 @@ describe('Setup2FAModal (from the profile)', () => {
     const user = userEvent.setup()
 
     await completeTwoFactorSetup(user, { untilConfirm: true })
-    // Nothing is activated until the password is given.
-    expect(confirmBodies).toEqual([])
     await enterPassword(user)
 
     expect(await screen.findByText('AAAA1111')).toBeInTheDocument()
@@ -70,8 +68,11 @@ describe('Setup2FAModal (from the profile)', () => {
 
     await confirmWithPassword(user)
 
-    expect(await screen.findByText(i18n.t('errors.invalidOtp'))).toBeInTheDocument()
-    expect(screen.getByLabelText(i18n.t('profile.twoFactor.codeLabel'))).toBeInTheDocument()
+    // Back on the code step: the password dialog is gone, the error is on the setup dialog.
+    const setup = screen.getByRole('dialog', { name: i18n.t('profile.twoFactor.setupTitle') })
+    expect(await within(setup).findByText(i18n.t('errors.invalidOtp'))).toBeInTheDocument()
+    expect(within(setup).getByLabelText(i18n.t('profile.twoFactor.codeLabel'))).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: i18n.t('stepUp.title') })).not.toBeInTheDocument()
     expect(onCompleted).not.toHaveBeenCalled()
   })
 
