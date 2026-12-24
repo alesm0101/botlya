@@ -249,9 +249,10 @@ export function LoginPage() {
                 Lockouts, throttling and network errors don't get the hint. */}
             {errorCode === 'invalid_credentials' && (
               <span className="text-xs">
+                {/* Not `<link>`: Trans parses it as the void HTML element and drops its text. */}
                 <Trans
                   i18nKey="auth.login.firstTimeHint"
-                  components={{ link: <Link to="/forgot-password" className="font-medium underline" /> }}
+                  components={{ resetLink: <Link to="/forgot-password" className="font-medium underline" /> }}
                 />
               </span>
             )}

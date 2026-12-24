@@ -319,24 +319,26 @@ export function AcceptInvitePage() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('auth.acceptInvite.passwordLabel', { defaultValue: 'Password' })}</FormLabel>
-                  <FormControl>
-                    <div className="relative">
+                  {/* FormControl wraps the input itself, so the label and
+                      aria-invalid land on it, not on the wrapper. */}
+                  <div className="relative">
+                    <FormControl>
                       <Input
                         type={showPassword ? 'text' : 'password'}
                         autoComplete="new-password"
                         placeholder="••••••••"
                         {...field}
                       />
-                      <button
-                        type="button"
-                        aria-label={showPassword ? t('common.hidePassword', { defaultValue: 'Hide password' }) : t('common.showPassword', { defaultValue: 'Show password' })}
-                        onClick={() => setShowPassword((v) => !v)}
-                        className="absolute inset-y-0 right-2 flex items-center text-muted-foreground hover:text-foreground"
-                      >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                  </FormControl>
+                    </FormControl>
+                    <button
+                      type="button"
+                      aria-label={showPassword ? t('common.hidePassword', { defaultValue: 'Hide password' }) : t('common.showPassword', { defaultValue: 'Show password' })}
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute inset-y-0 right-2 flex items-center text-muted-foreground hover:text-foreground"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}

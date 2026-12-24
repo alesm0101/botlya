@@ -22,6 +22,10 @@ export function realSleep(ms = 0): Promise<void> {
   return new Promise((resolve) => realSetTimeout(resolve, ms))
 }
 
+/** `/auth/me/` with no session, as the backend answers an anonymous visitor. */
+export const noSession = http.get('/api/auth/me/', () =>
+  HttpResponse.json({ detail: 'Not authenticated.' }, { status: 401 }))
+
 const label = (request: Request) => `${request.method} ${new URL(request.url).pathname}`
 
 // Problems seen at the network boundary, reported (and cleared) by setup.ts
