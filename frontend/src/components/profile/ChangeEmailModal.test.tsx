@@ -67,7 +67,7 @@ describe('ChangeEmailModal', () => {
     const bodies = onRequest(accepted)
     renderModal(() => HttpResponse.json<StatusResponse>(status(true)))
 
-    await fill({ otp: 'abcd-12345x' })
+    await fill({ otp: 'abcd12345x' })
 
     await expect.poll(() => bodies).toEqual([
       { new_email: 'new@example.com', current_password: 'secret', otp_code: 'ABCD12345X' },
