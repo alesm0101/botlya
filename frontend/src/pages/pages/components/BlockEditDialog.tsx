@@ -197,17 +197,21 @@ export function BlockEditDialog({
     try {
       const content = contentFromState(blockType, state, translationContent)
       if (target.kind === 'new') {
+        let block: PageBlock
         if (!created.current) {
-          const block = await createBlock(pageId, { block_type: blockType, order: 9999 }, imageFile)
+          block = await createBlock(pageId, { block_type: blockType, order: 9999 }, imageFile)
           created.current = { block, image: imageFile }
           // Listed right away: it exists even if the translation fails next.
           handleSaved(block)
         } else if (imageFile && imageFile !== created.current.image) {
-          const block = await updateBlock(pageId, created.current.block.id, {}, imageFile)
+          block = await updateBlock(pageId, created.current.block.id, {}, imageFile)
           created.current = { block, image: imageFile }
           handleSaved(block)
+        } else {
+          // Retry: start from the latest snapshot, which carries gallery or
+          // image edits made after the failed attempt.
+          block = currentBlock ?? created.current.block
         }
-        const block = created.current.block
         const tr = await createBlockTranslation(pageId, block.id, { locale, content })
         handleSaved({ ...block, translations: [...(block.translations ?? []), tr] })
         toast.success(t('pages.blocks.created', { defaultValue: 'Block created' }))
