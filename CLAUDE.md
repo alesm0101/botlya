@@ -31,6 +31,7 @@
 - React Testing Library
 - Playwright (not set up yet — E2E is a separate task)
 - Lucide React (only icon library — never use other icon packages)
+- Structure by feature: `src/features/<name>/` (each feature's API client, pages, components and hooks), `src/shared/` (ui, shared components, API client, stores, i18n…) and `src/app/` (router and layout shell). A feature never imports another feature or `app/`; `shared/` never imports either. Oxlint enforces it. Details in `_frontend-guide` → Estructura por funcionalidad.
 - react-i18next + i18next (all user-facing text MUST use translation keys, never hardcode strings). Spanish copy is Castilian Spanish with **tú** (never voseo: "Introduce", "Puedes" — not "Ingresá", "Podés").
 
 ## Development Guides

@@ -1,9 +1,9 @@
 import '@testing-library/jest-dom/vitest'
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
-import i18n from '@/i18n'
-import { useAuthStore } from '@/stores/auth'
-import { useWorkspaceStore } from '@/stores/workspace'
+import i18n from '@/shared/i18n'
+import { useAuthStore } from '@/shared/stores/auth'
+import { useWorkspaceStore } from '@/shared/stores/workspace'
 import { isNetworkQuiet, realSleep, server, stopRecording, takeNetworkProblems, waitForNetworkIdle } from './server'
 
 // Snapshot the pristine store states so every test starts from scratch.

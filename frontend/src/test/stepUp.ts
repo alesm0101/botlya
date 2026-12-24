@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import i18n from '@/i18n'
+import i18n from '@/shared/i18n'
 
 /** Answers the `useStepUp` password dialog: types `password` and confirms. */
 export async function confirmStepUp(password = 'secret') {
