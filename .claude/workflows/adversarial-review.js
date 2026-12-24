@@ -97,7 +97,7 @@ Skip: style, naming, performance, missing tests unrelated to security.`,
     label: 'Fullstack/Integration',
     prompt: `${COMMON}
 
-Lens: the seam between the Django API and the React client (types in frontend/src/shared/api/*.ts and frontend/src/features/*/api.ts).
+Lens: the seam between the Django API and the React client (types in frontend/src/shared/api/*.ts and frontend/src/features/**/api.ts).
 Look for: serializer fields vs TypeScript interfaces (missing, extra, optionality, number vs string, null vs undefined); naming mismatches; error shapes ({"detail"}, {"code"}, field errors) the client does not unpack; status codes the client assumes wrongly; optimistic updates without rollback; N requests where one would do, or responses that force a refetch; public vs private endpoint mix-ups, slug vs UUID; locale handling and fallbacks across the boundary; one side tested and the other not; ${plan ? 'parts of the plan not implemented or implemented differently' : 'behaviour the PR description promises but the code does not deliver'}.
 Skip: issues fully inside one side that the other three lenses cover.`,
   },

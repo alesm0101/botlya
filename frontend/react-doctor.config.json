@@ -1,8 +1,8 @@
 {
   "ignore": {
     "files": [
-      "src/shared/ui/**/*.ts",
-      "src/shared/ui/**/*.tsx"
+      "src/shared/ui/*.ts",
+      "src/shared/ui/*.tsx"
     ]
   }
 }

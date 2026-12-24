@@ -83,7 +83,14 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 ## Componentes UI (shadcn/ui)
 - **SIEMPRE** preferir componentes de shadcn/ui sobre soluciones custom.
 - Antes de implementar UI manualmente (tooltip, dialog, dropdown, popover, sheet, etc.), verificar si existe en shadcn/ui en https://ui.shadcn.com/docs/components.
-- Si existe, instalarlo con `pnpm dlx shadcn@latest add <component>` y usarlo.
+- Si existe, instalarlo y usarlo. Dentro del contenedor:
+  ```
+  docker compose exec -e npm_config_store_dir=/pnpm/store frontend pnpm dlx shadcn@latest add <component>
+  ```
+  - `npm_config_store_dir` es necesario: sin él, el `pnpm add` que lanza shadcn falla con `ERR_PNPM_UNEXPECTED_STORE` (los `node_modules` del contenedor se instalaron desde `/pnpm/store`).
+  - El archivo se crea en `src/shared/ui/` (alias de `components.json`).
+  - **Revisar lo que añade antes de commitear.** Desde noviembre de 2026 el registro de shadcn genera `import { cn } from "cn"` y añade la dependencia `cn` (el paquete propio de shadcn que sustituye a `clsx` + `tailwind-merge`) con un rango `^`. Aquí `cn` vive en `@/shared/lib/utils`: cambia el import a `import { cn } from "@/shared/lib/utils"` y quita `cn` de `package.json` (luego `pnpm install`). Adoptar el paquete `cn` sería una decisión aparte, con versión fija.
+  - Cualquier otra dependencia que añada shadcn se fija a versión exacta (sin `^`), como manda CLAUDE.md.
 - Solo construir custom cuando shadcn no ofrezca esa funcionalidad o cuando se necesite una variante muy específica que no se puede lograr componiendo los primitivos.
 - Razones: accesibilidad (ARIA, keyboard, focus), consistencia visual, mantenibilidad, menos código que probar.
 

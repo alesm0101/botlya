@@ -52,7 +52,7 @@ List audit log entries scoped to the active workspace.
 
 `user` is `null` when the actor was deleted or the action had no user. Its
 name fields are trimmed, with blank values returned as `null`; clients
-display full name → username → email (see `frontend/src/lib/user.ts`).
+display full name → username → email (see `frontend/src/shared/lib/user.ts`).
 Rows written from the Django admin carry `metadata.source = "admin"`; an
 admin email change also records `metadata.email_change = {from, to}`.
 
