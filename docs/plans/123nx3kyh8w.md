@@ -1,0 +1,97 @@
+# Plan: Frontend: raise unit/component test coverage (Vitest + RTL + MSW), auth flows first
+
+**Task ID:** 123nx3kyh8w
+**Branch:** 123nx3kyh8w/frontend-functional-tests
+**Status:** IMPLEMENTED (PR 1 of the task: inventory + auth flows)
+
+## Summary
+
+Add functional tests (what the user does and what the API receives, never
+how the UI looks) following `_frontend-guide` → Tests. The task is split into
+one PR per group; this PR covers the inventory and the auth flows, the
+highest-risk area (sessions, 2FA, invites, open redirects).
+
+User guidance: no tests for the sake of tests, no cosmetic/UI assertions —
+only behaviour that would hurt if it regressed.
+
+## Inventory (ranked by risk)
+
+Existing tests (7 files): `lib/api`, `stores/auth` (UI language),
+`useSwitchTenant`, `useOpenCount`, `LanguageSwitcher`, `StaffPickTenant`,
+`Disable2FAModal` (reset on reopen).
+
+1. **Auth (this PR)** — LoginPage (password, OTP step, forced 2FA setup,
+   lockout / invalid credentials, `next` open-redirect guard, tokens in the
+   URL fragment), AcceptInvitePage (new user, existing user → continuation
+   via /login, wrong user, expired / tenant inactive / conflict, 2FA-required
+   tenant with deferred user creation), AuthGuard, Forgot/ResetPassword,
+   ConfirmEmail, ActivateTwoFactor, useStepUp.
+2. **Profile/security dialogs** — Setup2FAModal (session path with step-up),
+   Disable2FAModal, RegenerateCodesDialog, ChangeEmailModal.
+3. **Editors (data loss)** — PageEditorPage, BlockEditDialog,
+   ServiceEditorPage, ServiceDialog, TranslationTrashSection, `lib/page-tree`.
+4. **Settings and team (permissions)** — SettingsPage, TeamPage,
+   EditMemberModal, InviteMemberModal, `lib/permissions`.
+5. **Stores and lib** — stores/workspace, stores/auth (login/logout/fetchUser).
+6. **Coverage thresholds** — `vitest --coverage` thresholds once the
+   baseline is known.
+
+Not tested on purpose: layout, skeletons, theme, pure presentational
+components, shadcn `components/ui`.
+
+## Steps (this PR)
+
+1. `src/pages/LoginPage.test.tsx`: password login (body, `remember`, redirect
+   to `next`), invalid credentials (translated error + reset hint), lockout
+   (no hint), OTP step (code sent with the otp_token, invalid code), forced
+   2FA setup (setup token header, login finalized from the confirm
+   response), `next` pointing off-site falls back to `/`, OTP token read
+   from the URL fragment and removed from the address bar, already-logged-in
+   user is redirected.
+2. `src/pages/auth/AcceptInvitePage.test.tsx`: no token → invalid; new user
+   accepts (token stripped from URL, payload, logged in); existing account
+   while logged out → continuation id through `/login` (raw token never in
+   the URL); continuation is sent instead of the token; wrong user → sign
+   out and switch; 410 expired vs `tenant_inactive`; 409 conflict; password
+   rejected by the backend shown on the field; 2FA-required tenant → pending
+   invite setup/confirm endpoints, then logged in.
+3. `src/components/auth/AuthGuard.test.tsx`: anonymous → `/login`; logged in
+   → protected content.
+4. Forgot/Reset password, ConfirmEmail, ActivateTwoFactor, useStepUp:
+   their main path and the error path that matters.
+5. Validations: tests, tsc, lint, build.
+
+## Files to create/modify
+- `frontend/src/pages/LoginPage.test.tsx` — new
+- `frontend/src/pages/auth/AcceptInvitePage.test.tsx` — new
+- `frontend/src/components/auth/AuthGuard.test.tsx` — new
+- `frontend/src/pages/*Password*.test.tsx`, `src/pages/auth/*.test.tsx`, `src/hooks/useStepUp.test.tsx` — new
+- `frontend/src/test/*` — only if a shared helper is needed (e.g. a router probe)
+
+## Dependencies
+- None.
+
+## Risks / Considerations
+- Mocked responses must copy the backend contract (`api/views_auth.py`,
+  `team/views.py`): status codes and shapes are taken from there.
+- A test that finds a real bug: fix the bug in the same PR only if small and
+  obvious; otherwise leave the test out and report it.
+
+## Outcome (PR 1)
+
+Bugs the new tests found, fixed here:
+- Login "first time here" hint: the `<link>` tag in `auth.login.firstTimeHint`
+  is a void HTML element for Trans, so the link rendered empty and its text
+  sat outside it. Renamed to `<resetLink>` in en/es/ca.
+- AcceptInvitePage: `FormControl` wrapped the password's wrapper `div`, so the
+  label and `aria-invalid` landed on the div instead of the input.
+- Setup2FAModal: the setup effect depended on `t`, so a language switch during
+  setup (the selector is on that screen) requested a new TOTP secret and
+  invalidated the QR already scanned. The error text now goes through
+  `useEffectEvent`.
+
+Follow-up spotted (not in this PR): several list pages keep `t` in a fetch
+callback's deps (`ServicesListPage`, `ServicesTrashPage`,
+`ServiceCategoriesPage`, `PagesTrashPage`, `WorkspacesArchive`,
+`AuditLogSheet`), so a language switch refetches. Harmless GETs; fix with the
+same pattern when those areas get their tests.

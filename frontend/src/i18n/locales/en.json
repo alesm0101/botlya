@@ -152,7 +152,7 @@
       "socialCancelled": "Google sign-in was cancelled.",
       "socialError": "Google sign-in failed. Please try again.",
       "inactive": "This account is inactive. Contact your administrator.",
-      "firstTimeHint": "First time here, or was your account created for you? <link>Set your password</link>.",
+      "firstTimeHint": "First time here, or was your account created for you? <resetLink>Set your password</resetLink>.",
       "socialHijacked": "Google sign-in isn't available while impersonating a user.",
       "socialUnverified": "Your Google account's email isn't verified. Verify it with Google, or sign in with your password."
     },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
@@ -78,16 +78,21 @@ function Setup2FAModalContent({ open, onClose, setupToken, onCompleted, api = DE
   const [acknowledged, setAcknowledged] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const showSetupError = useEffectEvent((err: unknown) => {
+    setError(localizedErrorOr(err, t('profile.twoFactor.setupError', { defaultValue: 'Could not start setup' })))
+  })
+
+  // Every setup call issues a new secret and invalidates the QR already
+  // scanned, so it runs once per open: not again on a language switch
+  // (hence the error text through an effect event, not `t` in the deps).
   useEffect(() => {
     if (!open) return
     let cancelled = false
     api.setup(setupToken)
       .then((res) => { if (!cancelled) setOtpauthUri(res.otpauth_uri) })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(localizedErrorOr(err, t('profile.twoFactor.setupError', { defaultValue: 'Could not start setup' })))
-      })
+      .catch((err: unknown) => { if (!cancelled) showSetupError(err) })
     return () => { cancelled = true }
-  }, [open, setupToken, t, api])
+  }, [open, setupToken, api])
 
   const handleConfirm = async () => {
     setSubmitting(true)

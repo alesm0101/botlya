@@ -152,7 +152,7 @@
       "socialCancelled": "S'ha cancel·lat l'inici de sessió amb Google.",
       "socialError": "No s'ha pogut iniciar sessió amb Google. Torna-ho a provar.",
       "inactive": "Aquest compte està inactiu. Contacta amb el teu administrador.",
-      "firstTimeHint": "És la primera vegada o t'han creat el compte? <link>Defineix la teva contrasenya</link>.",
+      "firstTimeHint": "És la primera vegada o t'han creat el compte? <resetLink>Defineix la teva contrasenya</resetLink>.",
       "socialHijacked": "L'inici de sessió amb Google no està disponible mentre suplantes un usuari.",
       "socialUnverified": "L'email del teu compte de Google no està verificat. Verifica'l a Google o inicia sessió amb la teva contrasenya."
     },
