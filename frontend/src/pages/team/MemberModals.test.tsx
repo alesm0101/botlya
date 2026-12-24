@@ -93,16 +93,18 @@ describe('InviteMemberModal', () => {
     expect(bodies).toEqual([{ email: 'boss@example.com', is_tenant_owner: true, memberships: [], current_password: 'secret' }])
   })
 
-  it('shows a rejected email on the email field', async () => {
+  it('shows an existing member, translated, on the email field', async () => {
+    // The backend's real reply: its own English text plus a code the UI translates.
     server.use(http.post('/api/team/invites/', () => HttpResponse.json(
-      { email: ['This user is already a member.'] }, { status: 400 },
+      { email: 'Backend wording.', code: 'member_exists' }, { status: 400 },
     )))
     const { onCreated } = renderInvite()
 
     await userEvent.type(email(), 'ana@example.com')
     await send()
 
-    expect(await screen.findByText('This user is already a member.')).toBeInTheDocument()
+    expect(await screen.findByText(i18n.t('errors.memberExists'))).toBeInTheDocument()
+    expect(screen.queryByText('Backend wording.')).not.toBeInTheDocument()
     expect(email()).toHaveAttribute('aria-invalid', 'true')
     expect(onCreated).not.toHaveBeenCalled()
   })

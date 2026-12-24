@@ -71,15 +71,15 @@ describe('workspace store: loading the list', () => {
     useAuthStore.setState({ user })
     serveList([first])
     server.use(http.post('/api/workspaces/w1/activate/', () => HttpResponse.json(
-      { requires_2fa_setup: true, setup_token: 'setup-1' }, { status: 202 },
+      { requires_2fa_setup: true }, { status: 202 },
     )))
 
     await useWorkspaceStore.getState().fetchWorkspaces()
 
-    expect(useWorkspaceStore.getState()).toMatchObject({
-      activeId: null,
-      pendingSetup: { setupToken: 'setup-1', targetWorkspaceId: 'w1' },
-    })
+    const { activeId, pendingSetup } = useWorkspaceStore.getState()
+    expect(activeId).toBeNull()
+    expect(pendingSetup).toMatchObject({ targetWorkspaceId: 'w1' })
+    expect(pendingSetup?.setupToken).toBeUndefined()
     // The session stays as it was until enrollment finishes.
     expect(useAuthStore.getState().user).toBe(user)
   })
