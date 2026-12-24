@@ -1,6 +1,11 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "typescript", "jsx-a11y", "oxc"],
+  "plugins": [
+    "eslint",
+    "typescript",
+    "jsx-a11y",
+    "oxc"
+  ],
   "categories": {
     "correctness": "error"
   },
@@ -11,10 +16,20 @@
     "builtin": true,
     "browser": true
   },
-  "ignorePatterns": ["dist", "coverage"],
+  "ignorePatterns": [
+    "dist",
+    "coverage"
+  ],
   "rules": {
     "typescript/no-floating-promises": "error",
-    "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "attributes": false } }],
+    "typescript/no-misused-promises": [
+      "error",
+      {
+        "checksVoidReturn": {
+          "attributes": false
+        }
+      }
+    ],
     "typescript/await-thenable": "error",
     "typescript/no-unnecessary-type-assertion": "error",
     "typescript/no-base-to-string": "error",
@@ -25,9 +40,165 @@
   },
   "overrides": [
     {
-      "files": ["src/components/ui/**"],
+      "files": [
+        "src/shared/ui/**"
+      ],
       "rules": {
         "jsx-a11y/label-has-associated-control": "off"
+      }
+    },
+    {
+      "files": [
+        "src/features/*/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/**",
+                  "@/app/**",
+                  "../**"
+                ],
+                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Estructura por funcionalidad."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/features/*/*/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/**",
+                  "@/app/**",
+                  "../../**"
+                ],
+                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Estructura por funcionalidad."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/features/*/*/*/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/**",
+                  "@/app/**",
+                  "../../../**"
+                ],
+                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Estructura por funcionalidad."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/features/*/*/*/*/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/**",
+                  "@/app/**",
+                  "../../../../**"
+                ],
+                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Estructura por funcionalidad."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/shared/*/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/**",
+                  "@/app/**",
+                  "../../**"
+                ],
+                "message": "@/shared never imports a feature or @/app. Move the code to @/shared or pass it in. See _frontend-guide \u2192 Estructura por funcionalidad."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/shared/*/*/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/**",
+                  "@/app/**",
+                  "../../../**"
+                ],
+                "message": "@/shared never imports a feature or @/app. Move the code to @/shared or pass it in. See _frontend-guide \u2192 Estructura por funcionalidad."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/shared/*/*/*/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/**",
+                  "@/app/**",
+                  "../../../../**"
+                ],
+                "message": "@/shared never imports a feature or @/app. Move the code to @/shared or pass it in. See _frontend-guide \u2192 Estructura por funcionalidad."
+              }
+            ]
+          }
+        ]
       }
     }
   ]

@@ -1,9 +1,9 @@
-import type { AuthUser } from '@/lib/auth'
-import type { Workspace } from '@/lib/workspaces'
-import type { Page, PageBlock, PageBlockTranslation, PageTranslation } from '@/lib/pages'
-import type { Service, ServiceTranslation } from '@/lib/services'
-import type { Member } from '@/lib/team'
-import { slugify } from '@/lib/utils'
+import type { AuthUser } from '@/shared/api/auth'
+import type { Workspace } from '@/shared/api/workspaces'
+import type { Page, PageBlock, PageBlockTranslation, PageTranslation } from '@/features/pages/api'
+import type { Service, ServiceTranslation } from '@/shared/api/services'
+import type { Member } from '@/shared/api/team'
+import { slugify } from '@/shared/lib/utils'
 
 /** Complete `Workspace` with sensible defaults; override what the test needs. */
 export function makeWorkspace(overrides: Partial<Workspace> & Pick<Workspace, 'id' | 'tenant' | 'tenant_name'>): Workspace {

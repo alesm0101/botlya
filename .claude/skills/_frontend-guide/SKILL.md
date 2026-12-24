@@ -1,9 +1,46 @@
 ---
-description: Convenciones del frontend React de Botlya (tests con MSW, shadcn, formularios, toasts, clientes de API tipados, i18n, a11y, clase cmp-). Usar al escribir o revisar código del frontend.
+description: Convenciones del frontend React de Botlya (estructura por funcionalidad y reglas de importación, tests con MSW, shadcn, formularios, toasts, clientes de API tipados, i18n, a11y, clase cmp-). Usar al escribir o revisar código del frontend.
 paths: "frontend/src/**"
 ---
 
 # Frontend Guide
+
+## Estructura por funcionalidad
+
+`frontend/src` se organiza por funcionalidad (feature-first, una versión ligera de Feature-Sliced Design). Lo que pertenece a una funcionalidad (cliente de API, tipos, componentes, hooks, páginas y tests) vive junto, en su carpeta.
+
+```
+src/
+├── main.tsx            # entrada de Vite: providers y el router
+├── app/                # cableado: router, AuthGuard, PlaceholderPage; layout/ (DashboardLayout, AuthLayout…) y stores/ de la shell
+├── features/<name>/    # una carpeta por funcionalidad
+│   ├── api.ts          # cliente de API + tipos propios de la funcionalidad
+│   ├── <X>Page.tsx     # páginas de ruta, en la raíz de la funcionalidad
+│   ├── components/     # sus componentes y diálogos
+│   └── hooks/, lib/, …  # subcarpetas solo si hacen falta (p. ej. pages/blocks/, services/public/)
+├── shared/             # lo compartido de verdad
+│   ├── ui/             # primitivos de shadcn (alias `ui` de components.json)
+│   ├── components/     # componentes usados por varias funcionalidades o por la shell
+│   ├── api/            # `client.ts` (apiFetch, errores) y los clientes de recursos que usan varias funcionalidades
+│   ├── lib/  hooks/  stores/  config/  i18n/
+└── test/               # infraestructura de tests (MSW, factorías, helpers)
+```
+
+Funcionalidades: `account` (login, registro, contraseña, email, 2FA, sesiones, perfil, aceptar invitación), `team`, `workspaces` (ajustes del workspace, crear, editar, archivo, elegir tenant), `pages` (incluye el sistema de bloques), `services` (incluye el catálogo público en `public/`) y `dashboard`.
+
+**Reglas de importación** (las comprueba Oxlint con `no-restricted-imports` en `.oxlintrc.json`, así que `pnpm lint` falla si se rompen):
+- Una funcionalidad importa de `@/shared/...` y de sí misma. **Nunca** de otra funcionalidad ni de `@/app`. Dentro de la funcionalidad, imports relativos (`./components/X`, `../api`); un relativo que sale de su carpeta también falla.
+- `shared/` nunca importa de `features/` ni de `app/`.
+- `app/` puede importar de cualquier sitio: es quien monta las páginas y la shell.
+- `test/` puede importar tipos de las funcionalidades (factorías).
+
+**Dónde va un archivo nuevo:**
+- Lo usa una sola funcionalidad → en esa funcionalidad.
+- Lo necesitan dos o más (o `app/` y una funcionalidad no le basta) → a `shared/`. Un cliente de API pasa a `shared/api/<recurso>.ts` en cuanto lo usa una segunda funcionalidad (por eso viven ahí `auth`, `workspaces`, `services`, `team`, `twoFactor` y `audit`).
+- Si dos funcionalidades parecen necesitarse entre sí, la frontera está mal: mueve la pieza común a `shared/` en vez de saltarte la regla. Nada de excepciones en el lint.
+- Un componente o hook genérico, sin dominio, va a `shared/` aunque hoy lo use una sola funcionalidad (`useDraftField` solo lo usa `pages` y `useOpenCount` solo `account`).
+- Una funcionalidad nueva: carpeta nueva en `features/`, y su ruta en `app/router.tsx`.
+- Los tests van junto al archivo que prueban. Si un test de algo de `shared/` necesita datos de una funcionalidad, el test vive en esa funcionalidad.
 
 ## Metodología
 - Siempre usar TDD (Test-Driven Development): escribir los tests primero, verificar que fallan, luego implementar el código para que pasen.
@@ -15,14 +52,14 @@ Cada ticket añade o actualiza tests que cubren la funcionalidad que entrega: un
 - **Tests de funcionalidad, no de UI.** Se comprueba lo que hace el usuario o la API, no cómo se pinta: texto visible, roles, callbacks llamados, peticiones enviadas, estado resultante. Nada de snapshots, comparación de píxeles, tests de "renders correctly" ni asserts sobre la estructura del DOM o clases: son frágiles y no detectan regresiones.
 - **Ubicación:** junto al archivo que prueban, como `*.test.ts` / `*.test.tsx`.
 - **Componentes:** `@testing-library/react` + `@testing-library/user-event`, con queries por rol, label o texto (`getByRole('button', { name: /Zeta/ })`). Nunca por `cmp-*`, clases o selectores CSS.
-- **Mock en el borde de red, con MSW.** El servidor de `src/test/server.ts` (`msw/node`) intercepta las peticiones, y todo lo de arriba corre de verdad (`apiFetch`, clientes de `lib/`, stores). Cada test añade sus handlers con `server.use(http.post('/api/...', () => HttpResponse.json(...)))`; se resetean tras cada test. Tras cada test, `setup.ts` desmonta, espera a que terminen las peticiones en curso (las de efectos, las de desmontaje y las fire-and-forget) y hace fallar ese test si una petición no tenía handler o su handler lanzó una excepción, aunque el código de la app capture el error. Si al cabo de 2 s sigue habiendo peticiones en curso (un handler con `delay('infinite')`, polling) el test falla y las nombra. Lo que dejan los `beforeAll`/`afterAll` del archivo o de un `describe`, o una petición tardía del test anterior, se reporta antes del test siguiente, con un mensaje que lo indica. Límites: una petición lanzada con un retraso (`setTimeout(fetch, 50)`) puede salir cuando ya corre el test siguiente (en el test, esperar a que ocurra), y si la app cancela una petición cuyo handler lanza después, el error aparece en el test siguiente. Para comprobar qué se envió: el body y las cabeceras dentro del handler, o `recordRequests()` para la lista de peticiones (por ejemplo, que no se hizo ninguna). No mockear componentes, hooks ni stores del propio código.
+- **Mock en el borde de red, con MSW.** El servidor de `src/test/server.ts` (`msw/node`) intercepta las peticiones, y todo lo de arriba corre de verdad (`apiFetch`, clientes de `api`, stores). Cada test añade sus handlers con `server.use(http.post('/api/...', () => HttpResponse.json(...)))`; se resetean tras cada test. Tras cada test, `setup.ts` desmonta, espera a que terminen las peticiones en curso (las de efectos, las de desmontaje y las fire-and-forget) y hace fallar ese test si una petición no tenía handler o su handler lanzó una excepción, aunque el código de la app capture el error. Si al cabo de 2 s sigue habiendo peticiones en curso (un handler con `delay('infinite')`, polling) el test falla y las nombra. Lo que dejan los `beforeAll`/`afterAll` del archivo o de un `describe`, o una petición tardía del test anterior, se reporta antes del test siguiente, con un mensaje que lo indica. Límites: una petición lanzada con un retraso (`setTimeout(fetch, 50)`) puede salir cuando ya corre el test siguiente (en el test, esperar a que ocurra), y si la app cancela una petición cuyo handler lanza después, el error aparece en el test siguiente. Para comprobar qué se envió: el body y las cabeceras dentro del handler, o `recordRequests()` para la lista de peticiones (por ejemplo, que no se hizo ninguna). No mockear componentes, hooks ni stores del propio código.
 - **Textos:** el texto esperado se construye con `i18n.t('clave', {...})`, nunca copiando el literal de `en.json`. Una clave que no existe en `en` (o que apunta a un grupo de claves, no a un texto) hace fallar el test, también si se usa al cargar el archivo. No se detectan las llamadas con `defaultValue` explícito (o `defaultValue_one`/`_other`) (la app lo usa a propósito para valores del backend, como ``t(`audit.action.${a}`, { defaultValue: a })``) ni las claves que solo faltan en `es`, porque los tests corren en `en`.
 - **Avisos (sonner):** se pintan en un macrotask posterior. Para comprobar que uno aparece, `await screen.findByText(...)`; para comprobar que *no* aparece, `vi.spyOn(toast, 'success')` + `not.toHaveBeenCalled()` (un `queryByText` justo después pasaría siempre).
 - **Estado:** `src/test/setup.ts` limpia tras cada test el DOM, los handlers de MSW, los mocks y espías (`vi.restoreAllMocks`), los timers falsos (activarlos en el test o en `beforeEach`, no en `beforeAll`: tras el primer test vuelven a ser reales), los globals, `localStorage`, la clase `dark`, el idioma (vuelve a `en`) y los stores de Zustand. Para preparar un caso, `useXStore.setState({...})`.
 - **Datos:** usar `makeWorkspace` / `makeUser` / `tenantEntry` (y para contenido `makePage` / `makePageTranslation` / `makeBlock` / `makeBlockTranslation` / `makeService` / `makeServiceTranslation`, y `makeMember` para el equipo) de `src/test/factories.ts` (objetos completos y tipados; `makeUser(overrides, { activeWorkspace, member })` rellena los campos de workspace y tenant como el backend tras una activación; el `role` va en `overrides`) y tipar las respuestas simuladas con el tipo del cliente (`HttpResponse.json<ActivateWorkspaceResponse>(...)`). Las respuestas simuladas deben copiar el contrato real del backend (ruta, status y forma); un mock inventado prueba un camino que no existe.
 - **Helpers de test:** `noSession` (`src/test/server.ts`, el `/auth/me/` de un visitante sin sesión), `captureJson(method, path, reply)` (mismo archivo: responde a una ruta y devuelve la lista de bodies JSON recibidos), `LocationProbe` (`src/test/router.tsx`, pinta la ruta actual para comprobar a dónde navegó la app: ruta `*` + `findByTestId('location')`) y `completeTwoFactorSetup` (`src/test/twoFactor.ts`, recorre `Setup2FAModal`) y `confirmStepUp` (`src/test/stepUp.ts`, responde al diálogo de contraseña de `useStepUp`).
-- **Ejemplos a seguir:** `src/lib/api.test.ts` (lógica de `lib/`), `src/hooks/useSwitchTenant.test.tsx` (hook) y `src/components/workspace/StaffPickTenant.test.tsx` (interacción).
-- **Ejecutar** (en el contenedor): `docker compose exec frontend pnpm test` (`test:run` es lo mismo). Variantes: `test:watch` y `test:coverage`, que genera el informe en `frontend/coverage/` y falla si la cobertura baja de los umbrales de `vitest.config.ts` (un suelo global justo por debajo de lo medido, más uno propio para `lib/permissions.ts` y `lib/api.ts`). Es lo que se corre antes de commitear.
+- **Ejemplos a seguir:** `src/shared/api/client.test.ts` (lógica), `src/features/workspaces/hooks/useSwitchTenant.test.tsx` (hook) y `src/features/workspaces/components/StaffPickTenant.test.tsx` (interacción).
+- **Ejecutar** (en el contenedor): `docker compose exec frontend pnpm test` (`test:run` es lo mismo). Variantes: `test:watch` y `test:coverage`, que genera el informe en `frontend/coverage/` y falla si la cobertura baja de los umbrales de `vitest.config.ts` (un suelo global justo por debajo de lo medido, más uno propio para `shared/lib/permissions.ts` y `shared/api/client.ts`). Es lo que se corre antes de commitear.
 - **Tras un pull que cambie dependencias:** el contenedor guarda `node_modules` en un volumen anónimo que `docker compose up --build` conserva. Usar `docker compose up -d --build -V frontend` (`-V` recrea ese volumen; indicar siempre el servicio) o `docker compose exec frontend pnpm install`.
 
 ## Dependencias
@@ -46,7 +83,14 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 ## Componentes UI (shadcn/ui)
 - **SIEMPRE** preferir componentes de shadcn/ui sobre soluciones custom.
 - Antes de implementar UI manualmente (tooltip, dialog, dropdown, popover, sheet, etc.), verificar si existe en shadcn/ui en https://ui.shadcn.com/docs/components.
-- Si existe, instalarlo con `pnpm dlx shadcn@latest add <component>` y usarlo.
+- Si existe, instalarlo y usarlo. Dentro del contenedor:
+  ```
+  docker compose exec -e npm_config_store_dir=/pnpm/store frontend pnpm dlx shadcn@latest add <component>
+  ```
+  - `npm_config_store_dir` es necesario: sin él, el `pnpm add` que lanza shadcn falla con `ERR_PNPM_UNEXPECTED_STORE` (los `node_modules` del contenedor se instalaron desde `/pnpm/store`).
+  - El archivo se crea en `src/shared/ui/` (alias de `components.json`).
+  - **Revisar lo que añade antes de commitear.** Desde noviembre de 2026 el registro de shadcn genera `import { cn } from "cn"` y añade la dependencia `cn` (el paquete propio de shadcn que sustituye a `clsx` + `tailwind-merge`) con un rango `^`. Aquí `cn` vive en `@/shared/lib/utils`: cambia el import a `import { cn } from "@/shared/lib/utils"` y quita `cn` de `package.json` (luego `pnpm install`). Adoptar el paquete `cn` sería una decisión aparte, con versión fija.
+  - Cualquier otra dependencia que añada shadcn se fija a versión exacta (sin `^`), como manda CLAUDE.md.
 - Solo construir custom cuando shadcn no ofrezca esa funcionalidad o cuando se necesite una variante muy específica que no se puede lograr componiendo los primitivos.
 - Razones: accesibilidad (ARIA, keyboard, focus), consistencia visual, mantenibilidad, menos código que probar.
 
@@ -80,7 +124,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 - Toast en éxito Y en error. Sin excepciones para "operaciones rápidas" o "obvias".
 - Las lecturas (`GET`) NO disparan toast (los errores de fetch se muestran inline en la página/lista).
 - Mensajes SIEMPRE vía i18n (`t('module.toasts.action')`).
-- El toast se dispara en el **componente** que llama el wrapper typed, no dentro del wrapper de `lib/`. Razón: el componente conoce el contexto del usuario y los textos i18n correctos.
+- El toast se dispara en el **componente** que llama el wrapper typed, no dentro del wrapper de API. Razón: el componente conoce el contexto del usuario y los textos i18n correctos.
 - Patrón estándar:
   ```ts
   import { toast } from 'sonner'
@@ -103,11 +147,11 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 
 ## Llamadas a la API (typed wrappers)
 
-- **NUNCA** llamar `apiFetch` directamente desde un componente, página o store. SIEMPRE crear una función typed en `src/lib/<domain>.ts` y consumirla desde el resto del código.
+- **NUNCA** llamar `apiFetch` directamente desde un componente, página o store. SIEMPRE crear una función typed en el `api.ts` de su funcionalidad (o en `src/shared/api/<recurso>.ts` si lo usan varias, ver Estructura) y consumirla desde el resto del código.
 - Cada función de API DEBE tener interfaces tipadas para **el response** Y **el payload** (cuando aplique).
 - Estructura estándar de un cliente de API por dominio:
   ```ts
-  // src/lib/<domain>.ts
+  // src/features/<name>/api.ts  (o src/shared/api/<recurso>.ts)
 
   // 1. Types (entidades + payloads + responses)
   export interface SomeEntity { id: string; name: string; ... }  // ids son UUID
@@ -127,7 +171,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
   }
   ```
 - Beneficios: tipos centralizados, fácil de testear, refactorizable, autocompletar en el editor, payload contracts explícitos.
-- Ejemplos en el repo: `src/lib/pages.ts`, `src/lib/auth.ts`, `src/lib/workspaces.ts`.
+- Ejemplos en el repo: `src/features/pages/api.ts`, `src/shared/api/auth.ts`, `src/shared/api/workspaces.ts`. Todos envuelven `apiFetch` de `src/shared/api/client.ts`.
 - Los stores (Zustand) y los componentes consumen estas funciones, NO `apiFetch` directo.
 
 ## Accesibilidad (a11y)
@@ -143,7 +187,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 ## Internacionalización (i18n)
 - Todo texto visible al usuario DEBE usar `useTranslation()` y claves de traducción (`t('key')`).
 - NUNCA hardcodear strings visibles al usuario en los componentes.
-- Archivos de traducción en `src/i18n/locales/{lang}.json`: un archivo por idioma de `UI_LANGUAGES` (`src/i18n/index.ts`).
+- Archivos de traducción en `src/shared/i18n/locales/{lang}.json`: un archivo por idioma de `UI_LANGUAGES` (`src/shared/i18n/index.ts`).
 - Estructura de claves: `{module}.{section}.{key}` (e.g., `auth.login.title`).
 - Al crear una nueva página o componente con texto, agregar las claves en todos los archivos de idioma.
 - **Español = castellano de España, tuteo (tú)**. Nunca voseo: "Introduce tu email", "Puedes cambiarlo", "Pídele a un admin" — no "Ingresá", "Podés", "Pedile". Vocabulario de España ("aquí", "móvil", "sesión iniciada"; no "acá", "celular", "logueado").
@@ -161,13 +205,13 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
   | `Dialog` / `AlertDialog` / `Sheet` / `Popover` / `DropdownMenu` (portal) | En el `*Content` (`DialogContent`, `SheetContent`…), no en el trigger |
   | Sin DOM (`Navigate`, `Outlet`, providers, `null`) | Se omite |
   | Varios `return` (loading / error / empty / main) | Todos los que renderizan DOM llevan la MISMA clase |
-- NO aplica a `src/components/ui/` (componentes generados por shadcn).
+- NO aplica a `src/shared/ui/` (componentes generados por shadcn).
 - Tip: en el panel Elements, `Cmd+F` → `cmp-` resalta todos los componentes; `cmp-workspace` filtra por nombre.
 
 ## Links y el path del SPA (`VITE_BASE_PATH`)
 - El SPA puede servirse bajo un path (`/app`). `<Link to>` y `navigate()` ya lo resuelven con el `basename` del router: usar paths absolutos normales (`/pages`).
 - Paths GUARDADOS en contenido (p. ej. links `/p/...` de bloques) se guardan SIN el prefijo del SPA (portables; los usa también el sitio del cliente).
-- Cuando el SPA renderiza un link crudo (`<a href>`, `<link href>`, `window.location`), usar `spaHref(path)` / `spaAbsoluteUrl(path)` de `@/lib/spaUrl`. Nunca concatenar `import.meta.env.BASE_URL` a mano.
+- Cuando el SPA renderiza un link crudo (`<a href>`, `<link href>`, `window.location`), usar `spaHref(path)` / `spaAbsoluteUrl(path)` de `@/shared/lib/spaUrl`. Nunca concatenar `import.meta.env.BASE_URL` a mano.
 - Rutas del backend (`/api`, `/media`, `/accounts/...`, `/hijack/...`) quedan en la raíz del origen: no usar `spaHref` para ellas.
 
 ## Anti-patterns (NO HACER)
@@ -229,7 +273,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
   import { ALL_STATUSES, type Status } from './services-filters-shared'
   export function ServicesFilterBar(...) { ... }
   ```
-- Aplica también a helpers locales (`function categoryName(...)`): si los necesita otro componente o test, mover a `<name>-helpers.ts` o `lib/`.
+- Aplica también a helpers locales (`function categoryName(...)`): si los necesita otro componente o test, mover a `<name>-helpers.ts` de su funcionalidad o, si lo usan varias, a `shared/lib/`.
 
 ### shadcn Form
 
@@ -270,7 +314,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 
 ### URL-driven modals
 
-- **Form/edit modals** (el contenido importa, puede ser deep-linkable o bookmarkable) DEBEN usar `useUrlModal(key)` de `frontend/src/hooks/useUrlModal.ts`. La clave `modal=<key>` y opcionalmente `modal_id=<id>` controlan el abierto/cerrado.
+- **Form/edit modals** (el contenido importa, puede ser deep-linkable o bookmarkable) DEBEN usar `useUrlModal(key)` de `frontend/src/shared/hooks/useUrlModal.ts`. La clave `modal=<key>` y opcionalmente `modal_id=<id>` controlan el abierto/cerrado.
   ```tsx
   const modal = useUrlModal('edit-profile-name')
   <Button onClick={() => modal.openModal()}>Edit</Button>
@@ -292,7 +336,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
 
 ## API Types Contract
 
-- Cada entidad de la API DEBE tener interfaces TypeScript en `frontend/src/lib/` que coincidan exactamente con los campos del serializer del backend.
+- Cada entidad de la API DEBE tener interfaces TypeScript en su cliente de API (`api.ts` de la funcionalidad o `frontend/src/shared/api/`) que coincidan exactamente con los campos del serializer del backend.
 - Dos interfaces por entidad: **response** (lo que devuelve la API, ej: `Service`) y **writable** (lo que envía el frontend, ej: `ServiceWritable`).
 - Al agregar, eliminar o modificar un campo en un modelo Django o serializer DRF, la interfaz TypeScript correspondiente DEBE actualizarse en el mismo commit. Esto incluye: interfaces de response, writable, interfaces públicas y cualquier schema zod que valide el formulario.
 - Campos nullable en Django (`null=True`) deben ser `| null` en TypeScript. Campos opcionales en el serializer deben ser `?` en la interfaz writable.

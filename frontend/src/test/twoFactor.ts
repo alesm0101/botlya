@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
-import i18n from '@/i18n'
+import i18n from '@/shared/i18n'
 
 /** Walks the open Setup2FAModal: types the code, confirms, then (unless
  *  `untilConfirm`) acknowledges the recovery codes and closes. */

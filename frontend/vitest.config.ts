@@ -15,7 +15,7 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
       // shadcn-generated primitives and test helpers are not ours to cover.
-      exclude: ['src/components/ui/**', 'src/test/**', 'src/**/*.test.{ts,tsx}'],
+      exclude: ['src/shared/ui/**', 'src/test/**', 'src/**/*.test.{ts,tsx}'],
       // A floor, not a goal: just under the measured coverage, so it can't
       // drop unnoticed. Raise it when a PR adds tests. The files deciding
       // what each role may do, and how API errors reach the user, keep a
@@ -25,8 +25,8 @@ export default defineConfig({
         branches: 32,
         functions: 35,
         lines: 39,
-        'src/lib/permissions.ts': { statements: 90, branches: 90, functions: 100, lines: 100 },
-        'src/lib/api.ts': { statements: 85, branches: 80, functions: 100, lines: 85 },
+        'src/shared/lib/permissions.ts': { statements: 90, branches: 90, functions: 100, lines: 100 },
+        'src/shared/api/client.ts': { statements: 85, branches: 80, functions: 100, lines: 85 },
       },
     },
   },

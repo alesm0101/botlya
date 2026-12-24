@@ -1,11 +1,11 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './i18n'
-import './index.css'
-import { TooltipProvider } from '@/components/ui/tooltip'
-import { Toaster } from '@/components/ui/custom/sonner'
-import { applyTheme } from '@/lib/theme'
-import { AppRouter } from './router'
+import '@/shared/i18n'
+import '@/index.css'
+import { TooltipProvider } from '@/shared/ui/tooltip'
+import { Toaster } from '@/shared/ui/custom/sonner'
+import { applyTheme } from '@/shared/lib/theme'
+import { AppRouter } from '@/app/router'
 
 // Apply the cached theme synchronously before React mounts so reloads
 // don't flash with the wrong color scheme. If the cache is empty (first
