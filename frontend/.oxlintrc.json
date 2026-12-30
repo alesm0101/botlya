@@ -62,7 +62,7 @@
                   "@/app/**",
                   "../**"
                 ],
-                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Estructura por funcionalidad."
+                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Structure by feature."
               }
             ]
           }
@@ -84,7 +84,7 @@
                   "@/app/**",
                   "../../**"
                 ],
-                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Estructura por funcionalidad."
+                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Structure by feature."
               }
             ]
           }
@@ -106,7 +106,7 @@
                   "@/app/**",
                   "../../../**"
                 ],
-                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Estructura por funcionalidad."
+                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Structure by feature."
               }
             ]
           }
@@ -128,7 +128,7 @@
                   "@/app/**",
                   "../../../../**"
                 ],
-                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Estructura por funcionalidad."
+                "message": "A feature imports only from @/shared (and itself, with relative paths). Never from another feature or from @/app. See _frontend-guide \u2192 Structure by feature."
               }
             ]
           }
@@ -150,7 +150,7 @@
                   "@/app/**",
                   "../../**"
                 ],
-                "message": "@/shared never imports a feature or @/app. Move the code to @/shared or pass it in. See _frontend-guide \u2192 Estructura por funcionalidad."
+                "message": "@/shared never imports a feature or @/app. Move the code to @/shared or pass it in. See _frontend-guide \u2192 Structure by feature."
               }
             ]
           }
@@ -172,7 +172,7 @@
                   "@/app/**",
                   "../../../**"
                 ],
-                "message": "@/shared never imports a feature or @/app. Move the code to @/shared or pass it in. See _frontend-guide \u2192 Estructura por funcionalidad."
+                "message": "@/shared never imports a feature or @/app. Move the code to @/shared or pass it in. See _frontend-guide \u2192 Structure by feature."
               }
             ]
           }
@@ -194,7 +194,7 @@
                   "@/app/**",
                   "../../../../**"
                 ],
-                "message": "@/shared never imports a feature or @/app. Move the code to @/shared or pass it in. See _frontend-guide \u2192 Estructura por funcionalidad."
+                "message": "@/shared never imports a feature or @/app. Move the code to @/shared or pass it in. See _frontend-guide \u2192 Structure by feature."
               }
             ]
           }

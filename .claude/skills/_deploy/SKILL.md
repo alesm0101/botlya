@@ -1,62 +1,62 @@
 ---
-description: Despliega main a producción (Hetzner, app.botlya.com) y verifica que quedó sano. Solo cuando el usuario pide desplegar.
-argument-hint: "(sin argumentos: despliega origin/main)"
+description: Deploys main to production (Hetzner, app.botlya.com) and verifies it is healthy. Only when the user asks to deploy.
+argument-hint: "(no arguments: deploys origin/main)"
 ---
 
 # Deploy
 
-Despliega `origin/main` al servidor de producción y comprueba que la nueva versión sirve bien. Producción es real: esta skill solo corre cuando el usuario pide desplegar (con `/_deploy` o en palabras), nunca por iniciativa propia ni como paso de otra skill.
+Deploys `origin/main` to the production server and checks that the new version serves correctly. Production is real: this skill only runs when the user asks to deploy (with `/_deploy` or in words), never on your own initiative nor as a step of another skill.
 
-## Datos
+## Data
 
-- Servidor: `deploy@37.27.222.223`, app en `/opt/botlya`.
-- Compose en el servidor: `C="docker compose -f docker-compose.prod.yml --env-file .env.prod"` (desde `/opt/botlya`).
-- Script: `/opt/botlya/deploy/deploy.sh` (pull ff-only de `main`, build, release step con checks + migraciones mientras la versión anterior sigue sirviendo, `up --wait`, cron/logrotate). Detalle en `docs/DEPLOY.md`.
-- Nunca mostrar valores de `.env.prod` ni de `.env.backup`; como mucho nombres de claves.
+- Server: `deploy@37.27.222.223`, app in `/opt/botlya`.
+- Compose on the server: `C="docker compose -f docker-compose.prod.yml --env-file .env.prod"` (from `/opt/botlya`).
+- Script: `/opt/botlya/deploy/deploy.sh` (ff-only pull of `main`, build, release step with checks + migrations while the previous version keeps serving, `up --wait`, cron/logrotate). Details in `docs/DEPLOY.md`.
+- Never show values from `.env.prod` or `.env.backup`; at most key names.
 
 ## Workflow
 
-### 1. Qué se va a desplegar
+### 1. What is going to be deployed
 
-1. `git fetch origin main` en local.
-2. Versión en producción: `ssh deploy@37.27.222.223 'git -C /opt/botlya rev-parse --short HEAD'`.
-3. Commits pendientes: `git log --oneline <live>..origin/main`.
-   - Si no hay ninguno: dilo y para. No hay nada que desplegar.
-4. Archivos del rango: `git diff --name-only <live>..origin/main`.
-   - **Migraciones** (`*/migrations/*.py`): corren mientras la versión anterior sigue sirviendo. Léelas; si alguna borra o renombra columnas o tablas, o añade un `NOT NULL` sin default, **para y pregunta** al usuario (la versión vieja rompería durante el deploy). Si solo añaden, sigue.
-   - `deploy/`, `docker-compose.prod.yml`, `.env.prod.example`: si `.env.prod.example` añade claves nuevas, comprueba que existen en el `.env.prod` del servidor (solo nombres: `grep -c '^CLAVE=' /opt/botlya/.env.prod`). Si falta alguna, para y dile al usuario cuál tiene que añadir.
-5. Enseña al usuario la lista de commits en una línea cada uno y sigue, sin pedir confirmación (ya la pidió al invocar la skill), salvo en los casos de parada de arriba.
+1. `git fetch origin main` locally.
+2. Version in production: `ssh deploy@37.27.222.223 'git -C /opt/botlya rev-parse --short HEAD'`.
+3. Pending commits: `git log --oneline <live>..origin/main`.
+   - If there are none: say so and stop. There is nothing to deploy.
+4. Files in the range: `git diff --name-only <live>..origin/main`.
+   - **Migrations** (`*/migrations/*.py`): they run while the previous version keeps serving. Read them; if any drops or renames columns or tables, or adds a `NOT NULL` without a default, **stop and ask** the user (the old version would break during the deploy). If they only add, continue.
+   - `deploy/`, `docker-compose.prod.yml`, `.env.prod.example`: if `.env.prod.example` adds new keys, check that they exist in the server's `.env.prod` (names only: `grep -c '^KEY=' /opt/botlya/.env.prod`). If any is missing, stop and tell the user which one they have to add.
+5. Show the user the list of commits, one line each, and continue without asking for confirmation (they already gave it by invoking the skill), except in the stop cases above.
 
-### 2. Desplegar
+### 2. Deploy
 
 ```
 ssh deploy@37.27.222.223 /opt/botlya/deploy/deploy.sh
 ```
 
-Timeout largo (10 min). Si falla, ve al paso 4 sin reintentar.
+Long timeout (10 min). If it fails, go to step 4 without retrying.
 
-### 3. Verificar
+### 3. Verify
 
-Todo tiene que pasar:
+Everything has to pass:
 
-1. **Versión**: el `==> deployed <sha>` del script coincide con `git rev-parse --short origin/main`.
-2. **Servicios**: `ssh deploy@37.27.222.223 'cd /opt/botlya && docker compose -f docker-compose.prod.yml --env-file .env.prod ps --format "{{.Service}} {{.State}} {{.Health}}"'`: todos `running`, y `healthy` los que tienen healthcheck.
-3. **HTTP desde fuera**:
+1. **Version**: the script's `==> deployed <sha>` matches `git rev-parse --short origin/main`.
+2. **Services**: `ssh deploy@37.27.222.223 'cd /opt/botlya && docker compose -f docker-compose.prod.yml --env-file .env.prod ps --format "{{.Service}} {{.State}} {{.Health}}"'`: all `running`, and `healthy` those that have a healthcheck.
+3. **HTTP from outside**:
    - `curl -s -o /dev/null -w '%{http_code}' https://app.botlya.com/` → `200`.
    - `curl -s -o /dev/null -w '%{http_code}' https://app.botlya.com/api/auth/csrf/` → `200`.
-   - El `index.html` servido referencia un bundle que existe: saca el `/assets/index-*.js` del HTML y comprueba que devuelve `200`.
-4. **Logs**: `... logs --since 10m backend caddy` sin `Traceback`, `ERROR` ni 5xx nuevos.
-5. Si el rango tocaba algo concreto (emails, idiomas, una pantalla), una comprobación puntual de eso mismo si se puede hacer sin datos de usuarios (p. ej. `render_email` en el shell del backend, o buscar una cadena nueva en el bundle).
+   - The served `index.html` references a bundle that exists: extract the `/assets/index-*.js` from the HTML and check that it returns `200`.
+4. **Logs**: `... logs --since 10m backend caddy` with no new `Traceback`, `ERROR` or 5xx.
+5. If the range touched something specific (emails, languages, a screen), a spot check of that same thing if it can be done without user data (e.g. `render_email` in the backend shell, or searching for a new string in the bundle).
 
-### 4. Si algo falla
+### 4. If something fails
 
-- **No arregles nada en el servidor** (ni editar archivos, ni migraciones a mano, ni reiniciar en bucle).
-- Si el script paró en el release step, la versión anterior sigue sirviendo: dilo claramente.
-- Enseña la salida del script y las últimas líneas de logs del servicio que falla.
-- Propón la causa y el arreglo (normalmente un PR). Si producción quedó rota, propón el rollback de `docs/DEPLOY.md` (checkout del sha anterior + build + up) y **ejecútalo solo si el usuario lo aprueba**; avisa si el rango incluía migraciones, que no se revierten solas.
+- **Do not fix anything on the server** (no editing files, no manual migrations, no restarting in a loop).
+- If the script stopped at the release step, the previous version keeps serving: say so clearly.
+- Show the script output and the last log lines of the failing service.
+- Propose the cause and the fix (usually a PR). If production was left broken, propose the rollback from `docs/DEPLOY.md` (checkout of the previous sha + build + up) and **run it only if the user approves it**; warn if the range included migrations, which are not reverted on their own.
 
-### 5. Resumen
+### 5. Summary
 
-- Sha desplegado y commits incluidos.
-- Resultado de cada verificación del paso 3.
-- Avisos: migraciones aplicadas, claves de entorno nuevas, lo que no se pudo comprobar.
+- Deployed sha and included commits.
+- Result of each check from step 3.
+- Warnings: applied migrations, new environment keys, what could not be checked.

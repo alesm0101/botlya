@@ -1,58 +1,58 @@
 ---
-description: Genera o actualiza la referencia de APIs para LLMs
+description: Generates or updates the API reference for LLMs
 argument-hint: "[app ...]"
 ---
 
 # APIs for LLM
 
-Genera o actualiza los archivos `llm-api.md` dentro de cada app del backend, y el índice en `docs/llm-apis.md`. Estos archivos sirven como contexto rápido para que Claude conozca las APIs disponibles sin tener que analizar el código.
+Generates or updates the `llm-api.md` files inside each backend app, and the index in `docs/llm-apis.md`. These files serve as quick context so Claude knows the available APIs without having to analyze the code.
 
-## Estructura de archivos
+## File structure
 
 ```
-backend/<app>/llm-api.md      ← referencia de endpoints por app
-docs/llm-apis.md              ← índice con links a cada app
+backend/<app>/llm-api.md      ← endpoint reference per app
+docs/llm-apis.md              ← index with links to each app
 ```
 
-## Formato por endpoint
+## Format per endpoint
 
 ```
 ### [METHOD] [URL]
-- Auth: [permission requerido]
-- Request: [campos del body o query params]
-- Response 200: [campos principales del response]
-- Response 201: [campos si aplica]
-- Response 400: [ejemplo de error de validación]
+- Auth: [required permission]
+- Request: [body fields or query params]
+- Response 200: [main response fields]
+- Response 201: [fields if applicable]
+- Response 400: [validation error example]
 - Response 403: {"detail": "..."}
 - Response 404: {"detail": "Not found."}
-- Notes: [notas relevantes, e.g., "auto-sets tenant", "paginated"]
+- Notes: [relevant notes, e.g., "auto-sets tenant", "paginated"]
 ```
 
-## Argumentos (opcionales)
+## Arguments (optional)
 
-Si se invoca con un argumento, solo actualiza las apps indicadas. Ejemplos:
-- `/_apis-for-llm blog` — solo regenera `backend/blog/llm-api.md`
-- `/_apis-for-llm blog pages` — regenera blog y pages
-- `/_apis-for-llm` (sin argumentos) — regenera TODAS las apps
+If invoked with an argument, only update the given apps. Examples:
+- `/_apis-for-llm blog` — only regenerates `backend/blog/llm-api.md`
+- `/_apis-for-llm blog pages` — regenerates blog and pages
+- `/_apis-for-llm` (no arguments) — regenerates ALL apps
 
-## Instrucciones
+## Instructions
 
-1. **Leer** `backend/api/urls.py` para obtener los endpoints registrados (de las apps en scope).
-2. **Leer** `backend/api/serializers.py` para conocer los campos de entrada y salida.
-3. **Leer** `backend/api/viewsets.py` para conocer los permisos, acciones custom y comportamiento especial.
-4. **Leer** `backend/config/settings.py` para obtener la configuración de DRF (paginación, autenticación).
-5. **Para cada app en scope**:
-   - **Si `backend/<app>/llm-api.md` no existe**: crearlo con todos los endpoints de esa app.
-   - **Si ya existe**: actualizarlo con los cambios (agregar nuevos endpoints, modificar los cambiados, eliminar los removidos).
-6. **Actualizar `docs/llm-apis.md`** solo si se agregó una nueva app — agregar el link al índice.
+1. **Read** `backend/api/urls.py` to get the registered endpoints (of the apps in scope).
+2. **Read** `backend/api/serializers.py` to learn the input and output fields.
+3. **Read** `backend/api/viewsets.py` to learn the permissions, custom actions and special behavior.
+4. **Read** `backend/config/settings.py` to get the DRF configuration (pagination, authentication).
+5. **For each app in scope**:
+   - **If `backend/<app>/llm-api.md` does not exist**: create it with all the endpoints of that app.
+   - **If it already exists**: update it with the changes (add new endpoints, modify changed ones, delete removed ones).
+6. **Update `docs/llm-apis.md`** only if a new app was added — add the link to the index.
 
-## Reglas
+## Rules
 
-- El archivo debe estar en **inglés**.
-- Incluir TODOS los endpoints de cada app, incluyendo los nested y las acciones custom.
-- Documentar los permisos de cada endpoint (IsTenantViewer, IsTenantEditor, IsTenantAdmin).
-- Documentar los campos read_only y los que se auto-asignan (tenant, author, slug).
-- Documentar TODOS los posibles response codes en cada endpoint (200/201, 400, 403, 404).
-- Incluir la URL base de la documentación interactiva (Swagger, ReDoc) en el índice.
-- Agregar un header con la fecha de última actualización en cada archivo.
-- Al agregar una nueva app, agregarla también al índice en `docs/llm-apis.md`.
+- The file must be in **English**.
+- Include ALL endpoints of each app, including nested ones and custom actions.
+- Document the permissions of each endpoint (IsTenantViewer, IsTenantEditor, IsTenantAdmin).
+- Document the read_only fields and the auto-assigned ones (tenant, author, slug).
+- Document ALL possible response codes on each endpoint (200/201, 400, 403, 404).
+- Include the base URL of the interactive documentation (Swagger, ReDoc) in the index.
+- Add a header with the last-updated date in each file.
+- When adding a new app, also add it to the index in `docs/llm-apis.md`.

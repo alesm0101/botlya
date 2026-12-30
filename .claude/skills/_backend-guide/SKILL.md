@@ -1,5 +1,5 @@
 ---
-description: Convenciones del backend Django de Botlya (tests, modelos UUID, mixins de tenant, staff vs superuser, API pública, contenido multilingüe, Swagger). Usar al escribir o revisar código Python del backend.
+description: Botlya Django backend conventions (tests, UUID models, tenant mixins, staff vs superuser, public API, multilingual content, Swagger). Use when writing or reviewing backend Python code.
 paths: "backend/**/*.py"
 ---
 
@@ -7,55 +7,55 @@ paths: "backend/**/*.py"
 
 ## Testing
 
-- Todo nuevo modelo, vista, serializer y middleware DEBE tener tests correspondientes.
-- Usar `TestCase` de Django para tests que dependen de la base de datos y `SimpleTestCase` para tests unitarios.
-- Los archivos de tests van en un directorio `tests/` dentro de cada app (e.g., `tenants/tests/test_models.py`).
-- Usar factories o métodos `setUp` para crear datos de prueba — evitar fixtures.
-- Ejecutar tests con: `docker compose exec backend python manage.py test`
+- Every new model, view, serializer and middleware MUST have corresponding tests.
+- Use Django's `TestCase` for tests that depend on the database and `SimpleTestCase` for unit tests.
+- Test files go in a `tests/` directory inside each app (e.g., `tenants/tests/test_models.py`).
+- Use factories or `setUp` methods to create test data — avoid fixtures.
+- Run tests with: `docker compose exec backend python manage.py test`
 
-## Convenciones de código
+## Code conventions
 
-- Usar vistas basadas en clases de Django y ViewSets de DRF.
-- Todos los modelos que pertenezcan a un tenant DEBEN heredar de `TenantMixin` (de `core.mixins`).
-- Todos los modelos DEBERÍAN heredar de `TimeStampedMixin` salvo que haya una razón específica para no hacerlo.
-- Todo model DEBE declarar `id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)` como primer field (importar `uuid`). No depender del `BigAutoField` default de Django — usamos UUIDs por defecto para que las URLs admin no sean enumerables y para eliminar leakage de counts vía ids secuenciales. FKs a otros modelos locales se auto-resuelven a UUID sin declarar nada extra.
-- Si un model necesita un identificador humano legible, agregar un `slug = models.SlugField(...)` aparte. El slug es el identificador navegable en la API pública; el UUID solo aparece en admin.
-- Registrar todos los modelos en `admin.py`.
+- Use Django class-based views and DRF ViewSets.
+- All models that belong to a tenant MUST inherit from `TenantMixin` (from `core.mixins`).
+- All models SHOULD inherit from `TimeStampedMixin` unless there is a specific reason not to.
+- Every model MUST declare `id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)` as its first field (import `uuid`). Don't rely on Django's default `BigAutoField` — we use UUIDs by default so admin URLs aren't enumerable and to eliminate count leakage via sequential ids. FKs to other local models auto-resolve to UUID without declaring anything extra.
+- If a model needs a human-readable identifier, add a separate `slug = models.SlugField(...)`. The slug is the navigable identifier in the public API; the UUID only appears in admin.
+- Register all models in `admin.py`.
 
 ## Staff vs superuser
 
-- Criterio: **la identidad (email, contraseña) y la propiedad (quién es owner de un tenant) quedan reservadas a los superusuarios; todo lo operativo sigue disponible para el staff.**
-- Toda acción nueva que cambie el email o la contraseña de OTRO usuario, o que cree/quite ownership (`TenantMembership.is_owner`, invitaciones como owner), DEBE exigir `is_superuser` (o ser el owner legítimo del tenant en los flujos del SPA). No alcanza con `is_staff`.
-- Lo operativo (contenido de cualquier tenant, hijack de no-staff, roles por workspace, crear usuarios sin ownership) puede usar `is_staff`.
-- En el admin: `core.admin_mixins.SuperuserOnlyWriteMixin` para modelos de propiedad/permisos y para registros de identidad por usuario (solo superusuarios agregan, editan o borran — revocar identidad también es identidad). Si el modelo de identidad cuelga del usuario (cascade), sumarlo a `accounts.admin._identity_models()` para que staff pueda seguir borrando usuarios regulares. Si se suma una app de terceros que vincula identidad a un usuario (emails, cuentas sociales, 2FA, API keys personales), registrarla con este mixin.
-- Hijack es solo soporte: todo endpoint nuevo que cambie identidad o propiedad DEBE rechazar sesiones impersonadas con `core.hijack.is_hijacked(request)` → `hijacked_forbidden_response()`.
-- Endpoints anónimos que hacen POST (login, tokens, invitaciones, reset…) usan `permission_classes([CsrfEnforced])` (`core.csrf`), nunca `AllowAny` a secas: DRF no exige CSRF sin sesión autenticada (login CSRF).
-- Tokens de un solo uso en links (2FA, activaciones) van en el fragmento de la URL (`#token=…`), nunca en el query string, y se consumen al usarse.
-- Los admins con `SuperuserOnlyWriteMixin` no ofrecen acciones custom a staff (las acciones del admin no pasan por `has_change_permission`) y ocultan campos secretos (`secret_fields`).
-- Antes de implementar un cambio de permisos, listar TODAS las vías que tocan el mismo dato (admin propio, admins de terceros, API, SPA, hijack, señales) y cubrirlas con tests por rol (superuser / staff / owner / miembro).
-- Detalle y racional: `docs/ARCHITECTURE.md` → "Staff vs superuser".
+- Criterion: **identity (email, password) and ownership (who owns a tenant) are reserved for superusers; everything operational remains available to staff.**
+- Every new action that changes ANOTHER user's email or password, or that creates/removes ownership (`TenantMembership.is_owner`, invitations as owner), MUST require `is_superuser` (or being the tenant's legitimate owner in the SPA flows). `is_staff` is not enough.
+- Operational things (content of any tenant, hijack of non-staff, per-workspace roles, creating users without ownership) can use `is_staff`.
+- In the admin: `core.admin_mixins.SuperuserOnlyWriteMixin` for ownership/permission models and for per-user identity records (only superusers add, edit or delete — revoking identity is also identity). If the identity model hangs off the user (cascade), add it to `accounts.admin._identity_models()` so staff can still delete regular users. If a third-party app that links identity to a user is added (emails, social accounts, 2FA, personal API keys), register it with this mixin.
+- Hijack is support only: every new endpoint that changes identity or ownership MUST reject impersonated sessions with `core.hijack.is_hijacked(request)` → `hijacked_forbidden_response()`.
+- Anonymous endpoints that POST (login, tokens, invitations, reset…) use `permission_classes([CsrfEnforced])` (`core.csrf`), never bare `AllowAny`: DRF doesn't enforce CSRF without an authenticated session (login CSRF).
+- Single-use tokens in links (2FA, activations) go in the URL fragment (`#token=…`), never in the query string, and are consumed when used.
+- Admins with `SuperuserOnlyWriteMixin` don't offer custom actions to staff (admin actions don't go through `has_change_permission`) and hide secret fields (`secret_fields`).
+- Before implementing a permissions change, list ALL the paths that touch the same data (own admin, third-party admins, API, SPA, hijack, signals) and cover them with tests per role (superuser / staff / owner / member).
+- Detail and rationale: `docs/ARCHITECTURE.md` → "Staff vs superuser".
 
 ## Public API (unauthenticated endpoints)
 
-- **Nunca exponer ids internos** en respuestas públicas. Stripear `id` a nivel de recurso y de bloques/nested.
-- **Nunca exponer datos personales de usuarios** (nombre, apellido, email, username) en respuestas públicas o de API key. Si un endpoint público necesita firma de autor, agregar un campo explícito y opt-in (p. ej. `byline` que el autor define) en el serializer público; no reutilizar `author_name` (que devuelve `null` sin sesión autenticada).
-- FKs navegables se emiten como `*_slug` (y opcionalmente `*_name` para display): e.g. `category_slug`, `linked_service_slug`, `parent_slug`, `landing_page_slug`.
-- Campos tenant/workspace internos (`workspace`, `tenant_id`, `translation_group`) NO van en payloads públicos.
-- Para contenido JSON que referencia otras entidades por id (dynamic blocks: `service_list.category_id`, `booking.service_id`, etc.), reescribir id→slug en `SerializerMethodField.get_content()` al momento de serializar. La DB guarda ids (fuente de verdad); solo la respuesta pública se traduce.
-- Traducciones entre locales: incluir `translations: [{locale, slug}]` inline en el detalle (ahorra round-trip) además del endpoint dedicado `/translations/` para hreflang.
+- **Never expose internal ids** in public responses. Strip `id` at the resource level and at the block/nested level.
+- **Never expose users' personal data** (first name, last name, email, username) in public or API-key responses. If a public endpoint needs an author signature, add an explicit, opt-in field (e.g. a `byline` the author defines) in the public serializer; don't reuse `author_name` (which returns `null` without an authenticated session).
+- Navigable FKs are emitted as `*_slug` (and optionally `*_name` for display): e.g. `category_slug`, `linked_service_slug`, `parent_slug`, `landing_page_slug`.
+- Internal tenant/workspace fields (`workspace`, `tenant_id`, `translation_group`) do NOT go in public payloads.
+- For JSON content that references other entities by id (dynamic blocks: `service_list.category_id`, `booking.service_id`, etc.), rewrite id→slug in `SerializerMethodField.get_content()` at serialization time. The DB stores ids (source of truth); only the public response is translated.
+- Translations across locales: include `translations: [{locale, slug}]` inline in the detail (saves a round-trip) in addition to the dedicated `/translations/` endpoint for hreflang.
 
-## Contenido multilingual (Option B)
+## Multilingual content (Option B)
 
-- Campos traducibles (name/title/slug/description/etc.) viven en tablas `<Entity>Translation`, NUNCA en la entidad canónica.
-- La entidad canónica guarda sólo datos compartidos entre idiomas: FKs (category, parent, linked_service), campos físicos (price, stock, duration, capacity, hero_image), estado global (status, featured, auto_confirm).
-- Unique constraint en translations: `(workspace, locale, slug)` + `(parent_fk, locale)`. Slug indexable por locale para URLs SEO-friendly.
-- Endpoints nested: `<parent>/<id>/translations/` para CRUD de traducciones, `lookup_field="locale"` (e.g. `/api/pages/abc/translations/es/`).
-- NO se puede borrar la traducción del `workspace.default_locale` (400 validation error).
-- Blocks en `PageBlock` (canonical) + `PageBlockTranslation` (content por locale). Campo `enabled_locales = ArrayField` en el canonical: vacío = todos los locales soportados del workspace; lista específica = solo esos locales.
-- Public API devuelve payload flattened para el locale solicitado. Fallback al `workspace.default_locale` cuando falta traducción de un bloque → se expone en `fallback_locales: {block_id: fallback_locale}` del response.
+- Translatable fields (name/title/slug/description/etc.) live in `<Entity>Translation` tables, NEVER in the canonical entity.
+- The canonical entity only stores data shared across languages: FKs (category, parent, linked_service), physical fields (price, stock, duration, capacity, hero_image), global state (status, featured, auto_confirm).
+- Unique constraint on translations: `(workspace, locale, slug)` + `(parent_fk, locale)`. Slug indexable per locale for SEO-friendly URLs.
+- Nested endpoints: `<parent>/<id>/translations/` for translation CRUD, `lookup_field="locale"` (e.g. `/api/pages/abc/translations/es/`).
+- The `workspace.default_locale` translation CANNOT be deleted (400 validation error).
+- Blocks in `PageBlock` (canonical) + `PageBlockTranslation` (content per locale). Field `enabled_locales = ArrayField` on the canonical: empty = all the workspace's supported locales; specific list = only those locales.
+- Public API returns a flattened payload for the requested locale. Fallback to `workspace.default_locale` when a block's translation is missing → exposed in the response's `fallback_locales: {block_id: fallback_locale}`.
 
 ## API / Swagger
 
-- Los endpoints con `@api_view` (function-based views) NO aparecen automáticamente en Swagger.
-- DEBEN tener `@extend_schema` de `drf_spectacular` para documentar request, responses y tags.
-- Los ViewSets aparecen automáticamente en Swagger, no necesitan `@extend_schema` salvo para personalizar.
+- Endpoints with `@api_view` (function-based views) do NOT show up automatically in Swagger.
+- They MUST have `drf_spectacular`'s `@extend_schema` to document request, responses and tags.
+- ViewSets show up automatically in Swagger; they don't need `@extend_schema` except to customize.

@@ -90,6 +90,7 @@ botlya/
 │   └── Dockerfile
 ├── docs/
 │   ├── ARCHITECTURE.md   # This file
+│   ├── es/skills/        # Spanish reference copy of .claude/skills (kept in sync)
 │   └── plans/            # Implementation plans per ClickUp task
 ├── docker-compose.yml
 ├── .env.example

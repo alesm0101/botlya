@@ -31,13 +31,14 @@
 - React Testing Library
 - Playwright (not set up yet — E2E is a separate task)
 - Lucide React (only icon library — never use other icon packages)
-- Structure by feature: `src/features/<name>/` (each feature's API client, pages, components and hooks), `src/shared/` (ui, shared components, API client, stores, i18n…) and `src/app/` (router and layout shell). A feature never imports another feature or `app/`; `shared/` never imports either. Oxlint enforces it. Details in `_frontend-guide` → Estructura por funcionalidad.
+- Structure by feature: `src/features/<name>/` (each feature's API client, pages, components and hooks), `src/shared/` (ui, shared components, API client, stores, i18n…) and `src/app/` (router and layout shell). A feature never imports another feature or `app/`; `shared/` never imports either. Oxlint enforces it. Details in `_frontend-guide` → Structure by feature.
 - react-i18next + i18next (all user-facing text MUST use translation keys, never hardcode strings). Spanish copy is Castilian Spanish with **tú** (never voseo: "Introduce", "Puedes" — not "Ingresá", "Podés").
 
 ## Development Guides
 - Backend (.py): follow the `_backend-guide` skill (`.claude/skills/_backend-guide/`).
 - Frontend (.ts, .tsx, .css, .js, .jsx): follow the `_frontend-guide` skill (`.claude/skills/_frontend-guide/`).
 - Project skills live in `.claude/skills/<name>/SKILL.md` (one folder per skill; supporting files go next to `SKILL.md`).
+- Skills are written in English. Each one has a Spanish copy for the user's quick reference in `docs/es/skills/<name>.md`. Whenever a `SKILL.md` is created, changed or removed, update its Spanish copy in the same commit so both say the same thing (Castilian Spanish with tú). The copy is reference only: agents follow `SKILL.md`.
 
 ## Git
 
