@@ -1,102 +1,102 @@
 ---
-description: Convenciones del frontend React de Botlya (estructura por funcionalidad y reglas de importación, tests con MSW, shadcn, formularios, toasts, clientes de API tipados, i18n, a11y, clase cmp-). Usar al escribir o revisar código del frontend.
+description: Botlya's React frontend conventions (structure by feature and import rules, tests with MSW, shadcn, forms, toasts, typed API clients, i18n, a11y, cmp- class). Use when writing or reviewing frontend code.
 paths: "frontend/src/**"
 ---
 
 # Frontend Guide
 
-## Estructura por funcionalidad
+## Structure by feature
 
-`frontend/src` se organiza por funcionalidad (feature-first, una versión ligera de Feature-Sliced Design). Lo que pertenece a una funcionalidad (cliente de API, tipos, componentes, hooks, páginas y tests) vive junto, en su carpeta.
+`frontend/src` is organized by feature (feature-first, a lightweight version of Feature-Sliced Design). What belongs to a feature (API client, types, components, hooks, pages and tests) lives together, in its folder.
 
 ```
 src/
-├── main.tsx            # entrada de Vite: providers y el router
-├── app/                # cableado: router, AuthGuard, PlaceholderPage; layout/ (DashboardLayout, AuthLayout…) y stores/ de la shell
-├── features/<name>/    # una carpeta por funcionalidad
-│   ├── api.ts          # cliente de API + tipos propios de la funcionalidad
-│   ├── <X>Page.tsx     # páginas de ruta, en la raíz de la funcionalidad
-│   ├── components/     # sus componentes y diálogos
-│   └── hooks/, lib/, …  # subcarpetas solo si hacen falta (p. ej. pages/blocks/, services/public/)
-├── shared/             # lo compartido de verdad
-│   ├── ui/             # primitivos de shadcn (alias `ui` de components.json)
-│   ├── components/     # componentes usados por varias funcionalidades o por la shell
-│   ├── api/            # `client.ts` (apiFetch, errores) y los clientes de recursos que usan varias funcionalidades
+├── main.tsx            # Vite entry point: providers and the router
+├── app/                # wiring: router, AuthGuard, PlaceholderPage; the shell's layout/ (DashboardLayout, AuthLayout…) and stores/
+├── features/<name>/    # one folder per feature
+│   ├── api.ts          # API client + the feature's own types
+│   ├── <X>Page.tsx     # route pages, at the feature root
+│   ├── components/     # its components and dialogs
+│   └── hooks/, lib/, …  # subfolders only when needed (e.g. pages/blocks/, services/public/)
+├── shared/             # what is truly shared
+│   ├── ui/             # shadcn primitives (`ui` alias in components.json)
+│   ├── components/     # components used by several features or by the shell
+│   ├── api/            # `client.ts` (apiFetch, errors) and the resource clients used by several features
 │   ├── lib/  hooks/  stores/  config/  i18n/
-└── test/               # infraestructura de tests (MSW, factorías, helpers)
+└── test/               # test infrastructure (MSW, factories, helpers)
 ```
 
-Funcionalidades: `account` (login, registro, contraseña, email, 2FA, sesiones, perfil, aceptar invitación), `team`, `workspaces` (ajustes del workspace, crear, editar, archivo, elegir tenant), `pages` (incluye el sistema de bloques), `services` (incluye el catálogo público en `public/`) y `dashboard`.
+Features: `account` (login, signup, password, email, 2FA, sessions, profile, accept invitation), `team`, `workspaces` (workspace settings, create, edit, archive, pick tenant), `pages` (includes the block system), `services` (includes the public catalog in `public/`) and `dashboard`.
 
-**Reglas de importación** (las comprueba Oxlint con `no-restricted-imports` en `.oxlintrc.json`, así que `pnpm lint` falla si se rompen):
-- Una funcionalidad importa de `@/shared/...` y de sí misma. **Nunca** de otra funcionalidad ni de `@/app`. Dentro de la funcionalidad, imports relativos (`./components/X`, `../api`); un relativo que sale de su carpeta también falla.
-- `shared/` nunca importa de `features/` ni de `app/`.
-- `app/` puede importar de cualquier sitio: es quien monta las páginas y la shell.
-- `test/` puede importar tipos de las funcionalidades (factorías).
+**Import rules** (Oxlint checks them with `no-restricted-imports` in `.oxlintrc.json`, so `pnpm lint` fails if they are broken):
+- A feature imports from `@/shared/...` and from itself. **Never** from another feature or from `@/app`. Inside the feature, use relative imports (`./components/X`, `../api`); a relative import that leaves its folder also fails.
+- `shared/` never imports from `features/` or `app/`.
+- `app/` can import from anywhere: it mounts the pages and the shell.
+- `test/` can import types from the features (factories).
 
-**Dónde va un archivo nuevo:**
-- Lo usa una sola funcionalidad → en esa funcionalidad.
-- Lo necesitan dos o más (o `app/` y una funcionalidad no le basta) → a `shared/`. Un cliente de API pasa a `shared/api/<recurso>.ts` en cuanto lo usa una segunda funcionalidad (por eso viven ahí `auth`, `workspaces`, `services`, `team`, `twoFactor` y `audit`).
-- Si dos funcionalidades parecen necesitarse entre sí, la frontera está mal: mueve la pieza común a `shared/` en vez de saltarte la regla. Nada de excepciones en el lint.
-- Un componente o hook genérico, sin dominio, va a `shared/` aunque hoy lo use una sola funcionalidad (`useDraftField` solo lo usa `pages` y `useOpenCount` solo `account`).
-- Una funcionalidad nueva: carpeta nueva en `features/`, y su ruta en `app/router.tsx`.
-- Los tests van junto al archivo que prueban. Si un test de algo de `shared/` necesita datos de una funcionalidad, el test vive en esa funcionalidad.
+**Where a new file goes:**
+- Used by a single feature → in that feature.
+- Needed by two or more (or `app/` needs it too, so a feature folder won't do) → to `shared/`. An API client moves to `shared/api/<resource>.ts` as soon as a second feature uses it (that is why `auth`, `workspaces`, `services`, `team`, `twoFactor` and `audit` live there).
+- If two features seem to need each other, the boundary is wrong: move the common piece to `shared/` instead of bypassing the rule. No lint exceptions.
+- A generic, domain-free component or hook goes to `shared/` even if only one feature uses it today (`useDraftField` is only used by `pages` and `useOpenCount` only by `account`).
+- A new feature: new folder in `features/`, and its route in `app/router.tsx`.
+- Tests go next to the file they test. If a test for something in `shared/` needs a feature's data, the test lives in that feature.
 
-## Metodología
-- Siempre usar TDD (Test-Driven Development): escribir los tests primero, verificar que fallan, luego implementar el código para que pasen.
+## Methodology
+- Always use TDD (Test-Driven Development): write the tests first, verify they fail, then implement the code to make them pass.
 
 ## Tests
 
-Cada ticket añade o actualiza tests que cubren la funcionalidad que entrega: un PR sin tests no está terminado.
+Every ticket adds or updates tests that cover the functionality it delivers: a PR without tests is not done.
 
-- **Tests de funcionalidad, no de UI.** Se comprueba lo que hace el usuario o la API, no cómo se pinta: texto visible, roles, callbacks llamados, peticiones enviadas, estado resultante. Nada de snapshots, comparación de píxeles, tests de "renders correctly" ni asserts sobre la estructura del DOM o clases: son frágiles y no detectan regresiones.
-- **Ubicación:** junto al archivo que prueban, como `*.test.ts` / `*.test.tsx`.
-- **Componentes:** `@testing-library/react` + `@testing-library/user-event`, con queries por rol, label o texto (`getByRole('button', { name: /Zeta/ })`). Nunca por `cmp-*`, clases o selectores CSS.
-- **Mock en el borde de red, con MSW.** El servidor de `src/test/server.ts` (`msw/node`) intercepta las peticiones, y todo lo de arriba corre de verdad (`apiFetch`, clientes de `api`, stores). Cada test añade sus handlers con `server.use(http.post('/api/...', () => HttpResponse.json(...)))`; se resetean tras cada test. Tras cada test, `setup.ts` desmonta, espera a que terminen las peticiones en curso (las de efectos, las de desmontaje y las fire-and-forget) y hace fallar ese test si una petición no tenía handler o su handler lanzó una excepción, aunque el código de la app capture el error. Si al cabo de 2 s sigue habiendo peticiones en curso (un handler con `delay('infinite')`, polling) el test falla y las nombra. Lo que dejan los `beforeAll`/`afterAll` del archivo o de un `describe`, o una petición tardía del test anterior, se reporta antes del test siguiente, con un mensaje que lo indica. Límites: una petición lanzada con un retraso (`setTimeout(fetch, 50)`) puede salir cuando ya corre el test siguiente (en el test, esperar a que ocurra), y si la app cancela una petición cuyo handler lanza después, el error aparece en el test siguiente. Para comprobar qué se envió: el body y las cabeceras dentro del handler, o `recordRequests()` para la lista de peticiones (por ejemplo, que no se hizo ninguna). No mockear componentes, hooks ni stores del propio código.
-- **Textos:** el texto esperado se construye con `i18n.t('clave', {...})`, nunca copiando el literal de `en.json`. Una clave que no existe en `en` (o que apunta a un grupo de claves, no a un texto) hace fallar el test, también si se usa al cargar el archivo. No se detectan las llamadas con `defaultValue` explícito (o `defaultValue_one`/`_other`) (la app lo usa a propósito para valores del backend, como ``t(`audit.action.${a}`, { defaultValue: a })``) ni las claves que solo faltan en `es`, porque los tests corren en `en`.
-- **Avisos (sonner):** se pintan en un macrotask posterior. Para comprobar que uno aparece, `await screen.findByText(...)`; para comprobar que *no* aparece, `vi.spyOn(toast, 'success')` + `not.toHaveBeenCalled()` (un `queryByText` justo después pasaría siempre).
-- **Estado:** `src/test/setup.ts` limpia tras cada test el DOM, los handlers de MSW, los mocks y espías (`vi.restoreAllMocks`), los timers falsos (activarlos en el test o en `beforeEach`, no en `beforeAll`: tras el primer test vuelven a ser reales), los globals, `localStorage`, la clase `dark`, el idioma (vuelve a `en`) y los stores de Zustand. Para preparar un caso, `useXStore.setState({...})`.
-- **Datos:** usar `makeWorkspace` / `makeUser` / `tenantEntry` (y para contenido `makePage` / `makePageTranslation` / `makeBlock` / `makeBlockTranslation` / `makeService` / `makeServiceTranslation`, y `makeMember` para el equipo) de `src/test/factories.ts` (objetos completos y tipados; `makeUser(overrides, { activeWorkspace, member })` rellena los campos de workspace y tenant como el backend tras una activación; el `role` va en `overrides`) y tipar las respuestas simuladas con el tipo del cliente (`HttpResponse.json<ActivateWorkspaceResponse>(...)`). Las respuestas simuladas deben copiar el contrato real del backend (ruta, status y forma); un mock inventado prueba un camino que no existe.
-- **Helpers de test:** `noSession` (`src/test/server.ts`, el `/auth/me/` de un visitante sin sesión), `captureJson(method, path, reply)` (mismo archivo: responde a una ruta y devuelve la lista de bodies JSON recibidos), `LocationProbe` (`src/test/router.tsx`, pinta la ruta actual para comprobar a dónde navegó la app: ruta `*` + `findByTestId('location')`) y `completeTwoFactorSetup` (`src/test/twoFactor.ts`, recorre `Setup2FAModal`) y `confirmStepUp` (`src/test/stepUp.ts`, responde al diálogo de contraseña de `useStepUp`).
-- **Ejemplos a seguir:** `src/shared/api/client.test.ts` (lógica), `src/features/workspaces/hooks/useSwitchTenant.test.tsx` (hook) y `src/features/workspaces/components/StaffPickTenant.test.tsx` (interacción).
-- **Ejecutar** (en el contenedor): `docker compose exec frontend pnpm test` (`test:run` es lo mismo). Variantes: `test:watch` y `test:coverage`, que genera el informe en `frontend/coverage/` y falla si la cobertura baja de los umbrales de `vitest.config.ts` (un suelo global justo por debajo de lo medido, más uno propio para `shared/lib/permissions.ts` y `shared/api/client.ts`). Es lo que se corre antes de commitear.
-- **Tras un pull que cambie dependencias:** el contenedor guarda `node_modules` en un volumen anónimo que `docker compose up --build` conserva. Usar `docker compose up -d --build -V frontend` (`-V` recrea ese volumen; indicar siempre el servicio) o `docker compose exec frontend pnpm install`.
+- **Functionality tests, not UI tests.** Check what the user or the API does, not how it is rendered: visible text, roles, callbacks called, requests sent, resulting state. No snapshots, pixel comparison, "renders correctly" tests, or asserts on DOM structure or classes: they are brittle and don't catch regressions.
+- **Location:** next to the file they test, as `*.test.ts` / `*.test.tsx`.
+- **Components:** `@testing-library/react` + `@testing-library/user-event`, with queries by role, label or text (`getByRole('button', { name: /Zeta/ })`). Never by `cmp-*`, classes or CSS selectors.
+- **Mock at the network edge, with MSW.** The server in `src/test/server.ts` (`msw/node`) intercepts requests, and everything above it runs for real (`apiFetch`, `api` clients, stores). Each test adds its handlers with `server.use(http.post('/api/...', () => HttpResponse.json(...)))`; they are reset after each test. After each test, `setup.ts` unmounts, waits for in-flight requests to finish (those from effects, from unmount and fire-and-forget ones) and fails that test if a request had no handler or its handler threw an exception, even if the app code catches the error. If requests are still in flight after 2 s (a handler with `delay('infinite')`, polling) the test fails and names them. Whatever the file's or a `describe`'s `beforeAll`/`afterAll` leave behind, or a late request from the previous test, is reported before the next test, with a message saying so. Limits: a request fired with a delay (`setTimeout(fetch, 50)`) can go out when the next test is already running (in the test, wait for it to happen), and if the app aborts a request whose handler throws later, the error shows up in the next test. To check what was sent: the body and headers inside the handler, or `recordRequests()` for the list of requests (for example, that none was made). Don't mock the codebase's own components, hooks or stores.
+- **Text:** build the expected text with `i18n.t('key', {...})`, never by copying the literal from `en.json`. A key that doesn't exist in `en` (or that points to a group of keys, not a text) makes the test fail, also if it is used when the file loads. Not detected: calls with an explicit `defaultValue` (or `defaultValue_one`/`_other`) (the app uses it on purpose for backend values, like ``t(`audit.action.${a}`, { defaultValue: a })``) and keys missing only in `es`, because tests run in `en`.
+- **Toasts (sonner):** they render in a later macrotask. To check one appears, `await screen.findByText(...)`; to check one does *not* appear, `vi.spyOn(toast, 'success')` + `not.toHaveBeenCalled()` (a `queryByText` right after would always pass).
+- **State:** after each test, `src/test/setup.ts` cleans up the DOM, MSW handlers, mocks and spies (`vi.restoreAllMocks`), fake timers (enable them in the test or in `beforeEach`, not in `beforeAll`: after the first test they are real again), globals, `localStorage`, the `dark` class, the language (back to `en`) and the Zustand stores. To set up a case, `useXStore.setState({...})`.
+- **Data:** use `makeWorkspace` / `makeUser` / `tenantEntry` (and for content `makePage` / `makePageTranslation` / `makeBlock` / `makeBlockTranslation` / `makeService` / `makeServiceTranslation`, and `makeMember` for the team) from `src/test/factories.ts` (complete, typed objects; `makeUser(overrides, { activeWorkspace, member })` fills the workspace and tenant fields like the backend does after an activation; the `role` goes in `overrides`) and type the mocked responses with the client's type (`HttpResponse.json<ActivateWorkspaceResponse>(...)`). Mocked responses must copy the real backend contract (path, status and shape); a made-up mock tests a path that doesn't exist.
+- **Test helpers:** `noSession` (`src/test/server.ts`, the `/auth/me/` of a visitor with no session), `captureJson(method, path, reply)` (same file: replies to a path and returns the list of JSON bodies received), `LocationProbe` (`src/test/router.tsx`, renders the current path to check where the app navigated: route `*` + `findByTestId('location')`) and `completeTwoFactorSetup` (`src/test/twoFactor.ts`, walks through `Setup2FAModal`) and `confirmStepUp` (`src/test/stepUp.ts`, answers the `useStepUp` password dialog).
+- **Examples to follow:** `src/shared/api/client.test.ts` (logic), `src/features/workspaces/hooks/useSwitchTenant.test.tsx` (hook) and `src/features/workspaces/components/StaffPickTenant.test.tsx` (interaction).
+- **Run** (in the container): `docker compose exec frontend pnpm test` (`test:run` is the same). Variants: `test:watch` and `test:coverage`, which generates the report in `frontend/coverage/` and fails if coverage drops below the thresholds in `vitest.config.ts` (a global floor just below what was measured, plus a dedicated one for `shared/lib/permissions.ts` and `shared/api/client.ts`). This is what you run before committing.
+- **After a pull that changes dependencies:** the container keeps `node_modules` in an anonymous volume that `docker compose up --build` preserves. Use `docker compose up -d --build -V frontend` (`-V` recreates that volume; always specify the service) or `docker compose exec frontend pnpm install`.
 
-## Dependencias
-- En package.json usar siempre versiones fijas (sin `^` ni `~`). Ejemplo: `"react": "19.1.0"` en vez de `"react": "^19.1.0"`.
+## Dependencies
+- In package.json always use pinned versions (no `^` or `~`). Example: `"react": "19.1.0"` instead of `"react": "^19.1.0"`.
 
-### Dependabot / vulns en deps transitivas
+### Dependabot / vulns in transitive deps
 
-Cuando aparezca una vulnerabilidad en una dep (directa o transitiva), seguir este orden — **no usar `pnpm.overrides` salvo último recurso**:
+When a vulnerability shows up in a dep (direct or transitive), follow this order — **don't use `pnpm.overrides` except as a last resort**:
 
-1. **Ver de dónde viene**: `pnpm why <package>`. Identificar qué dep directa la pulls (ej: postcss vía shadcn / vite).
-2. **Probar regenerar el lockfile**: `pnpm install --no-frozen-lockfile`. Si la dep directa ya pide `^X.Y.Z` con un rango que cubre la versión patched, pnpm la levanta solo. Sin override, sin upgrade — el lockfile estaba frozen en una versión vieja, nada más.
-3. **Si el rango no cubre la versión patched**: actualizar la dep directa (subir shadcn / vite / etc.) a una versión cuyo rango sí incluya el fix. Verificar breaking changes antes (CHANGELOG, release notes). Si hay breaking, **avisar al user antes de avanzar** y decidir juntos si vale la pena el upgrade o si hay alternativa.
-4. **Si la versión patched es < 14 días** y se traba en `minimumReleaseAge`: **avisar al user** antes de agregarla a `minimumReleaseAgeExclude` en `pnpm-workspace.yaml`. El cooldown existe a propósito (window para detectar paquetes comprometidos); saltearlo es una decisión consciente, no un default.
-5. **Si no hay otra opción que `pnpm.overrides`**: **avisar al user** explicando por qué (ej: el parent quedó abandonado, breaking changes inviables, fix solo en un fork). El user decide si meter override o aceptar la vuln.
+1. **See where it comes from**: `pnpm why <package>`. Identify which direct dep pulls it in (e.g. postcss via shadcn / vite).
+2. **Try regenerating the lockfile**: `pnpm install --no-frozen-lockfile`. If the direct dep already asks for `^X.Y.Z` with a range that covers the patched version, pnpm bumps it on its own. No override, no upgrade — the lockfile was just frozen on an old version.
+3. **If the range doesn't cover the patched version**: update the direct dep (bump shadcn / vite / etc.) to a version whose range does include the fix. Check for breaking changes first (CHANGELOG, release notes). If there are breaking changes, **warn the user before proceeding** and decide together whether the upgrade is worth it or whether there is an alternative.
+4. **If the patched version is < 14 days old** and gets blocked by `minimumReleaseAge`: **warn the user** before adding it to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. The cooldown exists on purpose (a window to detect compromised packages); skipping it is a conscious decision, not a default.
+5. **If there is no option other than `pnpm.overrides`**: **warn the user** explaining why (e.g. the parent was abandoned, breaking changes are unworkable, the fix is only in a fork). The user decides whether to add the override or accept the vuln.
 
-Comando de diagnóstico de release: para confirmar si una versión patched ya superó el cooldown:
+Release diagnostic command: to confirm whether a patched version has already cleared the cooldown:
 ```
 curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['time'].get('<version>', '?'))"
 ```
 
-## Componentes UI (shadcn/ui)
-- **SIEMPRE** preferir componentes de shadcn/ui sobre soluciones custom.
-- Antes de implementar UI manualmente (tooltip, dialog, dropdown, popover, sheet, etc.), verificar si existe en shadcn/ui en https://ui.shadcn.com/docs/components.
-- Si existe, instalarlo y usarlo. Dentro del contenedor:
+## UI components (shadcn/ui)
+- **ALWAYS** prefer shadcn/ui components over custom solutions.
+- Before implementing UI by hand (tooltip, dialog, dropdown, popover, sheet, etc.), check whether it exists in shadcn/ui at https://ui.shadcn.com/docs/components.
+- If it exists, install it and use it. Inside the container:
   ```
   docker compose exec -e npm_config_store_dir=/pnpm/store frontend pnpm dlx shadcn@latest add <component>
   ```
-  - `npm_config_store_dir` es necesario: sin él, el `pnpm add` que lanza shadcn falla con `ERR_PNPM_UNEXPECTED_STORE` (los `node_modules` del contenedor se instalaron desde `/pnpm/store`).
-  - El archivo se crea en `src/shared/ui/` (alias de `components.json`).
-  - **Revisar lo que añade antes de commitear.** Desde noviembre de 2026 el registro de shadcn genera `import { cn } from "cn"` y añade la dependencia `cn` (el paquete propio de shadcn que sustituye a `clsx` + `tailwind-merge`) con un rango `^`. Aquí `cn` vive en `@/shared/lib/utils`: cambia el import a `import { cn } from "@/shared/lib/utils"` y quita `cn` de `package.json` (luego `pnpm install`). Adoptar el paquete `cn` sería una decisión aparte, con versión fija.
-  - Cualquier otra dependencia que añada shadcn se fija a versión exacta (sin `^`), como manda CLAUDE.md.
-- Solo construir custom cuando shadcn no ofrezca esa funcionalidad o cuando se necesite una variante muy específica que no se puede lograr componiendo los primitivos.
-- Razones: accesibilidad (ARIA, keyboard, focus), consistencia visual, mantenibilidad, menos código que probar.
+  - `npm_config_store_dir` is required: without it, the `pnpm add` that shadcn runs fails with `ERR_PNPM_UNEXPECTED_STORE` (the container's `node_modules` were installed from `/pnpm/store`).
+  - The file is created in `src/shared/ui/` (alias from `components.json`).
+  - **Review what it adds before committing.** Since November 2026 the shadcn registry generates `import { cn } from "cn"` and adds the `cn` dependency (shadcn's own package that replaces `clsx` + `tailwind-merge`) with a `^` range. Here `cn` lives in `@/shared/lib/utils`: change the import to `import { cn } from "@/shared/lib/utils"` and remove `cn` from `package.json` (then `pnpm install`). Adopting the `cn` package would be a separate decision, with a pinned version.
+  - Any other dependency shadcn adds is pinned to an exact version (no `^`), as CLAUDE.md requires.
+- Only build custom when shadcn doesn't offer that functionality or when you need a very specific variant that can't be achieved by composing the primitives.
+- Reasons: accessibility (ARIA, keyboard, focus), visual consistency, maintainability, less code to test.
 
-## Formularios (react-hook-form + zod)
-- Los formularios usan `react-hook-form` con un schema `zod` (vía `@hookform/resolvers/zod`) y el componente shadcn `Form`, no `useState` por campo ni validación manual: así los errores y la accesibilidad salen del mismo sitio.
-- Estructura estándar:
+## Forms (react-hook-form + zod)
+- Forms use `react-hook-form` with a `zod` schema (via `@hookform/resolvers/zod`) and the shadcn `Form` component, not `useState` per field or manual validation: that way errors and accessibility come from the same place.
+- Standard structure:
   ```tsx
   const schema = z.object({ email: z.string().email(t('...')), ... })
   type FormValues = z.infer<typeof schema>
@@ -114,18 +114,18 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
     </form>
   </Form>
   ```
-- `FormControl` pone su propio `id` en el hijo directo (el input, checkbox o select), así que la etiqueta va con `FormLabel`, nunca con un `id` propio y `<Label htmlFor>`: ese `id` se pierde y la etiqueta no apunta a nada. Por lo mismo, `FormControl` envuelve el control, no un `div` que lo contenga.
-- Mensajes de validación SIEMPRE vía i18n (`t('auth.validation.emailInvalid')`, etc.).
-- `FormMessage` muestra automáticamente los errores de zod.
+- `FormControl` puts its own `id` on its direct child (the input, checkbox or select), so the label goes with `FormLabel`, never with your own `id` and `<Label htmlFor>`: that `id` gets lost and the label points to nothing. For the same reason, `FormControl` wraps the control, not a `div` containing it.
+- Validation messages ALWAYS via i18n (`t('auth.validation.emailInvalid')`, etc.).
+- `FormMessage` shows zod errors automatically.
 
-## Notificaciones (toasts)
+## Notifications (toasts)
 
-- **TODA** operación de escritura iniciada por el usuario (`POST`, `PATCH`, `PUT`, `DELETE`) DEBE notificar el resultado con un toast de [sonner](https://sonner.emilkowal.ski/) usando el componente shadcn `<Toaster />`.
-- Toast en éxito Y en error. Sin excepciones para "operaciones rápidas" o "obvias".
-- Las lecturas (`GET`) NO disparan toast (los errores de fetch se muestran inline en la página/lista).
-- Mensajes SIEMPRE vía i18n (`t('module.toasts.action')`).
-- El toast se dispara en el **componente** que llama el wrapper typed, no dentro del wrapper de API. Razón: el componente conoce el contexto del usuario y los textos i18n correctos.
-- Patrón estándar:
+- **EVERY** user-initiated write operation (`POST`, `PATCH`, `PUT`, `DELETE`) MUST notify the result with a [sonner](https://sonner.emilkowal.ski/) toast using the shadcn `<Toaster />` component.
+- Toast on success AND on error. No exceptions for "quick" or "obvious" operations.
+- Reads (`GET`) do NOT trigger a toast (fetch errors are shown inline in the page/list).
+- Messages ALWAYS via i18n (`t('module.toasts.action')`).
+- The toast is fired in the **component** that calls the typed wrapper, not inside the API wrapper. Reason: the component knows the user's context and the right i18n texts.
+- Standard pattern:
   ```ts
   import { toast } from 'sonner'
   import { useTranslation } from 'react-i18next'
@@ -142,23 +142,23 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
     }
   }
   ```
-- El `<Toaster />` global ya está montado en `main.tsx` con `position="top-center"` y `richColors`.
-- Para acciones que afectan UI inmediatamente (toggle active, switch workspace), igualmente notificar — el toast confirma que la acción se persistió en el backend.
+- The global `<Toaster />` is already mounted in `main.tsx` with `position="top-center"` and `richColors`.
+- For actions that affect the UI immediately (toggle active, switch workspace), notify anyway — the toast confirms the action was persisted in the backend.
 
-## Llamadas a la API (typed wrappers)
+## API calls (typed wrappers)
 
-- **NUNCA** llamar `apiFetch` directamente desde un componente, página o store. SIEMPRE crear una función typed en el `api.ts` de su funcionalidad (o en `src/shared/api/<recurso>.ts` si lo usan varias, ver Estructura) y consumirla desde el resto del código.
-- Cada función de API DEBE tener interfaces tipadas para **el response** Y **el payload** (cuando aplique).
-- Estructura estándar de un cliente de API por dominio:
+- **NEVER** call `apiFetch` directly from a component, page or store. ALWAYS create a typed function in its feature's `api.ts` (or in `src/shared/api/<resource>.ts` if several use it, see Structure by feature) and consume it from the rest of the code.
+- Every API function MUST have typed interfaces for **the response** AND **the payload** (when applicable).
+- Standard structure of a per-domain API client:
   ```ts
-  // src/features/<name>/api.ts  (o src/shared/api/<recurso>.ts)
+  // src/features/<name>/api.ts  (or src/shared/api/<resource>.ts)
 
-  // 1. Types (entidades + payloads + responses)
-  export interface SomeEntity { id: string; name: string; ... }  // ids son UUID
+  // 1. Types (entities + payloads + responses)
+  export interface SomeEntity { id: string; name: string; ... }  // ids are UUIDs
   export interface CreateSomePayload { name: string; ... }
   export interface UpdateSomePayload { name?: string; ... }
 
-  // 2. Funciones typed que envuelven apiFetch
+  // 2. Typed functions that wrap apiFetch
   export async function listSomething(): Promise<SomeEntity[]> {
     return apiFetch<SomeEntity[]>('/something/')
   }
@@ -170,62 +170,62 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
     })
   }
   ```
-- Beneficios: tipos centralizados, fácil de testear, refactorizable, autocompletar en el editor, payload contracts explícitos.
-- Ejemplos en el repo: `src/features/pages/api.ts`, `src/shared/api/auth.ts`, `src/shared/api/workspaces.ts`. Todos envuelven `apiFetch` de `src/shared/api/client.ts`.
-- Los stores (Zustand) y los componentes consumen estas funciones, NO `apiFetch` directo.
+- Benefits: centralized types, easy to test, refactorable, editor autocomplete, explicit payload contracts.
+- Examples in the repo: `src/features/pages/api.ts`, `src/shared/api/auth.ts`, `src/shared/api/workspaces.ts`. All of them wrap `apiFetch` from `src/shared/api/client.ts`.
+- Stores (Zustand) and components consume these functions, NOT `apiFetch` directly.
 
-## Accesibilidad (a11y)
-- Todos los elementos interactivos DEBEN ser accesibles con teclado y screen readers.
-- Botones e inputs DEBEN tener `aria-label` cuando no tienen texto visible.
-- Grupos de controles relacionados DEBEN usar `role="group"` con `aria-label`.
-- Botones toggle DEBEN usar `aria-pressed` para indicar estado.
-- Imágenes decorativas usan `aria-hidden="true"`, imágenes con contenido usan `alt`.
-- Formularios: cada input DEBE tener un `<Label>` asociado (via `htmlFor`).
-- Errores de formulario DEBEN ser anunciados (via `role="alert"` o `aria-live`).
-- Contraste de colores DEBE cumplir WCAG AA mínimo.
+## Accessibility (a11y)
+- All interactive elements MUST be accessible with keyboard and screen readers.
+- Buttons and inputs MUST have `aria-label` when they have no visible text.
+- Groups of related controls MUST use `role="group"` with `aria-label`.
+- Toggle buttons MUST use `aria-pressed` to indicate state.
+- Decorative images use `aria-hidden="true"`, content images use `alt`.
+- Forms: every input MUST have an associated `<Label>` (via `htmlFor`).
+- Form errors MUST be announced (via `role="alert"` or `aria-live`).
+- Color contrast MUST meet WCAG AA at minimum.
 
-## Internacionalización (i18n)
-- Todo texto visible al usuario DEBE usar `useTranslation()` y claves de traducción (`t('key')`).
-- NUNCA hardcodear strings visibles al usuario en los componentes.
-- Archivos de traducción en `src/shared/i18n/locales/{lang}.json`: un archivo por idioma de `UI_LANGUAGES` (`src/shared/i18n/index.ts`).
-- Estructura de claves: `{module}.{section}.{key}` (e.g., `auth.login.title`).
-- Al crear una nueva página o componente con texto, agregar las claves en todos los archivos de idioma.
-- **Español = castellano de España, tuteo (tú)**. Nunca voseo: "Introduce tu email", "Puedes cambiarlo", "Pídele a un admin" — no "Ingresá", "Podés", "Pedile". Vocabulario de España ("aquí", "móvil", "sesión iniciada"; no "acá", "celular", "logueado").
+## Internationalization (i18n)
+- All user-facing text MUST use `useTranslation()` and translation keys (`t('key')`).
+- NEVER hardcode user-facing strings in components.
+- Translation files in `src/shared/i18n/locales/{lang}.json`: one file per language in `UI_LANGUAGES` (`src/shared/i18n/index.ts`).
+- Key structure: `{module}.{section}.{key}` (e.g., `auth.login.title`).
+- When creating a new page or component with text, add the keys to all language files.
+- **Spanish = Castilian Spanish from Spain, tuteo (tú)**. Never voseo: "Introduce tu email", "Puedes cambiarlo", "Pídele a un admin" — not "Ingresá", "Podés", "Pedile". Spain vocabulary ("aquí", "móvil", "sesión iniciada"; not "acá", "celular", "logueado").
 
-## Identificador raíz de componentes (`cmp-`)
-- TODO componente (exportado o local) DEBE llevar la clase `cmp-<nombre-en-kebab-case>` en el primer elemento del DOM que renderiza, para identificarlo rápido en Inspect Element. Ej: `WorkspaceRail` → `cmp-workspace-rail`, `Setup2FAModal` → `cmp-setup-2fa-modal`.
-- Va PRIMERA en `className`: `className="cmp-workspace-rail flex w-14 ..."` o `cn('cmp-workspace-rail', ...)`. Nunca reemplazar ni reordenar las clases existentes.
-- Es SOLO un identificador: NUNCA darle estilos en CSS, NUNCA usarla como selector en tests (usar roles/labels) ni desde JS (`querySelector`).
-- Dónde va según lo que renderiza el componente:
-  | Raíz | Dónde va la clase |
+## Component root identifier (`cmp-`)
+- EVERY component (exported or local) MUST carry the class `cmp-<name-in-kebab-case>` on the first DOM element it renders, to identify it quickly in Inspect Element. E.g.: `WorkspaceRail` → `cmp-workspace-rail`, `Setup2FAModal` → `cmp-setup-2fa-modal`.
+- It goes FIRST in `className`: `className="cmp-workspace-rail flex w-14 ..."` or `cn('cmp-workspace-rail', ...)`. Never replace or reorder the existing classes.
+- It is ONLY an identifier: NEVER style it in CSS, NEVER use it as a selector in tests (use roles/labels) or from JS (`querySelector`).
+- Where it goes depending on what the component renders:
+  | Root | Where the class goes |
   |---|---|
-  | Elemento DOM (`div`, `li`, `nav`, `button`…) | En ese elemento |
-  | Componente que reenvía `className` (`Card`, `FormItem`, `Link`, `Button`…) | En su prop `className` |
-  | `Fragment` | En el primer elemento DOM de adentro. Si el Fragment es solo de diálogos hermanos (se abren de a uno), en CADA `*Content` |
-  | `Dialog` / `AlertDialog` / `Sheet` / `Popover` / `DropdownMenu` (portal) | En el `*Content` (`DialogContent`, `SheetContent`…), no en el trigger |
-  | Sin DOM (`Navigate`, `Outlet`, providers, `null`) | Se omite |
-  | Varios `return` (loading / error / empty / main) | Todos los que renderizan DOM llevan la MISMA clase |
-- NO aplica a `src/shared/ui/` (componentes generados por shadcn).
-- Tip: en el panel Elements, `Cmd+F` → `cmp-` resalta todos los componentes; `cmp-workspace` filtra por nombre.
+  | DOM element (`div`, `li`, `nav`, `button`…) | On that element |
+  | Component that forwards `className` (`Card`, `FormItem`, `Link`, `Button`…) | On its `className` prop |
+  | `Fragment` | On the first DOM element inside. If the Fragment only holds sibling dialogs (opened one at a time), on EACH `*Content` |
+  | `Dialog` / `AlertDialog` / `Sheet` / `Popover` / `DropdownMenu` (portal) | On the `*Content` (`DialogContent`, `SheetContent`…), not on the trigger |
+  | No DOM (`Navigate`, `Outlet`, providers, `null`) | Omitted |
+  | Several `return`s (loading / error / empty / main) | All those that render DOM carry the SAME class |
+- Does NOT apply to `src/shared/ui/` (shadcn-generated components).
+- Tip: in the Elements panel, `Cmd+F` → `cmp-` highlights all components; `cmp-workspace` filters by name.
 
-## Links y el path del SPA (`VITE_BASE_PATH`)
-- El SPA puede servirse bajo un path (`/app`). `<Link to>` y `navigate()` ya lo resuelven con el `basename` del router: usar paths absolutos normales (`/pages`).
-- Paths GUARDADOS en contenido (p. ej. links `/p/...` de bloques) se guardan SIN el prefijo del SPA (portables; los usa también el sitio del cliente).
-- Cuando el SPA renderiza un link crudo (`<a href>`, `<link href>`, `window.location`), usar `spaHref(path)` / `spaAbsoluteUrl(path)` de `@/shared/lib/spaUrl`. Nunca concatenar `import.meta.env.BASE_URL` a mano.
-- Rutas del backend (`/api`, `/media`, `/accounts/...`, `/hijack/...`) quedan en la raíz del origen: no usar `spaHref` para ellas.
+## Links and the SPA path (`VITE_BASE_PATH`)
+- The SPA can be served under a path (`/app`). `<Link to>` and `navigate()` already resolve it with the router's `basename`: use normal absolute paths (`/pages`).
+- Paths STORED in content (e.g. block `/p/...` links) are stored WITHOUT the SPA prefix (portable; the client's site uses them too).
+- When the SPA renders a raw link (`<a href>`, `<link href>`, `window.location`), use `spaHref(path)` / `spaAbsoluteUrl(path)` from `@/shared/lib/spaUrl`. Never concatenate `import.meta.env.BASE_URL` by hand.
+- Backend routes (`/api`, `/media`, `/accounts/...`, `/hijack/...`) stay at the origin root: don't use `spaHref` for them.
 
-## Anti-patterns (NO HACER)
+## Anti-patterns (DON'T)
 
 ### React state
 
-- **NUNCA** llamar `setState` dentro de `useEffect` solo para sincronizar con props o ruta. Usar el patrón "derive state during render":
+- **NEVER** call `setState` inside `useEffect` just to sync with props or the route. Use the "derive state during render" pattern:
   ```tsx
-  // ❌ Mal — cascading renders, lint warning
+  // ❌ Bad — cascading renders, lint warning
   useEffect(() => {
     if (isParentActive) setOpen(true)
   }, [location.pathname, isParentActive])
 
-  // ✅ Bien — derive durante render
+  // ✅ Good — derive during render
   const [open, setOpen] = useState(isParentActive)
   const [prevPath, setPrevPath] = useState(location.pathname)
   if (location.pathname !== prevPath) {
@@ -233,38 +233,38 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
     if (isParentActive) setOpen(true)
   }
   ```
-- Referencia: https://react.dev/learn/you-might-not-need-an-effect
+- Reference: https://react.dev/learn/you-might-not-need-an-effect
 
 ### React 19 APIs
 
-- **NUNCA** usar `forwardRef` en código nuevo. React 19 lo deprecó: `ref` ahora es una prop normal en componentes funcionales (también para shadcn/ui). `react-doctor` lo flagea como `no-react19-deprecated-apis`.
+- **NEVER** use `forwardRef` in new code. React 19 deprecated it: `ref` is now a normal prop on function components (also for shadcn/ui). `react-doctor` flags it as `no-react19-deprecated-apis`.
   ```tsx
-  // ❌ Mal — patrón React 18
+  // ❌ Bad — React 18 pattern
   const Body = forwardRef<Handle, Props>(function Body({ onClose }, ref) {
     useImperativeHandle(ref, () => ({ requestClose }))
     return <>...</>
   })
 
-  // ✅ Bien — React 19, ref es prop
+  // ✅ Good — React 19, ref is a prop
   type BodyProps = Props & { ref?: Ref<Handle> }
   function Body({ onClose, ref }: BodyProps) {
     useImperativeHandle(ref, () => ({ requestClose }))
     return <>...</>
   }
   ```
-- Para context: preferir `use(SomeContext)` sobre `useContext(SomeContext)`. `use` funciona dentro de branches y loops (lo que `useContext` no); ambos coexisten pero `use` es la API actual.
+- For context: prefer `use(SomeContext)` over `useContext(SomeContext)`. `use` works inside branches and loops (which `useContext` doesn't); both coexist but `use` is the current API.
 
 ### Fast Refresh
 
-- **NUNCA** exportar hooks, constantes, funciones o tipos compartidos en el mismo archivo `.tsx` que un componente. Mover a un sidecar `.ts` (`<name>-context.ts`, `<name>-utils.ts`, `<name>-shared.ts`, etc.). Romper esta regla rompe Fast Refresh y muestra el error `react-refresh/only-export-components`.
+- **NEVER** export hooks, constants, functions or shared types in the same `.tsx` file as a component. Move them to a `.ts` sidecar (`<name>-context.ts`, `<name>-utils.ts`, `<name>-shared.ts`, etc.). Breaking this rule breaks Fast Refresh and shows the `react-refresh/only-export-components` error.
   ```tsx
-  // ❌ Mal — el componente + constantes + tipo en el mismo .tsx
+  // ❌ Bad — the component + constants + type in the same .tsx
   // ServicesFilterBar.tsx
   export const ALL_STATUSES = ['draft', 'active'] as const
   export type Status = typeof ALL_STATUSES[number]
   export function ServicesFilterBar(...) { ... }
 
-  // ✅ Bien — sidecar .ts para lo no-componente
+  // ✅ Good — .ts sidecar for the non-component code
   // services-filters-shared.ts
   export const ALL_STATUSES = ['draft', 'active'] as const
   export type Status = typeof ALL_STATUSES[number]
@@ -273,13 +273,13 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
   import { ALL_STATUSES, type Status } from './services-filters-shared'
   export function ServicesFilterBar(...) { ... }
   ```
-- Aplica también a helpers locales (`function categoryName(...)`): si los necesita otro componente o test, mover a `<name>-helpers.ts` de su funcionalidad o, si lo usan varias, a `shared/lib/`.
+- Also applies to local helpers (`function categoryName(...)`): if another component or a test needs them, move them to `<name>-helpers.ts` in their feature or, if several use them, to `shared/lib/`.
 
 ### shadcn Form
 
-- **NUNCA** envolver un `<div>` u otro contenedor dentro de `<FormControl>`. Debe envolver directamente el `<Input>` (u otro elemento de formulario) para que los `aria-invalid` y `aria-describedby` lleguen al input real y el estilo de error funcione.
+- **NEVER** wrap a `<div>` or other container inside `<FormControl>`. It must wrap the `<Input>` (or other form element) directly so that `aria-invalid` and `aria-describedby` reach the real input and the error styling works.
   ```tsx
-  // ❌ Mal — aria-invalid se pierde en el div
+  // ❌ Bad — aria-invalid gets lost on the div
   <FormControl>
     <div className="relative">
       <Input {...field} />
@@ -287,7 +287,7 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
     </div>
   </FormControl>
 
-  // ✅ Bien — FormControl envuelve solo el Input, el wrapper queda fuera
+  // ✅ Good — FormControl wraps only the Input, the wrapper stays outside
   <div className="relative">
     <FormControl>
       <Input {...field} />
@@ -295,49 +295,49 @@ curl -s 'https://registry.npmjs.org/<package>' | python3 -c "import json,sys; d=
     <button>...</button>
   </div>
   ```
-- **NUNCA** usar `useState` por campo + handlers `onChange` manuales para formularios — usar `react-hook-form` + `zod` siempre.
-- **NUNCA** validar manualmente con `if` antes del submit — usar el schema de zod.
+- **NEVER** use `useState` per field + manual `onChange` handlers for forms — always use `react-hook-form` + `zod`.
+- **NEVER** validate manually with `if` before submit — use the zod schema.
 
 ### shadcn DropdownMenu (base-ui)
 
-- `DropdownMenuLabel` y `DropdownMenuItem` DEBEN vivir dentro de un `DropdownMenuGroup`. Sin el group, base-ui falla con `MenuGroupRootContext is missing`.
-- Usar `DropdownMenuTrigger` directo con `className` y children, NO el patrón `render={<button>}` con elementos interactivos anidados (rompe el manejo de eventos).
+- `DropdownMenuLabel` and `DropdownMenuItem` MUST live inside a `DropdownMenuGroup`. Without the group, base-ui fails with `MenuGroupRootContext is missing`.
+- Use `DropdownMenuTrigger` directly with `className` and children, NOT the `render={<button>}` pattern with nested interactive elements (it breaks event handling).
 
-### shadcn Collapsible / Sheet / otros componentes con `open`
+### shadcn Collapsible / Sheet / other components with `open`
 
-- Cuando el estado abre/cierra depende de props externas (ej. ruta activa), usar el patrón **controlado** (`open` + `onOpenChange`) y NO `defaultOpen`. base-ui emite warning si `defaultOpen` cambia entre renders.
+- When the open/close state depends on external props (e.g. active route), use the **controlled** pattern (`open` + `onOpenChange`) and NOT `defaultOpen`. base-ui emits a warning if `defaultOpen` changes between renders.
 
 ### CSS / Layout
 
-- **NUNCA** confiar en `h-auto` por defecto cuando se necesita scroll interno. Si el contenedor debe tener altura fija y scrollear su contenido, usar `!h-[XX]` (importante) o garantizar que el padre tenga layout flex con `min-h-0` en los hijos scrollables.
-- Para scroll interno dentro de un flex container, los hijos scrollables necesitan `flex-1 min-h-0 overflow-y-auto`. Sin `min-h-0` el flex item no puede ser más chico que su contenido y el scroll no funciona.
+- **NEVER** rely on the default `h-auto` when you need internal scroll. If the container must have a fixed height and scroll its content, use `!h-[XX]` (important) or make sure the parent has a flex layout with `min-h-0` on the scrollable children.
+- For internal scroll inside a flex container, the scrollable children need `flex-1 min-h-0 overflow-y-auto`. Without `min-h-0` the flex item can't be smaller than its content and the scroll doesn't work.
 
 ### URL-driven modals
 
-- **Form/edit modals** (el contenido importa, puede ser deep-linkable o bookmarkable) DEBEN usar `useUrlModal(key)` de `frontend/src/shared/hooks/useUrlModal.ts`. La clave `modal=<key>` y opcionalmente `modal_id=<id>` controlan el abierto/cerrado.
+- **Form/edit modals** (the content matters, can be deep-linkable or bookmarkable) MUST use `useUrlModal(key)` from `frontend/src/shared/hooks/useUrlModal.ts`. The `modal=<key>` key and optionally `modal_id=<id>` control open/closed.
   ```tsx
   const modal = useUrlModal('edit-profile-name')
   <Button onClick={() => modal.openModal()}>Edit</Button>
   <Dialog open={modal.open} onOpenChange={(v) => !v && modal.closeModal()}>...</Dialog>
-  // Para modales por entidad:
+  // For per-entity modals:
   modal.openModal({ modalId: item.id })
   const id = modal.modalId  // string | null
   ```
-- **Confirm-style modals** (delete, discard-edit, toggle-status, translate-failed, slug-warning) se quedan en `useState` local. Los confirms son decisiones transitorias, no vale la pena URL-drivearlos y abrirlos via URL directa sería sorpresa/confuso para el usuario.
-- Convención: solo UN modal abierto a la vez (el hook pisa la key previa).
-- Si hay que cambiar el URL-key de una modal ya migrada, revisar callers externos que hagan navegación directa (ej: el lápiz de PagesTreeRow que navega a `/pages/:id?modal=edit-page-metadata`).
+- **Confirm-style modals** (delete, discard-edit, toggle-status, translate-failed, slug-warning) stay in local `useState`. Confirms are transient decisions, not worth URL-driving, and opening them via a direct URL would be surprising/confusing for the user.
+- Convention: only ONE modal open at a time (the hook overwrites the previous key).
+- If you need to change the URL key of an already migrated modal, check external callers that navigate directly (e.g. the pencil in PagesTreeRow that navigates to `/pages/:id?modal=edit-page-metadata`).
 
-### Cursor en elementos clickeables
+### Cursor on clickable elements
 
-- TODO elemento clickeable DEBE mostrar `cursor: pointer` al hacer hover — botones, links, items de menú/dropdown, switches, checkboxes, tabs, breadcrumbs, cards que navegan, filas de tablas clickeables, etc.
-- Hay una regla global en `src/index.css` (dentro de `@layer base`) que ya lo aplica a `<button>`, `<a>` con href, `role="button"`, `<summary>`, `<label for>`, inputs de tipo submit/reset/button/checkbox/radio, excluyendo automáticamente los deshabilitados (`:disabled`, `aria-disabled="true"`).
-- Si un `<div>` u otro elemento no-semántico actúa como clickeable, agregar explícitamente `cursor-pointer` en la className Y también agregar `role="button"` + `tabIndex={0}` + handler de teclado para a11y.
-- Elementos deshabilitados (botón del current item en un menú, form en submit, etc.) NO deben mostrar pointer — la regla global ya los excluye; preservar ese comportamiento usando `disabled`/`aria-disabled` en vez de solo esconder el click visualmente.
+- EVERY clickable element MUST show `cursor: pointer` on hover — buttons, links, menu/dropdown items, switches, checkboxes, tabs, breadcrumbs, cards that navigate, clickable table rows, etc.
+- There is a global rule in `src/index.css` (inside `@layer base`) that already applies it to `<button>`, `<a>` with href, `role="button"`, `<summary>`, `<label for>`, inputs of type submit/reset/button/checkbox/radio, automatically excluding disabled ones (`:disabled`, `aria-disabled="true"`).
+- If a `<div>` or other non-semantic element acts as clickable, explicitly add `cursor-pointer` in the className AND also add `role="button"` + `tabIndex={0}` + a keyboard handler for a11y.
+- Disabled elements (the current item's button in a menu, a form while submitting, etc.) must NOT show the pointer — the global rule already excludes them; preserve that behavior by using `disabled`/`aria-disabled` instead of just hiding the click visually.
 
 ## API Types Contract
 
-- Cada entidad de la API DEBE tener interfaces TypeScript en su cliente de API (`api.ts` de la funcionalidad o `frontend/src/shared/api/`) que coincidan exactamente con los campos del serializer del backend.
-- Dos interfaces por entidad: **response** (lo que devuelve la API, ej: `Service`) y **writable** (lo que envía el frontend, ej: `ServiceWritable`).
-- Al agregar, eliminar o modificar un campo en un modelo Django o serializer DRF, la interfaz TypeScript correspondiente DEBE actualizarse en el mismo commit. Esto incluye: interfaces de response, writable, interfaces públicas y cualquier schema zod que valide el formulario.
-- Campos nullable en Django (`null=True`) deben ser `| null` en TypeScript. Campos opcionales en el serializer deben ser `?` en la interfaz writable.
-- Campos con `blank=True` sin `null=True` (ej: `CharField(blank=True)`) son `string` en TS (vacío = `""`), NO `| null`.
+- Every API entity MUST have TypeScript interfaces in its API client (the feature's `api.ts` or `frontend/src/shared/api/`) that match the backend serializer fields exactly.
+- Two interfaces per entity: **response** (what the API returns, e.g. `Service`) and **writable** (what the frontend sends, e.g. `ServiceWritable`).
+- When adding, removing or modifying a field in a Django model or DRF serializer, the corresponding TypeScript interface MUST be updated in the same commit. This includes: response, writable, public interfaces and any zod schema that validates the form.
+- Nullable fields in Django (`null=True`) must be `| null` in TypeScript. Optional fields in the serializer must be `?` in the writable interface.
+- Fields with `blank=True` without `null=True` (e.g. `CharField(blank=True)`) are `string` in TS (empty = `""`), NOT `| null`.

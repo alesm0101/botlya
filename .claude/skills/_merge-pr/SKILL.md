@@ -1,51 +1,51 @@
 ---
-description: Mergea un PR con squash y marca el ticket de ClickUp como completed
+description: Merges a PR with squash and marks the ClickUp ticket as completed
 argument-hint: "[pr | url | clickup-task]"
 ---
 
 # Merge PR
 
-Mergea un Pull Request usando squash merge y actualiza el ticket de ClickUp asociado a completed.
+Merges a Pull Request using squash merge and updates the associated ClickUp ticket to completed.
 
-## Argumentos
+## Arguments
 
-Recibe como argumento uno de los siguientes formatos:
+Takes as argument one of the following formats:
 
-- **Número de PR**: `5`
-- **URL de PR de GitHub**: `https://github.com/alesm0101/botlya/pull/5`
-- **URL de ticket de ClickUp**: `https://app.clickup.com/t/86c8rp2rf`
-- **ID de ticket de ClickUp**: `86c8rp2rf`
+- **PR number**: `5`
+- **GitHub PR URL**: `https://github.com/alesm0101/botlya/pull/5`
+- **ClickUp ticket URL**: `https://app.clickup.com/t/86c8rp2rf`
+- **ClickUp ticket ID**: `86c8rp2rf`
 
-## Sin argumento
+## No argument
 
-Si no se proporciona argumento:
-1. Listar los PRs abiertos usando `gh pr list`.
-2. Mostrar la lista al usuario con número, título y branch.
-3. Preguntar al usuario cuál quiere mergear. **NUNCA asumir cuál mergear**.
+If no argument is provided:
+1. List the open PRs using `gh pr list`.
+2. Show the list to the user with number, title and branch.
+3. Ask the user which one they want to merge. **NEVER assume which one to merge**.
 
 ## Workflow
 
-### Si el argumento es un número de PR o URL de GitHub:
+### If the argument is a PR number or GitHub URL:
 
-1. **Leer el PR** usando `gh pr view <pr>` para obtener título, body y branch.
-2. **Extraer el ClickUp task ID** del body del PR (buscar en la sección "ClickUp Task" la URL con el ID).
-3. **Mergear el PR** con squash: `gh pr merge <pr> --squash --delete-branch`.
-4. **Cambiar estado del ticket** en ClickUp a `completed` usando `mcp__clickup__update_task_status`.
-5. **Actualizar main local**: `git checkout main && git pull origin main`.
-6. **Mostrar resumen**.
+1. **Read the PR** using `gh pr view <pr>` to get title, body and branch.
+2. **Extract the ClickUp task ID** from the PR body (look in the "ClickUp Task" section for the URL with the ID).
+3. **Merge the PR** with squash: `gh pr merge <pr> --squash --delete-branch`.
+4. **Change the ticket status** in ClickUp to `completed` using `mcp__clickup__update_task_status`.
+5. **Update local main**: `git checkout main && git pull origin main`.
+6. **Show summary**.
 
-### Si el argumento es una URL o ID de ClickUp:
+### If the argument is a ClickUp URL or ID:
 
-1. **Extraer el task ID** de la URL (último segmento después de `/t/`).
-2. **Buscar PRs asociados** usando `gh pr list` y filtrando por branches que contengan el task ID en su nombre (e.g., `86c8rp2rf/catalog-app`).
-3. **Si hay un solo PR**: continuar con el workflow normal (paso 1-6 de arriba).
-4. **Si hay múltiples PRs**: listar todos los PRs encontrados y preguntar al usuario cuál mergear.
-5. **Si no hay PRs abiertos**: informar al usuario que no se encontraron PRs asociados al ticket.
+1. **Extract the task ID** from the URL (last segment after `/t/`).
+2. **Find associated PRs** using `gh pr list` and filtering by branches that contain the task ID in their name (e.g., `86c8rp2rf/catalog-app`).
+3. **If there is a single PR**: continue with the normal workflow (steps 1-6 above).
+4. **If there are multiple PRs**: list all the PRs found and ask the user which one to merge.
+5. **If there are no open PRs**: inform the user that no PRs associated with the ticket were found.
 
-## Resumen final
+## Final summary
 
-Mostrar:
+Show:
 
-- PR mergeado (número y título)
-- Branch eliminada
-- ClickUp task ID y nuevo estado (completed)
+- Merged PR (number and title)
+- Deleted branch
+- ClickUp task ID and new status (completed)

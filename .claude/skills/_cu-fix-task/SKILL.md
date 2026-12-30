@@ -1,39 +1,39 @@
 ---
-description: Implementa una tarea de ClickUp con workflow completo
+description: Implements a ClickUp task with the full workflow
 argument-hint: "[clickup-task]"
 ---
 
 # ClickUp Fix Task
 
-Workflow completo para implementar una tarea de ClickUp: analizar, planificar, aprobar e implementar.
+Full workflow to implement a ClickUp task: analyze, plan, approve and implement.
 
-## Argumentos
+## Arguments
 
-Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `https://app.clickup.com/t/86c8rp2kk`).
+Takes a **task ID** or **ClickUp URL** as argument (e.g., `86c8rp2kk` or `https://app.clickup.com/t/86c8rp2kk`).
 
 ## Workflow
 
-### Fase 1: Setup
+### Phase 1: Setup
 
-1. **Leer la tarea** usando `mcp__clickup__get_task` con el ID proporcionado.
-2. **Cambiar estado** a `IN DEVELOPMENT` usando `mcp__clickup__update_task_status`.
-3. **Crear branch** desde `main` actualizado:
+1. **Read the task** using `mcp__clickup__get_task` with the given ID.
+2. **Change status** to `IN DEVELOPMENT` using `mcp__clickup__update_task_status`.
+3. **Create branch** from an up-to-date `main`:
    ```
    git checkout main && git pull origin main
    git checkout -b <task_id>/<short-description>
    ```
-   - El nombre de la branch debe comenzar con el task ID seguido de una descripción corta en kebab-case.
-   - Ejemplo: `86c8rp2kk/init-django-project`
+   - The branch name must start with the task ID followed by a short kebab-case description.
+   - Example: `86c8rp2kk/init-django-project`
 
-### Fase 2: Análisis y Plan
+### Phase 2: Analysis and Plan
 
-4. **Leer contexto previo**:
-   - Leer `docs/ARCHITECTURE.md` para entender la arquitectura actual.
-   - Leer los plans existentes en `docs/plans/` para entender decisiones previas y estado del proyecto.
-5. **Analizar la tarea**: leer el codebase actual, entender el contexto, identificar archivos afectados y dependencias.
-6. **Crear plan de implementación** en un archivo markdown:
-   - Ruta: `docs/plans/<task_id>.md`
-   - Estructura del plan:
+4. **Read prior context**:
+   - Read `docs/ARCHITECTURE.md` to understand the current architecture.
+   - Read the existing plans in `docs/plans/` to understand prior decisions and project state.
+5. **Analyze the task**: read the current codebase, understand the context, identify affected files and dependencies.
+6. **Create an implementation plan** in a markdown file:
+   - Path: `docs/plans/<task_id>.md`
+   - Plan structure:
      ```markdown
      # Plan: [Task Title]
 
@@ -60,16 +60,16 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
      - [Anything to watch out for]
      ```
 
-7. **Mostrar el plan al usuario** y pedir aprobación explícita.
+7. **Show the plan to the user** and ask for explicit approval.
 
-### Fase 3: Aprobación
+### Phase 3: Approval
 
-8. **Si el usuario pide cambios**: actualizar el plan en el MD, mostrar los cambios y volver a pedir aprobación.
-9. **Si el usuario aprueba**: marcar el plan como `APPROVED` en el MD y continuar.
+8. **If the user asks for changes**: update the plan in the MD, show the changes and ask for approval again.
+9. **If the user approves**: mark the plan as `APPROVED` in the MD and continue.
 
-### Fase 4: Actualizar ClickUp
+### Phase 4: Update ClickUp
 
-10. **Actualizar el ticket** en ClickUp usando `mcp__clickup__create_task_comment` con los detalles técnicos. NO sobrescribir la descripción existente. Usar un comentario con el formato:
+10. **Update the ticket** in ClickUp using `mcp__clickup__create_task_comment` with the technical details. Do NOT overwrite the existing description. Use a comment with the format:
    ```
    🤖 Technical Details (updated by AI)
 
@@ -77,61 +77,61 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
    Plan: docs/plans/<task_id>.md
 
    Steps:
-   1. [resumen de cada step del plan]
+   1. [summary of each plan step]
    ```
 
-### Fase 5: Implementación
+### Phase 5: Implementation
 
-11. **Implementar** siguiendo el plan aprobado paso a paso.
-    - Seguir las convenciones del proyecto (ver CLAUDE.md).
-    - Tests primero (TDD), no al final: backend según `/_backend-guide` → Testing; frontend según `/_frontend-guide` → Tests (todo ticket que toque `frontend/` añade o actualiza tests).
-    - Para archivos backend (.py), seguir las instrucciones de `/_backend-guide`.
-    - Para archivos frontend (.ts, .tsx, .css, .js, .jsx), seguir las instrucciones de `/_frontend-guide`.
-    - Todo el código en inglés.
-    - Si se crean endpoints con `@api_view` (function-based views), agregar `@extend_schema` de drf-spectacular para que aparezcan en Swagger (`/api/docs/`). Los ViewSets aparecen automáticamente.
-    - No pedir aprobación para cada cambio individual, implementar todo el plan.
+11. **Implement** following the approved plan step by step.
+    - Follow the project conventions (see CLAUDE.md).
+    - Tests first (TDD), not at the end: backend per `/_backend-guide` → Testing; frontend per `/_frontend-guide` → Tests (every ticket that touches `frontend/` adds or updates tests).
+    - For backend files (.py), follow the instructions in `/_backend-guide`.
+    - For frontend files (.ts, .tsx, .css, .js, .jsx), follow the instructions in `/_frontend-guide`.
+    - All code in English.
+    - If you create endpoints with `@api_view` (function-based views), add drf-spectacular's `@extend_schema` so they show up in Swagger (`/api/docs/`). ViewSets show up automatically.
+    - Do not ask for approval for each individual change; implement the whole plan.
 
-### Fase 6: Simplificación, Validación, Commit, Push y Revisión
+### Phase 6: Simplification, Validation, Commit, Push and Review
 
-12. **Simplificar**: lanza `/simplify` sobre el cambio, sin preguntar. Aplica él mismo los arreglos (reutilización, código sobrante, eficiencia); las validaciones del paso 13 cubren también lo que toque. Si un arreglo cambia el comportamiento o se sale del plan, deshazlo.
+12. **Simplify**: run `/simplify` on the change, without asking. It applies the fixes itself (reuse, leftover code, efficiency); the step 13 validations also cover whatever it touches. If a fix changes behavior or goes beyond the plan, undo it.
 
-13. **Antes de commitear**, ejecutar validaciones:
-    - Backend (si el ticket toca `backend/`): `docker compose exec backend python manage.py test`.
-    - Frontend (si el ticket toca `frontend/`): `docker compose exec frontend pnpm test:coverage` (los tests más los umbrales mínimos de cobertura de `vitest.config.ts`; si el PR añade tests, sube el umbral global a lo medido), `docker compose exec frontend pnpm exec tsc -b --noEmit`, `docker compose exec frontend pnpm lint` (Oxlint + ESLint) y `docker compose exec frontend pnpm build` (atrapa lo que tsc no ve: imports, alias, configuración de Vite). Todo ticket de frontend añade o actualiza tests (ver `/_frontend-guide` → Tests).
-    - Si los tests, el type-check, el linter o el build fallan, corregir los errores y volver a validar hasta que pasen.
+13. **Before committing**, run validations:
+    - Backend (if the ticket touches `backend/`): `docker compose exec backend python manage.py test`.
+    - Frontend (if the ticket touches `frontend/`): `docker compose exec frontend pnpm test:coverage` (the tests plus the minimum coverage thresholds in `vitest.config.ts`; if the PR adds tests, raise the global threshold to the measured value), `docker compose exec frontend pnpm exec tsc -b --noEmit`, `docker compose exec frontend pnpm lint` (Oxlint + ESLint) and `docker compose exec frontend pnpm build` (catches what tsc doesn't see: imports, aliases, Vite config). Every frontend ticket adds or updates tests (see `/_frontend-guide` → Tests).
+    - If the tests, type-check, linter or build fail, fix the errors and validate again until they pass.
 
-14. **Verificación visual (opcional).** Hazla solo si el cambio altera lo que se ve (pantalla nueva, layout, estilos, estados vacíos/error) o si el usuario la pide; sáltala en cambios de lógica, backend o tooling.
-    - Arranca la app de la branch (skill `run`; en un worktree, su puerto en `http://127.0.0.1:<port>`) y entra con un usuario de desarrollo. Si no hay ninguno o la pantalla necesita datos que no existen, sáltala y dilo en el resumen.
-    - Con el navegador integrado o Chrome, captura cada pantalla tocada: escritorio y móvil (~390 px), claro y oscuro.
-    - Revisa las capturas: textos sin traducir o cortados, desbordes, contraste en oscuro, foco visible. Lo que esté mal se arregla y se vuelve al paso 13.
-    - Las capturas van al scratchpad, nunca al repo. En el resumen, sus rutas completas y lo que encontraste.
+14. **Visual check (optional).** Do it only if the change alters what is seen (new screen, layout, styles, empty/error states) or if the user asks for it; skip it for logic, backend or tooling changes.
+    - Start the branch's app (`run` skill; in a worktree, its port at `http://127.0.0.1:<port>`) and log in with a development user. If there is none or the screen needs data that doesn't exist, skip it and say so in the summary.
+    - With the built-in browser or Chrome, capture each touched screen: desktop and mobile (~390 px), light and dark.
+    - Review the screenshots: untranslated or truncated text, overflow, contrast in dark mode, visible focus. Whatever is wrong gets fixed, then go back to step 13.
+    - Screenshots go to the scratchpad, never to the repo. In the summary, their full paths and what you found.
 
-15. **Actualizar `docs/ARCHITECTURE.md`** si la tarea introdujo cambios arquitectónicos (nuevas apps, modelos, middleware, patrones, decisiones técnicas). Si no hubo cambios arquitectónicos, omitir este paso.
+15. **Update `docs/ARCHITECTURE.md`** if the task introduced architectural changes (new apps, models, middleware, patterns, technical decisions). If there were no architectural changes, skip this step.
 
-16. **Actualizar API docs para LLM** si la tarea creó o modificó endpoints de la API. Solo actualizar los archivos `llm-api.md` de las apps afectadas (e.g., si solo cambió blog, solo regenerar `backend/blog/llm-api.md`). Si se agregó una nueva app con endpoints, crear su `llm-api.md` y agregarla al índice `docs/llm-apis.md`. Seguir el formato de `/_apis-for-llm`. Si no hubo cambios en endpoints, omitir este paso.
+16. **Update the LLM API docs** if the task created or modified API endpoints. Only update the `llm-api.md` files of the affected apps (e.g., if only blog changed, only regenerate `backend/blog/llm-api.md`). If a new app with endpoints was added, create its `llm-api.md` and add it to the `docs/llm-apis.md` index. Follow the `/_apis-for-llm` format. If there were no endpoint changes, skip this step.
 
-17. **Al pasar todas las validaciones**, sin pedir aprobación:
-    - Actualizar el status del plan en el MD a `IMPLEMENTED`.
+17. **Once all validations pass**, without asking for approval:
+    - Update the plan status in the MD to `IMPLEMENTED`.
     - Stage all relevant files.
-    - Commit con formato semántico: `feat(<scope>): <description>` referenciando el task ID en el body.
+    - Commit with semantic format: `feat(<scope>): <description>` referencing the task ID in the body.
       ```
       feat(tenants): add tenant model and base infrastructure
 
       Implements ClickUp task 86c8rp2n9
 
-      <trailer Co-Authored-By que indique la sesión>
+      <Co-Authored-By trailer identifying the session>
       ```
-    - Push la branch al remote.
+    - Push the branch to the remote.
 
-18. **Crear Pull Request** usando `gh pr create`:
-    - Title: el commit message principal (sin el body)
-    - Body con formato:
+18. **Create Pull Request** using `gh pr create`:
+    - Title: the main commit message (without the body)
+    - Body with format:
       ```
       ## Summary
-      - [bullet points del plan]
+      - [plan bullet points]
 
       ## ClickUp Task
-      [URL del task]
+      [task URL]
 
       ## Test plan
       - [ ] Backend tests pass (if `backend/` changed)
@@ -142,35 +142,35 @@ Recibe como argumento un **task ID** o **URL de ClickUp** (e.g., `86c8rp2kk` o `
       🤖 Generated with [Claude Code](https://claude.com/claude-code)
       ```
 
-19. **Revisión según el riesgo.** Mira los archivos del PR (`gh pr diff <num> --name-only`). Si alguno toca una zona sensible, lanza `/_adversarial-review <num>` sin preguntar; invocar esta skill cuenta como petición del usuario para usar ese workflow. Zonas sensibles:
-    - autenticación, 2FA, sesiones, hijack y permisos (`backend/accounts/`, `backend/core/` en lo de permisos/hijack/csrf, vistas `views_auth*`/`views_2fa*`, clases de permiso, `get_queryset`/`get_permissions`);
-    - endpoints públicos o con API key (`views_public*`, serializers públicos);
+19. **Risk-based review.** Look at the PR's files (`gh pr diff <num> --name-only`). If any touches a sensitive area, run `/_adversarial-review <num>` without asking; invoking this skill counts as a user request to use that workflow. Sensitive areas:
+    - authentication, 2FA, sessions, hijack and permissions (`backend/accounts/`, `backend/core/` for permissions/hijack/csrf, `views_auth*`/`views_2fa*` views, permission classes, `get_queryset`/`get_permissions`);
+    - public or API-key endpoints (`views_public*`, public serializers);
     - `backend/config/settings.py`, `.env*.example`;
-    - despliegue: `deploy/`, `docker-compose*.yml`, `Dockerfile`, Caddy;
-    - migraciones (`*/migrations/*.py`);
-    - subida o servido de archivos (uploads, `MEDIA_*`).
+    - deployment: `deploy/`, `docker-compose*.yml`, `Dockerfile`, Caddy;
+    - migrations (`*/migrations/*.py`);
+    - file upload or serving (uploads, `MEDIA_*`).
 
-    Con el informe:
-    - **Confirmados**: arréglalos en la misma branch, vuelve a pasar las validaciones del paso 13, commit y push.
-    - **Plausibles** y **sin verificar**: no los toques; van en el resumen para que el usuario decida.
-    - Añade al body del PR una línea `Adversarial review: N confirmados (arreglados en <hash>), M plausibles`.
+    With the report:
+    - **Confirmed**: fix them on the same branch, rerun the step 13 validations, commit and push.
+    - **Plausible** and **unverified**: don't touch them; they go in the summary for the user to decide.
+    - Add a line `Adversarial review: N confirmed (fixed in <hash>), M plausible` to the PR body.
 
-    Si no toca ninguna zona sensible, lanza en su lugar `/code-review medium <num>` sin preguntar. Arregla los hallazgos que sean bugs reales en la misma branch, vuelve a pasar las validaciones del paso 13, commit y push; los dudosos van al resumen. Añade al body del PR una línea `Code review: N arreglados (<hash>), M pendientes`. En el resumen, ofrece la revisión adversarial en una línea por si el usuario la quiere igualmente.
+    If it touches no sensitive area, run `/code-review medium <num>` instead, without asking. Fix the findings that are real bugs on the same branch, rerun the step 13 validations, commit and push; the doubtful ones go in the summary. Add a line `Code review: N fixed (<hash>), M pending` to the PR body. In the summary, offer the adversarial review in one line in case the user wants it anyway.
 
-20. **Cambiar estado** del ticket a `IN REVIEW` usando `mcp__clickup__update_task_status`.
+20. **Change the ticket status** to `IN REVIEW` using `mcp__clickup__update_task_status`.
 
-21. **Mostrar al usuario un resumen final**, empezando por la URL del PR:
-    - URL del PR
+21. **Show the user a final summary**, starting with the PR URL:
+    - PR URL
     - Branch name
     - Commit hash
     - Files changed
-    - Link al task de ClickUp
-    - Revisión (adversarial o `/code-review`): arreglados, pendientes de decidir y, si fue `/code-review`, la oferta de la adversarial.
-    - Verificación visual: rutas de las capturas y hallazgos, o por qué se saltó.
+    - Link to the ClickUp task
+    - Review (adversarial or `/code-review`): fixed, pending decision and, if it was `/code-review`, the offer of the adversarial one.
+    - Visual check: screenshot paths and findings, or why it was skipped.
 
-## Notas importantes
+## Important notes
 
-- NUNCA sobrescribir la descripción del ticket en ClickUp, solo agregar comentarios.
-- NUNCA hacer merge a main, solo push de la branch.
-- Si algo falla durante la implementación, informar al usuario y no dejar el código en un estado roto.
-- El plan MD debe quedar commiteado junto con el código.
+- NEVER overwrite the ticket description in ClickUp, only add comments.
+- NEVER merge to main, only push the branch.
+- If something fails during implementation, inform the user and don't leave the code in a broken state.
+- The plan MD must be committed along with the code.
